@@ -1,0 +1,229 @@
+// ============================================================
+// KSK-Test: prüft die Rechnung für Künstlersozialabgabe und
+// Versichertenbeiträge gegen die amtlichen Beispielwerte – ohne die App
+// zu starten.
+//
+// Die Sollwerte für 2026 stammen aus dem KSK-Merkblatt „Aktuelle Werte in
+// der Sozialversicherung für 2026“ (Stand 12.2025): Beispiel 10.000 €,
+// alle Mindest- und Höchstbeiträge.
+//
+// Ausfuehren:  npm run ksk   (oder: node tools/ksk-test.mjs)
+// ============================================================
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  ABGABE_WERTE,
+  VERSICHERTE_WERTE,
+  kuenstlersozialabgabe,
+  vorauszahlung,
+  versichertenBeitrag,
+  abgabeFristen,
+  versichertenFristen,
+  abgabeJahre,
+  versichertenJahre,
+} from "../src/lib/ksk.js";
+
+let fehler = 0;
+function pruefe(bedingung, beschreibung) {
+  if (bedingung) {
+    console.log(`  ok   ${beschreibung}`);
+  } else {
+    console.error(`  FEHL ${beschreibung}`);
+    fehler++;
+  }
+}
+// Euro-Beträge in Cent vergleichen (keine Kommafehler).
+const c = (euro) => Math.round(euro * 100);
+const gleich = (ist, soll) => c(ist) === c(soll);
+
+// ---------- Künstlersozialabgabe ----------
+console.log("Künstlersozialabgabe (Auftraggeber)");
+{
+  const r = kuenstlersozialabgabe({ zahlungsjahr: 2026, entgelte: 12000 });
+  pruefe(r.ok && r.satz === 4.9, "2026: Satz 4,9 %");
+  pruefe(gleich(r.abgabe, 588), "2026: 4,9 % von 12.000 € = 588,00 €");
+  pruefe(!r.unterGrenzbetrag, "2026: 12.000 € liegt über dem Grenzbetrag");
+  pruefe(r.fristen.some((f) => f.datum === "2027-03-31"), "Meldung der 2026 gezahlten Honorare bis 31.03.2027");
+
+  const r27 = kuenstlersozialabgabe({ zahlungsjahr: 2027, entgelte: 12000 });
+  pruefe(r27.ok && gleich(r27.abgabe, 600), "2027: 5,0 % von 12.000 € = 600,00 € (Zahlungsjahr zählt)");
+
+  pruefe(gleich(kuenstlersozialabgabe({ zahlungsjahr: 2024, entgelte: 12000 }).abgabe, 600), "2024: 5,0 %");
+  pruefe(gleich(kuenstlersozialabgabe({ zahlungsjahr: 2025, entgelte: 12000 }).abgabe, 600), "2025: 5,0 %");
+
+  const text = kuenstlersozialabgabe({ zahlungsjahr: 2026, entgelte: "12.345,67" });
+  pruefe(text.ok && gleich(text.grundlage, 12345.67), "deutscher Betrag als Text wird gelesen");
+  pruefe(gleich(text.abgabe, 604.94), "4,9 % von 12.345,67 € = 604,94 € (kaufmännisch gerundet)");
+
+  pruefe(gleich(kuenstlersozialabgabe({ zahlungsjahr: 2026, entgelte: 0 }).abgabe, 0), "0 € Honorare: 0 € Abgabe");
+
+  // Grenzbetrag: 450 € bis 2024, 700 € 2025, 1.000 € ab 2026 – nur als Hinweis.
+  pruefe(ABGABE_WERTE[2024].grenzbetrag === 450, "Grenzbetrag 2024: 450 €");
+  pruefe(ABGABE_WERTE[2025].grenzbetrag === 700, "Grenzbetrag 2025: 700 €");
+  pruefe(ABGABE_WERTE[2026].grenzbetrag === 1000, "Grenzbetrag 2026: 1.000 €");
+  const klein = kuenstlersozialabgabe({ zahlungsjahr: 2026, entgelte: 800 });
+  pruefe(klein.unterGrenzbetrag, "800 € im Jahr 2026: unter dem Grenzbetrag");
+  pruefe(gleich(klein.abgabe, 39.2), "unter dem Grenzbetrag wird trotzdem gerechnet (typische Verwerter zahlen)");
+  pruefe(klein.hinweise.some((h) => h.includes("abgabepflichtig")), "… mit Hinweis, die Pflicht zu prüfen");
+  pruefe(!kuenstlersozialabgabe({ zahlungsjahr: 2024, entgelte: 800 }).unterGrenzbetrag, "800 € im Jahr 2024: über 450 €");
+  pruefe(kuenstlersozialabgabe({ zahlungsjahr: 2026, entgelte: 1000 }).unterGrenzbetrag, "genau 1.000 €: nicht über der Grenze");
+
+  const unbekannt = kuenstlersozialabgabe({ zahlungsjahr: 2028, entgelte: 1000 });
+  pruefe(!unbekannt.ok && unbekannt.fehler.includes("2028"), "2028: klare Meldung statt Rechnung mit altem Satz");
+  pruefe(!kuenstlersozialabgabe({ zahlungsjahr: 2026, entgelte: -5 }).ok, "negative Honorare werden abgelehnt");
+  pruefe(!kuenstlersozialabgabe({ zahlungsjahr: 2026, entgelte: "" }).ok, "leeres Feld wird abgelehnt");
+  pruefe(!kuenstlersozialabgabe({ zahlungsjahr: 2026, entgelte: "abc" }).ok, "Text ohne Zahl wird abgelehnt (nicht still 0 €)");
+  pruefe(gleich(kuenstlersozialabgabe({ zahlungsjahr: 2026, entgelte: "12.000 €" }).abgabe, 588), "Betrag mit €-Zeichen wird gelesen");
+  const alsText = kuenstlersozialabgabe({ zahlungsjahr: "2026", entgelte: 12000 });
+  pruefe(alsText.ok && alsText.fristen.some((f) => f.datum === "2027-03-31"), "Jahr als Text \"2026\": richtige Frist (nicht 20261)");
+}
+
+console.log("Vorauszahlung");
+{
+  const v = vorauszahlung({ jahr: 2026, vorjahresEntgelte: 48000 });
+  pruefe(v.ok && gleich(v.monatlich, 196) && v.pflicht, "48.000 € Vorjahr, 2026: 4.000 € × 4,9 % = 196,00 € im Monat");
+  const genau40 = vorauszahlung({ jahr: 2027, vorjahresEntgelte: 9600 });
+  pruefe(gleich(genau40.monatlich, 40) && !genau40.pflicht, "genau 40,00 € im Monat: keine Vorauszahlung (§ 27 Abs. 3)");
+  const knapp = vorauszahlung({ jahr: 2027, vorjahresEntgelte: 9700 });
+  pruefe(gleich(knapp.monatlich, 40.42) && knapp.pflicht, "40,42 € im Monat: Vorauszahlung fällig");
+  pruefe(v.hinweise.some((h) => h.includes("10.")), "Fälligkeit 10. des Folgemonats wird genannt");
+}
+
+// ---------- Versichertenbeiträge 2026 (Sollwerte aus dem KSK-Merkblatt) ----------
+console.log("Versichertenbeitrag 2026 – Beispiel 10.000 € aus dem Merkblatt");
+{
+  const ohneKind = versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: 0 });
+  pruefe(ohneKind.ok && ohneKind.status === "versichert", "10.000 €: versichert");
+  pruefe(gleich(ohneKind.monatlich.rente, 77.5), "Rente 9,3 %: 77,50 €");
+  pruefe(gleich(ohneKind.monatlich.kranken, 60.83), "Kranken 7,3 %: 60,83 €");
+  pruefe(gleich(ohneKind.monatlich.pflege, 20), "Pflege ohne Kind 2,4 %: 20,00 €");
+  pruefe(gleich(ohneKind.monatlich.summe, 158.33), "Summe ohne Kind (ohne Zusatzbeitrag): 158,33 €");
+
+  const mitKind = versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: 0, eltern: true, kinderUnter25: 1 });
+  pruefe(gleich(mitKind.monatlich.pflege, 15), "Pflege mit Kind 1,8 %: 15,00 €");
+  pruefe(gleich(mitKind.monatlich.summe, 153.33), "Summe mit Kind (ohne Zusatzbeitrag): 153,33 €");
+
+  const durchschnitt = versichertenBeitrag({ jahr: 2026, einkommen: 10000 });
+  pruefe(gleich(durchschnitt.monatlich.zusatz, 12.08), "ohne Angabe: halber Durchschnitts-Zusatzbeitrag 1,45 % = 12,08 €");
+  pruefe(durchschnitt.hinweise.some((h) => h.includes("durchschnittlichen Zusatzbeitrag")), "… mit Hinweis auf den Durchschnitt");
+  const eigeneKasse = versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: "2,69" });
+  pruefe(gleich(eigeneKasse.monatlich.zusatz, 11.21), "eigene Kasse 2,69 %: halb = 1,345 % = 11,21 €");
+  pruefe(!eigeneKasse.hinweise.some((h) => h.includes("durchschnittlichen Zusatzbeitrag")), "… dann kein Durchschnitts-Hinweis");
+  pruefe(
+    gleich(eigeneKasse.jaehrlich.summe, eigeneKasse.monatlich.summe * 12),
+    "Jahressumme = 12 × Monatssumme"
+  );
+}
+
+console.log("Versichertenbeitrag 2026 – Mindest- und Höchstbeiträge aus dem Merkblatt");
+{
+  // Mindestbeiträge: Berufsanfänger:in mit sehr kleinem Einkommen.
+  const min = versichertenBeitrag({ jahr: 2026, einkommen: 1000, zusatzbeitrag: 0, trotzdemVersichert: true });
+  pruefe(min.status === "mindestbeitrag", "1.000 € als Berufsanfänger:in: Mindestbeitrag");
+  pruefe(gleich(min.monatlich.rente, 30.23), "Mindestbeitrag Rente: 30,23 €");
+  pruefe(gleich(min.monatlich.kranken, 48.12), "Mindestbeitrag Kranken: 48,12 €");
+  pruefe(gleich(min.monatlich.pflege, 15.82), "Mindestbeitrag Pflege ohne Kind: 15,82 €");
+  // Das Merkblatt nennt hier 11,86 €. Genau gerechnet sind es 11,865 €; die
+  // KSK rundet diesen halben Cent ab, an anderen Stellen (30,225 → 30,23;
+  // 104,625 → 104,63) aber auf. Wir runden durchgehend kaufmännisch und
+  // lassen hier bewusst 1 Cent Abweichung zu.
+  const minKind = versichertenBeitrag({ jahr: 2026, einkommen: 1000, zusatzbeitrag: 0, eltern: true, trotzdemVersichert: true });
+  pruefe(Math.abs(c(minKind.monatlich.pflege) - 1186) <= 1, "Mindestbeitrag Pflege mit Kind: 11,86 € (± 1 Cent)");
+  pruefe(min.hinweise.some((h) => h.includes("Mindestbeitrag")), "Hinweis auf den Mindestbeitrag");
+
+  const max = versichertenBeitrag({ jahr: 2026, einkommen: 200000, zusatzbeitrag: 0 });
+  pruefe(gleich(max.monatlich.rente, 785.85), "Höchstbeitrag Rente: 785,85 €");
+  pruefe(gleich(max.monatlich.kranken, 424.31), "Höchstbeitrag Kranken: 424,31 €");
+  pruefe(gleich(max.monatlich.pflege, 139.5), "Höchstbeitrag Pflege ohne Kind: 139,50 €");
+  const maxKind = versichertenBeitrag({ jahr: 2026, einkommen: 200000, zusatzbeitrag: 0, eltern: true });
+  pruefe(gleich(maxKind.monatlich.pflege, 104.63), "Höchstbeitrag Pflege mit Kind: 104,63 €");
+}
+
+console.log("Versichertenbeitrag – Sonderfälle");
+{
+  // Zwischen 3.900 € und 7.910 €: Rente nach echtem Einkommen, Kranken/Pflege nach Minimum.
+  const mitte = versichertenBeitrag({ jahr: 2026, einkommen: 6000, zusatzbeitrag: 0 });
+  pruefe(mitte.status === "mindestbeitrag", "6.000 €: Kranken/Pflege auf Mindestbeitrag");
+  pruefe(gleich(mitte.monatlich.rente, 46.5), "6.000 €: Rente nach echtem Einkommen (46,50 €)");
+  pruefe(gleich(mitte.monatlich.kranken, 48.12), "6.000 €: Kranken nach Minimum (48,12 €)");
+
+  const frei = versichertenBeitrag({ jahr: 2026, einkommen: 3500 });
+  pruefe(frei.ok && frei.status === "versicherungsfrei" && frei.monatlich === null, "3.500 €: in der Regel versicherungsfrei, keine Zahlen");
+  pruefe(frei.hinweise.some((h) => h.includes("drei Jahren")), "… mit Hinweis auf Berufsanfänger-Regel");
+  pruefe(versichertenBeitrag({ jahr: 2026, einkommen: 3900 }).status === "versicherungsfrei", "genau 3.900 €: noch versicherungsfrei");
+  pruefe(versichertenBeitrag({ jahr: 2026, einkommen: 3900.01 }).status !== "versicherungsfrei", "3.900,01 €: versichert");
+
+  const fuenf = versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: 0, kinderUnter25: 5 });
+  pruefe(fuenf.saetze.pflege === 0.8, "5 Kinder unter 25: Pflege-Anteil 0,8 % (Merkblatt)");
+  const sechs = versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: 0, kinderUnter25: 6 });
+  pruefe(sechs.saetze.pflege === 0.8, "6 Kinder: höchstens 4 Abschläge, bleibt 0,8 %");
+  const zwei = versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: 0, kinderUnter25: 2 });
+  pruefe(zwei.saetze.pflege === 1.55, "2 Kinder unter 25: 1,8 − 0,25 = 1,55 %");
+  const aelter = versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: 0, eltern: true, kinderUnter25: 0 });
+  pruefe(aelter.saetze.pflege === 1.8, "Kinder schon über 25: kein Zuschlag, kein Abschlag (1,8 %)");
+  const jung = versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: 0, ab23: false });
+  pruefe(jung.saetze.pflege === 1.8, "kinderlos, aber noch nicht 23: kein Zuschlag (1,8 %)");
+
+  const unbekannt = versichertenBeitrag({ jahr: 2025, einkommen: 10000 });
+  pruefe(!unbekannt.ok && unbekannt.fehler.includes("2025"), "2025: keine Werte hinterlegt → klare Meldung");
+  pruefe(!versichertenBeitrag({ jahr: 2026, einkommen: "" }).ok, "leeres Einkommen wird abgelehnt");
+  pruefe(!versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: -1 }).ok, "negativer Zusatzbeitrag wird abgelehnt");
+  pruefe(!versichertenBeitrag({ jahr: 2026, einkommen: "abc" }).ok, "Einkommen \"abc\" wird abgelehnt (nicht „versicherungsfrei“)");
+  pruefe(!versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: "viel" }).ok, "Zusatzbeitrag \"viel\" wird abgelehnt (nicht still 0 %)");
+  const mitProzent = versichertenBeitrag({ jahr: 2026, einkommen: 10000, zusatzbeitrag: "2,9 %" });
+  pruefe(mitProzent.ok && gleich(mitProzent.monatlich.zusatz, 12.08), "Zusatzbeitrag \"2,9 %\" mit Prozentzeichen wird gelesen");
+  const jahrText = versichertenBeitrag({ jahr: "2026", einkommen: "10.000,00", zusatzbeitrag: 0 });
+  pruefe(jahrText.ok && gleich(jahrText.monatlich.summe, 158.33), "Jahr und Einkommen als Text: gleiche Rechnung");
+  pruefe(versichertenFristen("2026").some((x) => x.datum === "2026-12-01"), "Fristen mit Jahr als Text: 01.12.2026");
+}
+
+console.log("Versichertenbeitrag 2027 (teils vorläufig)");
+{
+  const r = versichertenBeitrag({ jahr: 2027, einkommen: 10000 });
+  pruefe(r.ok && gleich(r.monatlich.rente, 77.5), "2027: Rente weiter 9,3 %");
+  pruefe(r.hinweise.some((h) => h.includes("Schätzerkreis")), "2027: Zusatzbeitrag als vorläufig gekennzeichnet");
+  pruefe(r.hinweise.some((h) => h.includes("0,9")), "2027 kinderlos: geplanter höherer Zuschlag wird genannt");
+  const mitKind = versichertenBeitrag({ jahr: 2027, einkommen: 10000, zusatzbeitrag: 2.5, eltern: true });
+  pruefe(!mitKind.hinweise.some((h) => h.includes("0,9") || h.includes("Schätzerkreis")), "2027 mit Kind + eigener Kasse: keine unnötigen Vorläufig-Hinweise");
+  const max = versichertenBeitrag({ jahr: 2027, einkommen: 200000, zusatzbeitrag: 0 });
+  pruefe(gleich(max.monatlich.rente, 823.05), "2027: Höchstbeitrag Rente 106.200 € × 9,3 % / 12 = 823,05 €");
+  pruefe(gleich(max.monatlich.kranken, 465.38), "2027: Höchstbeitrag Kranken 76.500 € × 7,3 % / 12 = 465,38 €");
+  pruefe(gleich(max.monatlich.pflege, 145.8), "2027: Pflege eigene Grenze 72.900 € × 2,4 % / 12 = 145,80 €");
+  pruefe(max.hinweise.some((h) => h.includes("§ 55 Abs. 2 SGB XI")), "… mit Hinweis, dass die Pflege-Grenze 2027 abgeleitet ist");
+  pruefe(!r.hinweise.some((h) => h.includes("§ 55 Abs. 2 SGB XI")), "unter der Grenze: kein Hinweis zur Pflege-Grenze");
+  const min = versichertenBeitrag({ jahr: 2027, einkommen: 5000, zusatzbeitrag: 0 });
+  pruefe(gleich(min.monatlich.kranken, 50.25), "2027: Mindestbeitrag Kranken 8.260 € × 7,3 % / 12 = 50,25 €");
+  pruefe(min.hinweise.some((h) => h.includes("abgeleitet")), "… mit Hinweis, dass das Minimum 2027 abgeleitet ist");
+}
+
+console.log("Fristen");
+{
+  const f = versichertenFristen(2026);
+  pruefe(f.some((x) => x.datum === "2026-12-01"), "Einkommensschätzung für 2027 bis 01.12.2026");
+  pruefe(f.some((x) => x.wann.includes("5.")), "Monatsbeitrag am 5. des Folgemonats");
+  pruefe(abgabeFristen(2027).some((x) => x.datum === "2028-03-31"), "Abgabe 2027: Meldung bis 31.03.2028");
+}
+
+console.log("Werte-Tabelle vollständig und sicher");
+{
+  pruefe(abgabeJahre().join() === "2024,2025,2026,2027", "Abgabe-Werte für 2024–2027");
+  pruefe(versichertenJahre().join() === "2026,2027", "Versicherten-Werte für 2026–2027");
+  const felder = ["rv", "kv", "zusatzDurchschnitt", "pv", "pvZuschlagKinderlos", "pvAbschlagJeKind", "geringfuegig", "rvMindestJahr", "kvMindestJahr", "rvGrenzeJahr", "kvGrenzeJahr", "pvGrenzeJahr"];
+  for (const [jahr, w] of Object.entries(VERSICHERTE_WERTE)) {
+    pruefe(felder.every((f) => typeof w[f] === "number" && w[f] >= 0), `${jahr}: alle Werte sind Zahlen`);
+    pruefe(Object.keys(w.vorlaeufig).every((f) => felder.includes(f)), `${jahr}: Vorläufig-Hinweise gehören zu echten Werten`);
+    pruefe(typeof w.quelle === "string" && w.quelle.length > 20, `${jahr}: Quelle angegeben`);
+  }
+  // Grundprinzip 1: Das Modul geht nie ins Netz und speichert nichts.
+  const hier = path.dirname(fileURLToPath(import.meta.url));
+  const quelltext = fs.readFileSync(path.join(hier, "..", "src", "lib", "ksk.js"), "utf8");
+  pruefe(!/fetch\(|invoke\(|localStorage|XMLHttpRequest/.test(quelltext), "ksk.js ruft nichts aus dem Netz ab und speichert nichts");
+}
+
+if (fehler > 0) {
+  console.error(`\n❌ KSK-Test: ${fehler} Fehler.`);
+  process.exit(1);
+}
+console.log("\n✅ KSK-Test bestanden.");
