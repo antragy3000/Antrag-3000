@@ -173,6 +173,12 @@ Fehlbedarf / Überschuss).
   Projektordner. **Achtung:** Diese Datei liegt **unverschlüsselt** auf dem
   Computer (zum Weiterverwenden). Es erscheint vorher ein Hinweis; pro
   Projekt kannst du „nicht mehr anzeigen" wählen.
+- **Künstlersozialabgabe (KSK)**: „+ KSK-Abgabe" legt eine Position an, die
+  sich selbst ausrechnet. Honorare an selbstständige Künstler:innen markierst
+  du mit der Pille „KSK" in ihrer Zeile; unter der Abgabe wählst du das Jahr,
+  in dem die Honorare gezahlt werden (danach richtet sich der Satz, z. B.
+  2027: 5,0 %). Meldung an die KSK bis 31.03. des Folgejahres. „Von Hand
+  weiterführen" schaltet das Ausrechnen ab. Details im Handbuch, Kapitel 17.
 
 ### Stammdaten
 Deine wiederverwendbaren Angaben in vier Karten: Person/Träger, Kontakt,
