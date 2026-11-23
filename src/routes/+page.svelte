@@ -57,6 +57,7 @@
   import { orgName, orgListe, bekannteAbgleichen, namePruefen, neueOrgDaten, startOrg, orgOrdnerVon, offeneOrgFinden, weitergabeInhalt, NAME_UNBEKANNT } from "$lib/organisationen.js";
   // Reine Tresor-Struktur-Helfer (Vorlagen + Migration) – ausgelagert nach
   // $lib/tresorFormat.js, damit diese Datei kleiner bleibt.
+  import { neueEigeneFoerderung, eigeneFoerderungAendern } from "$lib/eigeneFoerderung.js";
   import { offizielleFristenAus, neueId, neuesProjekt, leereStammdaten, frischerTresor, normalisieren, STANDARD_TEAM_SYNC } from "$lib/tresorFormat.js";
   // Reine Katalog-Helfer (Team-Förderer umwandeln, Board-Label, Ghost-Pflege).
   import { teamFoerdererZuKatalog, boardFoerderungLabel, katalogGhostsAktualisieren } from "$lib/katalogHelfer.js";
@@ -2377,49 +2378,35 @@
         fehler: `Du hast in diesem Projekt schon sehr viele eigene Förderungen (Grenze ${EIGENE_CAP}). Bitte räume zuerst auf.`,
       };
     }
-    const f = {
-      id: "eigen-" + neueId(),
-      eigen: true,
-      name: eingabe.name.trim(),
-      foerdergeber: eingabe.foerdergeber.trim(),
-      land: eingabe.land || "ANDERES",
-      beschreibung: eingabe.beschreibung.trim(),
-      webseite: eingabe.webseite.trim(),
-      foerderhoehe_text: eingabe.foerderhoehe.trim() || "—",
-      max_anteil_prozent:
-        eingabe.maxAnteil === "" || eingabe.maxAnteil == null
-          ? null
-          : Number(eingabe.maxAnteil),
-      anteil_ausnahme: !!eingabe.anteilAusnahme,
-      einreichung_online: !!eingabe.einreichOnline,
-      einreich_url: (eingabe.einreichUrl ?? "").trim(),
-      frist_hinweis: (eingabe.fristHinweis ?? "").trim(),
-      fristen: eingabe.frist ? [eingabe.frist] : [],
-      unvertraeglich_mit: [],
-      checkliste_vorschlag: (eingabe.dokumente ?? [])
-        .map((s) => s.trim())
-        .filter(Boolean),
-      harte_kriterien: {
-        wohnsitz: [],
-        durchfuehrungsort: [],
-        traegerschaft: ["einzelperson", "gruppe", "organisation"],
-        studentisch_erlaubt: true,
-      },
-      weiche_kriterien: {
-        sparten: [],
-        projektarten: [],
-        budget_min: null,
-        budget_max: null,
-        waehrung: "EUR",
-        zeitpunkt: eingabe.zeitpunkt ?? "fristen",
-      },
-    };
+    const f = neueEigeneFoerderung(eingabe, "eigen-" + neueId());
     aktivesProjekt.eigeneFoerderungen.push(f);
     if (!aktivesProjekt.merkliste.includes(f.id)) {
       aktivesProjekt.merkliste.push(f.id);
     }
     await tresorSpeichern();
     return { ok: true };
+  }
+
+  // Selbst eingetragene Förderung nachträglich ändern (Antrags-Seite,
+  // „Bearbeiten"). Gleiche id – der Antrag mit Unterlagen, Status und
+  // Kontakt bleibt erhalten.
+  /** @param {string} id @param {any} eingabe */
+  async function eigeneFoerderungBearbeiten(id, eingabe) {
+    const f = (aktivesProjekt.eigeneFoerderungen ?? []).find((/** @type {any} */ x) => x.id === id);
+    const neuerName = String(eingabe.name ?? "").trim();
+    // Neuer Name: ZUERST den Ordner mit den hochgeladenen Dateien umziehen
+    // ([Projekt]/[Förderung]/Dateien), erst danach den Namen ändern – sonst
+    // zeigte der Antrag auf einen Ordner, in dem seine Dateien nicht liegen.
+    if (f && neuerName && neuerName !== f.name) {
+      try {
+        await invoke("ordner_umbenennen", { orgOrdner, projekt: aktivesProjekt.name, alt: f.name, neu: neuerName });
+      } catch (e) {
+        return { ok: false, fehler: `Der Ordner dieser Förderung konnte nicht umbenannt werden, es bleibt alles beim Alten. ${e}` };
+      }
+    }
+    const r = eigeneFoerderungAendern(aktivesProjekt, id, eingabe);
+    if (r.ok) await tresorSpeichern();
+    return r;
   }
 
   // Interne Frist (unabhängig von Förderungen) anlegen / entfernen.
@@ -2557,7 +2544,7 @@
     // Projekt danach auf einen falschen Ordner.
     if (name !== alterName) {
       try {
-        await invoke("ordner_umbenennen", { orgOrdner, alt: alterName, neu: name });
+        await invoke("ordner_umbenennen", { orgOrdner, projekt: null, alt: alterName, neu: name });
       } catch (e) {
         umbenennenFehler = `Der Projektordner konnte nicht umbenannt werden, das Projekt bleibt unverändert. ${e}`;
         return;
@@ -3499,6 +3486,7 @@
           teil={teilAktiv}
           ganzeAusgabe={() => (teilWahl = null)}
           eigeneAnlegen={eigeneFoerderungAnlegen}
+          eigeneBearbeiten={eigeneFoerderungBearbeiten}
           oeffneKatalog={() => (katalogOffen = true)}
           aktualisierteIds={aktivesProjekt.katalogAktualisiert ?? []}
           hinweisVerwerfen={katalogHinweisVerwerfen}

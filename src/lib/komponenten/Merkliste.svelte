@@ -34,6 +34,8 @@
     antraege = {},
     antragSpeichern = null,
     eigeneAnlegen = null,
+    // Selbst eingetragene Förderung ändern: (id, eingabe) => { ok, fehler? }
+    eigeneBearbeiten = null,
     oeffneKatalog = null,
     aktualisierteIds = [],
     hinweisVerwerfen = null,
@@ -242,6 +244,7 @@
       geaenderteFelder={neuFelderFuer ? neuFelderFuer(ausgewaehlt.id) : []}
       {logoHerunterladen}
       unvertraeglich={konfliktNamen(ausgewaehlt)}
+      bearbeiten={eigeneBearbeiten && ausgewaehlt.eigen ? (/** @type {any} */ e) => eigeneBearbeiten(ausgewaehlt.id, e) : null}
       schliessen={() => antragSchliessen?.()}
     />
   {:else}

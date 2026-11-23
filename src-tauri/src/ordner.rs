@@ -360,16 +360,23 @@ pub fn temp_aufraeumen() -> Result<(), String> {
     Ok(())
 }
 
-/// Zieht den Projektordner bei einer Umbenennung mit um.
+/// Zieht einen Ordner bei einer Umbenennung mit um.
+/// Ohne `projekt`: den Projektordner. Mit `projekt`: den Ordner einer
+/// Förderung darin (selbst eingetragene Förderung umbenannt) – sonst fände
+/// die App deren hochgeladene Dateien nicht mehr.
 /// Existiert der alte Ordner nicht, ist nichts zu tun.
 #[tauri::command]
 pub fn ordner_umbenennen(
     app: tauri::AppHandle,
     org_ordner: String,
+    projekt: Option<String>,
     alt: String,
     neu: String,
 ) -> Result<(), String> {
-    let w = org_wurzel(&app, &org_ordner)?;
+    let mut w = org_wurzel(&app, &org_ordner)?;
+    if let Some(p) = projekt {
+        w = w.join(bereinigen(&p)?);
+    }
     let alter_pfad = w.join(bereinigen(&alt)?);
     let neuer_pfad = w.join(bereinigen(&neu)?);
     ordner_verschieben(&alter_pfad, &neuer_pfad)

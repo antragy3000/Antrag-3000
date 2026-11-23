@@ -102,6 +102,22 @@ export function fristAlsDatum(datum, heute = new Date()) {
   return isNaN(dt) ? null : dt;
 }
 
+// Die editierbaren „offiziellen Fristen" im Tresor sind konkrete Datums-
+// Strings (per Datumsfeld bearbeitbar). Wiederkehrende Daten ohne Jahr aus
+// der Förder-Datenbank werden dabei auf das nächste konkrete Vorkommen
+// aufgelöst; Hinweise bleiben am Katalog-Eintrag (Anzeige), nicht hier.
+/** @param {any} f @returns {string[]} */
+export function offizielleFristenAus(f) {
+  return (f?.fristen ?? [])
+    .map((/** @type {any} */ e) => fristAlsDatum(fristNormalisieren(e).datum))
+    .filter(Boolean)
+    .map((/** @type {any} */ dt) => {
+      const m = String(dt.getMonth() + 1).padStart(2, "0");
+      const t = String(dt.getDate()).padStart(2, "0");
+      return `${dt.getFullYear()}-${m}-${t}`;
+    });
+}
+
 /** Menschlich lesbarer Text eines Frist-Datums. */
 export function fristDatumText(datum) {
   const d = (datum ?? "").trim();

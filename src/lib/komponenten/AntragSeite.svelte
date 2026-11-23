@@ -18,6 +18,8 @@
   import AntragBlock from "./AntragBlock.svelte";
   import Arbeitsdokumente from "./Arbeitsdokumente.svelte";
   import FoerderFakten from "./FoerderFakten.svelte";
+  import EigeneFoerderung from "./EigeneFoerderung.svelte";
+  import { fristSelbstGeaendert } from "$lib/eigeneFoerderung.js";
 
   let {
     foerderung: f,
@@ -41,7 +43,11 @@
     logoHerunterladen = null,
     // Namen ebenfalls gemerkter Förderungen, die sich mit dieser ausschließen.
     unvertraeglich = [],
+    // Nur bei selbst eingetragenen Förderungen: Angaben ändern.
+    bearbeiten = null,
   } = $props();
+
+  let bearbeitenOffen = $state(false);
 
   let kfp = $derived(projekt?.kfp ?? null);
   let bausteine = $derived(projekt?.bausteine ?? []);
@@ -124,6 +130,9 @@
         <button class="klein" onclick={() => openUrl(webseiteSicher)} title="Webseite des Fördergebers öffnen">
           Webseite ↗{#if neu("webseite")}<span class="neu-feld">NEU</span>{/if}
         </button>
+      {/if}
+      {#if f.eigen && bearbeiten}
+        <button class="klein" onclick={() => (bearbeitenOffen = true)} title="Angaben dieser selbst eingetragenen Förderung ändern">✎ Bearbeiten</button>
       {/if}
       {#if ordnerOeffnen}
         <button class="klein" onclick={ordnerOeffnen} title="Ordner zu dieser Förderung öffnen">📁 Ordner</button>
@@ -303,7 +312,10 @@
       <details class="karte ueber" open={ueberOffen}>
         <summary><h3>Über die Förderung</h3>{#if ueberOffen}<span class="neu-feld">aktualisiert</span>{/if}</summary>
         {#if f.eigen}
-          <p class="leise">Diese Förderung hast du selbst eingetragen – die Angaben stammen von dir.</p>
+          <p class="leise">
+            Diese Förderung hast du selbst eingetragen – die Angaben stammen von dir.{#if bearbeiten}
+              Ändern kannst du sie oben mit „✎ Bearbeiten“.{/if}
+          </p>
         {/if}
         <FoerderFakten foerderung={f} {alle} {geaenderteFelder} unterlagenVorschlag={false} schmal />
         {#if f.logo_id && logoHerunterladen}
@@ -324,6 +336,17 @@
     </aside>
   </div>
 </article>
+
+<!-- Außerhalb der Seite: .seite ist ein Container (für die Spalten-Umschaltung),
+     der ein festes Pop-up sonst auf seine eigene Fläche einsperren würde. -->
+{#if bearbeitenOffen && bearbeiten}
+  <EigeneFoerderung
+    vorlage={f}
+    anlegen={bearbeiten}
+    fristSelbstGeaendert={fristSelbstGeaendert(f, antrag)}
+    schliessen={() => (bearbeitenOffen = false)}
+  />
+{/if}
 
 <style>
   .seite {

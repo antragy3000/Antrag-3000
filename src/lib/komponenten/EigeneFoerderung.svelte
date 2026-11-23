@@ -1,26 +1,44 @@
 <script>
   // Formular für eine selbst recherchierte Förderung. Wird direkt auf
   // die Merkliste gesetzt und liegt verschlüsselt im Projekt.
-  let { anlegen, schliessen } = $props();
+  // Mit `vorlage` (eine vorhandene eigene Förderung) dient es zum Bearbeiten:
+  // Felder sind vorausgefüllt, gespeichert wird über `anlegen` (gleiche id).
+  import { eingabeAus } from "$lib/eigeneFoerderung.js";
 
-  let name = $state("");
-  let foerdergeber = $state("");
-  let land = $state("ANDERES");
-  let webseite = $state("");
-  let foerderhoehe = $state("");
+  let {
+    anlegen,
+    schliessen,
+    vorlage = null,
+    // Bearbeiten: Hat man die Einreichfrist auf der Antrags-Seite schon selbst
+    // geändert, bleibt sie dort so – darauf weist das Formular hin.
+    fristSelbstGeaendert = false,
+  } = $props();
+
+  // Startwerte einmalig beim Öffnen übernehmen (danach gehört das Formular
+  // dem Nutzer, spätere Änderungen an der Vorlage sollen nichts überschreiben).
+  // svelte-ignore state_referenced_locally
+  const bearbeiten = !!vorlage;
+  // svelte-ignore state_referenced_locally
+  const start = eingabeAus(vorlage);
+
+  let name = $state(start.name);
+  let foerdergeber = $state(start.foerdergeber);
+  let land = $state(start.land);
+  let webseite = $state(start.webseite);
+  let foerderhoehe = $state(start.foerderhoehe);
   // Max. Anteil am Gesamtbudget (Prozent) + Ausnahme mit Begründung möglich.
-  let maxAnteil = $state("");
-  let anteilAusnahme = $state(false);
-  let beschreibung = $state("");
+  let maxAnteil = $state(start.maxAnteil);
+  let anteilAusnahme = $state(start.anteilAusnahme);
+  let beschreibung = $state(start.beschreibung);
   // "fristen" = feste Frist · "periodisch" = wiederkehrend (z. B. halbjährlich)
   // · "laufend" = jederzeit einreichbar.
-  let zeitpunkt = $state("fristen");
-  let frist = $state("");
+  let zeitpunkt = $state(start.zeitpunkt);
+  let frist = $state(start.frist);
   // Einreichung nur über das Online-Formular des Förderers?
-  let einreichOnline = $state(false);
-  let einreichUrl = $state("");
+  let einreichOnline = $state(start.einreichOnline);
+  let einreichUrl = $state(start.einreichUrl);
   // Allgemeiner Frist-Hinweis (z. B. „mind. 3 Monate vor Projektstart").
-  let fristHinweis = $state("");
+  let fristHinweis = $state(start.fristHinweis);
   let dokumente = $state([]);
   let neuesDok = $state("");
   let beschaeftigt = $state(false);
@@ -71,11 +89,19 @@
 
 <div class="schleier" onclick={schliessen} role="presentation">
   <form class="dialog" onsubmit={speichern} onclick={(e) => e.stopPropagation()}>
-    <h2>Eigene Förderung</h2>
-    <p class="untertitel">
-      Für selbst recherchierte Förderungen, die nicht in der Datenbank stehen.
-      Sie erscheint direkt unter deinen Anträgen.
-    </p>
+    {#if bearbeiten}
+      <h2>Eigene Förderung bearbeiten</h2>
+      <p class="untertitel">
+        Ändere die Angaben, die du selbst eingetragen hast. Unterlagen, Status,
+        Kontakt und deine eigenen Fristen bleiben dabei, wie sie sind.
+      </p>
+    {:else}
+      <h2>Eigene Förderung</h2>
+      <p class="untertitel">
+        Für selbst recherchierte Förderungen, die nicht in der Datenbank stehen.
+        Sie erscheint direkt unter deinen Anträgen.
+      </p>
+    {/if}
 
     <label for="ef-name">Name der Förderung *</label>
     <input id="ef-name" type="text" bind:value={name} />
@@ -128,6 +154,12 @@
     {#if zeitpunkt !== "laufend"}
       <label for="ef-frist">{zeitpunkt === "periodisch" ? "Nächste Frist" : "Einreichfrist"}</label>
       <input id="ef-frist" type="date" bind:value={frist} />
+      {#if fristSelbstGeaendert}
+        <p class="feld-hinweis">
+          Auf der Antrags-Seite hast du die Einreichfrist schon selbst geändert.
+          Dort bleibt deine Angabe stehen – ändere sie bei Bedarf unter „Fristen“.
+        </p>
+      {/if}
     {/if}
 
     <label for="ef-fristhinweis">Frist-Hinweis (optional)</label>
@@ -138,6 +170,13 @@
     <label for="ef-besch">Kurzbeschreibung</label>
     <textarea id="ef-besch" rows="3" bind:value={beschreibung}></textarea>
 
+    {#if bearbeiten}
+      <span class="feldtitel">Benötigte Dokumente</span>
+      <p class="feld-hinweis">
+        Die Unterlagen pflegst du auf der Antrags-Seite unter „Unterlagen“ –
+        dort mit Status und Datei.
+      </p>
+    {:else}
     <span class="feldtitel">Benötigte Dokumente</span>
     {#if dokumente.length}
       <ul class="dok-liste">
@@ -165,13 +204,18 @@
         + Dokument
       </button>
     </div>
+    {/if}
 
     {#if fehler}<p class="fehler">⚠ {fehler}</p>{/if}
 
     <div class="knoepfe">
       <button type="button" class="leise" onclick={schliessen}>Abbrechen</button>
       <button type="submit" class="primaer" disabled={!name.trim() || beschaeftigt}>
-        {beschaeftigt ? "Wird angelegt …" : "Anlegen & merken"}
+        {#if bearbeiten}
+          {beschaeftigt ? "Wird gespeichert …" : "Speichern"}
+        {:else}
+          {beschaeftigt ? "Wird angelegt …" : "Anlegen & merken"}
+        {/if}
       </button>
     </div>
   </form>
@@ -230,6 +274,7 @@
 
   input[type="text"],
   input[type="date"],
+  input[type="number"],
   select,
   textarea {
     width: 100%;
@@ -323,6 +368,12 @@
     min-width: 0;
   }
 
+  .feld-hinweis {
+    margin: 6px 0 0;
+    font-size: 0.82rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+  }
   .fehler {
     color: var(--gefahr-text);
     font-weight: 600;

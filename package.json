@@ -25,6 +25,7 @@
     "organisationen": "node tools/organisationen-test.mjs",
     "sicherungsalter": "node tools/sicherungsalter-test.mjs",
     "antragstand": "node tools/antragstand-test.mjs",
+    "eigenefoerderung": "node tools/eigenefoerderung-test.mjs",
     "ksk": "node tools/ksk-test.mjs",
     "pruefsummen": "node tools/pruefsummen-test.mjs",
     "tokens": "node tools/tokens-sync.mjs",

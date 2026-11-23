@@ -9,7 +9,7 @@
 import { leeresFormular } from "./antrag";
 import { leererKfp, neuePostenId } from "./kfp";
 import { leereAbrechnung } from "./abrechnung";
-import { fristNormalisieren, fristAlsDatum } from "./begriffe";
+import { offizielleFristenAus } from "./begriffe";
 import { katalog } from "./katalog.svelte.js";
 import { gruppenUmstellen } from "./projektgruppen";
 import { bausteineUmstellen } from "./bausteine";
@@ -17,20 +17,9 @@ import { abdeckungAufraeumen } from "./teilantrag";
 import { orgFelderErgaenzen } from "./organisationen.js";
 import { sicherungVorbereiten, heuteIso } from "./sicherungsAlter.js";
 
-// Die editierbaren „offiziellen Fristen" im Tresor sind konkrete Datums-
-// Strings (per Datumsfeld bearbeitbar). Wiederkehrende Daten ohne Jahr aus
-// der Förder-Datenbank werden dabei auf das nächste konkrete Vorkommen
-// aufgelöst; Hinweise bleiben am Katalog-Eintrag (Anzeige), nicht hier.
-export function offizielleFristenAus(f) {
-  return (f?.fristen ?? [])
-    .map((e) => fristAlsDatum(fristNormalisieren(e).datum))
-    .filter(Boolean)
-    .map((dt) => {
-      const m = String(dt.getMonth() + 1).padStart(2, "0");
-      const t = String(dt.getDate()).padStart(2, "0");
-      return `${dt.getFullYear()}-${m}-${t}`;
-    });
-}
+// offizielleFristenAus() liegt in begriffe.js (bei den anderen Frist-Helfern,
+// ohne Svelte-Abhängigkeit testbar) und wird hier weitergereicht.
+export { offizielleFristenAus };
 
 // Eindeutige Kennung für neue Projekte.
 export function neueId() {

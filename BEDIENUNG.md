@@ -140,7 +140,8 @@ zeigt Land, Name, Geber, Förderhöhe, Sparten, Frist, den **Antrag-Status**
 - **+ Eigene Förderung**: selbst recherchierte Förderung erfassen (Name,
   Geber, Land, Webseite, Förderhöhe, Frist oder „laufend", Beschreibung und
   schon hier die **benötigten Dokumente**). Sie steht dann direkt unter
-  „Anträge". Entfernst du sie wieder, wird sie ganz gelöscht.
+  „Anträge". Ändern kannst du sie später auf ihrer Antrags-Seite mit
+  „✎ Bearbeiten". Entfernst du sie wieder, wird sie ganz gelöscht.
 
 ### Fristen (Kalender)
 Alle Einreichfristen deiner gemerkten Förderungen, nach Datum sortiert, mit
@@ -238,6 +239,13 @@ bzw. unter „Fristen") öffnet seine Seite.
 - **Nach einer Zusage**: grüne Karte mit bewilligtem Betrag, zugeordneten Belegen
   und Nachweis-Frist, Knöpfe „Zur Abrechnung" und „Sachbericht schreiben".
   Nach Zusage oder Absage ist „Einreichen" ausgeblendet.
+- **✎ Bearbeiten** (nur bei selbst eingetragenen Förderungen): öffnet das
+  Formular vom Anlegen, schon ausgefüllt. Unterlagen, Status, Kontakt und
+  eigene Fristen bleiben unverändert. Neuer Name → der Ordner mit den
+  hochgeladenen Dateien zieht mit um (gibt es den Zielordner schon, bleibt
+  alles beim Alten); eine Geldquelle mit dem alten Namen wird mit
+  umbenannt. Neue Einreichfrist → wird in die Fristen des Antrags
+  übernommen, außer du hattest sie dort schon selbst geändert.
 - **★ Entfernen** fragt nach. Selbst eingetragene Förderungen werden dabei ganz
   gelöscht, andere behalten ihre Angaben für ein späteres erneutes Merken.
 
