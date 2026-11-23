@@ -9,6 +9,7 @@
   import Buchungen from "./lib/Buchungen.svelte";
   import Archiv from "./lib/Archiv.svelte";
   import ArchivEinlesen from "./lib/ArchivEinlesen.svelte";
+  import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
   import { archivStatus } from "./lib/archiv.js";
   import { kettePruefen, summen } from "./lib/journal.js";
   import { euro, heute } from "./lib/geld.js";
@@ -30,13 +31,16 @@
   let alleIds = $state([]); // auch die gesperrten (nur IDs, keine Inhalte)
   let aktivId = $state(null);
   let seite = $state("uebersicht");
-  let dialog = $state(null); // null | "neu" | "oeffnen" | "einlesen"
+  let dialog = $state(null); // null | "neu" | "oeffnen" | "einlesen" | "vergessen"
   let einlesenStart = $state(false); // "Archiv einlesen" auf dem Startbildschirm
+  let vergessenStart = $state(false); // "Passwort vergessen?" auf dem Sperrbildschirm
+  let neuAufgesetzt = $state(false); // Hinweis auf dem Startbildschirm danach
   let menueOffen = $state(false);
 
   let aktiv = $derived(offen.find((o) => o.id === aktivId) ?? offen[0] ?? null);
   let andere = $derived(offen.filter((o) => o.id !== aktiv?.id).sort((a, b) => a.daten.name.localeCompare(b.daten.name, "de")));
-  let gesperrt = $derived(alleIds.filter((id) => !offen.some((o) => o.id === id)).length);
+  let gesperrteIds = $derived(alleIds.filter((id) => !offen.some((o) => o.id === id)));
+  let gesperrt = $derived(gesperrteIds.length);
   let offenePunkte = $derived(aktiv ? pruefen(aktiv.daten).fehlt : []);
   let jahr = Number(heute().slice(0, 4));
   let jahresSumme = $derived(aktiv ? summen(aktiv.daten.journal ?? [], jahr) : null);
@@ -92,6 +96,14 @@
     offen = []; ketten = {}; aktivId = null; dialog = null; menueOffen = false; seite = "uebersicht";
     phase = "sperre";
   }
+
+  /** Sperrbildschirm: alle beiseitegelegt -> Startbildschirm mit Hinweis aufs Archiv. */
+  function allesNeu() {
+    vergessenStart = false; neuAufgesetzt = true; fehler = ""; pw = "";
+    alleIds = []; phase = "einrichten";
+  }
+  /** Offene App: die verschlossenen sind beiseitegelegt. */
+  async function gesperrteNeu() { dialog = null; await idsLaden(); }
 
   async function neuAngelegt(bh) {
     dazunehmen([bh]); dialog = null; await idsLaden(); waehlen(bh.id);
@@ -183,6 +195,9 @@
       <div class="logo"><span class="marke">P</span>Papierkram 3000</div>
       {#if phase === "einrichten"}
         <h1>Willkommen!</h1>
+        {#if neuAufgesetzt}
+          <div class="erfolg">Neu aufgesetzt. Lies jetzt dein neuestes Archiv ein (Link unten) – oder lege eine neue Buchhaltung an.</div>
+        {/if}
         <div class="hinweis">Deine Buchhaltung wird mit deinem Passwort verschlüsselt und bleibt auf diesem Computer. <b>Vergisst du das Passwort, kann sie niemand wiederherstellen.</b> Deine Sicherung ist später das Archiv (ohne Passwort lesbar).</div>
         <div class="feld"><label for="n">Name der Buchhaltung</label><input id="n" bind:value={name} placeholder="z. B. Meine Selbständigkeit" /></div>
         <div class="feld"><span class="titel">Wer bucht hier?</span></div>
@@ -196,7 +211,9 @@
       {#if fehler}<div class="fehler">{fehler}</div>{/if}
       <button class="knopf" disabled={arbeitet}>{arbeitet ? "Bitte warten …" : phase === "einrichten" ? "Buchhaltung anlegen" : "Entsperren"}</button>
       {#if phase === "einrichten"}
-        <button type="button" class="link-knopf" onclick={() => { fehler = ""; einlesenStart = true; }}>Neuer Computer? Buchhaltung aus einem Archiv einlesen →</button>
+        <button type="button" class="link-knopf" class:betont={neuAufgesetzt} onclick={() => { fehler = ""; einlesenStart = true; }}>Neuer Computer oder Passwort vergessen? Buchhaltung aus einem Archiv einlesen →</button>
+      {:else}
+        <button type="button" class="link-knopf" onclick={async () => { fehler = ""; await idsLaden(); vergessenStart = true; }}>Passwort vergessen?</button>
       {/if}
     </form>
   </div>
@@ -204,6 +221,9 @@
     <ArchivEinlesen modus="erst" {appVersion} aendern={aendern}
       fertig={(o) => { einlesenStart = false; los(async () => [o]); }}
       abbrechen={() => (einlesenStart = false)} />
+  {/if}
+  {#if vergessenStart}
+    <NeuAufsetzen modus="alle" anzahl={alleIds.length} fertig={allesNeu} abbrechen={() => (vergessenStart = false)} />
   {/if}
 {:else}
   <div class="rahmen">
@@ -310,7 +330,9 @@
   {:else if dialog === "einlesen"}
     <ArchivEinlesen modus="dazu" {offen} {aktiv} {appVersion} {aendern} fertig={eingelesen} abbrechen={() => (dialog = null)} />
   {:else if dialog === "oeffnen"}
-    <GesperrteOeffnen anzahl={gesperrt} fertig={geoeffnet} abbrechen={() => (dialog = null)} />
+    <GesperrteOeffnen anzahl={gesperrt} fertig={geoeffnet} abbrechen={() => (dialog = null)} vergessen={() => (dialog = "vergessen")} />
+  {:else if dialog === "vergessen"}
+    <NeuAufsetzen modus="gesperrte" {gesperrteIds} anzahl={gesperrt} offeneNamen={offen.map((o) => o.daten.name)} fertig={gesperrteNeu} abbrechen={() => (dialog = null)} />
   {/if}
 {/if}
 
@@ -340,6 +362,8 @@
   nav button.an,.nav-knopf.an{background:var(--marke-violett-tint);color:var(--marke-violett-dunkel);font-weight:600}
   .unten{margin-top:auto;display:flex;flex-direction:column;gap:6px}
   .link-knopf{display:block;width:100%;margin-top:12px;background:none;border:0;font:inherit;font-size:var(--fs-sm);color:var(--marke-violett-dunkel);cursor:pointer;text-decoration:underline}
+  .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm);margin-bottom:12px;line-height:1.45}
+  .link-knopf.betont{font-weight:700;font-size:var(--fs-md, 1rem)}
   .archivstatus{display:block;width:100%;text-align:left;font:inherit;font-size:var(--fs-xs);line-height:1.4;border-radius:var(--radius);padding:8px;cursor:pointer;background:var(--n-flaeche-2);border:1px solid var(--n-rand);color:var(--n-text-2)}
   .archivstatus.faellig{background:var(--sig-warnung-bg);border-color:var(--sig-warnung-rand);color:var(--sig-warnung-text)}
   .archivstatus b{display:block}

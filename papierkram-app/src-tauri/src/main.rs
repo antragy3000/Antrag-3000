@@ -45,6 +45,10 @@ fn main() {
             // Prueft beim Anlegen einer weiteren Buchhaltung mit "demselben
             // Passwort", dass man sich nicht vertippt hat.
             tresor::tresor_passwort_pruefen,
+            // Passwort vergessen (seit P4c): Tresor-Dateien beiseitelegen,
+            // nie loeschen. Danach "Archiv einlesen".
+            tresor::tresor_neu_aufsetzen,
+            tresor::tresor_gesperrte_neu_aufsetzen,
             belege::beleg_schluessel_erzeugen,
             belege::beleg_ablegen,
             belege::beleg_lesen,

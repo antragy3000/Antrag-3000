@@ -104,3 +104,11 @@ export async function pdfErzeugen(dok) {
   const a = await invoke("pdf_erzeugen", { dok: JSON.stringify(dok) });
   return a instanceof Uint8Array ? a : new Uint8Array(a);
 }
+
+// ---- Neu aufsetzen (seit P4c) ----
+
+/** Passwort vergessen: ALLE Buchhaltungen beiseitelegen (nicht löschen). datum = "JJJJ-MM-TT". */
+export const neuAufsetzen = (datum) => invoke("tresor_neu_aufsetzen", { datum });
+
+/** Nur eine verschlossene Buchhaltung beiseitelegen (andere sind offen). */
+export const gesperrteNeuAufsetzen = (id, datum) => invoke("tresor_gesperrte_neu_aufsetzen", { org: id, datum });
