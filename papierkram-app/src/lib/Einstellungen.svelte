@@ -11,6 +11,9 @@
   import RechtsformWahl from "./RechtsformWahl.svelte";
   import { untrack } from "svelte";
 
+  // Protokoll-Einträge der Bank-Seite (bank.js).
+  const BANK_WAS = { bankimport: "Kontoauszug importiert", bank_verknuepft: "Kontobewegung verknüpft", bank_geloest: "Verknüpfung gelöst", anfangsbestand: "Anfangsbestand" };
+
   // aendern(fn): speichert über die Warteschlange in App.svelte.
   let { bh, appVersion, aendern } = $props();
 
@@ -196,6 +199,7 @@
               {#if p.was === "angelegt"}<td colspan="3">Buchhaltung angelegt</td>
               {:else if p.was === "konto_angelegt"}<td>Konto angelegt</td><td>–</td><td>{p.neu}</td>
               {:else if p.was === "konto_umbenannt"}<td>Konto umbenannt</td><td>{p.alt}</td><td>{p.neu}</td>
+              {:else if BANK_WAS[p.was]}<td>{BANK_WAS[p.was]}</td><td>{p.alt ?? "–"}</td><td>{p.neu ?? "–"}</td>
               {:else}<td>{FELDNAMEN[p.feld] ?? p.feld}</td><td>{lesbar(p.feld, p.alt)}</td><td>{lesbar(p.feld, p.neu)}</td>{/if}
               <td class="leise">{p.app_version}</td>
             </tr>

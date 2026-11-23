@@ -225,7 +225,7 @@ export function tabellen(bh) {
     },
   ];
 }
-const WAS = { angelegt: "angelegt", geaendert: "geändert", konto_angelegt: "Konto angelegt", konto_umbenannt: "Konto umbenannt", aus_archiv: "aus Archiv eingelesen" };
+const WAS = { angelegt: "angelegt", geaendert: "geändert", konto_angelegt: "Konto angelegt", konto_umbenannt: "Konto umbenannt", aus_archiv: "aus Archiv eingelesen", bankimport: "Kontoauszug importiert", bank_verknuepft: "Kontobewegung verknüpft", bank_geloest: "Verknüpfung gelöst", anfangsbestand: "Anfangsbestand" };
 const wert = (v) => (v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
 // ---------- index.xml ----------

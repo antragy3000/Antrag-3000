@@ -7,7 +7,13 @@
   import { RICHTUNGEN, UST_SCHLUESSEL, entwurfPruefen } from "./journal.js";
   import { centLesen, eingabeText, heute } from "./geld.js";
 
-  let { bh, start = null, knopf = "Buchen", absenden, abbrechen, weiterKnopf = false } = $props();
+  // bankzeile: Buchung zu einer Kontobewegung (Bank-Seite). Dann stehen
+  // Betrag und Konto fest – die Buchung muss das Konto genau so bewegen
+  // wie der Kontoauszug (sonst stimmt der Kontostand nie).
+  let { bh, start = null, knopf = "Buchen", absenden, abbrechen, weiterKnopf = false, bankzeile = null } = $props();
+  const bk = untrack(() => bankzeile?.konto ?? null);
+  const eingang = untrack(() => (bankzeile ? bankzeile.betrag_cent > 0 : null));
+  const erlaubt = bk ? (eingang ? ["einnahme", "umbuchung"] : ["ausgabe", "umbuchung"]) : Object.keys(RICHTUNGEN);
 
   const regel = untrack(() => bh.ust?.art === "regel");
   function anfang() {
@@ -53,7 +59,19 @@
       konto: e.konto,
       gegenkonto: e.gegenkonto,
       ust_schluessel: regel ? e.ust_schluessel : "ku",
+      // Korrektur einer Bank-Buchung bleibt "bank"; sonst von Hand.
+      herkunft: bk ? "bank" : (start?.herkunft ?? "hand"),
     };
+  }
+
+  /** Richtung wechseln. Bei einer Kontobewegung bleibt deren Konto auf der richtigen Seite. */
+  function richtungSetzen(k) {
+    e.richtung = k;
+    if (!bk) return;
+    if (k !== "umbuchung") { e.konto = bk; return; }
+    const anderes = bh.konten.find((x) => x.id === "privat" && x.id !== bk)?.id ?? bh.konten.find((x) => x.id !== bk)?.id ?? "";
+    if (eingang) { e.gegenkonto = bk; if (!e.konto || e.konto === bk) e.konto = anderes; }
+    else { e.konto = bk; if (e.gegenkonto === bk) e.gegenkonto = ""; }
   }
 
   /**
@@ -97,8 +115,8 @@
        "… und nächste" schon Getipptes für die nächste Buchung löschen. -->
   <fieldset disabled={arbeitet}>
   <div class="segment" role="radiogroup" aria-label="Art der Buchung">
-    {#each Object.entries(RICHTUNGEN) as [k, t]}
-      <button type="button" role="radio" aria-checked={e.richtung === k} class:an={e.richtung === k} onclick={() => (e.richtung = k)}>{t}</button>
+    {#each Object.entries(RICHTUNGEN).filter(([k]) => erlaubt.includes(k)) as [k, t]}
+      <button type="button" role="radio" aria-checked={e.richtung === k} class:an={e.richtung === k} onclick={() => richtungSetzen(k)}>{t}</button>
     {/each}
   </div>
   {#if e.richtung === "umbuchung"}
@@ -107,8 +125,8 @@
 
   <div class="zwei">
     <div class="feld" class:falsch={fehler.betrag_cent}><label for="b-betrag">Betrag{regel && e.richtung !== "umbuchung" ? " (brutto, mit Steuer)" : ""}</label>
-      <input id="b-betrag" bind:this={betragFeld} bind:value={e.betrag} placeholder="0,00" inputmode="decimal" autocomplete="off" />
-      {#if fehler.betrag_cent}<em>{fehler.betrag_cent}</em>{/if}</div>
+      <input id="b-betrag" bind:this={betragFeld} bind:value={e.betrag} placeholder="0,00" inputmode="decimal" autocomplete="off" readonly={Boolean(bk)} />
+      {#if fehler.betrag_cent}<em>{fehler.betrag_cent}</em>{:else if bk}<small class="hilfe">So steht es auf dem Kontoauszug.</small>{/if}</div>
     <div class="feld" class:falsch={fehler.zahlungsdatum}><label for="b-datum">Bezahlt am</label>
       <input id="b-datum" type="date" bind:value={e.zahlungsdatum} />
       {#if fehler.zahlungsdatum}<em>{fehler.zahlungsdatum}</em>{:else}<small class="hilfe">Für die Steuer zählt der Tag der Zahlung.</small>{/if}</div>
@@ -121,9 +139,9 @@
   {#if e.richtung === "umbuchung"}
     <div class="zwei">
       <div class="feld" class:falsch={fehler.konto}><label for="b-von">Von</label>
-        <select id="b-von" bind:value={e.konto}>{#each bh.konten as k}<option value={k.id}>{k.name}</option>{/each}</select></div>
+        <select id="b-von" bind:value={e.konto} disabled={Boolean(bk) && !eingang}>{#each bh.konten as k}<option value={k.id}>{k.name}</option>{/each}</select></div>
       <div class="feld" class:falsch={fehler.gegenkonto}><label for="b-nach">Nach</label>
-        <select id="b-nach" bind:value={e.gegenkonto}><option value="" disabled>bitte wählen</option>{#each bh.konten as k}<option value={k.id}>{k.name}</option>{/each}</select>
+        <select id="b-nach" bind:value={e.gegenkonto} disabled={Boolean(bk) && eingang}><option value="" disabled>bitte wählen</option>{#each bh.konten as k}<option value={k.id}>{k.name}</option>{/each}</select>
         {#if fehler.gegenkonto}<em>{fehler.gegenkonto}</em>{/if}</div>
     </div>
   {:else}
@@ -146,7 +164,7 @@
       <summary>Mehr (Konto, Rechnungsdatum)</summary>
       <div class="zwei">
         <div class="feld"><label for="b-konto">Konto</label>
-          <select id="b-konto" bind:value={e.konto}>{#each bh.konten as k}<option value={k.id}>{k.name}</option>{/each}</select></div>
+          <select id="b-konto" bind:value={e.konto} disabled={Boolean(bk)}>{#each bh.konten as k}<option value={k.id}>{k.name}</option>{/each}</select></div>
         <div class="feld" class:falsch={fehler.belegdatum}><label for="b-bdatum">Rechnungsdatum (wenn anders)</label>
           <input id="b-bdatum" type="date" bind:value={e.belegdatum} />
           {#if fehler.belegdatum}<em>{fehler.belegdatum}</em>{/if}</div>

@@ -106,6 +106,8 @@ export function normalisieren(daten) {
   d.belege ??= []; // seit P3: Liste der verschlüsselt abgelegten Belege
   d.zuordnungen ??= []; // seit P3: Protokoll Beleg <-> Buchung
   d.archive ??= []; // seit P4: Liste der erstellten Archive (wann, wohin, bis Nr.)
+  d.bankimporte ??= []; // seit P5: Zeilen aus Kontoauszügen (bank.js)
+  d.bankdateien ??= []; // seit P5: welche Auszugs-Dateien wann importiert wurden
   d.journal = journal ? [...journal] : [];
   return d;
 }

@@ -7,6 +7,7 @@
   import GesperrteOeffnen from "./lib/GesperrteOeffnen.svelte";
   import Einstellungen from "./lib/Einstellungen.svelte";
   import Buchungen from "./lib/Buchungen.svelte";
+  import Bank from "./lib/Bank.svelte";
   import Archiv from "./lib/Archiv.svelte";
   import ArchivEinlesen from "./lib/ArchivEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
@@ -177,7 +178,7 @@
   // Bereiche der Seitenleiste. Was noch nicht gebaut ist, bleibt grau.
   const NAV = [
     { id: "uebersicht", titel: "Übersicht", da: true },
-    { id: "buchungen", titel: "Buchungen", da: true }, { titel: "Bank" }, { titel: "Rechnungen" },
+    { id: "buchungen", titel: "Buchungen", da: true }, { id: "bank", titel: "Bank", da: true }, { titel: "Rechnungen" },
     { titel: "Projekte & Förderungen" }, { titel: "Übergaben" }, { titel: "Umsatzsteuer" },
     { titel: "Auswertungen" }, { titel: "KSK" }, { id: "archiv", titel: "Archiv", da: true },
   ];
@@ -276,6 +277,8 @@
           aendern={(fn) => aendern(aktiv.id, fn)}
           belegeAblegen={(dateien) => belegeAblegen(aktiv.id, dateien)}
           belegLesen={(b) => tresor.belegLesen(aktiv.id, b.id, aktiv.daten.beleg_schluessel)} />{/key}
+      {:else if seite === "bank"}
+        {#key aktiv.id}<Bank bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)} />{/key}
       {:else if seite === "archiv"}
         {#key aktiv.id}<Archiv bh={aktiv.daten} {appVersion} einlesen={() => (dialog = "einlesen")}
           aendern={(fn) => aendern(aktiv.id, fn)}
