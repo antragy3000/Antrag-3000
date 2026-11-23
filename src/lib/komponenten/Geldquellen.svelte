@@ -190,6 +190,7 @@
       </p>
     </div>
   {:else}
+    <div class="quellen-huelle">
     <table class="quellen">
       <thead>
         <tr>
@@ -240,6 +241,7 @@
         </tr>
       </tfoot>
     </table>
+    </div>
   {/if}
 
   {#if nachweisQuelle}
@@ -421,6 +423,25 @@
   .akt {
     text-align: right;
     white-space: nowrap;
+  }
+  /* Schmales Fenster (z. B. 800 px): Die drei Knöpfe stehen untereinander
+     statt nebeneinander – so passt die Tabelle ohne Querscrollen. */
+  .quellen-huelle {
+    container-type: inline-size;
+  }
+  @container (max-width: 720px) {
+    table.quellen th,
+    table.quellen td {
+      padding-left: 6px;
+      padding-right: 6px;
+    }
+    .akt {
+      width: 1%;
+    }
+    .akt button {
+      display: block;
+      margin: 0 0 2px auto;
+    }
   }
   .typ {
     display: inline-block;

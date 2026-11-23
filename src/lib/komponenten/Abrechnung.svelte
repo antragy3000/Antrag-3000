@@ -277,6 +277,7 @@
       <button class="zweit" onclick={neu}>Beleg für diesen Teil erfassen</button>
     </div>
   {:else}
+    <div class="belege-huelle">
     <table class="belege">
       <thead>
         <tr>
@@ -297,8 +298,8 @@
             <td class="num">
               {#if nummern.get(b.id)}{nummern.get(b.id)}{:else}<span class="roh-nr">#{b.nr}</span>{/if}
             </td>
-            <td>{datumText(b.datum)}</td>
-            <td>{b.empfaenger || "—"}</td>
+            <td class="datum">{datumText(b.datum)}</td>
+            <td class="empf">{b.empfaenger || "—"}</td>
             <td class="zweck">{b.zweck || "—"}</td>
             <td class="ks">
               {kostenstelleLabel(kfp, b.kostenstelle) || "—"}
@@ -308,8 +309,8 @@
               {betragFormat(belegBrutto(b))}
               {#if mwstSatz(b) > 0}<div class="mwst">inkl. {mwstSatz(b)} % MwSt</div>{/if}
             </td>
-            <td>{ZAHLUNGSARTEN[b.zahlungsart] || "—"}</td>
-            <td><span class="status s-{b.status}">{BELEG_STATUS[b.status] || b.status}</span></td>
+            <td class="zahl">{ZAHLUNGSARTEN[b.zahlungsart] || "—"}</td>
+            <td class="stat"><span class="status s-{b.status}">{BELEG_STATUS[b.status] || b.status}</span></td>
             <td class="akt">
               <button class="leise" class:aktiv={dateienOffenId === b.id} onclick={() => dateienUmschalten(b)} title="Dateien zum Beleg">
                 📎 {b.dateien?.length || 0}
@@ -330,6 +331,7 @@
         </tr>
       </tfoot>
     </table>
+    </div>
   {/if}
 
   {#if dateienBeleg}
@@ -494,8 +496,10 @@
 {/if}
 
 <style>
+  /* Breiter als die übrigen Seiten (920 px): die Belege-Tabelle braucht
+     rund 1000 px; darunter wird sie zu Karten (siehe .belege-huelle). */
   .bereich {
-    max-width: 920px;
+    max-width: 1080px;
     margin: 0 auto;
     padding: 32px 24px 64px;
   }
@@ -594,6 +598,96 @@
   .akt {
     text-align: right;
     white-space: nowrap;
+  }
+
+  /* Schmaleres Fenster (unter ~1250 px): Die Tabelle braucht mit ihren
+     neun Spalten rund 1000 px und passt nicht mehr – jede Zeile wird
+     zu einer kleinen Karte:
+       Nr.     Empfänger      Betrag
+       Datum   Zweck          Status
+               Kostenstelle   Zahlung
+                       📎 bearbeiten löschen
+     Die Breite misst der Container (nicht das Fenster), damit es auch
+     neben der Seitenleiste stimmt. */
+  .belege-huelle {
+    container-type: inline-size;
+  }
+  @container (max-width: 1000px) {
+    table.belege,
+    table.belege tbody,
+    table.belege tfoot {
+      display: block;
+    }
+    table.belege thead {
+      display: none;
+    }
+    table.belege tbody tr {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      grid-template-areas:
+        "num  empf  betrag"
+        "dat  zweck stat"
+        ".    ks    zahl"
+        "akt  akt   akt";
+      column-gap: 16px;
+      padding: 10px 2px;
+      border-bottom: 1px solid var(--flaeche-3);
+    }
+    table.belege tbody td {
+      padding: 1px 0;
+      border: 0;
+    }
+    table.belege .num {
+      grid-area: num;
+      width: auto;
+    }
+    table.belege .datum {
+      grid-area: dat;
+      color: var(--text-2);
+      font-size: 0.85rem;
+    }
+    table.belege .empf {
+      grid-area: empf;
+      font-weight: 600;
+    }
+    table.belege .zweck {
+      grid-area: zweck;
+    }
+    table.belege .ks {
+      grid-area: ks;
+      font-size: 0.85rem;
+    }
+    table.belege .betrag {
+      grid-area: betrag;
+    }
+    table.belege .stat {
+      grid-area: stat;
+      text-align: right;
+    }
+    table.belege .zahl {
+      grid-area: zahl;
+      text-align: right;
+      font-size: 0.85rem;
+      color: var(--text-2);
+    }
+    table.belege .akt {
+      grid-area: akt;
+      padding-top: 4px;
+      text-align: right;
+    }
+    table.belege tfoot tr {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 2px;
+    }
+    table.belege tfoot td {
+      padding: 0;
+      border: 0;
+    }
+    table.belege tfoot .summe-label {
+      flex: 1;
+      text-align: left;
+    }
   }
 
   .status {

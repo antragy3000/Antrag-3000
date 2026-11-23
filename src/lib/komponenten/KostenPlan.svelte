@@ -992,7 +992,7 @@
     align-items: center;
     flex-wrap: wrap;
     justify-content: flex-end;
-    flex-shrink: 0;
+    flex: 0 1 auto;
     gap: 14px;
   }
   .ok {
@@ -1005,6 +1005,15 @@
   }
   .ok.sichtbar {
     opacity: 1;
+  }
+  /* Schmales Fenster: die Gespeichert-Meldung rutscht unter die Knöpfe,
+     damit alle drei Knöpfe in einer Reihe bleiben. */
+  @media (max-width: 900px) {
+    .speichern-bereich .ok {
+      order: 1;
+      flex-basis: 100%;
+      text-align: right;
+    }
   }
   /* feste Mindestbreite verhindert das "Springen" bei "Speichert …" */
   .speichern-bereich .primaer {
@@ -1195,6 +1204,71 @@
     align-items: center;
     gap: 8px;
     margin-bottom: 8px;
+  }
+  /* Schmale Karte (z. B. 800-px-Fenster): Jede Position wird zweizeilig –
+     oben Bezeichnung und Betrag, darunter Erläuterung und Teil. In einer
+     Zeile blieben für die Textfelder nur ~50 px, man sähe kein Wort. */
+  .kategorie {
+    container: kategorie / inline-size;
+  }
+  @container kategorie (max-width: 640px) {
+    .posten {
+      display: grid;
+      /* Betrag und ✕ fest: sonst zieht ein langer Teil-Name sie breit. */
+      grid-template-columns: auto auto minmax(0, 1fr) auto 130px 28px;
+      grid-template-areas:
+        "nr pf bez ksk  betrag x"
+        ".  .  erl erl  teil   teil";
+      column-gap: 8px;
+      row-gap: 6px;
+      margin-bottom: 14px;
+    }
+    .posten .nummer {
+      grid-area: nr;
+    }
+    .posten .verschieben {
+      grid-area: pf;
+    }
+    .posten .bezeichnung,
+    .posten .quelle {
+      grid-area: bez;
+    }
+    .posten .erlaeuterung {
+      grid-area: erl;
+    }
+    .posten .baustein-wahl {
+      grid-area: teil;
+      min-width: 0;
+      width: 100%;
+    }
+    .posten .ksk-knopf {
+      grid-area: ksk;
+    }
+    .posten .betrag-feld {
+      grid-area: betrag;
+      min-width: 0;
+    }
+    .posten .betrag {
+      width: 100%;
+    }
+    .posten .entfernen {
+      grid-area: x;
+    }
+    /* Ohne KSK-Knopf: Bezeichnung so breit wie die Erläuterung darunter. */
+    .posten:not(:has(.ksk-knopf)) .bezeichnung,
+    .posten:not(:has(.ksk-knopf)) .quelle {
+      grid-column: 3 / 5;
+    }
+    /* Ohne Teil-Auswahl darf die Erläuterung die ganze zweite Zeile nutzen. */
+    .posten:not(:has(.baustein-wahl)) .erlaeuterung {
+      grid-column: 3 / -1;
+    }
+    /* Finanzierung: Geldquelle oben, eigene Bezeichnung darunter. */
+    .posten:has(.quelle) .bezeichnung {
+      grid-area: auto;
+      grid-row: 2;
+      grid-column: 3 / -1;
+    }
   }
   .bezeichnung {
     flex: 2;

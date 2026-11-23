@@ -4620,6 +4620,7 @@
   /* Betriebsart-Wähler (Einzelplatz / Team) */
   .modus-wahl {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 12px;
     margin-bottom: 16px;
@@ -4633,11 +4634,13 @@
   }
   .modus-knoepfe {
     display: inline-flex;
+    flex-shrink: 0;
     border: 2px solid var(--rand);
     border-radius: 8px;
     overflow: hidden;
   }
   .modus-knoepfe button {
+    margin: 0;
     border: none;
     background: var(--weiss);
     padding: 7px 16px;
@@ -5292,8 +5295,11 @@
     flex: 1 1 0;
     min-width: 0;
   }
+  /* Gleicher Innenabstand wie die Stammdaten links – sonst kleben die
+     Karten an der Trennlinie und am Fensterrand. */
   .konto-rechts {
     border-left: 1px solid var(--rand-2);
+    padding: 32px 24px 64px;
   }
   @media (max-width: 900px) {
     .konto-seite {
