@@ -56,7 +56,7 @@ Passwort doch wieder einfällt). Zur Bestätigung tippst du `NEU AUFSETZEN`.
 ---
 
 ## Projekte
-Oben links wählst du dein **Projekt**. Alles (Merkliste, Status, Formular,
+Oben links in der Kopfleiste wählst du dein **Projekt**. Alles (Anträge, Status, Formular,
 Kostenplan, Fristen) gehört immer zu einem Projekt – so kannst du an mehreren
 Vorhaben gleichzeitig arbeiten.
 
@@ -90,16 +90,30 @@ Die **Stammdaten** (siehe unten) gelten projektübergreifend – dein Name
 
 ---
 
-## Bereiche (Navigation oben)
+## Bereiche (Seitenleiste links)
+Links steht die **Seitenleiste** mit allen Bereichen:
+- **Übersicht**
+- **Beantragen:** Förderungen finden · Anträge · Fristen
+- **Projekt:** Projekttext & Dateien · Kostenplan
+- **Abrechnung:** Belege · Kostenstellen · Geldquellen · Zuteilung · Sachbericht
+  (immer sichtbar – ein Projekt steckt oft in Anträgen und Abrechnung zugleich)
+- **unten:** Stammdaten & Team, **Sicherung** (mit Datum der letzten Sicherung),
+  Version und **Update suchen**
+
+Oben in der **Kopfleiste**: Organisation › Projekt, rechts Verbindungspunkt und
+**Sperren**. Die frühere „Merkliste" heißt jetzt **„Anträge"**; der Umschalter
+„Antrag | Abrechnung" ist weggefallen.
 
 ### Alle Förderungen
+(„Förderungen finden" → oben „Alle Förderungen")
 Übersicht aller Förderungen aus der Datenbank als Karten. Suchfeld für Name,
 Geber, Land oder Sparte. Klick auf eine Karte zeigt die Details
 (Voraussetzungen, Sparten, Frist, übliche Unterlagen) und einen Knopf, um die
 Webseite des Fördergebers im Browser zu öffnen. Mit dem **☆-Stern** setzt du
-eine Förderung auf die Merkliste.
+eine Förderung – sie steht dann unter „Anträge".
 
 ### Passende für mich (Matching)
+(„Förderungen finden" → oben „Passende für mich")
 Ein kurzer **Fragebogen** (8 Fragen: Wohnsitz, Projektort, wer beantragt,
 Student:in, Sparten, Projektart, Budget, Zeitpunkt). Danach siehst du:
 - **Passende Förderungen** – sortiert nach Passung (in %), mit Hinweis, was
@@ -109,37 +123,37 @@ Student:in, Sparten, Projektart, Budget, Zeitpunkt). Danach siehst du:
 Mit „Fragebogen ändern" kannst du die Antworten anpassen. Deine Antworten
 (inkl. Budget) liegen verschlüsselt im Tresor.
 
-### Merkliste
-Listenansicht der Förderungen, die du verfolgst – pro Projekt. Jede Zeile
+### Anträge (deine gemerkten Förderungen)
+Listenansicht der Förderungen, die du gemerkt hast – pro Projekt. Jede Zeile
 zeigt Land, Name, Geber, Förderhöhe, Sparten, Frist, den **Antrag-Status**
 (farbiges Etikett) und die **benötigten Dokumente mit Status**.
 
-- **★-Stern**: von der Merkliste entfernen.
+- **★-Stern**: aus deinen Anträgen entfernen.
 - **✉-Knopf** (unter dem Stern): E-Mail an die hinterlegte Kontaktperson.
   Ausgegraut, solange keine E-Mail-Adresse erfasst ist.
 - **Alle Fristen** (offizielle + eigene) stehen rechts auf Höhe der
   Sparten-Tags; ab zwei Wochen vor Ablauf werden sie **rot**. Darunter die
   **Kontaktperson**.
-- **Klick auf eine Zeile**: Detailansicht mit Status und Checkliste (siehe
-  „Status" unten).
+- **Klick auf eine Zeile**: öffnet den Antrag als eigene Seite (siehe
+  „Die Antrags-Seite" unten). „← Alle Anträge" führt zurück zur Liste.
 - **📁 Projektordner öffnen**: legt den Projektordner an und öffnet ihn.
 - **+ Eigene Förderung**: selbst recherchierte Förderung erfassen (Name,
   Geber, Land, Webseite, Förderhöhe, Frist oder „laufend", Beschreibung und
-  schon hier die **benötigten Dokumente**). Sie kommt direkt auf die
-  Merkliste. Entfernst du sie wieder, wird sie ganz gelöscht.
+  schon hier die **benötigten Dokumente**). Sie steht dann direkt unter
+  „Anträge". Entfernst du sie wieder, wird sie ganz gelöscht.
 
 ### Fristen (Kalender)
 Alle Einreichfristen deiner gemerkten Förderungen, nach Datum sortiert, mit
 Datumsblock und Countdown („noch X Tage", „morgen", „heute!"). Ampelfarben:
 rot ≤ 14 Tage, gelb ≤ 30 Tage, sonst grün. Gruppen: anstehend, „laufend /
 ohne feste Frist", bereits vergangen. Klick auf eine Förder-Zeile öffnet die
-Detailansicht.
+Antrags-Seite.
 
 - **+ Interne Frist**: eigener Termin ohne Förderung (z. B. „Teamabgabe
   Entwurf") mit Datum und Titel. Erscheint mit „📌 Intern" einsortiert
   zwischen den Förder-Fristen, per ✕ wieder löschbar.
 
-### Formular (Sammel-Formular)
+### Projekttext & Dateien (Sammel-Formular)
 Die typischen Antragsfragen, **einmal pro Projekt** beantwortet
 (Projekttitel, Kurz-/Langbeschreibung, Ziele/Zielgruppe, Zeitraum, Ort,
 Beteiligte/Mitwirkende/Partner*innen).
@@ -162,7 +176,7 @@ Fehlbedarf / Überschuss).
   `× · x à` gelten als „mal", `:` als „geteilt", dazu `+ −` und Klammern.
   Die Begründung („pro Woche" …) gehört in die Spalte „Erläuterung".
 - **Finanzierung**: jede Position ist entweder „Eigene Drittmittel /
-  Einnahmen" (frei) oder eine **Förderung aus deiner Merkliste** (per
+  Einnahmen" (frei) oder eine **Förderung aus deinen Anträgen** (per
   Auswahl) – so verknüpfst du Geldquellen mit deinen Anträgen.
 - **Reihenfolge ändern**: mit den ▲▼-Pfeilen verschiebst du Positionen
   innerhalb einer Kategorie und Kategorien innerhalb der Seite.
@@ -188,27 +202,44 @@ wird rechnerisch geprüft (Tippfehler-Hinweis, blockiert aber nicht). Mit
 
 ---
 
-## Status verfolgen (in der Detailansicht einer gemerkten Förderung)
-- **Antrag-Status** der Förderung: in Bearbeitung / abgeschickt / Zusage
-  erhalten / Absage erhalten / muss nachgebessert werden / anderer Status
-  (frei beschriftbar).
-- **Benötigte Dokumente** (Checkliste): jeder Punkt mit eigenem Status
+## Die Antrags-Seite (ein gemerkter Antrag)
+Klick auf einen Antrag unter „Anträge" (oder auf einen Punkt in „Als Nächstes"
+bzw. unter „Fristen") öffnet seine Seite.
+
+- **Status-Leiste** oben: in Bearbeitung → abgeschickt → Entscheidung (Zusage /
+  Absage rot / muss nachgebessert werden gelb). Geändert wird über
+  **„Status ändern ▾"** – dort auch „anderer Status (frei beschriften)", dann
+  erscheint ein Textfeld. Nur der aktuelle Stand, keine Verlaufshistorie.
+- **Was fehlt noch?** (gelb): offene Unterlagen, fertige Unterlagen ohne Datei,
+  „muss angefragt werden", nächste Frist, Kostenplan fehlt oder geht nicht auf –
+  jeweils mit Link an die passende Stelle. Ist nichts offen: grün **„Alles
+  beisammen"**. Dieselben Regeln wie „Als Nächstes" auf der Übersicht.
+- **Unterlagen** (Checkliste): jeder Punkt mit eigenem Status
   (noch nicht bearbeitet / muss angefragt werden / angefragt, warte auf
   Antwort / alle Infos zusammen / in Bearbeitung / abgeschlossen / anderer
   Status). Punkte hinzufügen/entfernen. Erledigte sind durchgestrichen.
-- **Dokument hochladen** (Knopf unter dem Status jedes Punkts): wähle die
-  zugehörige Datei (**PDF, JPG oder PNG**). Sie wird einheitlich umbenannt zu
-  `[Dokumentart]_Antrag_[Projektname]` und in `[Projekt]/[Förderer]/Dateien/`
-  abgelegt. **„ersetzen"** lädt eine neue Datei (überschreibt die alte),
-  **„✕"** löst nur die Verknüpfung in der App (die Datei selbst bleibt im
-  Ordner). Diese Dokumente kommen später ins Antrags-PDF.
-- **Kontakt zum Förderer**: Ansprechpartner:in, E-Mail, Telefon und Notiz –
-  direkt hier (aus der Merkliste) pflegbar.
-- **Offizielle Einreichfrist**: aus der Datenbank vorbefüllt, aber hier
-  korrigierbar (falls etwas falsch übernommen wurde).
-- **Eigene Fristen**: zusätzliche, frei **benannte** Termine zu dieser
-  Förderung (z. B. interne Abgaben); erscheinen auch im Fristen-Bereich.
-Es wird immer nur der aktuelle Stand gezeigt (keine Verlaufshistorie).
+  **Datei hochladen** (Knopf unter dem Status jedes Punkts): **PDF, JPG oder
+  PNG**. Sie wird umbenannt zu `[Dokumentart]_Antrag_[Projektname]` und in
+  `[Projekt]/[Förderer]/Dateien/` abgelegt. **„ersetzen"** lädt eine neue Datei,
+  **„✕"** löst nur die Verknüpfung (die Datei bleibt im Ordner).
+- **Geld**: beantragter Betrag, Kosten, Anteil (rot über dem Höchstanteil des
+  Förderers), ob der Kostenplan aufgeht. Nur Anzeige – geändert wird im
+  Kostenplan („Im Kostenplan ändern"). Hat das Projekt Teile: „nur einzelne
+  Teile?" wählt, welche Teile der Antrag abdeckt.
+- **Arbeitsdokumente für diesen Antrag**: Links zu gemeinsam geschriebenen Texten.
+- **Einreichen**: Antrags-PDF (siehe unten), per Mail oder Online-Formular.
+  Nach dem Speichern fragt die App „Hast du den Antrag damit eingereicht?" –
+  **„Als abgeschickt markieren"** setzt den Status.
+- Rechts (im schmalen Fenster darunter): **Fristen** (offizielle Einreichfrist,
+  vorbefüllt und korrigierbar; eigene, benannte Fristen), **Kontakt**
+  (Ansprechpartner:in, E-Mail, Telefon, Notiz – die Notiz bleibt lokal) und
+  zugeklappt **Über die Förderung** (Beschreibung, Voraussetzungen, Kontakt laut
+  Förderer; nach einem Datenbank-Update aufgeklappt mit NEU-Marken).
+- **Nach einer Zusage**: grüne Karte mit bewilligtem Betrag, zugeordneten Belegen
+  und Nachweis-Frist, Knöpfe „Zur Abrechnung" und „Sachbericht schreiben".
+  Nach Zusage oder Absage ist „Einreichen" ausgeblendet.
+- **★ Entfernen** fragt nach. Selbst eingetragene Förderungen werden dabei ganz
+  gelöscht, andere behalten ihre Angaben für ein späteres erneutes Merken.
 
 ## Ordner und Dateien
 Pro Projekt verwaltet die App Ordner unter
@@ -223,9 +254,8 @@ Pro Projekt verwaltet die App Ordner unter
 - Das fertige **Antrags-PDF** (siehe unten) liegt als
   `Antrag_[Projekt]_[Förderer].pdf` im jeweiligen Förderer-Ordner.
 
-## Antrags-PDF (in der Detailansicht einer gemerkten Förderung)
-Ganz unten unter den benötigten Dokumenten erstellt **„📄 Antrags-PDF
-erstellen"** eine fertige PDF, die alles zusammenfügt:
+## Antrags-PDF (Antrags-Seite, Abschnitt „Einreichen")
+**„📄 Antrags-PDF erstellen"** eine fertige PDF, die alles zusammenfügt:
 1. **Stammblatt** (deine Stammdaten),
 2. **Daten aus dem Formular**,
 3. **Kostenfinanzplan** (auf diese Förderung zugeschnitten: andere Mittel
@@ -258,7 +288,9 @@ bei Bedarf je Geldquelle an („Für diesen Förderer anpassen"). Ohne eigenen T
 erscheint im Verwendungsnachweis die Vorlage. Mehr dazu: Handbuch, Kapitel 23.
 
 ## Sicherung (Backup)
-Oben rechts **🛡 Sicherung**:
+Unten in der Seitenleiste **Sicherung**. Dort steht auch, wann du zuletzt
+gesichert hast. Ab **30 Tagen** (oder ohne jede Sicherung) wird der Eintrag gelb,
+und die Übersicht zeigt einen Hinweis mit „Jetzt sichern".
 - **Sicherung erstellen**: speichert eine verschlüsselte Sicherung an einem Ort
   deiner Wahl (USB-Stick, Cloud-Ordner …). Sie ist nur mit deinem Passwort
   lesbar – mach das regelmäßig. Mit **„Auch meine Dateien sichern"** (Standard)

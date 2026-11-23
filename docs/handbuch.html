@@ -209,6 +209,23 @@
   .faq dt { font-weight: 700; margin-top: 12px; }
   .faq dd { margin: 2px 0 0; color: #44546f; }
 
+  /* Seitenleiste (Kap. 7) */
+  .leiste-m { display: flex; gap: 10px; }
+  .leiste-m .nav { flex: 0 0 158px; background: #f7f8f9; border-radius: 9px; padding: 8px 6px; font-size: 8.5pt; }
+  .leiste-m .nav .gr { font-size: 7pt; font-weight: 700; color: #8590a2; letter-spacing: .04em; text-transform: uppercase; margin: 8px 6px 2px; }
+  .leiste-m .nav .it { padding: 3px 7px; border-radius: 6px; color: #44546f; display: flex; justify-content: space-between; }
+  .leiste-m .nav .it.akt { background: #d6f0ee; color: #1f6f69; font-weight: 600; }
+  .leiste-m .nav .sich { margin-top: 10px; padding: 5px 7px; border-radius: 6px; background: #fff7d6; color: #7f5f01; }
+  .leiste-m .inhalt { flex: 1; }
+  /* Antrags-Seite (Kap. 11) */
+  .weg-m { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #e4e7ec; border-radius: 9px; padding: 6px 10px; font-size: 8.5pt; margin-bottom: 8px; }
+  .weg-m .s { color: #8590a2; }
+  .weg-m .s.f { color: #44546f; }
+  .weg-m .s.j { color: #1f6f69; font-weight: 700; }
+  .weg-m .lin { width: 14px; height: 2px; background: #dfe1e6; }
+  .fehlt-m { background: #fffbeb; border: 1px solid #f5d98a; border-radius: 9px; padding: 9px 12px; font-size: 8.5pt; margin-bottom: 8px; }
+  .gut-m { background: #dcfff1; border: 1px solid #7ee2b8; border-radius: 9px; padding: 9px 12px; font-size: 8.5pt; margin-bottom: 8px; }
+  .lnk { color: #1f6f69; text-decoration: underline; }
   .pfad { font-family: "Consolas","Courier New",monospace; font-size: 8.5pt; background:#f1f2f4; padding:1px 5px; border-radius:4px; word-break: break-all; }
   .ende { text-align:center; color:#8590a2; font-size:9pt; margin-top:26px; }
 </style>
@@ -246,29 +263,29 @@
     <li><span class="nr">5</span><span class="t">Projekte verwalten</span><span class="pg" data-ch="5">11</span></li>
     <li><span class="nr">6</span><span class="t">Organisationen</span><span class="pg" data-ch="6">14</span></li>
     <li><span class="nr">7</span><span class="t">Die Bereiche im Überblick</span><span class="pg" data-ch="7">17</span></li>
-    <li><span class="nr">8</span><span class="t">Alle Förderungen</span><span class="pg" data-ch="8">18</span></li>
-    <li><span class="nr">9</span><span class="t">Passende für mich (Matching)</span><span class="pg" data-ch="9">19</span></li>
-    <li><span class="nr">10</span><span class="t">Merkliste</span><span class="pg" data-ch="10">20</span></li>
-    <li><span class="nr">11</span><span class="t">Detailansicht: Status, Kontakt &amp; Fristen</span><span class="pg" data-ch="11">21</span></li>
-    <li><span class="nr">12</span><span class="t">Benötigte Dokumente &amp; Hochladen</span><span class="pg" data-ch="12">23</span></li>
-    <li><span class="nr">13</span><span class="t">Antrags-PDF erstellen</span><span class="pg" data-ch="13">24</span></li>
-    <li><span class="nr">14</span><span class="t">Per Mail senden</span><span class="pg" data-ch="14">26</span></li>
-    <li><span class="nr">15</span><span class="t">Fristen (Kalender)</span><span class="pg" data-ch="15">27</span></li>
-    <li><span class="nr">16</span><span class="t">Dateien: Formular, Word &amp; Zusammenarbeit</span><span class="pg" data-ch="16">28</span></li>
-    <li><span class="nr">17</span><span class="t">Kostenplan (Kostenfinanzplan)</span><span class="pg" data-ch="17">33</span></li>
-    <li><span class="nr">18</span><span class="t">Stammdaten</span><span class="pg" data-ch="18">36</span></li>
-    <li><span class="nr">19</span><span class="t">Ordner und Dateien auf dem Computer</span><span class="pg" data-ch="19">37</span></li>
-    <li><span class="nr">20</span><span class="t">Sicherung &amp; Umzug auf einen neuen Computer</span><span class="pg" data-ch="20">38</span></li>
-    <li><span class="nr">21</span><span class="t">Förder-Datenbank aktuell halten</span><span class="pg" data-ch="21">41</span></li>
-    <li><span class="nr">22</span><span class="t">App-Updates</span><span class="pg" data-ch="22">42</span></li>
-    <li><span class="nr">23</span><span class="t">Abrechnung (Verwendungsnachweis)</span><span class="pg" data-ch="23">43</span></li>
-    <li><span class="nr">24</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="24">47</span></li>
+    <li><span class="nr">8</span><span class="t">Alle Förderungen</span><span class="pg" data-ch="8">19</span></li>
+    <li><span class="nr">9</span><span class="t">Passende für mich (Matching)</span><span class="pg" data-ch="9">20</span></li>
+    <li><span class="nr">10</span><span class="t">Anträge (deine gemerkten Förderungen)</span><span class="pg" data-ch="10">21</span></li>
+    <li><span class="nr">11</span><span class="t">Die Antrags-Seite</span><span class="pg" data-ch="11">22</span></li>
+    <li><span class="nr">12</span><span class="t">Benötigte Dokumente &amp; Hochladen</span><span class="pg" data-ch="12">25</span></li>
+    <li><span class="nr">13</span><span class="t">Antrags-PDF erstellen</span><span class="pg" data-ch="13">26</span></li>
+    <li><span class="nr">14</span><span class="t">Per Mail senden</span><span class="pg" data-ch="14">28</span></li>
+    <li><span class="nr">15</span><span class="t">Fristen (Kalender)</span><span class="pg" data-ch="15">29</span></li>
+    <li><span class="nr">16</span><span class="t">Dateien: Formular, Word &amp; Zusammenarbeit</span><span class="pg" data-ch="16">30</span></li>
+    <li><span class="nr">17</span><span class="t">Kostenplan (Kostenfinanzplan)</span><span class="pg" data-ch="17">35</span></li>
+    <li><span class="nr">18</span><span class="t">Stammdaten</span><span class="pg" data-ch="18">38</span></li>
+    <li><span class="nr">19</span><span class="t">Ordner und Dateien auf dem Computer</span><span class="pg" data-ch="19">39</span></li>
+    <li><span class="nr">20</span><span class="t">Sicherung &amp; Umzug auf einen neuen Computer</span><span class="pg" data-ch="20">40</span></li>
+    <li><span class="nr">21</span><span class="t">Förder-Datenbank aktuell halten</span><span class="pg" data-ch="21">43</span></li>
+    <li><span class="nr">22</span><span class="t">App-Updates</span><span class="pg" data-ch="22">44</span></li>
+    <li><span class="nr">23</span><span class="t">Abrechnung (Verwendungsnachweis)</span><span class="pg" data-ch="23">45</span></li>
+    <li><span class="nr">24</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="24">48</span></li>
     <li class="teil">Teil B · Im Team arbeiten</li>
-    <li><span class="nr">25</span><span class="t">Team &amp; Server (Einzelplatz oder Team)</span><span class="pg" data-ch="25">50</span></li>
-    <li><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">56</span></li>
-    <li><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">57</span></li>
+    <li><span class="nr">25</span><span class="t">Team &amp; Server (Einzelplatz oder Team)</span><span class="pg" data-ch="25">51</span></li>
+    <li><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">57</span></li>
+    <li><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">58</span></li>
     <li class="teil">Anhang</li>
-    <li><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">59</span></li>
+    <li><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">60</span></li>
   </ol>
 </section>
 
@@ -319,7 +336,7 @@
   <strong>recherchieren, zu verwalten und vorzubereiten</strong>.</p>
 
   <p>Die App begleitet dich von der Suche nach passenden Förderungen über die
-  Merkliste, den Status deiner Anträge, Fristen und den Kostenfinanzplan bis
+  gemerkten Förderungen, den Status deiner Anträge, Fristen und den Kostenfinanzplan bis
   zum fertigen, einreichfertigen <strong>Antrags-PDF</strong>. Deine
   <strong>sensiblen Daten bleiben dabei offline</strong> auf deinem Windows-Computer
   – ohne Konto, ohne Cloud-Zwang. Für App- und Datenbank-Updates kontaktiert die App
@@ -330,7 +347,7 @@
   <h3>Der typische Ablauf</h3>
   <div class="struktur">
     <div class="stp"><span class="num">1</span><div><b>Förderung finden</b> – in „Alle Förderungen" stöbern oder den Fragebogen „Passende für mich" ausfüllen.</div></div>
-    <div class="stp"><span class="num">2</span><div><b>Merken</b> – interessante Förderungen mit dem Stern auf die Merkliste setzen.</div></div>
+    <div class="stp"><span class="num">2</span><div><b>Merken</b> – interessante Förderungen mit dem Stern merken – sie stehen dann unter „Anträge".</div></div>
     <div class="stp"><span class="num">3</span><div><b>Vorbereiten</b> – Formular, Kostenplan und Stammdaten ausfüllen; Status und Fristen pflegen.</div></div>
     <div class="stp"><span class="num">4</span><div><b>Unterlagen sammeln</b> – benötigte Dokumente abhaken und hochladen.</div></div>
     <div class="stp"><span class="num">5</span><div><b>Einreichen</b> – das fertige Antrags-PDF erzeugen und per Mail versenden.</div></div>
@@ -416,7 +433,7 @@
         </div>
         <div style="border:1px solid #dfe1e6;border-radius:7px;padding:7px 10px;margin-top:6px">
           <b>○ Nur auf Knopfdruck</b>
-          <div class="geber" style="font-size:8.5pt">Die App verbindet sich nur, wenn du „⬆ Update" oder „Förder-Datenbank aktualisieren" drückst. Schau dann ab und zu selbst nach Updates.</div>
+          <div class="geber" style="font-size:8.5pt">Die App verbindet sich nur, wenn du „Update suchen" oder „Förder-Datenbank aktualisieren" drückst. Schau dann ab und zu selbst nach Updates.</div>
         </div>
       </div>
     </div>
@@ -617,7 +634,7 @@
           <span style="color:#8590a2">›</span>
           <span class="pill sel">Klangraum Festival&nbsp;▾</span>
         </div>
-        <div class="grp"><span class="leise">🛡 Sicherung</span><span class="leise">⬆ Update</span><span class="leise">Sperren</span></div>
+        <div class="grp"><span class="leise">● Online</span><span class="pill">Sperren</span></div>
       </div>
     </div>
     <figcaption><b>Abb. 5.1</b> – Oben links der Projekt-Knopf (davor der Organisations-Knopf,
@@ -640,7 +657,7 @@
     (siehe unten).</li>
     <li><strong>🗑</strong> in der Zeile: <strong>genau dieses</strong> Projekt endgültig
     löschen (mit Rückfrage). Dabei verschwinden alle Angaben des Projekts aus dem Tresor
-    (Merkliste, Anträge, Kostenplan, Abrechnung). Der Ordner
+    (gemerkte Förderungen und Anträge, Kostenplan, Abrechnung). Der Ordner
     <span class="pfad">Dokumente\Antrag 3000\[Organisation]\[Projekt]</span> mit deinen Dateien und Belegen
     <strong>bleibt stehen</strong> – lösch ihn bei Bedarf von Hand, denk aber vorher an die
     Aufbewahrung der Belege.</li>
@@ -668,12 +685,12 @@
   <p>Machst du ein Projekt immer wieder – etwa jedes Jahr ein Festival –, legst du
   für jedes Mal eine eigene <strong>Ausgabe</strong> an: „Klangraum 2026",
   „Klangraum 2027" … Jede Ausgabe ist ein vollständiges Projekt mit eigener
-  Merkliste, eigenem Kostenplan, eigenen Belegen und eigenem Ordner. Im Menü stehen
+  eigenen Anträgen, eigenem Kostenplan, eigenen Belegen und eigenem Ordner. Im Menü stehen
   die Ausgaben gemeinsam unter einer <strong>Projektgruppe</strong>
   (<strong>📚 Klangraum Festival</strong>).</p>
   <div class="struktur">
     <div class="stp"><span class="num">1</span><div><b>„+ nächste Ausgabe"</b> im Menü öffnet einen Dialog. Der Name wird vorgeschlagen (z.&nbsp;B. aus 2026 wird 2027); Vorlage ist die aktive bzw. die letzte Ausgabe der Gruppe.</div></div>
-    <div class="stp"><span class="num">2</span><div><b>Wählen, was mitkommt:</b> die Texte aus dem Sammel-Formular (ohne Zeitraum), die Kostenplan-Struktur (wahlweise mit Beträgen) und die Merkliste mit Kontakten und Checklisten – deren Status beginnen neu.</div></div>
+    <div class="stp"><span class="num">2</span><div><b>Wählen, was mitkommt:</b> die Texte aus dem Sammel-Formular (ohne Zeitraum), die Kostenplan-Struktur (wahlweise mit Beträgen) und die gemerkten Förderungen („Anträge") mit Kontakten und Checklisten – deren Status beginnen neu.</div></div>
     <div class="stp"><span class="num">3</span><div><b>Nie übernommen</b> werden Belege, Geldquellen, Sachbericht, hochgeladene Dateien, eigene und interne Fristen sowie Links zu Arbeitsdokumenten. Die vorige Ausgabe bleibt unverändert; auf Wunsch wird sie gleich archiviert.</div></div>
   </div>
   <p>Hat das Projekt noch keine Gruppe, fragt der Dialog nach einem Namen für eine
@@ -681,7 +698,7 @@
   im Bearbeiten-Dialog (✏️) unter <strong>Projektgruppe</strong> ein. Am Gruppenkopf
   im Menü kannst du die Gruppe umbenennen (✏️) oder auflösen (✕) – die Projekte
   bleiben dann erhalten, nur ohne Gruppe.</p>
-  <div class="tipp">In der Merkliste einer neuen Ausgabe steht bei jeder Förderung, wie
+  <div class="tipp">Unter „Anträge" einer neuen Ausgabe steht bei jeder Förderung, wie
   es beim letzten Mal lief – z.&nbsp;B. <em>„↩ Klangraum 2026: Zusage erhalten"</em>.</div>
 
   <h3>Teile eines Projekts</h3>
@@ -709,7 +726,7 @@
   diesem Teil gehört:</p>
   <table class="kfp">
     <tr><th>Bereich</th><th>Bei gewähltem Teil</th></tr>
-    <tr><td>Merkliste</td><td>nur Förderungen, deren Antrag diesen Teil abdeckt</td></tr>
+    <tr><td>Anträge</td><td>nur Förderungen, deren Antrag diesen Teil abdeckt</td></tr>
     <tr><td>Dateien (Sammel-Formular)</td><td>nur die Texte dieses Teils; die Projekttexte sind zugeklappt</td></tr>
     <tr><td>Kostenplan</td><td>nur die Positionen dieses Teils</td></tr>
     <tr><td>Belege, Kostenstellen</td><td>nur Belege und Kostenstellen dieses Teils</td></tr>
@@ -725,7 +742,7 @@
   ihre Ausgaben auf einen Blick – auch die archivierten (grau):</p>
   <ul>
     <li><strong>Zahlen je Ausgabe:</strong> <em>Kosten</em> (Summe des Kostenplans),
-    <em>Beantragt</em> (alle Anträge auf der Merkliste, auch noch offene; bei einem
+    <em>Beantragt</em> (alle gemerkten Anträge, auch noch offene; bei einem
     Teil-Antrag nur sein Anteil), <em>Bewilligt</em> (nur Anträge mit „Zusage erhalten";
     steht der Förderer schon als Geldquelle in der Abrechnung, gilt deren Soll),
     <em>Abgerechnet</em> (in der Zuteilung Belegen zugeordnet, nur bei Förderern) und
@@ -734,7 +751,7 @@
     Ausgabe – oder „nicht beantragt".</li>
   </ul>
   <p>Die Gruppen-Übersicht ist <strong>nur zum Ansehen</strong>: Solange eine Gruppe
-  gewählt ist, sind die Reiter einer einzelnen Ausgabe ausgegraut. Ein Klick auf den
+  gewählt ist, sind die Bereiche einer einzelnen Ausgabe in der Seitenleiste ausgegraut. Ein Klick auf den
   Namen einer Ausgabe öffnet sie zum Bearbeiten. Die Zahlen werden nur auf deinem
   Gerät berechnet und nicht mit dem Team geteilt.</p>
 
@@ -747,7 +764,7 @@
   (↩︎ bzw. der Knopf im Banner) zurück in die Hauptliste.</p>
 
   <div class="merke">Die <strong>Stammdaten</strong> (dein Name, Adresse, Bank …)
-  gelten für alle Projekte einer Organisation (Kap. 6) – die musst du nur einmal eingeben. Merkliste,
+  gelten für alle Projekte einer Organisation (Kap. 6) – die musst du nur einmal eingeben. Anträge,
   Status, Formular, Kostenplan und Fristen gehören dagegen je zum Projekt.</div>
   <p>Ist noch kein Projekt vorhanden, fordert die App dich auf, eines zu erstellen.</p>
 </section>
@@ -768,7 +785,7 @@
           <span style="color:#8590a2">›</span>
           <span class="pill">Klangraum Festival&nbsp;▾</span>
         </div>
-        <div class="grp"><span class="leise">🛡 Sicherung</span><span class="leise">Sperren</span></div>
+        <div class="grp"><span class="leise">● Online</span><span class="pill">Sperren</span></div>
       </div>
       <div class="karte" style="max-width:290px;margin-top:6px;padding:10px 12px;font-size:9pt;line-height:1.9">
         <div style="font-size:7.5pt;font-weight:700;color:#5e6c84;letter-spacing:.06em">ORGANISATIONEN</div>
@@ -891,7 +908,7 @@
   <div class="tipp"><strong>Antrag 3000 ganz neu installiert?</strong> Richte die App zuerst
   ein (Passwort festlegen, Kap. 3). Danach fügst du die Datei über das Organisations-Menü
   hinzu. Nicht verwechseln: Eine <strong>Sicherung</strong> (<code>.a3ksicherung</code>) spielst
-  du über 🛡 Sicherung ein, eine <strong>weitergegebene Organisation</strong>
+  du über <strong>Sicherung</strong> (unten in der Seitenleiste) ein, eine <strong>weitergegebene Organisation</strong>
   (<code>.a3korganisation</code>) über das Organisations-Menü. Erwischst du den falschen Weg,
   sagt dir die App, wohin die Datei gehört.</div>
 
@@ -908,27 +925,46 @@
 <!-- ===== 7 ===== -->
 <section class="chapter">
   <h2><span class="kn">7</span>Die Bereiche im Überblick</h2>
-  <p class="lead">Über die Navigationsleiste oben erreichst du alle Bereiche.
-  Ganz links steht die <strong>Übersicht</strong>, danach folgen drei Blöcke.</p>
+  <p class="lead">Links steht die <strong>Seitenleiste</strong> mit allen Bereichen,
+  oben die <strong>Kopfleiste</strong> mit Organisation und Projekt.</p>
 
   <figure>
     <div class="screen">
       <div class="appbar">
-        <div class="navm">
-          <span class="akt">Übersicht</span>
-          <span class="sep"></span>
-          <span>Förderungen</span>
-          <span class="sep"></span>
-          <span>Merkliste&nbsp;(3)</span>
-          <span>Fristen</span>
-          <span>Dateien</span>
-          <span>Kostenplan</span>
-          <span class="sep"></span>
-          <span>Stammdaten &amp; Team</span>
+        <div class="grp">
+          <span class="logo">Antrag 3000</span>
+          <span class="pill">Ich privat&nbsp;▾</span>
+          <span style="color:#8590a2">›</span>
+          <span class="pill">Klangraum Festival&nbsp;▾</span>
         </div>
+        <div class="grp"><span class="leise">● Online</span><span class="pill">Sperren</span></div>
+      </div>
+      <div class="leiste-m">
+        <div class="nav">
+          <div class="it">Übersicht</div>
+          <div class="gr">Beantragen</div>
+          <div class="it">Förderungen finden</div>
+          <div class="it akt">Anträge <span>3</span></div>
+          <div class="it">Fristen</div>
+          <div class="gr">Projekt</div>
+          <div class="it">Projekttext &amp; Dateien</div>
+          <div class="it">Kostenplan</div>
+          <div class="gr">Abrechnung</div>
+          <div class="it">Belege <span>2</span></div>
+          <div class="it">Kostenstellen</div>
+          <div class="it">Geldquellen</div>
+          <div class="it">Zuteilung</div>
+          <div class="it">Sachbericht</div>
+          <div style="border-top:1px solid #e4e7ec;margin:8px 4px"></div>
+          <div class="it">Stammdaten &amp; Team</div>
+          <div class="sich"><b>Sicherung</b><br><span style="font-size:7.5pt">zuletzt vor 42 Tagen</span></div>
+          <div style="font-size:7.5pt;color:#8590a2;margin:6px 7px 0">Version 0.6.0 · <u>Update suchen</u></div>
+        </div>
+        <div class="inhalt karte" style="font-size:8.5pt;color:#8590a2">Hier erscheint der gewählte Bereich.</div>
       </div>
     </div>
-    <figcaption><b>Abb. 7.1</b> – Die Navigation. Der aktive Bereich ist blau hinterlegt.</figcaption>
+    <figcaption><b>Abb. 7.1</b> – Kopfleiste und Seitenleiste. Der aktive Bereich ist farbig hinterlegt.
+    Die gelbe Sicherung erinnert daran, dass die letzte Sicherung über 30 Tage her ist.</figcaption>
   </figure>
 
   <ul>
@@ -936,18 +972,27 @@
     <em>Als Nächstes</em> nennt das Dringendste, der <em>Kalender</em> zeigt alle Termine des Projekts
     als Monat. Dazu kommen <em>Meine Anträge</em> und, sobald es Belege oder Geldquellen gibt,
     <em>Abrechnung</em>. Klick auf einen Tag: seine Termine sehen oder eine interne Frist anlegen.</li>
-    <li><strong>Block 1 – Finden:</strong> „Förderungen" – ein Reiter mit einem
-    Umschalter oben zwischen <em>Alle Förderungen</em> und <em>Passende für mich</em>
-    (Details in Kap. 8 und 9).</li>
-    <li><strong>Block 2 – Dein Projekt:</strong> „Merkliste", „Fristen", „Dateien", „Kostenplan".
-    Die Zahl hinter <em>„Merkliste (3)"</em> zeigt, wie viele Förderungen du im aktuellen
-    Projekt gemerkt hast.</li>
-    <li><strong>Block 3 – Du:</strong> „Stammdaten &amp; Team" (projektübergreifend):
-    links deine Stammdaten, rechts die Betriebsart – Voreinstellung <em>Einzelplatz</em>.
-    Den Team-Modus erklärt Teil B (Kap. 25).</li>
+    <li><strong>Beantragen:</strong> <em>Förderungen finden</em> (oben umschaltbar zwischen
+    <em>Alle Förderungen</em> und <em>Passende für mich</em>, Kap. 8 und 9), <em>Anträge</em> –
+    die Förderungen, die du gemerkt hast (Kap. 10 und 11) – und <em>Fristen</em> (Kap. 15).
+    Die Zahl hinter „Anträge" zeigt, wie viele Förderungen du im aktuellen Projekt gemerkt hast.</li>
+    <li><strong>Projekt:</strong> <em>Projekttext &amp; Dateien</em> (Sammel-Formular und
+    Zusammenarbeit, Kap. 16) und <em>Kostenplan</em> (Kap. 17).</li>
+    <li><strong>Abrechnung:</strong> Belege, Kostenstellen, Geldquellen, Zuteilung und Sachbericht
+    (Kap. 23). Diese Bereiche sind immer sichtbar – ein Projekt steckt oft gleichzeitig in
+    neuen Anträgen und in der Abrechnung eines bewilligten Antrags.</li>
+    <li><strong>Unten:</strong> <em>Stammdaten &amp; Team</em> (projektübergreifend; links deine
+    Stammdaten, rechts die Betriebsart – Voreinstellung <em>Einzelplatz</em>, Team-Modus in
+    Teil B, Kap. 25), darunter <em>Sicherung</em> (Kap. 20) und <em>Update suchen</em> (Kap. 22).</li>
   </ul>
-  <p>Oben rechts liegen außerdem <strong>🛡 Sicherung</strong>, <strong>⬆ Update</strong>
-  (Kap. 22), <strong>Sperren</strong> und der farbige <strong>Verbindungspunkt</strong>.</p>
+  <p>In der <strong>Kopfleiste</strong> wählst du links Organisation (Kap. 6) und Projekt
+  (Kap. 5). Rechts stehen der Verbindungspunkt (Kap. 2) und <strong>Sperren</strong> (Kap. 4).</p>
+  <div class="merke"><strong>Sicherungs-Erinnerung:</strong> Unter „Sicherung" steht immer,
+  wann du zuletzt gesichert hast. Ist das <strong>30 Tage oder länger</strong> her (oder hast
+  du noch nie gesichert), wird der Eintrag gelb, und die Übersicht zeigt einen Hinweis mit dem
+  Knopf <strong>„Jetzt sichern"</strong>.</div>
+  <div class="tipp">Aus älteren Versionen bekannt: Die frühere <em>„Merkliste"</em> heißt
+  jetzt <strong>„Anträge"</strong>, und der Umschalter „Antrag | Abrechnung" ist weggefallen.</div>
 </section>
 
 <!-- ===== 8 ===== -->
@@ -955,8 +1000,8 @@
   <h2><span class="kn">8</span>Alle Förderungen</h2>
   <p class="lead">Die Übersicht aller Förderungen aus der Datenbank – als Karten,
   durchsuchbar nach Name, Geber, Land oder Sparte.</p>
-  <p class="dezent">Erreichbar über den Reiter <strong>„Förderungen"</strong> →
-  Umschalter <em>„Alle Förderungen"</em>.</p>
+  <p class="dezent">Erreichbar über <strong>„Förderungen finden"</strong> in der Seitenleiste →
+  oben <em>„Alle Förderungen"</em>.</p>
 
   <figure>
     <div class="screen">
@@ -983,7 +1028,7 @@
         </div>
       </div>
     </div>
-    <figcaption><b>Abb. 8.1</b> – Förderkarten. Mit dem ☆/★-Stern setzt du eine Förderung auf die Merkliste.</figcaption>
+    <figcaption><b>Abb. 8.1</b> – Förderkarten. Mit dem ☆/★-Stern merkst du eine Förderung – sie steht dann unter „Anträge".</figcaption>
   </figure>
 
   <p>Ein Klick auf eine Karte öffnet die <strong>Details</strong>
@@ -993,7 +1038,7 @@
   sie in den Details als <strong>„Kontakt laut Förderer"</strong> – mit Name,
   Telefon und E-Mail. Ein Klick auf die E-Mail öffnet dein Mailprogramm.</p>
   <div class="merke">Der <strong>Stern</strong> ist überall gleich: ☆ = nicht
-  gemerkt, ★ = auf der Merkliste.</div>
+  gemerkt, ★ = gemerkt (steht unter „Anträge").</div>
 </section>
 
 <!-- ===== 9 ===== -->
@@ -1001,8 +1046,8 @@
   <h2><span class="kn">9</span>Passende für mich (Matching)</h2>
   <p class="lead">Ein kurzer Fragebogen filtert die Datenbank und schlägt dir die
   am besten passenden Förderungen vor.</p>
-  <p class="dezent">Erreichbar über den Reiter <strong>„Förderungen"</strong> →
-  Umschalter <em>„Passende für mich"</em>.</p>
+  <p class="dezent">Erreichbar über <strong>„Förderungen finden"</strong> in der Seitenleiste →
+  oben <em>„Passende für mich"</em>.</p>
 
   <p>Du beantwortest acht Multiple-Choice-Fragen: Wohnsitz, Projektort, wer
   beantragt, ob studentisch, Sparten, Projektart, Budgetgröße und Zeitpunkt.</p>
@@ -1044,9 +1089,10 @@
 
 <!-- ===== 10 ===== -->
 <section class="chapter">
-  <h2><span class="kn">10</span>Merkliste</h2>
-  <p class="lead">Die Förderungen, die du verfolgst – als übersichtliche Liste,
-  je Projekt. Jede Zeile zeigt alle wichtigen Infos auf einen Blick.</p>
+  <h2><span class="kn">10</span>Anträge (deine gemerkten Förderungen)</h2>
+  <p class="lead">Unter <strong>„Anträge"</strong> stehen die Förderungen, die du gemerkt hast –
+  als übersichtliche Liste, je Projekt. Jede gemerkte Förderung ist ein Antrag, an dem du
+  arbeitest. Jede Zeile zeigt alle wichtigen Infos auf einen Blick.</p>
 
   <figure>
     <div class="screen">
@@ -1075,13 +1121,13 @@
         </div>
       </div>
     </div>
-    <figcaption><b>Abb. 10.1</b> – Eine Merklisten-Zeile mit Status, Frist, Kontakt und Dokumenten-Status.</figcaption>
+    <figcaption><b>Abb. 10.1</b> – Eine Zeile unter „Anträge" mit Status, Frist, Kontakt und Dokumenten-Status.</figcaption>
   </figure>
 
   <ul>
-    <li><strong>★ Stern</strong>: von der Merkliste entfernen.</li>
+    <li><strong>★ Stern</strong>: aus deinen Anträgen entfernen (nicht mehr merken).</li>
     <li><strong>✉ Brief</strong> (unter dem Stern): E-Mail an die Kontaktperson. Ausgegraut, solange keine Adresse bekannt ist.</li>
-    <li><strong>👤 Kontaktperson:</strong> die Person, die du in der Detailansicht
+    <li><strong>👤 Kontaktperson:</strong> die Person, die du auf der Antrags-Seite
     eingetragen hast (Kapitel 11). Hast du noch niemanden eingetragen, steht hier die
     Kontaktperson, die der Förderer angegeben hat – erkennbar am Zusatz
     <em>„· laut Förderer"</em>; der ✉-Brief schreibt dann an sie. Sobald du eigene
@@ -1090,59 +1136,138 @@
     Texte dieser Förderung zugeordnet sind (Kapitel 16).</li>
     <li><strong>Fristen</strong> stehen rechts auf Höhe der Sparten-Tags und sind je
     nach Dringlichkeit farbig (grün/gelb/rot) – die genaue Bedeutung steht in Kap. 15.</li>
-    <li><strong>Klick auf die Zeile</strong>: öffnet die Detailansicht (siehe Kapitel 11).</li>
+    <li><strong>Klick auf die Zeile</strong>: öffnet den Antrag als eigene Seite (Kapitel 11).
+    Mit <strong>„← Alle Anträge"</strong> kommst du zurück an dieselbe Stelle der Liste.</li>
   </ul>
-  <p>Über der Liste: <strong>📁 Projektordner öffnen</strong> und
+  <p>Über der Liste: <strong>🗂 Förder-Datenbank</strong>, <strong>📁 Projektordner öffnen</strong> und
   <strong>+ Eigene Förderung</strong> (selbst recherchierte Förderung erfassen,
   inkl. der benötigten Dokumente).</p>
 </section>
 
 <!-- ===== 11 ===== -->
 <section class="chapter">
-  <h2><span class="kn">11</span>Detailansicht: Status, Kontakt &amp; Fristen</h2>
-  <p class="lead">Ein Klick auf eine Merklisten-Zeile öffnet die Detailansicht.
-  Hier pflegst du den Stand deines Antrags.</p>
+  <h2><span class="kn">11</span>Die Antrags-Seite</h2>
+  <p class="lead">Ein Klick auf einen Antrag öffnet seine eigene Seite. Oben steht, wo der
+  Antrag gerade steht, darunter, was noch zu tun ist – und alles, was du dafür brauchst.</p>
 
   <figure>
     <div class="screen">
-      <div class="karte">
-        <div style="display:flex;align-items:center;gap:8px"><b>Antrag-Status</b>
-          <span class="dot9" style="background:#4f6df5"></span>
-          <span class="feld" style="padding:5px 9px">in Bearbeitung ▾</span></div>
-        <div style="margin-top:12px"><b>Kontakt zum Förderer</b></div>
-        <div style="display:flex;gap:8px;margin-top:5px">
-          <div style="flex:1"><div class="label">Ansprechpartner:in</div><div class="feld">Frau Dr. Berg</div></div>
-          <div style="flex:1"><div class="label">Telefon</div><div class="feld">030 123456</div></div>
+      <div style="font-size:8pt;color:#5e6c84;margin-bottom:4px">← Alle Anträge</div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
+        <div><span class="land l-DE">DE</span>
+          <div style="font-weight:700;font-size:11pt;margin-top:3px">Förderung Neue Musik</div>
+          <div class="geber" style="font-size:8pt">Musikfonds e. V. · <span class="hoehe">5.000 – 25.000 €</span></div></div>
+        <div style="display:flex;gap:4px;font-size:7.5pt"><span class="pill">Webseite ↗</span><span class="pill">📁 Ordner</span><span class="pill">★ Entfernen</span></div>
+      </div>
+      <div class="weg-m">
+        <span class="s j">◉ in Bearbeitung</span><span class="lin"></span>
+        <span class="s">○ abgeschickt</span><span class="lin"></span>
+        <span class="s">○ Entscheidung</span>
+        <span class="pill" style="margin-left:auto;font-size:7.5pt">Status ändern ▾</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:flex-start">
+        <div style="flex:1">
+          <div class="fehlt-m"><b>Was fehlt noch?</b>
+            <div style="margin-top:4px">• <b>Einreichfrist in 9 Tagen (02.12.2026)</b></div>
+            <div>• 2 Unterlagen noch nicht fertig: Projektbeschreibung, Referenzen <span class="lnk">zu den Unterlagen</span></div>
+            <div>• Kostenplan nicht ausgeglichen: 1.500 € Fehlbedarf <span class="lnk">zum Kostenplan</span></div>
+          </div>
+          <div class="karte" style="margin-bottom:8px"><b>Unterlagen</b><div class="geber" style="margin-top:3px">Checkliste mit Status und Dateien (Kap. 12)</div></div>
+          <div class="karte" style="margin-bottom:8px"><b>Geld</b> <span class="lnk" style="float:right;font-size:8pt">Im Kostenplan ändern</span>
+            <div style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin-top:5px;font-size:8.5pt">
+              <span class="geber">Beantragt</span><b>7.000,00 €</b>
+              <span class="geber">Kosten des Projekts</span><span>22.000,00 €</span>
+              <span class="geber">Anteil</span><span>32 %</span>
+              <span class="geber">Kostenplan</span><span style="color:#ae2e24;font-weight:600">1.500,00 € Fehlbedarf</span>
+            </div></div>
+          <div class="karte" style="margin-bottom:8px"><b>Arbeitsdokumente für diesen Antrag</b></div>
+          <div class="karte"><b>Einreichen</b><div class="geber" style="margin-top:3px">Antrags-PDF erstellen (Kap. 13), per Mail senden (Kap. 14)</div></div>
         </div>
-        <div class="label">E-Mail</div><div class="feld">berg@musikfonds.example</div>
-        <div style="margin-top:12px"><b>Offizielle Einreichfrist</b></div>
-        <div style="margin-top:5px"><span class="feld">30.06.2026</span> <span class="leise">+ Frist</span></div>
-        <div style="font-size:8pt;color:#8590a2;margin-top:3px">Aus der Datenbank vorbefüllt – hier korrigierbar.</div>
+        <div style="flex:0 0 150px">
+          <div class="karte" style="margin-bottom:8px"><b>Fristen</b><div class="geber" style="margin-top:3px">offizielle + eigene</div></div>
+          <div class="karte" style="margin-bottom:8px"><b>Kontakt</b><div class="geber" style="margin-top:3px">Ansprechpartner:in, E-Mail, Telefon, Notiz</div></div>
+          <div class="karte"><b>▸ Über die Förderung</b></div>
+        </div>
       </div>
     </div>
-    <figcaption><b>Abb. 11.1</b> – Status, Förderer-Kontakt und die editierbare offizielle Frist.</figcaption>
+    <figcaption><b>Abb. 11.1</b> – Die Antrags-Seite. Im breiten Fenster stehen Fristen, Kontakt und
+    „Über die Förderung" rechts daneben, im schmalen Fenster darunter.</figcaption>
   </figure>
 
+  <h3>Status-Leiste und „Status ändern"</h3>
+  <p>Die Leiste oben zeigt den Weg eines Antrags: <em>in Bearbeitung → abgeschickt →
+  Entscheidung</em>. Bei der Entscheidung steht dann <em>Zusage erhalten</em>, <em>Absage
+  erhalten</em> (rot) oder <em>muss nachgebessert werden</em> (gelb). Ändern kannst du den
+  Status über den Knopf <strong>„Status ändern ▾"</strong>. Er bietet alle Stufen an, auch
+  <strong>„anderer Status (frei beschriften)"</strong> – dann erscheint statt des Wegs ein
+  Textfeld für deinen eigenen Status.</p>
+  <div class="merke">Es wird immer nur der aktuelle Stand gespeichert – keine
+  Verlaufshistorie. Die Leiste ist nur eine Anzeige dieses einen Status.</div>
+
+  <h3>Was fehlt noch?</h3>
+  <p>Die gelbe Karte sammelt, was an diesem Antrag noch offen ist: Unterlagen, die noch nicht
+  fertig sind, fertige Unterlagen ohne Datei, „muss angefragt werden", die nächste Frist,
+  ein fehlender oder nicht ausgeglichener Kostenplan. Ein Klick auf den Link daneben führt an
+  die Stelle, wo du es erledigst. Ist nichts mehr offen, steht dort grün
+  <strong>„Alles beisammen"</strong> mit einem Link zum Einreichen.</p>
+  <div class="tipp">Die Karte rechnet nichts Eigenes aus. Sie liest dieselben Angaben wie
+  <em>Als Nächstes</em> auf der Übersicht – beide sagen also immer dasselbe.</div>
+
+  <h3>Geld</h3>
+  <p>Der Abschnitt zeigt, was du bei diesem Förderer beantragst, die Kosten, den Anteil daran
+  und ob der Kostenplan aufgeht. Hat der Förderer einen <strong>Höchstanteil</strong>
+  angegeben, steht er daneben – rot, wenn dein Anteil darüber liegt. Hier wird nur
+  <strong>angezeigt</strong>: Geändert werden Beträge im Kostenplan
+  (<strong>„Im Kostenplan ändern"</strong>). So stehen die Zahlen nur an einer Stelle und
+  können sich nie widersprechen.</p>
+
+  <h3>Fristen, Kontakt und „Über die Förderung"</h3>
   <ul>
-    <li><strong>Antrag-Status:</strong> in Bearbeitung / abgeschickt / Zusage erhalten / Absage erhalten / muss nachgebessert werden / anderer Status (frei beschriftbar).</li>
-    <li><strong>Kontakt zum Förderer:</strong> Ansprechpartner:in, E-Mail, Telefon und Notiz – direkt hier pflegbar.
-    Hat der Förderer eine Kontaktperson angegeben, steht sie weiter oben als „Kontakt laut Förderer";
-    deine eigenen Angaben hier haben in der Merkliste Vorrang.</li>
-    <li><strong>Offizielle Einreichfrist:</strong> vorbefüllt, aber korrigierbar (falls die App etwas falsch übernommen hat).</li>
-    <li><strong>Eigene Fristen:</strong> zusätzliche, frei <strong>benannte</strong> Termine (z. B. interne Abgaben); erscheinen auch im Fristen-Bereich.</li>
+    <li><strong>Fristen:</strong> Die <em>offizielle Einreichfrist</em> ist aus der Datenbank
+    vorbefüllt, aber korrigierbar. <em>Eigene Fristen</em> sind zusätzliche, frei
+    <strong>benannte</strong> Termine (z. B. interne Abgaben); sie erscheinen auch unter „Fristen".</li>
+    <li><strong>Kontakt:</strong> Ansprechpartner:in, E-Mail, Telefon und Notiz – die Notiz
+    bleibt nur auf deinem Gerät. Deine Angaben haben in der Liste „Anträge" Vorrang vor der
+    Kontaktperson laut Förderer.</li>
+    <li><strong>Über die Förderung</strong> (zum Aufklappen): Beschreibung, Förderhöhe,
+    Voraussetzungen, „Kontakt laut Förderer" und das Logo. Nach einem Update der
+    Förder-Datenbank ist der Abschnitt aufgeklappt, und geänderte Angaben tragen die Marke
+    <strong>NEU</strong> (Kap. 21).</li>
     <li><strong>Arbeitsdokumente für diesen Antrag:</strong> Links zu gemeinsam geschriebenen
     Texten (Kapitel 16). <em>„Aus dem Projekt übernehmen"</em> ordnet ein vorhandenes Dokument
     zu, <em>„Neues Dokument"</em> legt eines an; ✕ löst nur die Zuordnung.</li>
   </ul>
-  <div class="merke">Es wird immer nur der aktuelle Stand gezeigt – keine
-  Verlaufshistorie.</div>
+
+  <h3>Nach dem Abschicken und nach der Entscheidung</h3>
+  <ul>
+    <li>Hast du das Antrags-PDF gespeichert, fragt die App: <em>„Hast du den Antrag damit
+    eingereicht?"</em> Ein Klick auf <strong>„Als abgeschickt markieren"</strong> setzt den
+    Status. Von selbst tut sie das nicht – Speichern heißt ja noch nicht Senden.</li>
+    <li><strong>Abgeschickt:</strong> Eine ruhige Karte erinnert, dass du die Antwort des
+    Förderers später über „Status ändern" einträgst.</li>
+    <li><strong>Zusage erhalten:</strong> Eine grüne Karte zeigt den bewilligten Betrag, die schon
+    zugeordneten Belege und die Frist für den Verwendungsnachweis – mit den Knöpfen
+    <strong>„Zur Abrechnung"</strong> und <strong>„Sachbericht schreiben"</strong> (Kap. 23).
+    Gibt es für den Förderer noch keine Geldquelle, führt der Knopf zu den Geldquellen.
+    In der Status-Leiste kommt der Schritt <em>Abrechnung</em> dazu.</li>
+    <li>Nach Zusage oder Absage ist der Abschnitt <em>Einreichen</em> ausgeblendet.</li>
+  </ul>
+
+  <h3>Entfernen</h3>
+  <p><strong>★ Entfernen</strong> oben rechts fragt nach. Eine Förderung aus der Datenbank
+  verschwindet nur aus deinen Anträgen; merkst du sie später wieder, sind Unterlagen-Liste,
+  Fristen und Kontakt noch da. Eine <strong>selbst eingetragene</strong> Förderung wird dabei
+  ganz gelöscht.</p>
+  <div class="warn">Schließen sich zwei gemerkte Förderungen gegenseitig aus, steht oben auf der
+  Seite ein roter Hinweis <em>„Unverträglich mit …"</em> – für die Antragstellung musst du dich
+  dann für eine entscheiden.</div>
 
   <h3>Antrag nur für einzelne Teile</h3>
-  <p>Hat dein Projekt Teile (Kap. 5), steht in der Detailansicht:
+  <p>Hat dein Projekt Teile (Kap. 5), steht im Abschnitt <strong>Geld</strong>:
   <em>„Dieser Antrag deckt das ganze Projekt ab · nur einzelne Teile?"</em>. Ein Klick
   auf <strong>„nur einzelne Teile?"</strong> zeigt die Teile zum Ankreuzen, dazu
-  <strong>„gemeinsame Kosten"</strong>. Darunter steht, welche Kosten dieser Antrag
-  damit umfasst.</p>
+  <strong>„gemeinsame Kosten"</strong>. Oben im Abschnitt steht dann unter
+  <em>„Kosten dieses Antrags"</em>, welche Kosten er damit umfasst.</p>
   <ul>
     <li>Das <strong>Antrags-PDF</strong> (Kap. 13) enthält dann nur die Kosten dieser
     Teile und deren Texte (Abschnitte „Projektteil: …"). Die beantragte Summe ist der
@@ -1158,7 +1283,7 @@
 <!-- ===== 12 ===== -->
 <section class="chapter">
   <h2><span class="kn">12</span>Benötigte Dokumente &amp; Hochladen</h2>
-  <p class="lead">Darunter führst du die benötigten Dokumente als Checkliste –
+  <p class="lead">Im Abschnitt <strong>Unterlagen</strong> der Antrags-Seite führst du die benötigten Dokumente als Checkliste –
   jedes mit eigenem Status und der Möglichkeit, die Datei hochzuladen.</p>
 
   <figure>
@@ -1288,12 +1413,12 @@
 
   <p>Ist <strong>keine E-Mailadresse</strong> der Kontaktperson hinterlegt, ist
   der Knopf ausgegraut; beim Darüberfahren erscheint ein entsprechender Hinweis.
-  Die Kontaktperson pflegst du in der Detailansicht (Kapitel 11).</p>
+  Die Kontaktperson pflegst du auf der Antrags-Seite unter „Kontakt" (Kapitel 11).</p>
 
   <h3>Einreichung nur über das Online-Formular</h3>
   <p>Manche Förderer nehmen Anträge <strong>ausschließlich über ihr eigenes
   Online-Formular</strong> entgegen, nicht per E-Mail. Bei solchen Förderungen
-  zeigt die Detailansicht einen blau hinterlegten Hinweis und – statt „per Mail
+  zeigt der Abschnitt „Einreichen" einen blau hinterlegten Hinweis und – statt „per Mail
   senden" – den Knopf <strong>🌐 Zum Online-Formular</strong>, der die Seite des
   Förderers im Browser öffnet.</p>
   <div class="merke">Das <strong>Antrags-PDF</strong> erstellst du auch hier wie
@@ -1368,7 +1493,7 @@
 <!-- ===== 16 ===== -->
 <section class="chapter">
   <h2><span class="kn">16</span>Dateien: Formular, Word &amp; Zusammenarbeit</h2>
-  <p class="lead">Im Reiter <strong>„Dateien"</strong> beantwortest du im Sammel-Formular
+  <p class="lead">Im Bereich <strong>„Projekttext &amp; Dateien"</strong> beantwortest du im Sammel-Formular
   die typischen Antragsfragen <strong>einmal pro Projekt</strong> – und findest die
   Werkzeuge, um gemeinsam zu schreiben und Dateien zu teilen.</p>
 
@@ -1405,7 +1530,7 @@
   erscheinen nirgends.</p>
 
   <h3>Gemeinsam schreiben &amp; Dateien teilen</h3>
-  <p>Ganz oben im Reiter „Dateien" findest du zwei Werkzeuge für die Zusammenarbeit.
+  <p>Ganz oben im Bereich „Projekttext &amp; Dateien" findest du zwei Werkzeuge für die Zusammenarbeit.
   Die Inhalte selbst laufen dabei <strong>nie durch Antrag 3000</strong> – die App merkt
   sich nur Links.</p>
 
@@ -1425,7 +1550,7 @@
         <div style="margin-top:6px"><span class="btn sec">📁 Projektordner öffnen</span></div>
       </div>
     </div>
-    <figcaption><b>Abb. 16.2</b> – Arbeitsdokumente und geteilter Ablageort im Reiter „Dateien".</figcaption>
+    <figcaption><b>Abb. 16.2</b> – Arbeitsdokumente und geteilter Ablageort im Bereich „Projekttext &amp; Dateien".</figcaption>
   </figure>
 
   <ul>
@@ -1435,8 +1560,8 @@
     <em>„+ Arbeitsdokument hinzufügen"</em> einfügen. „Öffnen" zeigt es im Browser.
     Den fertigen Text holst du mit <em>„↙ Aus CryptPad übernehmen"</em> ins
     Sammel-Formular (siehe unten).</li>
-    <li><strong>Einem Antrag zuordnen:</strong> In der Detailansicht einer gemerkten
-    Förderung (Kapitel 11) ordnest du Dokumente aus dieser Liste zu oder legst dort neue
+    <li><strong>Einem Antrag zuordnen:</strong> Auf der Seite eines Antrags
+    (Kapitel 11) ordnest du Dokumente aus dieser Liste zu oder legst dort neue
     an. Jedes Dokument gibt es nur einmal – ändern oder löschen wirkt überall.</li>
     <li><strong>Dateien teilen:</strong> Trag den Link zu einem geteilten Ordner ein
     (z. B. CryptPad-Drive oder Nextcloud; für Dateien in CryptPad brauchst du ein kostenloses
@@ -1524,7 +1649,7 @@
 
   <div class="struktur"><div class="stp"><span class="num">4</span><div><span class="badge b-blau"><span class="dot"></span>In Antrag 3000</span><div style="margin-top:4px">Im offenen Fenster <em>„Jetzt in CryptPad einfügen"</em> klickst du ins Feld <strong>Link aus
   CryptPad</strong>, drückst <strong>Strg+V</strong> und dann <strong>„Als Arbeitsdokument
-  speichern"</strong>. Das Dokument steht jetzt oben im Reiter „Dateien" unter den
+  speichern"</strong>. Das Dokument steht jetzt oben im Bereich „Projekttext &amp; Dateien" unter den
   Arbeitsdokumenten. Mit <em>„Öffnen ↗"</em> kommst du jederzeit wieder hin.</div></div></div></div>
 
   <figure>
@@ -1640,8 +1765,8 @@
     × 5 Tage × 3 Stunden) – daneben steht das Ergebnis. Zeichen <code>× · x à</code> = mal,
     <code>:</code> = geteilt, dazu <code>+ −</code> und Klammern.</li>
     <li><strong>Finanzierung – flache Liste:</strong> mit <strong>„+ Förderer"</strong>
-    fügst du je eine Zeile hinzu und wählst dort einen <strong>Förderer aus deiner
-    Merkliste</strong> (oder trägst „Eigenmittel / Einnahmen" ein) plus den
+    fügst du je eine Zeile hinzu und wählst dort einen <strong>Förderer aus deinen
+    Anträgen</strong> (oder trägst „Eigenmittel / Einnahmen" ein) plus den
     <strong>beantragten Betrag</strong>. Keine Kategorien auf der Finanzierungsseite –
     so verknüpfst du Geldquellen direkt mit deinen Anträgen (und der Abrechnung).</li>
     <li><strong>Reihenfolge ändern</strong> mit den ▲▼-Pfeilen.</li>
@@ -1763,7 +1888,7 @@
   (z. B. UID-Nummer / Steuerverwaltung) – die Felder sind freie Textfelder.</div>
   <div class="merke">Stammdaten gelten für <strong>alle</strong> Projekte – dein
   Name ändert sich ja nicht pro Vorhaben.</div>
-  <div class="merke">Im selben Reiter <strong>„Stammdaten &amp; Team"</strong> findest du auch die
+  <div class="merke">Im selben Bereich <strong>„Stammdaten &amp; Team"</strong> findest du auch die
   Karten <strong>Internet-Verbindungen</strong> (Kap. 2) und <strong>Tresor-Passwort</strong>
   (Kap. 4).</div>
 </section>
@@ -1805,8 +1930,8 @@
 <!-- ===== 20 ===== -->
 <section class="chapter">
   <h2><span class="kn">20</span>Sicherung &amp; Umzug auf einen neuen Computer</h2>
-  <p class="lead">Mach regelmäßig eine Sicherung – oben rechts unter
-  <strong>🛡 Sicherung</strong>. Sie schützt dich, wenn dein Computer kaputtgeht, und bringt alles
+  <p class="lead">Mach regelmäßig eine Sicherung – über <strong>Sicherung</strong> unten in
+  der Seitenleiste. Sie schützt dich, wenn dein Computer kaputtgeht, und bringt alles
   auf einen neuen Computer.</p>
 
   <figure>
@@ -1828,6 +1953,12 @@
     </div>
     <figcaption><b>Abb. 20.1</b> – Sicherung erstellen und wiederherstellen.</figcaption>
   </figure>
+
+  <div class="merke"><strong>Die App erinnert dich.</strong> In der Seitenleiste steht unter
+  „Sicherung", wann du zuletzt gesichert hast (z. B. <em>„zuletzt vor 12 Tagen"</em>). Ab
+  <strong>30 Tagen</strong> wird der Eintrag gelb, und die Übersicht zeigt einen Hinweis mit
+  <strong>„Jetzt sichern"</strong>. Das Datum merkt sich jede Organisation selbst; sicherst du
+  „alle Organisationen" auf einmal, wird es bei der gerade geöffneten eingetragen.</div>
 
   <ul>
     <li><strong>Sicherung erstellen:</strong> Speicher die Datei dort, wo sie auch einen kaputten
@@ -1887,7 +2018,7 @@
   </figure>
 
   <div class="merke"><strong>Was kommt mit?</strong> Der Tresor enthält je Organisation Projekte,
-  Stammdaten, Merklisten und den Team-Zugang, die Sicherung mit Häkchen zusätzlich die Dateien.
+  Stammdaten, Anträge und den Team-Zugang, die Sicherung mit Häkchen zusätzlich die Dateien.
   Eine Organisation an <strong>jemand anderen</strong> weitergeben ist etwas anderes – das geht
   über das Organisations-Menü (Kap. 6). Prüfe auf dem
   neuen Computer kurz, ob alles da ist, <strong>bevor du den alten abgibst</strong>.</div>
@@ -1903,8 +2034,8 @@
   Hier erfährst du auch, wie du <strong>Fehler meldest</strong>.</p>
 
   <div class="merke">Du öffnest das alles über den Knopf
-  <strong>🗂 Förder-Datenbank</strong>, der im Bereich <em>Förderungen</em> und in
-  der <em>Merkliste</em> oben steht.</div>
+  <strong>🗂 Förder-Datenbank</strong>, der in den Bereichen <em>Förderungen finden</em> und
+  <em>Anträge</em> oben steht.</div>
 
   <h3>Updates einspielen</h3>
   <p>Ein Update wird nach einer kurzen Prüfung <strong>automatisch
@@ -1923,7 +2054,7 @@
   <p>Nach dem Übernehmen zeigt ein Hinweis, was <strong>neu</strong>,
   <strong>geändert</strong> oder <strong>entfernt</strong> wurde. Das konkret
   geänderte Feld (z. B. die Förderhöhe) trägt eine kleine Marke
-  <strong>NEU</strong>; sie verschwindet, sobald du in der Merkliste auf
+  <strong>NEU</strong>; sie verschwindet, sobald du unter „Anträge" auf
   <strong>„OK, verstanden"</strong> klickst.</p>
 
   <div class="warn"><strong>Deine Daten bleiben erhalten.</strong> Entfernt ein
@@ -1962,7 +2093,7 @@
   <p>Hast du „Automatisch beim Start" gewählt (Kap. 2), schaut die App beim Entsperren einmal
   kurz nach, ob auf dem Server eine neuere Version liegt. Ist das der Fall, öffnet sich ein Hinweis
   mit der neuen Versionsnummer und einer kurzen Beschreibung, was neu ist. Du kannst auch
-  jederzeit selbst suchen: oben rechts auf <strong>„⬆ Update"</strong>. Bei „Nur auf Knopfdruck"
+  jederzeit selbst suchen: unten in der Seitenleiste auf <strong>„Update suchen"</strong>. Bei „Nur auf Knopfdruck"
   ist das der einzige Weg, schau dann also ab und zu nach.</p>
   <p class="dezent">Im <strong>Einzelplatz-Modus</strong> ist das – neben der Förder-Datenbank –
   der einzige Moment, in dem die App im Alltag kurz online geht. (Im Team-Modus kommt der
@@ -2004,19 +2135,17 @@
 <section class="chapter">
   <h2><span class="kn">23</span>Abrechnung (Verwendungsnachweis)</h2>
   <p>Wenn ein Projekt durchgeführt ist, willst du den Förderern nachweisen,
-  wofür das Geld ausgegeben wurde. Dafür gibt es einen <strong>eigenen
-  Modus</strong>: Belege laufend erfassen und am Ende jedem Förderer die
+  wofür das Geld ausgegeben wurde. Dafür gibt es eigene
+  Bereiche: Belege laufend erfassen und am Ende jedem Förderer die
   passenden Beträge zuordnen – bis die Abrechnung aufgeht.</p>
 
-  <div class="merke">Oben in der Leiste schaltest du mit
-  <strong>„Antrag&nbsp;|&nbsp;Abrechnung"</strong> zwischen den beiden Modi um.
-  Im Abrechnungs-Modus erscheinen nur die dafür passenden Reiter:
+  <div class="merke">Die Abrechnung hat in der Seitenleiste eine eigene Gruppe:
   <strong>Belege · Kostenstellen · Geldquellen · Zuteilung · Sachbericht</strong>.
-  Alle Angaben bleiben – wie im Antrags-Modus – <strong>lokal verschlüsselt</strong>
-  und verlassen dein Gerät nie.</div>
+  Nach einer Zusage führt auch die Antrags-Seite dorthin (Kap. 11).
+  Alle Angaben bleiben <strong>lokal verschlüsselt</strong> und verlassen dein Gerät nie.</div>
 
   <h3>1. Belege erfassen</h3>
-  <p>Im Reiter <strong>Belege</strong> trägst du jeden Beleg ein – schon während
+  <p>Im Bereich <strong>Belege</strong> trägst du jeden Beleg ein – schon während
   des Projekts, bevor feststeht, welcher Förderer ihn bekommt.</p>
   <div class="struktur">
     <div class="stp"><span class="num">1</span><div><b>„+ Neuer Beleg"</b> – Datum, Betrag (brutto), optional den MwSt-Satz (Netto wird berechnet), Empfänger, Zweck und Zahlungsart eintragen.</div></div>
@@ -2028,7 +2157,7 @@
   <p>Eine <strong>Kostenstelle</strong> ist ein Kosten-Posten aus deinem
   <strong>Kostenplan</strong> (z.&nbsp;B. „1.2 Honorar Regie"). Beim Beleg wählst du
   die passende Kostenstelle – oder legst direkt aus der Beleg-Maske eine neue an.
-  Der Reiter <strong>Kostenstellen</strong> zeigt je Posten
+  Der Bereich <strong>Kostenstellen</strong> zeigt je Posten
   <strong>Plan</strong> (geplant laut Kostenplan), <strong>Ist</strong> (Summe der
   erfassten Belege) und <strong>Rest</strong>. Überzogene Posten (Ist über Plan)
   erscheinen <strong>rot</strong>; Belege ohne Kostenstelle stehen unter
@@ -2036,11 +2165,11 @@
 
   <div class="tipp"><strong>Mit Teilen</strong> (Kap. 5): Jede Kostenstelle gehört zu
   einem Teil oder ist gemeinsam – der Teil steht beim Beleg unter der Kostenstelle. Eine
-  neue Kostenstelle kannst du gleich einem Teil zuordnen. Der Reiter Kostenstellen zeigt
+  neue Kostenstelle kannst du gleich einem Teil zuordnen. Der Bereich Kostenstellen zeigt
   zusätzlich die Tabelle <strong>„Je Teil"</strong> (Plan / Ist / Rest).</div>
 
   <h3>3. Geldquellen</h3>
-  <p>Im Reiter <strong>Geldquellen</strong> legst du an, von wem das Geld kommt:
+  <p>Im Bereich <strong>Geldquellen</strong> legst du an, von wem das Geld kommt:
   <strong>Förderer</strong> und <strong>Eigenmittel/Einnahmen</strong> (z.&nbsp;B.
   Ticketverkauf). Jede Quelle hat ein <strong>Soll</strong> – den bewilligten bzw.
   erwarteten Betrag. Optional trägst du ein, bis wann der <strong>Verwendungsnachweis</strong>
@@ -2056,7 +2185,7 @@
   liegt – wie die Belege – lesbar im Belegordner deines Projekts.</p>
 
   <h3>4. Zuteilung – die Abrechnung je Förderer</h3>
-  <p>Das Herzstück. Im Reiter <strong>Zuteilung</strong> siehst du zuerst eine
+  <p>Das Herzstück. Im Bereich <strong>Zuteilung</strong> siehst du zuerst eine
   Liste deiner Geldquellen mit Fortschrittsbalken (Soll · zugeordnet · Rest).
   Ein Klick öffnet die Abrechnung dieser Quelle:</p>
   <div class="struktur">
@@ -2076,7 +2205,7 @@
   Verwendungsnachweis nennt unter dem Titel ebenfalls, was der Antrag umfasst.</p>
 
   <h3>5. Sachbericht</h3>
-  <p>Förderer fragen oft nach Unterschiedlichem. Darum gibt es im Reiter
+  <p>Förderer fragen oft nach Unterschiedlichem. Darum gibt es im Bereich
   <strong>Sachbericht</strong> eine <strong>gemeinsame Vorlage</strong> für das ganze Projekt
   (Ausgangslage, Ablauf, Ergebnisse, Besonderheiten) und daneben einen Reiter je Geldquelle. Hat eine
   Geldquelle keinen eigenen Text, erscheint in ihrem Verwendungsnachweis die Vorlage.</p>
@@ -2229,7 +2358,7 @@
   <div class="teil-nr">Teil B</div>
   <h2 class="teil-titel">Im Team arbeiten</h2>
   <p>Dieser Teil ist nur wichtig, wenn ihr <strong>zu mehreren</strong> an Anträgen arbeitet
-  und euren Arbeitsstand – Merkliste, Status, Fristen – miteinander abgleichen wollt.</p>
+  und euren Arbeitsstand – gemerkte Förderungen, Status, Fristen – miteinander abgleichen wollt.</p>
   <p>Alles aus Teil A gilt weiter. Hier steht, was im Team <strong>dazukommt</strong>: wie
   ihr ein Team einrichtet, was dabei geteilt wird und wie du das selbst überprüfst.</p>
   <p class="dezent">Arbeitest du allein, kannst du Teil B überspringen.</p>
@@ -2243,7 +2372,7 @@
   geteilt. Diese Funktion ist völlig <strong>optional</strong>.</p>
 
   <h3>Zwei Betriebsarten: Einzelplatz oder Team</h3>
-  <p>Im Reiter <strong>„Stammdaten &amp; Team"</strong> wählst du oben die Betriebsart:</p>
+  <p>Im Bereich <strong>„Stammdaten &amp; Team"</strong> wählst du oben die Betriebsart:</p>
   <ul>
     <li><strong>Einzelplatz</strong> (Voreinstellung): Du nutzt Antrag 3000 allein.
     Du bekommst trotzdem <strong>App-Updates</strong> und Aktualisierungen der
@@ -2451,8 +2580,8 @@
   <h3 style="font-size:14pt;margin-top:26px">Was im Team in den anderen Bereichen dazukommt</h3>
 
   <h3>Eigene Förderer mit dem Team teilen (Kap. 10, 21)</h3>
-  <p>Legst du eine <strong>selbst recherchierte Förderung</strong> an (in der
-  Merkliste über „+ Eigene Förderung"), teilt die App beim
+  <p>Legst du eine <strong>selbst recherchierte Förderung</strong> an (unter
+  „Anträge" über „+ Eigene Förderung"), teilt die App beim
   Synchronisieren automatisch deren <strong>öffentliche Programm-Infos</strong>
   mit dem Team. Bei den anderen erscheint sie dann in der Liste mit dem Abzeichen
   <strong>👥 vom Team geteilt</strong>.</p>
@@ -2717,8 +2846,8 @@
     <dt>Teil</dt><dd>Ein Abschnitt eines Projekts, den Förderer einzeln bezahlen können,
     z.&nbsp;B. ein einzelnes Konzert. Kosten gehören zu einem Teil oder sind gemeinsam
     (Kap. 5, 17).</dd>
-    <dt>Reiter</dt><dd>Die Bereiche oben in der App, zwischen denen du wechselst
-    (z. B. „Merkliste", „Dateien", „Kostenplan") – wie Karteikarten-Reiter (Kap. 7).</dd>
+    <dt>Seitenleiste</dt><dd>Die Liste der Bereiche links in der App, zwischen denen du wechselst
+    (z. B. „Anträge", „Projekttext &amp; Dateien", „Kostenplan") – Kap. 7.</dd>
 
     <dt>Sync (Synchronisieren / Team-Abgleich)</dt><dd>Das automatische Abgleichen des
     Arbeitsstands mit deinem Team über den Server – nur im Team-Modus (Kap. 25).
