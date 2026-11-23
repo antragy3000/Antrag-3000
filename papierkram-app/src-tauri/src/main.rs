@@ -21,6 +21,9 @@
 #[path = "../../../src-tauri/src/tresor.rs"]
 mod tresor;
 
+// Belege verschluesselt ablegen und lesen (eigener Teil von Papierkram).
+mod belege;
+
 fn main() {
     tauri::Builder::default()
         .manage(tresor::TresorZustand::default())
@@ -34,6 +37,9 @@ fn main() {
             // Prueft beim Anlegen einer weiteren Buchhaltung mit "demselben
             // Passwort", dass man sich nicht vertippt hat.
             tresor::tresor_passwort_pruefen,
+            belege::beleg_schluessel_erzeugen,
+            belege::beleg_ablegen,
+            belege::beleg_lesen,
         ])
         .run(tauri::generate_context!())
         .expect("Papierkram 3000 konnte nicht gestartet werden");

@@ -120,6 +120,33 @@
     return auftrag;
   }
 
+  /**
+   * Belege verschlüsselt ablegen. Beim allerersten Beleg einer Buchhaltung
+   * wird zuerst ihr Beleg-Schlüssel erzeugt und im Tresor gespeichert –
+   * erst danach wird eine Datei damit verschlüsselt. So kann nie ein Beleg
+   * entstehen, dessen Schlüssel verloren geht.
+   * Gibt die Einträge für die Beleg-Liste zurück (eingetragen wird danach).
+   */
+  async function belegeAblegen(id, dateien) {
+    let schluessel = offen.find((o) => o.id === id)?.daten.beleg_schluessel;
+    if (!schluessel) {
+      const neu = await tresor.belegSchluessel(id);
+      const daten = await aendern(id, (alt) => (alt.beleg_schluessel ? alt : { ...alt, beleg_schluessel: neu }));
+      schluessel = daten.beleg_schluessel;
+    }
+    const eintraege = [];
+    for (const d of dateien) {
+      // Schon abgelegt (z. B. Buchen scheiterte danach und wird wiederholt)?
+      // Dann dieselbe Datei nehmen statt eine doppelte anzulegen.
+      if (d.abgelegt?.org === id) { eintraege.push(d.abgelegt.eintrag); continue; }
+      const belegId = await tresor.belegAblegen(id, schluessel, d.bytes);
+      const eintrag = { id: belegId, name: d.name, art: d.art, typ: d.typ, groesse: d.groesse, sha256: d.sha256, erechnung: d.erechnung };
+      d.abgelegt = { org: id, eintrag };
+      eintraege.push(eintrag);
+    }
+    return eintraege;
+  }
+
   function taste(e) {
     if (e.key !== "Escape") return;
     if (dialog) dialog = null; else menueOffen = false;
@@ -134,7 +161,9 @@
   ];
 </script>
 
-<svelte:window onkeydown={taste} />
+<!-- Eine Datei, die NEBEN der Ablage-Fläche losgelassen wird, würde das
+     Fenster sonst durch die Datei ersetzen – mit allem Ungespeicherten. -->
+<svelte:window onkeydown={taste} ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
 
 {#if phase === "laden"}
   <div class="mitte">Einen Moment …</div>
@@ -199,7 +228,10 @@
       {#if seite === "einstellungen"}
         {#key aktiv.id}<Einstellungen bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)} />{/key}
       {:else if seite === "buchungen"}
-        {#key aktiv.id}<Buchungen bh={aktiv.daten} kette={ketten[aktiv.id]} aendern={(fn) => aendern(aktiv.id, fn)} />{/key}
+        {#key aktiv.id}<Buchungen bh={aktiv.daten} kette={ketten[aktiv.id]} {appVersion}
+          aendern={(fn) => aendern(aktiv.id, fn)}
+          belegeAblegen={(dateien) => belegeAblegen(aktiv.id, dateien)}
+          belegLesen={(b) => tresor.belegLesen(aktiv.id, b.id, aktiv.daten.beleg_schluessel)} />{/key}
       {:else}
         <h1>Übersicht</h1>
         <p class="leise">{aktiv.daten.name} · {kurzbeschreibung(aktiv.daten)}</p>

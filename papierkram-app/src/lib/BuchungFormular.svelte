@@ -56,6 +56,20 @@
     };
   }
 
+  /**
+   * Werte aus einer E-Rechnung eintragen (von außen aufgerufen). Ein schon
+   * getippter Text bleibt stehen; alles andere ist nur ein Vorschlag, den
+   * man vor dem Buchen prüft. "Bezahlt am" bleibt – das weiß die Rechnung nicht.
+   */
+  export function uebernehmen(v) {
+    if (v.richtung) e.richtung = v.richtung;
+    if (v.betrag_cent) e.betrag = eingabeText(v.betrag_cent);
+    if (v.belegdatum) { e.belegdatum = v.belegdatum; mehrOffen = true; }
+    if (v.text && !e.text.trim()) e.text = v.text.slice(0, 200);
+    if (v.ust_schluessel && regel) e.ust_schluessel = v.ust_schluessel;
+    fehler = {};
+  }
+
   async function los(ev, weiter = false) {
     ev?.preventDefault();
     allgemein = "";

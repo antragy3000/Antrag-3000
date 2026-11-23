@@ -34,3 +34,22 @@ export const speichern = (id, daten) => invoke("tresor_speichern", { org: id, da
 export const passwortPruefen = (id, passwort) => invoke("tresor_passwort_pruefen", { org: id, passwort });
 
 export const sperren = () => invoke("tresor_sperren");
+
+// ---- Belege (seit P3) ----
+
+/** Neuer zufälliger Beleg-Schlüssel für eine offene Buchhaltung. */
+export const belegSchluessel = (id) => invoke("beleg_schluessel_erzeugen", { org: id });
+
+/**
+ * Datei verschlüsselt ablegen. Die Bytes gehen "roh" an Rust (schneller
+ * als als Text); Buchhaltung und Schlüssel reisen in den Kopfzeilen.
+ * Gibt die neue Beleg-ID zurück.
+ */
+export const belegAblegen = (id, schluessel, bytes) =>
+  invoke("beleg_ablegen", bytes, { headers: { org: id, schluessel } });
+
+/** Beleg entschlüsselt lesen -> Uint8Array. */
+export async function belegLesen(id, belegId, schluessel) {
+  const antwort = await invoke("beleg_lesen", { org: id, id: belegId, schluessel });
+  return antwort instanceof Uint8Array ? antwort : new Uint8Array(antwort);
+}
