@@ -117,12 +117,42 @@
   // Reiter wechseln – bei ungespeicherten Eingaben (Sammel-Formular,
   // Kostenplan, Stammdaten) vorher nachfragen, statt sie still zu verwerfen.
   function zu(ziel) {
-    if (ziel === bereich || !verlassenErlaubt()) return;
+    if (ziel === bereich) {
+      // „Anträge" in der Leiste, während ein Antrag offen ist: zurück zur Liste.
+      if (ziel === "merkliste") antragOffen = null;
+      return;
+    }
+    if (!verlassenErlaubt()) return;
+    antragOffen = null;
     bereich = ziel;
   }
-  // Von der Übersicht kommend: Diese Förderung öffnet der Bereich „Fristen"
-  // gleich in der Detailansicht (einmalig, danach wieder null).
-  let detailStartId = $state(null);
+  // Der als Seite geöffnete Antrag (Bereich „Anträge"). Nur ein Blick auf
+  // dem Bildschirm, kommt nie in den Tresor. Er gehört zu Organisation und
+  // Projekt, in denen er geöffnet wurde – nach einem Wechsel gilt er nicht
+  // mehr (dann steht wieder die Liste da).
+  let antragOffen = $state(/** @type {{ org: string | null, projekt: string | null, id: string } | null} */ (null));
+  let offeneAntragId = $derived(
+    antragOffen &&
+      antragOffen.org === orgId &&
+      antragOffen.projekt === daten?.aktivesProjektId &&
+      aktivesProjekt?.merkliste.includes(antragOffen.id)
+      ? antragOffen.id
+      : null
+  );
+  // Passt er nicht mehr (anderes Projekt, andere Organisation, nicht mehr
+  // gemerkt), ganz vergessen – sonst stünde er beim Zurückwechseln wieder da.
+  $effect(() => {
+    if (antragOffen && offeneAntragId === null) antragOffen = null;
+  });
+  /** @param {string} id */
+  function antragOeffnen(id) {
+    const f = alleFoerderungen.find((x) => x.id === id);
+    if (!f || !aktivesProjekt?.merkliste.includes(id)) return;
+    if (bereich !== "merkliste" && !verlassenErlaubt()) return;
+    antragHolen(f); // legt den Antrag beim ersten Öffnen an (wie bisher das Pop-up)
+    antragOffen = { org: orgId, projekt: daten?.aktivesProjektId ?? null, id };
+    bereich = "merkliste";
+  }
   // Seitenleiste: Bereiche nach Arbeitsschritten. Der Bereich-Schlüssel ist
   // zugleich der Name des Symbols (#nav-…).
   const NAV_GRUPPEN = [
@@ -153,8 +183,7 @@
   // Springt von einer Kachel der Übersicht an die passende Stelle.
   function zuZiel(ziel) {
     if (ziel.bereich === "foerderung") {
-      detailStartId = ziel.foerderungId;
-      bereich = "fristen";
+      antragOeffnen(ziel.foerderungId);
       return;
     }
     if (ziel.ansicht) foerderAnsicht = ziel.ansicht;
@@ -554,6 +583,7 @@
   });
 
   async function sperren() {
+    antragOffen = null;
     syncLoopStoppen();
     syncVerbunden = false;
     syncMeldung = null;
@@ -700,6 +730,7 @@
   // Zur Ansicht nach dem Wechsel: wie frisch entsperrt.
   function ansichtZuruecksetzen() {
     bereich = "uebersicht";
+    antragOffen = null;
     teilWahl = null;
     gruppeBlick = null;
     projektMenuOffen = false;
@@ -3439,28 +3470,15 @@
       {:else if bereich === "fristen"}
         <Kalender
           foerderungen={alleFoerderungen}
-          hinweis={katalog.daten.hinweis}
           merkliste={aktivesProjekt.merkliste}
-          umschalten={merklisteUmschalten}
-          {ordnerOeffnen}
-          {dokumentHochladen}
-          {antragsPdfVorschau}
-          {antragsPdfSpeichern}
           antraege={aktivesProjekt.antraege}
-          {antragHolen}
-          antragSpeichern={tresorSpeichern}
-          projekt={aktivesProjekt}
-          teamModus={daten.modus === "team"}
-          zumKostenplan={() => (bereich = "kostenplan")}
           interneFristen={aktivesProjekt.interneFristen}
           interneAnlegen={interneFristAnlegen}
           interneEntfernen={interneFristEntfernen}
           teamBoard={daten.sync?.teamBoard ?? null}
           {meineProjektIds}
           foerderungLabel={boardFoerderungLabel}
-          {logoHerunterladen}
-          startFoerderungId={detailStartId}
-          startErledigt={() => (detailStartId = null)}
+          {antragOeffnen}
         />
       {:else}
         <Merkliste
@@ -3473,7 +3491,6 @@
           {antragsPdfVorschau}
           {antragsPdfSpeichern}
           antraege={aktivesProjekt.antraege}
-          {antragHolen}
           antragSpeichern={tresorSpeichern}
           projekt={aktivesProjekt}
           {vorigeAusgabe}
@@ -3488,6 +3505,9 @@
           standFuer={katalogStandFuer}
           neuFelderFuer={katalogNeuFelder}
           {logoHerunterladen}
+          offenId={offeneAntragId}
+          {antragOeffnen}
+          antragSchliessen={() => (antragOffen = null)}
         />
       {/if}
     </main>

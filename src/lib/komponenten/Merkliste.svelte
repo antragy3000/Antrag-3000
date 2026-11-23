@@ -1,12 +1,13 @@
 <script>
   // Merkliste des aktiven Projekts als Listenansicht. Jede Zeile zeigt
   // die Förderung samt Antrag-Status UND der benötigten Dokumente mit
-  // ihrem Status. Klick auf eine Zeile öffnet die Detailansicht mit dem
-  // Status-/Checklisten-Block. Warnung bei unverträglichen Förderungen.
+  // ihrem Status. Klick auf eine Zeile öffnet den Antrag als eigene Seite
+  // (statt der Liste). Warnung bei unverträglichen Förderungen.
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { sichereMailUrl, foerdererKontakt } from "$lib/sicherheit";
   import { fuerFoerderung } from "$lib/arbeitsdokumente";
   import { vorigesErgebnis } from "$lib/ausgaben";
+  import { tick } from "svelte";
   import FoerderDetail from "./FoerderDetail.svelte";
   import EigeneFoerderung from "./EigeneFoerderung.svelte";
   import TeilBand from "./TeilBand.svelte";
@@ -31,7 +32,6 @@
     antragsPdfVorschau = null,
     antragsPdfSpeichern = null,
     antraege = {},
-    antragHolen = null,
     antragSpeichern = null,
     eigeneAnlegen = null,
     oeffneKatalog = null,
@@ -48,6 +48,12 @@
     // da, deren Antrag diesen Teil abdeckt.
     teil = null,
     ganzeAusgabe = null,
+    // Welcher Antrag gerade als Seite offen ist (ID oder null). Der Zustand
+    // liegt in der Hauptseite, damit auch Übersicht und Fristen direkt
+    // hierher springen können.
+    offenId = null,
+    antragOeffnen = null,
+    antragSchliessen = null,
   } = $props();
 
   // Wie viele Arbeitsdokumente sind dieser Förderung zugeordnet?
@@ -55,9 +61,24 @@
     return projekt ? fuerFoerderung(projekt, id).length : 0;
   }
 
-  let ausgewaehlt = $state(null);
-  let aktuellerAntrag = $state(null);
+  // Offener Antrag: nur solange die Förderung noch gemerkt ist (wird sie auf
+  // der Seite entfernt, erscheint wieder die Liste).
+  let ausgewaehlt = $derived(
+    offenId && merkliste.includes(offenId) ? (foerderungen.find((f) => f.id === offenId) ?? null) : null
+  );
+  let aktuellerAntrag = $derived(ausgewaehlt ? (antraege[ausgewaehlt.id] ?? null) : null);
   let eigeneOffen = $state(false);
+
+  // Beim Öffnen nach oben, beim Zurück wieder an die alte Stelle der Liste.
+  let listenPosition = 0;
+  let warOffen = false;
+  $effect(() => {
+    const offen = !!ausgewaehlt;
+    if (offen === warOffen) return;
+    warOffen = offen;
+    const ziel = offen ? 0 : listenPosition;
+    tick().then(() => window.scrollTo(0, ziel));
+  });
 
   // Wurde für die Förderung eines der angegebenen Felder geändert?
   function neu(id, ...keys) {
@@ -135,8 +156,8 @@
   }
 
   function oeffnen(f) {
-    aktuellerAntrag = antragHolen ? antragHolen(f) : null;
-    ausgewaehlt = f;
+    listenPosition = window.scrollY;
+    antragOeffnen?.(f.id);
   }
 
   // Kontaktperson / E-Mail einer Förderung: zuerst die eigene Angabe im
@@ -198,6 +219,29 @@
         : ""}
     />
   {/if}
+  {#if ausgewaehlt}
+    <FoerderDetail
+      seite
+      foerderung={ausgewaehlt}
+      alle={foerderungen}
+      hinweis={hinweis}
+      gemerkt={merkliste.includes(ausgewaehlt.id)}
+      umschalten={umschalten}
+      ordnerOeffnen={ordnerOeffnen ? () => ordnerOeffnen(ausgewaehlt.name) : null}
+      hochladen={dokumentHochladen ? (art) => dokumentHochladen(ausgewaehlt.name, art) : null}
+      pdfVorschau={antragsPdfVorschau ? () => antragsPdfVorschau(ausgewaehlt) : null}
+      pdfSpeichern={antragsPdfSpeichern ? () => antragsPdfSpeichern(ausgewaehlt) : null}
+      antrag={aktuellerAntrag}
+      antragAendern={antragSpeichern}
+      {projekt}
+      {teamModus}
+      {zumKostenplan}
+      stand={standFuer ? standFuer(ausgewaehlt.id) : null}
+      geaenderteFelder={neuFelderFuer ? neuFelderFuer(ausgewaehlt.id) : []}
+      {logoHerunterladen}
+      schliessen={() => antragSchliessen?.()}
+    />
+  {:else}
   <div class="kopfzeile">
     <h2>Anträge <span class="anzahl">{gemerkte.length}</span></h2>
     <div class="kopf-knoepfe">
@@ -405,38 +449,13 @@
       {/each}
     </div>
   {/if}
+  {/if}
 </div>
 
 {#if eigeneOffen}
   <EigeneFoerderung
     anlegen={eigeneAnlegen}
     schliessen={() => (eigeneOffen = false)}
-  />
-{/if}
-
-{#if ausgewaehlt}
-  <FoerderDetail
-    foerderung={ausgewaehlt}
-    alle={foerderungen}
-    hinweis={hinweis}
-    gemerkt={merkliste.includes(ausgewaehlt.id)}
-    umschalten={umschalten}
-    ordnerOeffnen={ordnerOeffnen ? () => ordnerOeffnen(ausgewaehlt.name) : null}
-    hochladen={dokumentHochladen ? (art) => dokumentHochladen(ausgewaehlt.name, art) : null}
-    pdfVorschau={antragsPdfVorschau ? () => antragsPdfVorschau(ausgewaehlt) : null}
-    pdfSpeichern={antragsPdfSpeichern ? () => antragsPdfSpeichern(ausgewaehlt) : null}
-    antrag={aktuellerAntrag}
-    antragAendern={antragSpeichern}
-    {projekt}
-    {teamModus}
-    {zumKostenplan}
-    stand={standFuer ? standFuer(ausgewaehlt.id) : null}
-    geaenderteFelder={neuFelderFuer ? neuFelderFuer(ausgewaehlt.id) : []}
-    {logoHerunterladen}
-    schliessen={() => {
-      ausgewaehlt = null;
-      aktuellerAntrag = null;
-    }}
   />
 {/if}
 

@@ -1,9 +1,8 @@
 <script>
   // Fristen / Kalender: die Einreichfristen der gemerkten Förderungen,
   // nach Datum sortiert, mit Countdown ("noch X Tage") und Antrag-
-  // Status. Klick auf eine Zeile öffnet die Detailansicht.
-  import { onMount } from "svelte";
-  import FoerderDetail from "./FoerderDetail.svelte";
+  // Status. Klick auf eine Zeile öffnet den Antrag (Seite im Bereich
+  // „Anträge" – hier stehen nur gemerkte Förderungen).
   import { LAENDER, fristText, fristNormalisieren, fristAlsDatum } from "$lib/begriffe";
   import {
     ANTRAG_STATUS,
@@ -14,19 +13,8 @@
 
   let {
     foerderungen = [],
-    hinweis = "",
     merkliste,
-    umschalten,
-    ordnerOeffnen = null,
-    dokumentHochladen = null,
-    antragsPdfVorschau = null,
-    antragsPdfSpeichern = null,
     antraege = {},
-    antragHolen = null,
-    antragSpeichern = null,
-    projekt = null,
-    teamModus = false,
-    zumKostenplan = null,
     interneFristen = [],
     interneAnlegen = null,
     interneEntfernen = null,
@@ -34,14 +22,9 @@
     teamBoard = null,
     meineProjektIds = [],
     foerderungLabel = null,
-    logoHerunterladen = null,
-    // Von der Übersicht kommend: diese Förderung gleich im Detail öffnen.
-    startFoerderungId = null,
-    startErledigt = null,
+    // Öffnet den Antrag einer Förderung (Seite im Bereich „Anträge").
+    antragOeffnen = null,
   } = $props();
-
-  let ausgewaehlt = $state(null);
-  let aktuellerAntrag = $state(null);
 
   // Eingabe für interne Fristen (ohne Förderung)
   let interneOffen = $state(false);
@@ -218,15 +201,8 @@
   }
 
   function oeffnen(f) {
-    aktuellerAntrag = antragHolen ? antragHolen(f) : null;
-    ausgewaehlt = f;
+    antragOeffnen?.(f.id);
   }
-
-  onMount(() => {
-    const f = foerderungen.find((x) => x.id === startFoerderungId);
-    if (f) oeffnen(f);
-    startErledigt?.();
-  });
 </script>
 
 <div class="bereich">
@@ -427,30 +403,6 @@
     </div>
   {/if}
 </div>
-
-{#if ausgewaehlt}
-  <FoerderDetail
-    foerderung={ausgewaehlt}
-    alle={foerderungen}
-    hinweis={hinweis}
-    gemerkt={merkliste.includes(ausgewaehlt.id)}
-    umschalten={umschalten}
-    ordnerOeffnen={ordnerOeffnen ? () => ordnerOeffnen(ausgewaehlt.name) : null}
-    hochladen={dokumentHochladen ? (art) => dokumentHochladen(ausgewaehlt.name, art) : null}
-    pdfVorschau={antragsPdfVorschau ? () => antragsPdfVorschau(ausgewaehlt) : null}
-    pdfSpeichern={antragsPdfSpeichern ? () => antragsPdfSpeichern(ausgewaehlt) : null}
-    {logoHerunterladen}
-    antrag={aktuellerAntrag}
-    antragAendern={antragSpeichern}
-    {projekt}
-    {teamModus}
-    {zumKostenplan}
-    schliessen={() => {
-      ausgewaehlt = null;
-      aktuellerAntrag = null;
-    }}
-  />
-{/if}
 
 <style>
   .bereich {

@@ -1,5 +1,7 @@
 <script>
-  // Detailansicht einer Förderung als Überlagerung.
+  // Detailansicht einer Förderung: als Überlagerung (Katalog, Matching) oder
+  // – für gemerkte Förderungen mit Antrag – als eigene Seite im Bereich
+  // „Anträge" (`seite`). Der Inhalt ist in beiden Fällen derselbe.
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { LAENDER, SPARTEN, PROJEKTARTEN, TRAEGERSCHAFT, fristText, anteilText } from "$lib/begriffe";
   import { regionName } from "$lib/daten/orte.js";
@@ -28,6 +30,8 @@
     projekt = null,
     teamModus = false,
     zumKostenplan = null,
+    // Als Seite statt als Überlagerung: oben „← Alle Anträge" statt ✕.
+    seite = false,
   } = $props();
 
   // Kostenplan-Bilanz für die Warnung vor dem Antrags-PDF (null = kein Plan).
@@ -61,8 +65,20 @@
   }
 </script>
 
-<div class="schleier" onclick={schliessen} role="presentation">
-  <article class="detail" onclick={(e) => e.stopPropagation()}>
+{#if seite}
+  <article class="detail seite" aria-label="Antrag: {f.name}">
+    <button class="zurueck" onclick={schliessen}>← Alle Anträge</button>
+    {@render inhalt()}
+  </article>
+{:else}
+  <div class="schleier" onclick={schliessen} role="presentation">
+    <article class="detail" onclick={(e) => e.stopPropagation()}>
+      {@render inhalt()}
+    </article>
+  </div>
+{/if}
+
+{#snippet inhalt()}
     <header>
       <div>
         <span class="land land-{f.land}">{LAENDER[f.land] ?? f.land}</span>
@@ -89,7 +105,9 @@
           </div>
         {/if}
       </div>
-      <button class="schliessen" onclick={schliessen} aria-label="Schließen">✕</button>
+      {#if !seite}
+        <button class="schliessen" onclick={schliessen} aria-label="Schließen">✕</button>
+      {/if}
     </header>
 
     <p>{f.beschreibung}{#if neu("beschreibung")}<span class="neu-feld">NEU</span>{/if}</p>
@@ -204,8 +222,7 @@
       </p>
     {/if}
     {#if neu("webseite")}<span class="neu-feld">Webseite NEU</span>{/if}
-  </article>
-</div>
+{/snippet}
 
 <style>
   .unsichere-url {
@@ -239,6 +256,34 @@
     max-height: 85vh;
     overflow-y: auto;
     box-shadow: 0 12px 40px var(--schatten-lg);
+  }
+  /* Als Seite: im Fluss des Bereichs, volle Breite des Inhalts, ohne
+     eigene Scrollbox (die ganze Seite scrollt). */
+  .detail.seite {
+    box-sizing: border-box;
+    max-width: 820px;
+    max-height: none;
+    overflow: visible;
+    margin: 0 auto;
+    padding: 20px 28px 28px;
+    border: 1px solid var(--rand);
+    box-shadow: var(--schatten-1);
+  }
+  .zurueck {
+    width: auto;
+    margin: 0 0 12px -6px;
+    padding: 4px 8px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .zurueck:hover {
+    color: var(--text);
+    background: var(--flaeche-2b);
   }
   .detail header {
     display: flex;
