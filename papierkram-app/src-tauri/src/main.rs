@@ -30,6 +30,12 @@ mod archiv;
 // Übersicht und Buchungsliste als PDF zeichnen (seit P4c).
 mod pdf;
 
+// Übergabe-Datei aus Antrag 3000 öffnen (seit P6). Dieselbe Datei bindet
+// Antrag 3000 zum Verpacken ein – darum liegt das Format nur an EINER Stelle.
+// Bis "Übergabe öffnen" (S3) gebaut ist, wird sie noch nicht aufgerufen.
+#[allow(dead_code)]
+mod uebergabe;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
