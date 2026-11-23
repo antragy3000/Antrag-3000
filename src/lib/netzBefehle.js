@@ -80,6 +80,13 @@ export function netzFehlerText(e) {
       "Technische Meldung: " + roh
     );
   }
+  // Kein Netz / Server nicht erreichbar: verständlich sagen, was zu tun ist.
+  if (/dns error|tcp connect error|connection refused|timed out|Verbindung.*(verweigert|abgelehnt)|Zeitüberschreitung/i.test(roh)) {
+    return (
+      "Der Server war nicht erreichbar. Prüfe deine Internetverbindung und versuche es " +
+      "später noch einmal. Technische Meldung: " + roh
+    );
+  }
   return roh;
 }
 

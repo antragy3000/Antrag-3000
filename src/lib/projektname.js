@@ -52,7 +52,7 @@ export function projektNamePruefen(eingabe, projekte, eigenes = null) {
   if (!name) return { ok: false, name, fehler: "" };
   const schluessel = ordnerSchluessel(name);
   if (!schluessel) {
-    return { ok: false, name, fehler: "Aus diesem Namen entsteht kein gültiger Ordnername." };
+    return { ok: false, name, fehler: "Aus diesem Namen lässt sich kein Ordner anlegen. Bitte nimm einen Namen mit Buchstaben oder Ziffern." };
   }
   if (eigenes && ordnerSchluessel(eigenes.name) === schluessel) {
     return { ok: true, name, fehler: "" };

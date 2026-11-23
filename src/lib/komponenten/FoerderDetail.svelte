@@ -41,7 +41,7 @@
         {#if neu("land")}<span class="neu-feld">NEU</span>{/if}
         <h3>{f.name}{#if neu("name")}<span class="neu-feld">NEU</span>{/if}</h3>
         {#if f.nichtMehrImKatalog}
-          <span class="herkunft weg">⚠ nicht mehr im Katalog</span>
+          <span class="herkunft weg">⚠ nicht mehr in der Datenbank</span>
         {:else if f.eigen}
           <span class="herkunft selbst">✎ selbst eingetragen</span>
         {:else if f.geteilt}

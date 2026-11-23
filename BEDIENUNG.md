@@ -118,8 +118,8 @@ Ein kurzer **Fragebogen** (8 Fragen: Wohnsitz, Projektort, wer beantragt,
 Student:in, Sparten, Projektart, Budget, Zeitpunkt). Danach siehst du:
 - **Passende Förderungen** – sortiert nach Passung (in %), mit Hinweis, was
   passt.
-- **Weitere Vorschläge** – erfüllen ein „hartes" Kriterium nicht (z. B.
-  Wohnsitz), mit roter Begründung.
+- **Weitere Vorschläge** – erfüllen eine Grundvoraussetzung nicht (Wohnsitz,
+  Durchführungsort oder wer beantragen darf), mit roter Begründung.
 Mit „Fragebogen ändern" kannst du die Antworten anpassen. Deine Antworten
 (inkl. Budget) liegen verschlüsselt im Tresor.
 

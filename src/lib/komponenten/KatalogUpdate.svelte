@@ -162,7 +162,7 @@
         </button>
       </div>
       {#if updateVomServer && !syncEingerichtet}
-        <p class="dezent klein">Für den Abruf zuerst im Reiter „Stammdaten &amp; Team" den Modus einrichten (Einzelplatz-Server oder Team-Paket).</p>
+        <p class="dezent klein">Für den Abruf zuerst unter „Stammdaten &amp; Team“ festlegen, wie du die App nutzt: „Einzelplatz“ oder „Team“.</p>
       {/if}
 
       {#if resetFrage}

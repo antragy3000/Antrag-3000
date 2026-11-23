@@ -276,7 +276,7 @@
           <div class="kh-zeile weg">
             <strong>⚠ {entferntAnzahl}</strong>
             {entferntAnzahl === 1 ? "gemerkte Förderung ist" : "gemerkte Förderungen sind"}
-            <strong>nicht mehr im Katalog</strong> (unten rot markiert).
+            <strong>nicht mehr in der Förder-Datenbank</strong> (unten rot markiert).
           </div>
         {/if}
         {#if aktualisiertAnzahl > 0}
@@ -367,7 +367,7 @@
                 <span class="punkt"></span>{badge.label}
               </span>
               {#if f.nichtMehrImKatalog}
-                <span class="herkunft weg">⚠ nicht mehr im Katalog</span>
+                <span class="herkunft weg">⚠ nicht mehr in der Datenbank</span>
               {:else if f.eigen}
                 <span class="herkunft selbst">✎ selbst eingetragen</span>
               {:else if f.geteilt}

@@ -324,6 +324,10 @@ console.log("\nVerbindungsprotokoll – keine Verbindung am Protokoll vorbei:");
   pruefe(netzFehlerText(norton).includes("Virenschutz") && netzFehlerText(norton).includes(norton),
     "Zertifikats-Fehler → Hinweis auf Virenschutz (mit technischer Meldung)");
   pruefe(netzFehlerText("Server antwortete mit 503") === "Server antwortete mit 503", "andere Fehler unverändert");
+  const offline = "Abruf fehlgeschlagen: error sending request → client error (Connect) → dns error: Der angegebene Host ist unbekannt.";
+  pruefe(netzFehlerText(offline).includes("Internetverbindung") && netzFehlerText(offline).includes(offline),
+    "kein Netz → Hinweis auf Internetverbindung (mit technischer Meldung)");
+  pruefe(!netzFehlerText(norton).includes("Internetverbindung"), "Zertifikats-Fehler bleibt beim Virenschutz-Hinweis");
 }
 
 if (fehler === 0) {

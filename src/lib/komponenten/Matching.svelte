@@ -63,8 +63,9 @@
         />
       {:else}
         <p class="leer">
-          Keine Förderung erfüllt aktuell alle harten Kriterien.
-          Schau unter "Weitere Vorschläge", woran es jeweils liegt.
+          Keine Förderung erfüllt alle Grundvoraussetzungen (Wohnsitz, Durchführungsort,
+          wer beantragen darf).{#if ergebnis.weitere.length} Unter „Weitere Vorschläge“ steht
+          jeweils, woran es liegt.{/if}
         </p>
       {/each}
     </div>
@@ -75,7 +76,8 @@
         <span class="anzahl">{ergebnis.weitere.length}</span>
       </h2>
       <p class="erklaerung">
-        Diese Förderungen erfüllen mindestens ein hartes Kriterium nicht –
+        Diese Förderungen erfüllen mindestens eine Grundvoraussetzung nicht (Wohnsitz,
+        Durchführungsort oder wer beantragen darf) –
         vielleicht hilft eine Kooperation oder ein anderer Projektzuschnitt.
       </p>
       <div class="raster">

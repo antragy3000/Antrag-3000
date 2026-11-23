@@ -446,7 +446,7 @@
       await nachEntsperren(offen);
     } catch {
       merkenAktiv = false;
-      fehler = "Automatisches Entsperren nicht möglich – bitte Passwort eingeben.";
+      fehler = "Das Entsperren mit dem Windows-Konto hat nicht geklappt. Bitte gib dein Passwort ein.";
     } finally {
       beschaeftigt = false;
     }
@@ -552,7 +552,7 @@
       await nachEntsperren(offen);
     } catch (e) {
       fehler =
-        String(e) === "falsches_passwort" ? "Falsches Passwort." : String(e);
+        String(e) === "falsches_passwort" ? "Das Passwort stimmt nicht. Achte auf Groß- und Kleinschreibung und die Feststelltaste." : String(e);
       passwort = "";
     } finally {
       beschaeftigt = false;
@@ -814,7 +814,7 @@
       await orgWechseln(gewuenscht.id);
     } catch (e) {
       orgOeffnenPasswort = "";
-      orgOeffnenFehler = String(e) === "falsches_passwort" ? "Falsches Passwort." : String(e);
+      orgOeffnenFehler = String(e) === "falsches_passwort" ? "Das Passwort stimmt nicht. Achte auf Groß- und Kleinschreibung und die Feststelltaste." : String(e);
     } finally {
       beschaeftigt = false;
     }
@@ -1344,7 +1344,7 @@
         ausweisPem: daten.sync.ausweisPem,
         caPem: daten.sync.caPem ?? "",
       }, { automatisch });
-      return { ok, fehler: ok ? null : "Server erreichbar, aber unerwartete Antwort." };
+      return { ok, fehler: ok ? null : "Der Team-Server antwortet, aber nicht wie erwartet. Versuche es später noch einmal." };
     } catch (e) {
       return { ok: false, fehler: netzFehlerText(e) };
     }
@@ -2716,7 +2716,8 @@
           <text x="122" y="82" font-family="'DM Serif Display', Georgia, 'Times New Roman', serif" font-size="60" fill="var(--text)">Antrag <tspan fill="var(--akzent-hell)">3000</tspan></text>
         </svg>
       </h1>
-      <p class="untertitel">Willkommen! Lege zuerst dein Tresor-Passwort fest.</p>
+      <p class="untertitel">Willkommen! Alles, was du hier einträgst, liegt verschlüsselt in deinem
+        Tresor auf diesem Gerät. Lege dafür zuerst ein Passwort fest.</p>
 
       <form onsubmit={einrichten}>
         <label for="pw1">Passwort (mindestens 8 Zeichen)</label>

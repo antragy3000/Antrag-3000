@@ -109,7 +109,7 @@
     }
   }
   async function entfernenKlick() {
-    if (confirm("Geräte-Ausweis entfernen? Die Synchronisation ist dann gestoppt.")) {
+    if (confirm("Geräte-Ausweis entfernen? Die Synchronisation ist dann gestoppt. Um wieder mitzumachen, brauchst du eine neue Einladung oder dein Zugangs-Paket.")) {
       await entfernen();
       status = null;
     }
@@ -294,7 +294,7 @@
         {#if status.ok}
           <p class="ok">✓ Verbunden – der Team-Server ist erreichbar.</p>
         {:else}
-          <p class="fehler">⚠ {status.fehler ?? "Nicht erreichbar."}</p>
+          <p class="fehler">⚠ {status.fehler ?? "Der Team-Server ist nicht erreichbar."}</p>
         {/if}
       {/if}
       <div class="knoepfe">
