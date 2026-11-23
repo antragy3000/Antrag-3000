@@ -108,6 +108,11 @@ export function normalisieren(daten) {
   d.archive ??= []; // seit P4: Liste der erstellten Archive (wann, wohin, bis Nr.)
   d.bankimporte ??= []; // seit P5: Zeilen aus Kontoauszügen (bank.js)
   d.bankdateien ??= []; // seit P5: welche Auszugs-Dateien wann importiert wurden
+  // seit P6: Übergaben aus Antrag 3000 (uebergabe.js)
+  d.projekte ??= [];
+  d.geldquellen ??= [];
+  d.a3k_belege ??= [];
+  d.uebergaben ??= [];
   d.journal = journal ? [...journal] : [];
   return d;
 }

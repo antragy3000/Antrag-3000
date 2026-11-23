@@ -8,6 +8,8 @@
   import Einstellungen from "./lib/Einstellungen.svelte";
   import Buchungen from "./lib/Buchungen.svelte";
   import Bank from "./lib/Bank.svelte";
+  import Uebergaben from "./lib/Uebergaben.svelte";
+  import Projekte from "./lib/Projekte.svelte";
   import Archiv from "./lib/Archiv.svelte";
   import ArchivEinlesen from "./lib/ArchivEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
@@ -179,7 +181,7 @@
   const NAV = [
     { id: "uebersicht", titel: "Übersicht", da: true },
     { id: "buchungen", titel: "Buchungen", da: true }, { id: "bank", titel: "Bank", da: true }, { titel: "Rechnungen" },
-    { titel: "Projekte & Förderungen" }, { titel: "Übergaben" }, { titel: "Umsatzsteuer" },
+    { id: "projekte", titel: "Projekte & Förderungen", da: true }, { id: "uebergaben", titel: "Übergaben", da: true }, { titel: "Umsatzsteuer" },
     { titel: "Auswertungen" }, { titel: "KSK" }, { id: "archiv", titel: "Archiv", da: true },
   ];
 </script>
@@ -279,6 +281,11 @@
           belegLesen={(b) => tresor.belegLesen(aktiv.id, b.id, aktiv.daten.beleg_schluessel)} />{/key}
       {:else if seite === "bank"}
         {#key aktiv.id}<Bank bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)} />{/key}
+      {:else if seite === "uebergaben"}
+        {#key aktiv.id}<Uebergaben bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)}
+          belegeAblegen={(dateien) => belegeAblegen(aktiv.id, dateien)} />{/key}
+      {:else if seite === "projekte"}
+        {#key aktiv.id}<Projekte bh={aktiv.daten} zuUebergaben={() => (seite = "uebergaben")} />{/key}
       {:else if seite === "archiv"}
         {#key aktiv.id}<Archiv bh={aktiv.daten} {appVersion} einlesen={() => (dialog = "einlesen")}
           aendern={(fn) => aendern(aktiv.id, fn)}

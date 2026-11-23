@@ -32,9 +32,35 @@ mod pdf;
 
 // Übergabe-Datei aus Antrag 3000 öffnen (seit P6). Dieselbe Datei bindet
 // Antrag 3000 zum Verpacken ein – darum liegt das Format nur an EINER Stelle.
-// Bis "Übergabe öffnen" (S3) gebaut ist, wird sie noch nicht aufgerufen.
+// Papierkram braucht davon nur das Auspacken (Verpacken ist für Antrag 3000).
 #[allow(dead_code)]
 mod uebergabe;
+
+/// Übergabe entschlüsseln. Die Datei-Bytes kommen roh (wie bei den
+/// Belegen), der Einmal-Code in der Kopfzeile "code". Zurück geht der
+/// entschlüsselte Inhalt in derselben Form wie in der Datei:
+/// [4 Byte Länge][Manifest][Datei 1][Datei 2]… – das Fenster (uebergabe.js)
+/// schneidet ihn auseinander. Auf die Platte kommt dabei nichts.
+#[tauri::command]
+fn uebergabe_oeffnen(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let tauri::ipc::InvokeBody::Raw(daten) = request.body() else {
+        return Err("Die Datei kam nicht an.".into());
+    };
+    let code = request
+        .headers()
+        .get("code")
+        .and_then(|v| v.to_str().ok())
+        .ok_or("Bitte den Code eingeben.")?;
+    let (manifest, dateien) = uebergabe::auspacken_mit_code(daten, code)?;
+    let gesamt = 4 + manifest.len() + dateien.iter().map(|d| d.len()).sum::<usize>();
+    let mut aus = Vec::with_capacity(gesamt);
+    aus.extend_from_slice(&(manifest.len() as u32).to_be_bytes());
+    aus.extend_from_slice(manifest.as_bytes());
+    for d in &dateien {
+        aus.extend_from_slice(d);
+    }
+    Ok(tauri::ipc::Response::new(aus))
+}
 
 fn main() {
     tauri::Builder::default()
@@ -64,6 +90,7 @@ fn main() {
             archiv::archiv_abschliessen,
             archiv::archiv_lesen,
             pdf::pdf_erzeugen,
+            uebergabe_oeffnen,
         ])
         .run(tauri::generate_context!())
         .expect("Papierkram 3000 konnte nicht gestartet werden");

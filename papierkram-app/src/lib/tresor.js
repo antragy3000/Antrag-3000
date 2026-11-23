@@ -112,3 +112,26 @@ export const neuAufsetzen = (datum) => invoke("tresor_neu_aufsetzen", { datum })
 
 /** Nur eine verschlossene Buchhaltung beiseitelegen (andere sind offen). */
 export const gesperrteNeuAufsetzen = (id, datum) => invoke("tresor_gesperrte_neu_aufsetzen", { org: id, datum });
+
+// ---- Übergabe aus Antrag 3000 (seit P6) ----
+
+/**
+ * Der Code reist als Kopfzeile zu Rust – Kopfzeilen dürfen nur einfache
+ * Zeichen enthalten. Aus Mails/Word kommen oft „–“ (langer Strich) oder
+ * geschützte Leerzeichen; die machen wir zu „-“ bzw. entfernen sie.
+ * Übrig gebliebene Sonderzeichen werden „?“, damit Rust die verständliche
+ * Meldung „Der Code hat nicht das richtige Format“ gibt statt eines
+ * technischen Fehlers.
+ */
+export function codeFuerKopfzeile(code) {
+  return String(code ?? "")
+    .replace(/[‐-―−﹘﹣－]/g, "-")
+    .replace(/[\s​-‍⁠﻿]/g, "")
+    .replace(/[^\x21-\x7E]/g, "?");
+}
+
+/** .a3kuebergabe mit Einmal-Code entschlüsseln -> Uint8Array (Inhalt, siehe uebergabe.js). */
+export async function uebergabeOeffnen(bytes, code) {
+  const a = await invoke("uebergabe_oeffnen", bytes, { headers: { code: codeFuerKopfzeile(code) } });
+  return a instanceof Uint8Array ? a : new Uint8Array(a);
+}
