@@ -128,6 +128,10 @@
         </select>
         <small class="hilfe">Das legt das Finanzamt fest – es steht im Schreiben zu deiner Steuernummer. Meist alle drei Monate, bei viel Umsatzsteuer (über 9.000 € im Vorjahr) jeden Monat. Im Zweifel beim Finanzamt nachfragen.</small>
       </div>
+      {#if entwurf.ust.zeitraum !== "jahr"}
+        <label class="haken"><input type="checkbox" bind:checked={entwurf.ust.dauerfrist} /> Ich habe eine Dauerfristverlängerung
+          <small>Dann darfst du jede Meldung einen Monat später abgeben. Die beantragt man einmal beim Finanzamt (in ELSTER: „Antrag auf Dauerfristverlängerung“). Wer jeden Monat meldet, zahlt dafür einmal im Jahr eine Sondervorauszahlung.</small></label>
+      {/if}
     {/if}
   </section>
 

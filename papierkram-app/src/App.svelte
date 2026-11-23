@@ -10,6 +10,7 @@
   import Bank from "./lib/Bank.svelte";
   import Uebergaben from "./lib/Uebergaben.svelte";
   import Projekte from "./lib/Projekte.svelte";
+  import Umsatzsteuer from "./lib/Umsatzsteuer.svelte";
   import Archiv from "./lib/Archiv.svelte";
   import ArchivEinlesen from "./lib/ArchivEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
@@ -317,12 +318,14 @@
   }
 
   // Bereiche der Seitenleiste. Was noch nicht gebaut ist, bleibt grau.
-  const NAV = [
+  // „Umsatzsteuer“ gibt es nur, wenn man Umsatzsteuer ausweist.
+  const NAV = $derived([
     { id: "uebersicht", titel: "Übersicht", da: true },
     { id: "buchungen", titel: "Buchungen", da: true }, { id: "bank", titel: "Bank", da: true }, { titel: "Rechnungen" },
-    { id: "projekte", titel: "Projekte & Förderungen", da: true }, { id: "uebergaben", titel: "Übergaben", da: true }, { titel: "Umsatzsteuer" },
+    { id: "projekte", titel: "Projekte & Förderungen", da: true }, { id: "uebergaben", titel: "Übergaben", da: true },
+    ...(aktiv?.daten.ust?.art === "regel" ? [{ id: "ust", titel: "Umsatzsteuer", da: true }] : []),
     { titel: "Auswertungen" }, { titel: "KSK" }, { id: "archiv", titel: "Archiv", da: true },
-  ];
+  ]);
 </script>
 
 <!-- Eine Datei, die NEBEN der Ablage-Fläche losgelassen wird, würde das
@@ -426,6 +429,8 @@
           postfach={postfach.id === aktiv.id ? postfach : null} {postfachPruefen} />{/key}
       {:else if seite === "projekte"}
         {#key aktiv.id}<Projekte bh={aktiv.daten} zuUebergaben={() => (seite = "uebergaben")} />{/key}
+      {:else if seite === "ust"}
+        {#key aktiv.id}<Umsatzsteuer bh={aktiv.daten} zuEinstellungen={() => (seite = "einstellungen")} />{/key}
       {:else if seite === "archiv"}
         {#key aktiv.id}<Archiv bh={aktiv.daten} {appVersion} einlesen={() => (dialog = "einlesen")}
           aendern={(fn) => aendern(aktiv.id, fn)}

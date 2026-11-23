@@ -40,7 +40,21 @@ export const UST_SCHLUESSEL = {
   "19": "19 %",
   "7": "7 %",
   "0": "ohne Umsatzsteuer",
+  // seit P7 (Umsatzsteuer-Voranmeldung, ust.js):
+  frei: "steuerfrei (z. B. Theater, Konzert – § 4 Nr. 20)",
+  nicht_steuerbar: "keine – Förderung/Zuschuss",
+  "13b_eu": "Firma aus der EU, ohne deutsche Steuer (§ 13b)",
+  "13b": "Firma außerhalb der EU, ohne deutsche Steuer (§ 13b)",
 };
+
+/**
+ * Welche Umsatzsteuer-Arten gibt es für eine neue Buchung?
+ * Alte Buchungen behalten ihren Schlüssel (sie sind versiegelt).
+ */
+export function ustSchluesselFuer(bh, richtung) {
+  if (bh.ust?.art !== "regel") return ["ku"];
+  return richtung === "einnahme" ? ["19", "7", "0", "frei", "nicht_steuerbar"] : ["19", "7", "0", "13b_eu", "13b"];
+}
 
 /** JSON mit alphabetisch sortierten Schlüsseln – damit die Prüfsumme nicht von der Reihenfolge abhängt. */
 function kanonisch(wert) {
@@ -86,8 +100,7 @@ export function entwurfPruefen(e, bh) {
   } else {
     const kat = kategorie(e.kategorie);
     if (!kat || kat.richtung !== e.richtung) f.kategorie = "Bitte wähle, wofür das Geld war.";
-    const erlaubt = bh.ust?.art === "regel" ? ["19", "7", "0"] : ["ku"];
-    if (!erlaubt.includes(e.ust_schluessel)) f.ust_schluessel = "Bitte wähle die Umsatzsteuer.";
+    if (!ustSchluesselFuer(bh, e.richtung).includes(e.ust_schluessel)) f.ust_schluessel = "Bitte wähle die Umsatzsteuer.";
   }
   return f;
 }

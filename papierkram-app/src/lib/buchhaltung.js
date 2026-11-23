@@ -49,6 +49,7 @@ export const FELDNAMEN = {
   "ust.art": "Umsatzsteuer",
   "ust.versteuerung": "Steuer fällig",
   "ust.zeitraum": "Meldung",
+  "ust.dauerfrist": "Dauerfristverlängerung",
   "stammdaten.name": "Name auf Rechnungen",
   "stammdaten.strasse": "Straße",
   "stammdaten.plz": "PLZ",
@@ -98,7 +99,7 @@ export function normalisieren(daten) {
   d.waehrung ??= "EUR";
   if (!RECHTSFORMEN[d.rechtsform]) d.rechtsform = "person";
   d.gemeinnuetzig = d.rechtsform === "verein" ? Boolean(d.gemeinnuetzig) : false;
-  d.ust = { art: "ku", versteuerung: "ist", zeitraum: "quartal", ...(d.ust ?? {}) };
+  d.ust = { art: "ku", versteuerung: "ist", zeitraum: "quartal", dauerfrist: false, ...(d.ust ?? {}) };
   d.stammdaten = { ...LEERE_STAMMDATEN, ...(d.stammdaten ?? {}) };
   d.konten ??= STANDARD_KONTEN.map((k) => ({ ...k }));
   if (d.rechtsform !== "verein" && !d.konten.some((k) => k.id === "privat")) d.konten.push({ ...PRIVAT_KONTO });

@@ -4,7 +4,7 @@
   // in journal.js (buchen/korrigieren).
   import { untrack } from "svelte";
   import { kategorienFuer, kategorie } from "./kategorien.js";
-  import { RICHTUNGEN, UST_SCHLUESSEL, entwurfPruefen } from "./journal.js";
+  import { RICHTUNGEN, UST_SCHLUESSEL, ustSchluesselFuer, entwurfPruefen } from "./journal.js";
   import { centLesen, eingabeText, heute } from "./geld.js";
 
   // bankzeile: Buchung zu einer Kontobewegung (Bank-Seite). Dann stehen
@@ -47,6 +47,22 @@
   $effect(() => {
     if (e.kategorie && !kategorien.some((k) => k.id === e.kategorie)) e.kategorie = "";
   });
+  // Welche Steuer-Arten zur Richtung passen (Einnahme: steuerfrei/Förderung,
+  // Ausgabe: Firma aus dem Ausland). Passt die gewählte nicht mehr: 19 %.
+  let ustArten = $derived(e.richtung === "umbuchung" ? [] : ustSchluesselFuer(bh, e.richtung));
+  $effect(() => {
+    if (regel && ustArten.length && e.ust_schluessel && !ustArten.includes(e.ust_schluessel)) e.ust_schluessel = "19";
+  });
+  const UST_HILFE = {
+    "19": "Steht auf der Rechnung.",
+    "7": "Steht auf der Rechnung. Künstlerische Leistungen haben oft 7 %.",
+    "0": "Z. B. Briefmarken oder Gebühren – es ist keine Umsatzsteuer drin.",
+    frei: "Z. B. Theater oder Konzert mit Bescheinigung der Landesbehörde (§ 4 Nr. 20). Kommt in Feld 48 der Voranmeldung.",
+    nicht_steuerbar: "Förderung, Zuschuss oder Spende ohne Gegenleistung – gehört nicht in die Voranmeldung.",
+    "13b_eu": "Die Rechnung hat keine deutsche Steuer (z. B. Software-Abo aus Irland). Die Steuer zahlst du selbst – und ziehst sie gleich wieder ab.",
+    "13b": "Wie bei Firmen aus der EU, nur von außerhalb (z. B. USA, Schweiz). Die Steuer zahlst du selbst – und ziehst sie gleich wieder ab.",
+  };
+  let mitSteuer = $derived(e.ust_schluessel === "19" || e.ust_schluessel === "7");
 
   function alsEntwurf() {
     return {
@@ -124,12 +140,12 @@
   {/if}
 
   <div class="zwei">
-    <div class="feld" class:falsch={fehler.betrag_cent}><label for="b-betrag">Betrag{regel && e.richtung !== "umbuchung" ? " (brutto, mit Steuer)" : ""}</label>
+    <div class="feld" class:falsch={fehler.betrag_cent}><label for="b-betrag">Betrag{regel && e.richtung !== "umbuchung" ? (mitSteuer ? " (brutto, mit Steuer)" : " (wie auf der Rechnung)") : ""}</label>
       <input id="b-betrag" bind:this={betragFeld} bind:value={e.betrag} placeholder="0,00" inputmode="decimal" autocomplete="off" readonly={Boolean(bk)} />
       {#if fehler.betrag_cent}<em>{fehler.betrag_cent}</em>{:else if bk}<small class="hilfe">So steht es auf dem Kontoauszug.</small>{/if}</div>
     <div class="feld" class:falsch={fehler.zahlungsdatum}><label for="b-datum">Bezahlt am</label>
       <input id="b-datum" type="date" bind:value={e.zahlungsdatum} />
-      {#if fehler.zahlungsdatum}<em>{fehler.zahlungsdatum}</em>{:else}<small class="hilfe">Für die Steuer zählt der Tag der Zahlung.</small>{/if}</div>
+      {#if fehler.zahlungsdatum}<em>{fehler.zahlungsdatum}</em>{:else}<small class="hilfe">{regel && e.richtung === "ausgabe" ? "Für die Vorsteuer zählt das Rechnungsdatum (unter „Mehr“)." : "Für die Steuer zählt der Tag der Zahlung."}</small>{/if}</div>
   </div>
 
   <div class="feld" class:falsch={fehler.text}><label for="b-text">Was war das?</label>
@@ -155,9 +171,9 @@
     {#if regel}
       <div class="feld" class:falsch={fehler.ust_schluessel}><label for="b-ust">Umsatzsteuer im Betrag</label>
         <select id="b-ust" bind:value={e.ust_schluessel}>
-          {#each ["19", "7", "0"] as k}<option value={k}>{UST_SCHLUESSEL[k]}</option>{/each}
+          {#each ustArten as k}<option value={k}>{UST_SCHLUESSEL[k]}</option>{/each}
         </select>
-        <small class="hilfe">Steht auf der Rechnung. Künstlerische Leistungen haben oft 7 %.</small></div>
+        <small class="hilfe">{UST_HILFE[e.ust_schluessel] ?? ""}</small></div>
     {/if}
 
     <details bind:open={mehrOffen}>
