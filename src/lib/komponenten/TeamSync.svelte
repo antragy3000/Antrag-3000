@@ -472,7 +472,7 @@
         <p>
           Hier kannst du <strong>selbst nachprüfen</strong>, welche Felder die
           App ins Netz geben würde. Sensible Daten (Stammdaten, IBAN, Steuer,
-          Budget/KFP, Formular-Texte, Projektbeschriebe) sind baulich
+          Budget, Kostenplan, Projekttexte, Projektbeschriebe) sind baulich
           ausgeschlossen.
         </p>
 

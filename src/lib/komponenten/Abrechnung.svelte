@@ -161,7 +161,9 @@
   }
 
   async function entfernen(b) {
-    if (!confirm(`Beleg ${anzeigeNr(b)} wirklich löschen?`)) return;
+    const n = (b.dateien ?? []).length;
+    const dateien = n ? ` ${n === 1 ? "Seine Datei wird" : `Seine ${n} Dateien werden`} dabei endgültig aus dem Belegordner gelöscht.` : "";
+    if (!confirm(`Beleg ${anzeigeNr(b)} löschen?${dateien}`)) return;
     // Erst die Dateien des Belegs aus dem Belegordner entfernen, dann den Beleg.
     for (const d of b.dateien ?? []) {
       try {
@@ -200,7 +202,7 @@
   }
 
   async function dateiLoeschen(b, d) {
-    if (!confirm(`Datei „${d.name}" löschen?`)) return;
+    if (!confirm(`Datei „${d.name}" endgültig löschen? Sie wird auch aus dem Belegordner entfernt.`)) return;
     dateiBeschaeftigt = true;
     try {
       await dateiEntfernen(d.name);

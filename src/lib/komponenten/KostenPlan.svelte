@@ -352,9 +352,10 @@
   {/if}
   <div class="kopfzeile">
     <div class="titel-block">
-      <h2>Kostenfinanzplan</h2>
+      <h2>Kostenplan</h2>
       <p class="untertitel">
-        Ausgaben und Finanzierung in Kategorien, mit automatischen Summen.
+        Dein Kosten- und Finanzierungsplan (KFP): Ausgaben und Finanzierung in
+        Kategorien, mit automatischen Summen.
         Bleibt <strong>verschlüsselt im Tresor</strong>. Eine Excel-Datei
         entsteht nur, wenn du sie ausdrücklich erzeugst.
       </p>
@@ -367,7 +368,7 @@
         Vorschau
       </button>
       <button class="zweit" disabled={beschaeftigt || !bausteineOk} onclick={generierenKlick}>
-        KFP generieren (Excel)
+        Als Excel erstellen
       </button>
       <button class="primaer" disabled={!veraendert || beschaeftigt || !bausteineOk} onclick={speichernKlick}>
         {beschaeftigt ? "Speichert …" : "Speichern"}
@@ -389,7 +390,7 @@
 
   {#if leer}
     <div class="karte start">
-      <h3>Noch kein Kostenfinanzplan</h3>
+      <h3>Noch kein Kostenplan</h3>
       <p class="untertitel">
         Starte mit den üblichen Kategorien (Personal, Gagen, Material, Reise …)
         oder mit einem leeren Plan.
@@ -839,9 +840,9 @@
 {#if hinweisOffen}
   <div class="schleier" onclick={() => (hinweisOffen = false)} role="presentation">
     <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
-      <h2>Kostenfinanzplan als Excel erstellen</h2>
+      <h2>Kostenplan als Excel erstellen</h2>
       <p>
-        Antrag 3000 behandelt deinen Kostenfinanzplan als <strong>sensible
+        Antrag 3000 behandelt deinen Kostenplan als <strong>sensible
         Daten</strong> und speichert ihn deshalb verschlüsselt im Tresor.
       </p>
       <p class="warn">
@@ -874,7 +875,7 @@
   <div class="schleier" onclick={() => (vorschauOffen = false)} role="presentation">
     <div class="vorschau" onclick={(e) => e.stopPropagation()} role="presentation">
       <div class="vorschau-kopf">
-        <h2>Vorschau Kostenfinanzplan</h2>
+        <h2>Vorschau Kostenplan</h2>
         <button class="schliessen" onclick={() => (vorschauOffen = false)} aria-label="Schließen">✕</button>
       </div>
 

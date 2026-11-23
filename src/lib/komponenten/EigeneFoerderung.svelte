@@ -106,7 +106,7 @@
     <label for="ef-name">Name der Förderung *</label>
     <input id="ef-name" type="text" bind:value={name} />
 
-    <label for="ef-geber">Fördergeber</label>
+    <label for="ef-geber">Förderer</label>
     <input id="ef-geber" type="text" bind:value={foerdergeber} />
 
     <div class="zwei">
@@ -171,13 +171,13 @@
     <textarea id="ef-besch" rows="3" bind:value={beschreibung}></textarea>
 
     {#if bearbeiten}
-      <span class="feldtitel">Benötigte Dokumente</span>
+      <span class="feldtitel">Benötigte Unterlagen</span>
       <p class="feld-hinweis">
         Die Unterlagen pflegst du auf der Antrags-Seite unter „Unterlagen“ –
         dort mit Status und Datei.
       </p>
     {:else}
-    <span class="feldtitel">Benötigte Dokumente</span>
+    <span class="feldtitel">Benötigte Unterlagen</span>
     {#if dokumente.length}
       <ul class="dok-liste">
         {#each dokumente as d, i (d + i)}
@@ -201,7 +201,7 @@
         }}
       />
       <button type="button" class="dok-knopf" disabled={!neuesDok.trim()} onclick={dokHinzufuegen}>
-        + Dokument
+        + Hinzufügen
       </button>
     </div>
     {/if}

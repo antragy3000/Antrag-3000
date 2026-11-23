@@ -127,7 +127,7 @@
     </div>
     <div class="kopf-knoepfe">
       {#if webseiteSicher}
-        <button class="klein" onclick={() => openUrl(webseiteSicher)} title="Webseite des Fördergebers öffnen">
+        <button class="klein" onclick={() => openUrl(webseiteSicher)} title="Webseite des Förderers öffnen">
           Webseite ↗{#if neu("webseite")}<span class="neu-feld">NEU</span>{/if}
         </button>
       {/if}

@@ -310,7 +310,7 @@
   {:else if gemerkte.length === 0}
     <p class="leer">
       Noch nichts gemerkt. Markiere Förderungen mit dem ☆-Stern –
-      in der Übersicht oder im Matching-Ergebnis – oder lege oben eine
+      unter „Förderungen finden“ – oder lege oben eine
       <strong>eigene Förderung</strong> an.
     </p>
   {:else}
@@ -348,7 +348,7 @@
               class:aus={!kontaktFuer(f).email}
               title={kontaktFuer(f).email
                 ? "E-Mail an " + (kontaktFuer(f).name || "Kontaktperson") + " schreiben"
-                : "noch keine Emailadresse eingetragen"}
+                : "noch keine E-Mail-Adresse eingetragen"}
               aria-label="E-Mail an Kontaktperson"
               onclick={(e) => {
                 e.stopPropagation();
@@ -435,7 +435,7 @@
             {/if}
 
             <div class="dokumente">
-              <span class="dok-titel">Benötigte Dokumente:</span>
+              <span class="dok-titel">Unterlagen:</span>
               <ul>
                 {#each checklisteFuer(f) as p (p.text)}
                   <li>
@@ -446,7 +446,7 @@
                     <span class="dok-status">{statusLabel(CHECK_STATUS, p.status, p.statusFrei)}</span>
                   </li>
                 {:else}
-                  <li class="dok-leer">noch keine Dokumente</li>
+                  <li class="dok-leer">noch keine Unterlagen</li>
                 {/each}
               </ul>
             </div>

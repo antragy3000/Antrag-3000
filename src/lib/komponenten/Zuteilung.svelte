@@ -190,7 +190,7 @@
     {#if quellen.length === 0}
       <div class="leer">
         <p>Noch keine Geldquellen.</p>
-        <p class="dezent">Lege zuerst im Reiter <strong>Geldquellen</strong> Förderer/Eigenmittel an.</p>
+        <p class="dezent">Lege zuerst im Bereich <strong>Geldquellen</strong> Förderer oder Eigenmittel an.</p>
       </div>
     {:else}
       {#if allesOk}

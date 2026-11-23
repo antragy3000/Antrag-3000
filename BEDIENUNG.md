@@ -11,7 +11,7 @@ recherchieren, zu verwalten und vorzubereiten. Alle sensiblen Daten bleiben
 
 ## Zwei Arten von Daten (wichtig zu verstehen)
 - **Sensibel** (Name, Adresse, IBAN, Steuer, Projektbeschriebe, Budget,
-  Kostenfinanzplan, Status, eigene Förderungen, Fristen): liegen
+  Kostenplan, Status, eigene Förderungen, Fristen): liegen
   **verschlüsselt im Tresor** auf deinem Computer.
 - **Unkritisch** (die Förder-Datenbank mit öffentlichen Programm-Infos):
   ganz normale Datei in der App.
@@ -109,7 +109,7 @@ Oben in der **Kopfleiste**: Organisation › Projekt, rechts Verbindungspunkt un
 Übersicht aller Förderungen aus der Datenbank als Karten. Suchfeld für Name,
 Geber, Land oder Sparte. Klick auf eine Karte zeigt die Details
 (Voraussetzungen, Sparten, Frist, übliche Unterlagen) und einen Knopf, um die
-Webseite des Fördergebers im Browser zu öffnen. Mit dem **☆-Stern** setzt du
+Webseite des Förderers im Browser zu öffnen. Mit dem **☆-Stern** setzt du
 eine Förderung – sie steht dann unter „Anträge".
 
 ### Passende für mich (Matching)
@@ -126,7 +126,7 @@ Mit „Fragebogen ändern" kannst du die Antworten anpassen. Deine Antworten
 ### Anträge (deine gemerkten Förderungen)
 Listenansicht der Förderungen, die du gemerkt hast – pro Projekt. Jede Zeile
 zeigt Land, Name, Geber, Förderhöhe, Sparten, Frist, den **Antrag-Status**
-(farbiges Etikett) und die **benötigten Dokumente mit Status**.
+(farbiges Etikett) und die **Unterlagen mit Status**.
 
 - **★-Stern**: aus deinen Anträgen entfernen.
 - **✉-Knopf** (unter dem Stern): E-Mail an die hinterlegte Kontaktperson.
@@ -139,7 +139,7 @@ zeigt Land, Name, Geber, Förderhöhe, Sparten, Frist, den **Antrag-Status**
 - **📁 Projektordner öffnen**: legt den Projektordner an und öffnet ihn.
 - **+ Eigene Förderung**: selbst recherchierte Förderung erfassen (Name,
   Geber, Land, Webseite, Förderhöhe, Frist oder „laufend", Beschreibung und
-  schon hier die **benötigten Dokumente**). Sie steht dann direkt unter
+  schon hier die **benötigten Unterlagen**). Sie steht dann direkt unter
   „Anträge". Ändern kannst du sie später auf ihrer Antrags-Seite mit
   „✎ Bearbeiten". Entfernst du sie wieder, wird sie ganz gelöscht.
 
@@ -154,13 +154,13 @@ Antrags-Seite.
   Entwurf") mit Datum und Titel. Erscheint mit „📌 Intern" einsortiert
   zwischen den Förder-Fristen, per ✕ wieder löschbar.
 
-### Projekttext & Dateien (Sammel-Formular)
+### Projekttext & Dateien
 Die typischen Antragsfragen, **einmal pro Projekt** beantwortet
 (Projekttitel, Kurz-/Langbeschreibung, Ziele/Zielgruppe, Zeitraum, Ort,
 Beteiligte/Mitwirkende/Partner*innen).
 - **Speichern**: sichert die Angaben verschlüsselt im Tresor.
 - **📄 Word erstellen**: legt diese Projektangaben als Word-Datei in den
-  **Projektordner** – bewusst **ohne Stammdaten und ohne Kostenfinanzplan**,
+  **Projektordner** – bewusst **ohne Stammdaten und ohne Kostenplan**,
   damit diese sensiblen Daten nicht unverschlüsselt in der Datei stehen.
   Die Word-Datei ist eine **Ausgabe**; Änderungen darin fließen nicht in
   die App zurück.
@@ -168,7 +168,7 @@ Beteiligte/Mitwirkende/Partner*innen).
   Zwischenablage in ein CryptPad-Dokument und wieder zurück. Die App sendet dabei
   selbst nichts. Die bebilderte Anleitung steht im Handbuch, Kapitel 16.
 
-### Kostenplan (Kostenfinanzplan)
+### Kostenplan (Kosten- und Finanzierungsplan)
 Ausgaben und Finanzierung in **Kategorien** (1, 2, 3 …) mit **Positionen**
 darunter (1.1, 1.2 …), mit automatischen Summen und Bilanz (ausgeglichen /
 Fehlbedarf / Überschuss).
@@ -184,7 +184,7 @@ Fehlbedarf / Überschuss).
 - **Vorschau**: zeigt den Plan als Tabelle – so, wie er im Word-Antrag und
   in der Excel-Datei erscheint.
 - **Speichern**: legt den Plan verschlüsselt in den Tresor (keine Excel).
-- **KFP generieren (Excel)**: erstellt auf Knopfdruck eine Excel-Datei im
+- **Als Excel erstellen**: erstellt auf Knopfdruck eine Excel-Datei im
   Projektordner. **Achtung:** Diese Datei liegt **unverschlüsselt** auf dem
   Computer (zum Weiterverwenden). Es erscheint vorher ein Hinweis; pro
   Projekt kannst du „nicht mehr anzeigen" wählen.
@@ -255,7 +255,7 @@ Pro Projekt verwaltet die App Ordner unter
 - **📁-Knöpfe** legen den jeweiligen Ordner an und öffnen ihn.
 - Das **Word aus dem Formular** (Knopf „📄 Word erstellen" im Bereich
   *Formular*) liegt direkt im **Projektordner** und enthält nur die
-  Projektangaben – ohne Stammdaten, ohne Kostenfinanzplan. Es ist eine
+  Projektangaben – ohne Stammdaten, ohne Kostenplan. Es ist eine
   **Ausgabe**: Änderungen darin fließen nicht in die App zurück. Eine PDF
   erzeugst du daraus selbst (Word → Speichern unter → PDF).
 - Hochgeladene Dokumente liegen im Unterordner `…/[Förderer]/Dateien/`.
@@ -271,7 +271,7 @@ Pro Projekt verwaltet die App Ordner unter
 4. **Anhang** – eine Liste der benötigten Dokumente,
 5. die **hochgeladenen Dokumente** selbst, in der Reihenfolge der Liste.
 
-Der Knopf ist erst aktiv, wenn **alle** benötigten Dokumente den Status
+Der Knopf ist erst aktiv, wenn **alle** Unterlagen den Status
 *abgeschlossen* haben **und** alle hochgeladen sind. Solange er ausgegraut
 ist, nennt der Hinweis beim Darüberfahren den Grund.
 
@@ -284,7 +284,7 @@ Passt alles, hast du zwei Möglichkeiten:
   (Betreff und Text schon ausgefüllt, der Dateipfad steht im Text). Den
   Ordner mit der PDF öffnet die App dabei – die Datei **ziehst du noch
   selbst als Anhang** in die Mail (das ist bei jedem Mailprogramm und bei
-  Webmail wie Proton so). Ist keine E-Mailadresse der Kontaktperson
+  Webmail wie Proton so). Ist keine E-Mail-Adresse der Kontaktperson
   hinterlegt, ist der Knopf ausgegraut.
 
 **Achtung:** Diese PDF enthält Stammdaten und Kostenfinanzplan und liegt

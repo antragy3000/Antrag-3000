@@ -483,7 +483,7 @@
       if (an) await invoke("merken_anlegen", { orgs: [orgId] });
       else await invoke("merken_vergessen", { orgs: [orgId] });
     } catch (e) {
-      alert("Das ließ sich nicht umstellen.\n" + e);
+      alert("„Auf diesem Gerät merken“ ließ sich nicht umstellen.\n" + e);
     }
     await gemerkteLaden();
   }
@@ -1490,7 +1490,7 @@
       });
       return true;
     } catch (e) {
-      alert("Die Änderung war nicht möglich.\n" + e);
+      alert("Der Status dieses Geräts ließ sich nicht ändern.\n" + e);
       return false;
     }
   }
@@ -2134,7 +2134,7 @@
           logoId: f.logo_id,
         });
       } else {
-        alert("Kein Server eingerichtet, um das Logo zu laden.");
+        alert("Logos lädt die App vom Server des Förder-Katalogs – hier ist aber keine Verbindung zu einem Server eingerichtet.");
         return;
       }
       if (!datenUrl) {
@@ -2146,7 +2146,7 @@
         vorschlagName: "Logo " + (f.foerdergeber || f.name || "Foerderer"),
       });
     } catch (e) {
-      alert("Logo konnte nicht geladen werden:\n" + e);
+      alert("Das Logo konnte nicht geladen werden.\n" + e);
     }
   }
 
@@ -2819,7 +2819,7 @@
       <p class="untertitel">
         Hast du mehrere Organisationen, betrifft das <strong>alle</strong> auf diesem Gerät.
         Fehlt dir nur das Passwort einer einzelnen: Öffne die App mit einem anderen Passwort
-        und setze sie im Umschalter oben links neu auf (die gesperrte anklicken,
+        und setze sie in der Organisations-Auswahl oben links neu auf (die gesperrte anklicken,
         „Passwort vergessen?“).
       </p>
 
@@ -3257,7 +3257,7 @@
                 {/if}
                 {#if einzelMeldung}<p class="einzel-meldung">{einzelMeldung}</p>{/if}
                 <p class="dezent klein">
-                  App-Updates findest du oben rechts unter „⬆ Update"
+                  Nach App-Updates suchst du unten in der Seitenleiste mit „Update suchen“
                   {daten.netzModus === "auto" ? "(wird beim Start automatisch geprüft)." : "(nur auf Knopfdruck)."}
                 </p>
               </div>
@@ -3331,7 +3331,7 @@
           <div class="karte">
             <h1>Noch kein Projekt erstellt</h1>
             <p class="untertitel">
-              Matching und Anträge gehören immer zu einem Projekt –
+              „Passende für mich“ und Anträge gehören immer zu einem Projekt –
               mit eigenem Fragebogen und eigener Auswahl. Erstelle dein
               erstes Projekt, um loszulegen.
             </p>

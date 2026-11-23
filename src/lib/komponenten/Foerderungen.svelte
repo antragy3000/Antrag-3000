@@ -45,7 +45,7 @@
 
   <p class="datenstand">
     Beispieldaten, Stand {new Date(katalog.daten.stand).toLocaleDateString("de-DE")} –
-    vor Antragstellung immer beim Fördergeber prüfen.
+    vor Antragstellung immer beim Förderer prüfen.
     {#if oeffneKatalog}
       <button class="db-knopf" onclick={oeffneKatalog}>🗂 Förder-Datenbank</button>
     {/if}

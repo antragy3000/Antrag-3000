@@ -112,7 +112,7 @@
           es beim nächsten Entsperren wieder einschalten.</p>
       {/if}
       <p class="klein">Ältere <strong>Sicherungen</strong> bleiben mit dem <strong>alten</strong>
-        Passwort verschlüsselt. Mach jetzt am besten eine neue Sicherung (🛡 Sicherung oben rechts).</p>
+        Passwort verschlüsselt. Mach jetzt am besten eine neue Sicherung („Sicherung“ unten in der Seitenleiste).</p>
       <div class="knoepfe"><button class="primaer" onclick={schliessen}>Fertig</button></div>
     {:else}
       {#if vergessen}

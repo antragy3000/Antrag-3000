@@ -95,9 +95,11 @@
   async function quelleLoeschen(q) {
     const benutzt = (zugeordnet.get(q.id) ?? 0) > 0;
     const bericht = hatEigenenSachbericht(q) ? " Auch ihr eigener Sachbericht wird gelöscht." : "";
+    const n = (q.dateien ?? []).length;
+    const dateien = n ? ` ${n === 1 ? "Ihr hochgeladener Nachweis wird" : `Ihre ${n} hochgeladenen Nachweise werden`} endgültig aus dem Belegordner gelöscht.` : "";
     const text = benutzt
-      ? `„${q.name}" löschen? Die bereits zugeordneten Beträge (${betragFormat(zugeordnet.get(q.id))}) werden aus den Belegen entfernt.${bericht}`
-      : `„${q.name}" löschen?${bericht}`;
+      ? `„${q.name}" löschen? Die bereits zugeordneten Beträge (${betragFormat(zugeordnet.get(q.id))}) werden aus den Belegen entfernt.${bericht}${dateien}`
+      : `„${q.name}" löschen?${bericht}${dateien}`;
     if (!confirm(text)) return;
     beschaeftigt = true;
     try {
@@ -141,7 +143,7 @@
   }
 
   async function nachweisLoeschen(q, d) {
-    if (!confirm(`Datei „${d.name}" löschen?`)) return;
+    if (!confirm(`Datei „${d.name}" endgültig löschen? Sie wird auch aus dem Belegordner entfernt.`)) return;
     dateiBeschaeftigt = true;
     try {
       await dateiEntfernen?.(d.name);
@@ -155,7 +157,7 @@
   async function ausKostenplan() {
     const neuQ = quellenAusFinanzierung(kfp, liste);
     if (!neuQ.length) {
-      alert("Keine neuen Geldquellen im Kostenplan gefunden (alle schon vorhanden).");
+      alert("Im Kostenplan gibt es keine neuen Geldquellen – alle sind hier schon angelegt.");
       return;
     }
     liste.push(...neuQ);
@@ -183,7 +185,7 @@
     <div class="leer">
       <p>Noch keine Geldquellen.</p>
       <p class="dezent">
-        Lege Förderer/Eigenmittel an – oder übernimm sie aus dem Finanzierungsplan des Kostenplans.
+        Lege Förderer oder Eigenmittel an – oder übernimm sie aus der Finanzierung im Kostenplan.
       </p>
     </div>
   {:else}

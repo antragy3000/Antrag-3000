@@ -49,7 +49,7 @@
       <legend>Von „{quelle.name}" übernehmen:</legend>
       <label class="wahl">
         <input type="checkbox" bind:checked={texte} />
-        <span>Texte aus dem Sammel-Formular <small>(ohne Zeitraum)</small></span>
+        <span>Projekttext <small>(ohne Zeitraum)</small></span>
       </label>
       <label class="wahl">
         <input type="checkbox" bind:checked={kostenplan} />

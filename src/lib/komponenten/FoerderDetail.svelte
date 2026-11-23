@@ -75,7 +75,7 @@
     {/if}
     {#if webseiteSicher}
       <button class="primaer" onclick={() => openUrl(webseiteSicher)}>
-        Webseite des Fördergebers öffnen
+        Webseite des Förderers öffnen
       </button>
     {:else if (f.webseite ?? "").trim()}
       <p class="unsichere-url">

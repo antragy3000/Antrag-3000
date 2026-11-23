@@ -63,7 +63,7 @@
   );
   // Vor einem Reiter-/Projektwechsel nachfragen statt still zu verwerfen.
   $effect(() => {
-    ungespeichertMelden("formular", "im Sammel-Formular", veraendert);
+    ungespeichertMelden("formular", "im Projekttext", veraendert);
     return () => ungespeichertMelden("formular", "", false);
   });
 
@@ -86,7 +86,7 @@
       await wordErzeugen(structuredClone($state.snapshot(kopie)));
       wordErstellt = true;
     } catch (e) {
-      alert("Das Word konnte nicht erstellt werden.\n" + e);
+      alert("Das Word-Dokument konnte nicht erstellt werden.\n" + e);
     } finally {
       wordBeschaeftigt = false;
     }
@@ -114,13 +114,14 @@
   {#if oben}{@render oben()}{/if}
   <div class="kopfzeile">
     <div>
-      <h2>Sammel-Formular</h2>
+      <h2>Projekttext</h2>
       <p class="untertitel">
-        Beantworte die typischen Antragsfragen einmal für dieses Projekt.
+        Beantworte die typischen Antragsfragen einmal für dieses Projekt –
+        alle Anträge greifen darauf zurück.
         Mit <strong>Speichern</strong> bleibt alles verschlüsselt im Tresor.
         Mit <strong>Word erstellen</strong> legst du diese Projektangaben
         als Word-Datei in den Projektordner – ohne Stammdaten und ohne
-        Kostenfinanzplan.
+        Kostenplan.
       </p>
     </div>
     <div class="speichern-bereich">

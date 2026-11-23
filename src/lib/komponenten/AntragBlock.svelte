@@ -87,8 +87,8 @@
       : !alleHochgeladen
         ? "es wurden noch nicht alle Dateien hochgeladen"
         : antrag.checkliste.length === 0
-          ? "Antrags-PDF aus Stammdaten, Formular und KFP erstellen (keine Anhänge hinterlegt)"
-          : "Antrags-PDF aus Stammdaten, Formular, KFP und Anhängen erstellen"
+          ? "Antrags-PDF aus Stammdaten, Projekttext und Kostenplan erstellen (keine Anhänge hinterlegt)"
+          : "Antrags-PDF aus Stammdaten, Projekttext, Kostenplan und Anhängen erstellen"
   );
 
   let pdfModalOffen = $state(false);
@@ -149,7 +149,7 @@
   let mailHinweis = $derived(
     kontaktEmail
       ? "Speichert das PDF und öffnet eine vorbereitete Mail an die Kontaktperson"
-      : "noch keine E-Mailadresse der Kontaktperson eingetragen"
+      : "noch keine E-Mail-Adresse der Kontaktperson eingetragen"
   );
 
   // Speichert das PDF und öffnet eine vorbereitete Mail an die
@@ -370,7 +370,7 @@
 
   {#if teil === "unterlagen"}
   {#if antrag.checkliste.length === 0}
-    <p class="leer">Noch keine Punkte. Füge unten die nötigen Dokumente hinzu.</p>
+    <p class="leer">Noch keine Unterlagen. Trag unten ein, was der Förderer verlangt.</p>
   {/if}
   <ul class="checkliste">
     {#each antrag.checkliste as punkt, i (punkt)}
@@ -420,7 +420,7 @@
   </ul>
 
   <form class="hinzufuegen" onsubmit={punktHinzufuegen}>
-    <input type="text" placeholder="Weiteres Dokument …" bind:value={neuerPunkt} />
+    <input type="text" placeholder="Weitere Unterlage …" bind:value={neuerPunkt} />
     <button type="submit" disabled={!neuerPunkt.trim()}>+ Hinzufügen</button>
   </form>
   {/if}
@@ -478,7 +478,7 @@
         <p><strong>Überdeckung:</strong> Die Finanzierung übersteigt die Kosten um
           <strong>{betragFormat(kfpDifferenz)}</strong>.</p>
       {/if}
-      <p>Ein eingereichter Kostenfinanzplan muss in der Regel <strong>ausgeglichen</strong>
+      <p>Ein eingereichter Kostenplan muss in der Regel <strong>ausgeglichen</strong>
         sein. Gleiche ihn im Kostenplan aus – oder erstelle das PDF trotzdem, z. B. als Entwurf.</p>
       <div class="pdf-aktionen">
         {#if zumKostenplan}

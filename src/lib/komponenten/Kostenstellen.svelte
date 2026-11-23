@@ -59,7 +59,7 @@
     <div class="leer">
       <p>Noch keine Kostenstellen vorhanden.</p>
       <p class="dezent">
-        Lege im <strong>Kostenplan</strong> (Modus „Antrag") Kosten-Posten an – sie erscheinen
+        Lege im <strong>Kostenplan</strong> Kosten-Posten an – sie erscheinen
         hier automatisch als Kostenstellen.
       </p>
     </div>
@@ -151,7 +151,7 @@
     {#if u.unzugeordnetAnzahl > 0 && !teil}
       <p class="hinweis">
         {u.unzugeordnetAnzahl} Beleg(e) sind noch keiner Kostenstelle zugeordnet – du kannst die
-        Kostenstelle im jeweiligen Beleg nachtragen (Reiter „Belege").
+        Kostenstelle im jeweiligen Beleg nachtragen (Bereich „Belege“).
       </p>
     {/if}
   {/if}
