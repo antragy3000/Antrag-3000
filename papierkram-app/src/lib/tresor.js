@@ -57,7 +57,7 @@ export async function belegLesen(id, belegId, schluessel) {
 // ---- Archiv (seit P4) ----
 
 /** Ordner-Auswahl des Betriebssystems -> Pfad oder null (abgebrochen). */
-export const archivOrdnerWaehlen = () => invoke("archiv_ordner_waehlen");
+export const archivOrdnerWaehlen = (titel = null) => invoke("archiv_ordner_waehlen", { titel });
 
 /** Legt den (noch unvollständigen) Archivordner an. -> [kennung, endgültiger Pfad] */
 export const archivBeginnen = (eltern, name) => invoke("archiv_beginnen", { eltern, name });
@@ -68,3 +68,31 @@ export const archivDatei = (kennung, pfad, bytes) =>
 
 /** Archiv fertigstellen (Ordner bekommt seinen endgültigen Namen). -> Pfad */
 export const archivAbschliessen = (kennung) => invoke("archiv_abschliessen", { archiv: kennung });
+
+// ---- Archiv einlesen (seit P4b) ----
+
+/** Eine Datei aus einem Archivordner lesen -> Uint8Array. */
+export async function archivLesen(ordner, pfad) {
+  const a = await invoke("archiv_lesen", { ordner, pfad });
+  return a instanceof Uint8Array ? a : new Uint8Array(a);
+}
+
+/** Neue Buchhaltung aus fertigen Daten anlegen (Archiv einlesen). -> {id, daten} */
+export async function erstellenMitDaten(passwort, daten) {
+  const id = await invoke("tresor_erstellen", { passwort, daten: JSON.stringify(daten) });
+  return { id, daten };
+}
+
+/**
+ * Beleg mit seiner alten Kennung ablegen. -> true (neu) | false (gab es schon,
+ * z. B. beim Fortsetzen eines abgebrochenen Einlesens).
+ */
+export async function belegMitIdAblegen(id, schluessel, belegId, bytes) {
+  try {
+    await invoke("beleg_ablegen", bytes, { headers: { org: id, schluessel, id: belegId } });
+    return true;
+  } catch (e) {
+    if (String(e?.message ?? e).includes("BELEG_VORHANDEN")) return false;
+    throw e;
+  }
+}

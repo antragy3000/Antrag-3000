@@ -49,6 +49,7 @@ fn main() {
             archiv::archiv_beginnen,
             archiv::archiv_datei,
             archiv::archiv_abschliessen,
+            archiv::archiv_lesen,
         ])
         .run(tauri::generate_context!())
         .expect("Papierkram 3000 konnte nicht gestartet werden");

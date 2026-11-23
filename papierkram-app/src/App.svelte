@@ -8,6 +8,7 @@
   import Einstellungen from "./lib/Einstellungen.svelte";
   import Buchungen from "./lib/Buchungen.svelte";
   import Archiv from "./lib/Archiv.svelte";
+  import ArchivEinlesen from "./lib/ArchivEinlesen.svelte";
   import { archivStatus } from "./lib/archiv.js";
   import { kettePruefen, summen } from "./lib/journal.js";
   import { euro, heute } from "./lib/geld.js";
@@ -29,7 +30,8 @@
   let alleIds = $state([]); // auch die gesperrten (nur IDs, keine Inhalte)
   let aktivId = $state(null);
   let seite = $state("uebersicht");
-  let dialog = $state(null); // null | "neu" | "oeffnen"
+  let dialog = $state(null); // null | "neu" | "oeffnen" | "einlesen"
+  let einlesenStart = $state(false); // "Archiv einlesen" auf dem Startbildschirm
   let menueOffen = $state(false);
 
   let aktiv = $derived(offen.find((o) => o.id === aktivId) ?? offen[0] ?? null);
@@ -93,6 +95,11 @@
 
   async function neuAngelegt(bh) {
     dazunehmen([bh]); dialog = null; await idsLaden(); waehlen(bh.id);
+  }
+  /** Archiv eingelesen (neu = neue Buchhaltung) oder Einlesen fortgesetzt. */
+  async function eingelesen(o, neu) {
+    if (neu) return neuAngelegt(o);
+    dialog = null; waehlen(o.id);
   }
   function geoeffnet(liste) {
     const neu = liste.filter((n) => !offen.some((o) => o.id === n.id));
@@ -188,8 +195,16 @@
       {/if}
       {#if fehler}<div class="fehler">{fehler}</div>{/if}
       <button class="knopf" disabled={arbeitet}>{arbeitet ? "Bitte warten …" : phase === "einrichten" ? "Buchhaltung anlegen" : "Entsperren"}</button>
+      {#if phase === "einrichten"}
+        <button type="button" class="link-knopf" onclick={() => { fehler = ""; einlesenStart = true; }}>Neuer Computer? Buchhaltung aus einem Archiv einlesen →</button>
+      {/if}
     </form>
   </div>
+  {#if einlesenStart}
+    <ArchivEinlesen modus="erst" {appVersion} aendern={aendern}
+      fertig={(o) => { einlesenStart = false; los(async () => [o]); }}
+      abbrechen={() => (einlesenStart = false)} />
+  {/if}
 {:else}
   <div class="rahmen">
     <aside class="leiste">
@@ -242,7 +257,7 @@
           belegeAblegen={(dateien) => belegeAblegen(aktiv.id, dateien)}
           belegLesen={(b) => tresor.belegLesen(aktiv.id, b.id, aktiv.daten.beleg_schluessel)} />{/key}
       {:else if seite === "archiv"}
-        {#key aktiv.id}<Archiv bh={aktiv.daten} {appVersion}
+        {#key aktiv.id}<Archiv bh={aktiv.daten} {appVersion} einlesen={() => (dialog = "einlesen")}
           aendern={(fn) => aendern(aktiv.id, fn)}
           belegLesen={(b) => tresor.belegLesen(aktiv.id, b.id, aktiv.daten.beleg_schluessel)} />{/key}
       {:else}
@@ -253,6 +268,12 @@
         {/if}
         <section class="aufgaben">
           <h2>Was ist zu tun?</h2>
+          {#if aktiv.daten.einlesen_offen}
+            <div class="aufgabe">
+              <span>⚠ <b>Einlesen nicht fertig:</b> Die Buchungen sind da, aber noch nicht alle Belege. Wähle das Archiv noch einmal, dann werden die fehlenden ergänzt.</span>
+              <button class="knopf-2" onclick={() => (dialog = "einlesen")}>Fortsetzen</button>
+            </div>
+          {/if}
           {#if archiv?.faellig}
             <div class="aufgabe">
               <span>💾 <b>Archiv:</b> {archiv.text} – es schützt deine Bücher, falls du das Passwort vergisst.</span>
@@ -267,7 +288,7 @@
               </div>
             {/each}
             <p class="leise klein">Diese Angaben brauchst du für Rechnungen und das Finanzamt. Du kannst sie jederzeit nachtragen.</p>
-          {:else if !archiv?.faellig}
+          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen}
             <p>✓ Alles erledigt.</p>
           {/if}
         </section>
@@ -286,6 +307,8 @@
 
   {#if dialog === "neu"}
     <NeueBuchhaltung {aktiv} {appVersion} fertig={neuAngelegt} abbrechen={() => (dialog = null)} />
+  {:else if dialog === "einlesen"}
+    <ArchivEinlesen modus="dazu" {offen} {aktiv} {appVersion} {aendern} fertig={eingelesen} abbrechen={() => (dialog = null)} />
   {:else if dialog === "oeffnen"}
     <GesperrteOeffnen anzahl={gesperrt} fertig={geoeffnet} abbrechen={() => (dialog = null)} />
   {/if}
@@ -316,6 +339,7 @@
   nav button:hover,.nav-knopf:hover{background:var(--n-flaeche-2)}
   nav button.an,.nav-knopf.an{background:var(--marke-violett-tint);color:var(--marke-violett-dunkel);font-weight:600}
   .unten{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+  .link-knopf{display:block;width:100%;margin-top:12px;background:none;border:0;font:inherit;font-size:var(--fs-sm);color:var(--marke-violett-dunkel);cursor:pointer;text-decoration:underline}
   .archivstatus{display:block;width:100%;text-align:left;font:inherit;font-size:var(--fs-xs);line-height:1.4;border-radius:var(--radius);padding:8px;cursor:pointer;background:var(--n-flaeche-2);border:1px solid var(--n-rand);color:var(--n-text-2)}
   .archivstatus.faellig{background:var(--sig-warnung-bg);border-color:var(--sig-warnung-rand);color:var(--sig-warnung-text)}
   .archivstatus b{display:block}

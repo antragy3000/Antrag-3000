@@ -40,6 +40,8 @@ const KOPF_LAENGE: usize = 8 + 1 + NONCE_LAENGE;
 /// Groesste erlaubte Belegdatei. Handyfotos und PDFs liegen weit darunter.
 pub(crate) const MAX_GROESSE: usize = 50 * 1024 * 1024;
 
+/// Feste Meldung, an der das Fenster "gibt es schon" erkennt.
+pub(crate) const VORHANDEN: &str = "BELEG_VORHANDEN";
 const NICHT_OFFEN: &str = "Die Buchhaltung ist nicht entsperrt.";
 const KAPUTT: &str = "Der Beleg laesst sich nicht oeffnen – die Datei ist beschaedigt oder gehoert nicht zu dieser Buchhaltung.";
 
@@ -133,7 +135,12 @@ pub fn beleg_schluessel_erzeugen(state: tauri::State<tresor::TresorZustand>, org
 
 /// Beleg ablegen. Die Datei kommt als rohe Bytes (schnell, ohne Umweg ueber
 /// Text); Buchhaltung und Schluessel stehen in den Kopfzeilen der Anfrage.
-/// Gibt die neue Beleg-ID zurueck.
+/// Gibt die Beleg-ID zurueck.
+///
+/// Kopfzeile "id" (seit P4b, nur beim Einlesen eines Archivs): Der Beleg
+/// behaelt seine alte Kennung, weil das Zuordnungs-Protokoll darauf
+/// verweist. Gibt es die Datei schon, kommt der Fehler VORHANDEN zurueck
+/// (beim Fortsetzen eines abgebrochenen Einlesens: ueberspringen).
 #[tauri::command]
 pub fn beleg_ablegen(
     app: tauri::AppHandle,
@@ -154,15 +161,28 @@ pub fn beleg_ablegen(
     let schluessel = schluessel_lesen(kopfzeile(&request, "schluessel")?)?;
     let ordner = ordner(&app, org)?;
 
-    // Frische ID, die es noch nicht gibt.
-    let (id, ziel) = loop {
-        let mut z = [0u8; 8];
-        OsRng.fill_bytes(&mut z);
-        let id = hex(&z);
-        let ziel = ordner.join(format!("{id}.enc"));
-        if !ziel.exists() {
-            break (id, ziel);
+    let (id, ziel) = match request.headers().get("id").and_then(|v| v.to_str().ok()) {
+        // Vorgegebene ID (Archiv einlesen)
+        Some(alt) => {
+            if !tresor::id_gueltig(alt) {
+                return Err("Ungueltige Beleg-Kennung.".into());
+            }
+            let ziel = ordner.join(format!("{alt}.enc"));
+            if ziel.exists() {
+                return Err(VORHANDEN.into());
+            }
+            (alt.to_string(), ziel)
         }
+        // Frische ID, die es noch nicht gibt.
+        None => loop {
+            let mut z = [0u8; 8];
+            OsRng.fill_bytes(&mut z);
+            let id = hex(&z);
+            let ziel = ordner.join(format!("{id}.enc"));
+            if !ziel.exists() {
+                break (id, ziel);
+            }
+        },
     };
     let inhalt = verschluesseln(daten, &schluessel, &id)?;
     // Erst vollstaendig in eine Zwischendatei, dann umbenennen: Ein Absturz

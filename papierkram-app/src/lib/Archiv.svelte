@@ -12,7 +12,8 @@
   import { untrack } from "svelte";
 
   // belegLesen(beleg) liefert die entschlüsselten Bytes eines Belegs.
-  let { bh, appVersion, aendern, belegLesen } = $props();
+  // einlesen(): öffnet das Fenster "Archiv einlesen" (App.svelte).
+  let { bh, appVersion, aendern, belegLesen, einlesen } = $props();
 
   // Vorschlag: der Ort des letzten Archivs (nur als Anfangswert – beim
   // Wechsel der Buchhaltung baut App.svelte die Seite per {#key} neu auf).
@@ -131,7 +132,7 @@
           {#each bisher as a}
             <tr>
               <td>{datumDE(a.wann.slice(0, 10))}</td>
-              <td>{a.bis_lfdnr ? `bis Nr. ${a.bis_lfdnr}` : "keine Buchungen"} · {a.belege} {a.belege === 1 ? "Beleg" : "Belege"}</td>
+              <td>{a.bis_lfdnr ? `bis Nr. ${a.bis_lfdnr}` : "keine Buchungen"} · {a.belege} {a.belege === 1 ? "Beleg" : "Belege"}{a.eingelesen ? " · hieraus eingelesen" : ""}</td>
               <td class="pfad" title={a.pfad}>{a.pfad}</td>
             </tr>
           {/each}
@@ -140,6 +141,10 @@
     {:else}
       <p class="leise">{status.faellig ? "Noch kein Archiv – erstelle jetzt das erste." : "Noch kein Archiv."}</p>
     {/if}
+
+    <h3 class="abstand">Archiv einlesen</h3>
+    <p class="leise klein">Neuer Computer oder Daten verloren? Aus einem Archiv wird wieder eine Buchhaltung – mit allen Buchungen und Belegen. Die vorhandenen bleiben unberührt.</p>
+    <button class="knopf-2" onclick={einlesen}>Archiv einlesen …</button>
   </section>
 </div>
 
@@ -149,7 +154,7 @@
   .zeile{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
   .karte{flex:1;min-width:320px;background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);padding:16px 18px}
   h3{font-size:var(--fs-md, 1rem);margin:0 0 8px}
-  .baum + p + h3{margin-top:14px}
+  .baum + p + h3,.abstand{margin-top:18px}
   .warnung{background:var(--sig-warnung-bg);border:1px solid var(--sig-warnung-rand);color:var(--sig-warnung-text);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:14px}
   .ort{display:flex;gap:8px;align-items:center}
   .ort span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--n-rand);border-radius:var(--radius);padding:9px 10px;background:var(--n-flaeche-2)}

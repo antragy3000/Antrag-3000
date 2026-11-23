@@ -80,8 +80,9 @@ fn freier_name(eltern: &Path, name: &str) -> Option<(PathBuf, PathBuf)> {
 /// Ordner-Auswahl des Betriebssystems. Gibt den gewaehlten Ordner zurueck
 /// (None = abgebrochen). Laeuft als async, damit das Fenster nicht haengt.
 #[tauri::command]
-pub async fn archiv_ordner_waehlen(app: tauri::AppHandle) -> Result<Option<String>, String> {
-    let gewaehlt = app.dialog().file().set_title("Wohin soll das Archiv?").blocking_pick_folder();
+pub async fn archiv_ordner_waehlen(app: tauri::AppHandle, titel: Option<String>) -> Result<Option<String>, String> {
+    let titel = titel.unwrap_or_else(|| "Wohin soll das Archiv?".into());
+    let gewaehlt = app.dialog().file().set_title(&titel).blocking_pick_folder();
     let Some(fp) = gewaehlt else { return Ok(None) };
     let pfad = fp.into_path().map_err(|e| format!("Ordner ungueltig: {e}"))?;
     Ok(Some(pfad.to_string_lossy().to_string()))
@@ -171,6 +172,34 @@ pub fn archiv_abschliessen(state: tauri::State<ArchivZustand>, archiv: String) -
     fs::rename(&halb, &fertig).map_err(|e| format!("Archiv nicht abschliessbar: {e}"))?;
     laufend.remove(&archiv);
     Ok(fertig.to_string_lossy().to_string())
+}
+
+/// Eine Datei aus einem Archivordner lesen (fuer "Archiv einlesen").
+///
+/// WARUM so eingeschraenkt: Das Fenster darf nicht beliebige Dateien des
+/// Computers lesen. Darum nur
+///  - Dateinamen nach denselben strengen Regeln wie beim Schreiben, und
+///  - nur aus einem Ordner, der wie ein Papierkram-Archiv aussieht (er
+///    enthaelt pruefsummen.sha256 UND daten/papierkram.json).
+#[tauri::command]
+pub fn archiv_lesen(ordner: String, pfad: String) -> Result<tauri::ipc::Response, String> {
+    if !pfad_sicher(&pfad) {
+        return Err(format!("Ungueltiger Dateiname im Archiv: {pfad}"));
+    }
+    let ordner = PathBuf::from(ordner);
+    if !ordner.is_absolute() {
+        return Err("Bitte waehle einen Ordner aus.".into());
+    }
+    if !ordner.join("pruefsummen.sha256").is_file() || !ordner.join("daten").join("papierkram.json").is_file() {
+        return Err("In diesem Ordner liegt kein Papierkram-Archiv.".into());
+    }
+    let datei = ordner.join(&pfad);
+    let groesse = fs::metadata(&datei).map_err(|e| format!("{pfad}: {e}"))?.len();
+    if groesse > MAX_DATEI as u64 {
+        return Err(format!("{pfad} ist zu gross."));
+    }
+    let inhalt = fs::read(&datei).map_err(|e| format!("{pfad}: {e}"))?;
+    Ok(tauri::ipc::Response::new(inhalt))
 }
 
 #[cfg(test)]

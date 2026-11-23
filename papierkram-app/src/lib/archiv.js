@@ -226,7 +226,7 @@ export function tabellen(bh) {
     },
   ];
 }
-const WAS = { angelegt: "angelegt", geaendert: "geändert", konto_angelegt: "Konto angelegt", konto_umbenannt: "Konto umbenannt" };
+const WAS = { angelegt: "angelegt", geaendert: "geändert", konto_angelegt: "Konto angelegt", konto_umbenannt: "Konto umbenannt", aus_archiv: "aus Archiv eingelesen" };
 const wert = (v) => (v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
 // ---------- index.xml ----------
