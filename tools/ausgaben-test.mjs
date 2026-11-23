@@ -56,7 +56,10 @@ function vorlage() {
       _eigeneFelder: [{ id: "e1", beschriftung: "Barrierefreiheit", typ: "textarea", wert: "Rampe" }],
     },
     kfp: {
-      kosten: [{ name: "Honorare", posten: [{ id: "k1", bezeichnung: "Gagen", erlaeuterung: "5 Personen", betrag: "50 × 4" }] }],
+      kosten: [{ name: "Honorare", posten: [
+        { id: "k1", bezeichnung: "Gagen", erlaeuterung: "5 Personen", betrag: "50 × 4", ksk: true },
+        { id: "k2", bezeichnung: "Künstlersozialabgabe (KSK)", erlaeuterung: "4,9 % auf 200,00 € Honorare (Satz 2026)", betrag: "9,80", kskAbgabe: { jahr: 2026 } },
+      ] }],
       finanzierung: [{
         name: "",
         posten: [
@@ -174,6 +177,9 @@ pruefe(neu.kfp.kosten[0].posten[0].bezeichnung === "Gagen", "Struktur kommt mit"
 pruefe(neu.kfp.kosten[0].posten[0].erlaeuterung === "5 Personen", "Erläuterung kommt mit");
 pruefe(neu.kfp.kosten[0].posten[0].id === "k1", "Posten behalten ihre Kennung");
 pruefe(neu.kfp.kosten[0].posten[0].betrag === "50 × 4", "auf Wunsch kommen die Beträge mit");
+pruefe(neu.kfp.kosten[0].posten[0].ksk === true, "KSK-Markierung des Honorars kommt mit");
+pruefe(neu.kfp.kosten[0].posten[1].kskAbgabe?.jahr === null, "KSK-Abgabe: Zahlungsjahr wird neu gewählt (wie der Zeitraum)");
+pruefe(quelle.kfp.kosten[0].posten[1].kskAbgabe.jahr === 2026, "… die vorige Ausgabe behält ihr Jahr");
 const ohneBetrag = ausgabeBefuellen(frisch(), vorlage(), { ...ALLES, betraege: false }, fristenFuer);
 pruefe(ohneBetrag.kfp.kosten[0].posten[0].betrag === "", "ohne Wunsch: Kosten ohne Betrag");
 pruefe(ohneBetrag.kfp.finanzierung[0].posten.every((p) => p.betrag === ""), "ohne Wunsch: Finanzierung ohne Betrag");

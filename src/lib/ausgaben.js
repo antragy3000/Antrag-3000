@@ -17,6 +17,7 @@
 import { projektNamePruefen } from "./projektname.js";
 import { ANTRAG_STATUS, ANTRAG_STANDARD, CHECK_STANDARD, statusLabel, statusFarbe } from "./status.js";
 import { abdeckungAufraeumen } from "./teilantrag.js";
+import { istKskAbgabe } from "./kskPlan.js";
 
 /// Tiefe Kopie. JSON statt structuredClone, weil die App mit $state-Proxys
 /// arbeitet, die structuredClone ablehnt. Der Tresor ist ohnehin reines JSON.
@@ -76,6 +77,13 @@ function kfpUebernehmen(kfp, wahl) {
   };
   if (!wahl.merkliste) {
     for (const k of neu.finanzierung) k.posten = (k.posten ?? []).filter((/** @type {any} */ p) => !p.foerderId);
+  }
+  // Wie der Zeitraum: Das Zahlungsjahr der KSK-Abgabe stimmt in der neuen
+  // Ausgabe sicher nicht mehr – man wählt es dort neu (Satz je Jahr).
+  for (const k of neu.kosten) {
+    for (const p of k.posten ?? []) {
+      if (istKskAbgabe(p)) p.kskAbgabe = { jahr: null };
+    }
   }
   if (!wahl.betraege) {
     for (const k of [...neu.kosten, ...neu.finanzierung]) {

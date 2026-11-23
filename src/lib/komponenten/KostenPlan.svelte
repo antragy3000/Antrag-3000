@@ -1,7 +1,7 @@
 <script>
   // Kostenfinanzplan-Editor: Kategorien mit Positionen, automatische
   // Summen, Fehlbedarfs-Anzeige. Tresor-Inhalt (Budget ist sensibel).
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { fade } from "svelte/transition";
   import {
     vorlageKfp,
@@ -27,6 +27,18 @@
   import { istAufgeteilt, aufteilungRest } from "$lib/teilantrag";
   import TeilBand from "./TeilBand.svelte";
   import { ungespeichertMelden } from "$lib/ungespeichert";
+  import {
+    kskStand,
+    kskAbgleichen,
+    kskEinrechnen,
+    kskLoesen,
+    kskUmschalten,
+    kskJahrSetzen,
+    kskJahrVorschlag,
+    istKskAbgabe,
+    istKskHonorar,
+  } from "$lib/kskPlan";
+  import { abgabeJahre, ABGABE_ZAEHLT_MIT, ABGABE_ZAEHLT_NICHT } from "$lib/ksk";
 
   let {
     kfp,
@@ -47,6 +59,9 @@
     // ganzen Ausgabe.
     teil = null,
     ganzeAusgabe = null,
+    // Zeitraum aus dem Antragsformular: nur für den Vorschlag des
+    // Zahlungsjahres der KSK-Abgabe.
+    zeitraum = "",
   } = $props();
 
   // Gemerkte Förderungen dieses Projekts (als Quellen wählbar) –
@@ -139,6 +154,37 @@
 
   let leer = $derived(kopie.kosten.length === 0 && kopie.finanzierung.length === 0);
   let diff = $derived(differenz(kopie));
+
+  // --- Künstlersozialabgabe (KSK), Logik in kskPlan.js ---
+  // Die Abgabe ist eine normale Position; Betrag und Erläuterung folgen den
+  // mit „KSK“ markierten Honoraren. kskAbgleichen schreibt nur bei einer
+  // echten Änderung – darum läuft das nicht im Kreis.
+  let ksk = $derived(kskStand(kopie));
+  $effect(() => {
+    kskAbgleichen(kopie);
+  });
+  // Rechnet die Abgabe beim Öffnen anders als gespeichert (z. B. neuer Satz
+  // nach einem Update), sagen wir es offen – sonst wäre der Plan
+  // „ungespeichert“, ohne dass man etwas getan hat.
+  const kskAnfang = untrack(() => kskStand(kopie));
+  const kskVorher =
+    kskAnfang.soll &&
+    (kskAnfang.posten.betrag !== kskAnfang.soll.betrag ||
+      kskAnfang.posten.erlaeuterung !== kskAnfang.soll.erlaeuterung)
+      ? String(kskAnfang.posten.betrag ?? "")
+      : null;
+  const KSK_JAHRE = abgabeJahre();
+  const KSK_KNOPF_TITEL =
+    "Honorar an selbstständige Künstler:innen oder Publizist:innen? Dann fällt darauf die " +
+    "KSK-Abgabe an. Nicht markieren: Zahlungen an GmbH oder e. V., Löhne von Angestellten, " +
+    "steuerfreie Reisekosten. Ausgewiesene Umsatzsteuer zählt nicht mit.";
+  function kskEinrechnenKlick() {
+    kskEinrechnen(kopie, { id: neuePostenId(), jahr: kskJahrVorschlag(zeitraum) });
+  }
+  // Steht die Abgabe in der aktuellen Ansicht (Filter auf einen Teil)?
+  let kskSichtbar = $derived(
+    ksk.posten !== null && gefiltert.some((g) => g.posten.some((e) => e.posten === ksk.posten))
+  );
 
   function kategorieHinzufuegen(seite) {
     kopie[seite].push({ name: "", posten: [] });
@@ -440,6 +486,15 @@
               + Teil
             </button>
           {/if}
+          {#if filter === ALLE && !ksk.vorhanden}
+            <button
+              class="leise"
+              title="Künstlersozialabgabe auf Honorare an selbstständige Künstler:innen automatisch einplanen"
+              onclick={kskEinrechnenKlick}
+            >
+              + KSK-Abgabe
+            </button>
+          {/if}
           {#if filter === ALLE}
             <button class="leise" onclick={() => kategorieHinzufuegen("kosten")}>
               + Kategorie
@@ -471,6 +526,13 @@
           Zu sehen sind nur die Ausgaben von „{teil.name}“. Die Nummern bleiben wie
           im ganzen Plan, weil Belege daran hängen. Reihenfolge, Kategorien und Teile
           änderst du in der ganzen Ausgabe.
+        </p>
+      {/if}
+
+      {#if ksk.vorhanden && filter !== ALLE && !kskSichtbar}
+        <p class="filter-hinweis">
+          Die Künstlersozialabgabe ({betragFormat(postenBetrag(ksk.posten))}, Position {ksk.nummer})
+          steht bei den gemeinsamen Kosten. Sie rechnet sich aus den markierten Honoraren aller Teile.
         </p>
       {/if}
 
@@ -513,6 +575,7 @@
           {#each eintrag.posten as e (e.posten)}
             {@const posten = e.posten}
             {@const pi = e.index}
+            {@const auto = ksk.posten !== null && posten === ksk.posten}
             <div class="posten">
               <span class="nummer klein">{e.nummer}</span>
               {#if filter === ALLE}
@@ -534,6 +597,8 @@
                 type="text"
                 placeholder="Erläuterung (z. B. 625 € pro Woche)"
                 bind:value={posten.erlaeuterung}
+                readonly={auto}
+                title={auto ? `${posten.erlaeuterung} – wird automatisch ausgefüllt` : undefined}
               />
               {#if bausteineKopie.length}
                 <select
@@ -548,12 +613,26 @@
                   {/each}
                 </select>
               {/if}
+              {#if ksk.vorhanden && !istKskAbgabe(posten)}
+                <button
+                  class="ksk-knopf"
+                  class:an={istKskHonorar(posten)}
+                  aria-pressed={istKskHonorar(posten)}
+                  aria-label={`KSK-Abgabe für „${posten.bezeichnung || "diese Position"}“ einrechnen`}
+                  title={KSK_KNOPF_TITEL}
+                  onclick={() => kskUmschalten(posten)}
+                >
+                  KSK
+                </button>
+              {/if}
               <div class="betrag-feld">
                 <input
                   class="betrag"
                   type="text"
                   placeholder="0,00 oder 50 × 4 × 3"
                   bind:value={posten.betrag}
+                  readonly={auto}
+                  title={auto ? "Wird aus den markierten Honoraren berechnet" : undefined}
                 />
                 {#if rechenHinweis(posten.betrag)}
                   <span class="rechen-hinweis">{rechenHinweis(posten.betrag)}</span>
@@ -567,6 +646,79 @@
                 ✕
               </button>
             </div>
+            {#if auto}
+              <div class="ksk-box">
+                <div class="ksk-kopf">
+                  <label class="ksk-jahr">
+                    Honorare gezahlt im Jahr
+                    <select
+                      value={ksk.jahr === null ? "" : String(ksk.jahr)}
+                      onchange={(ev) => kskJahrSetzen(posten, ev.currentTarget.value)}
+                    >
+                      {#if ksk.jahr === null}
+                        <option value="">bitte wählen</option>
+                      {:else if !KSK_JAHRE.includes(ksk.jahr)}
+                        <option value={String(ksk.jahr)}>{ksk.jahr}</option>
+                      {/if}
+                      {#each KSK_JAHRE as j (j)}
+                        <option value={String(j)}>{j}</option>
+                      {/each}
+                    </select>
+                  </label>
+                  <span class="ksk-anzahl">
+                    {ksk.anzahl === 0 ? "noch kein Honorar markiert" : ksk.anzahl === 1 ? "1 Honorar markiert" : `${ksk.anzahl} Honorare markiert`}
+                  </span>
+                </div>
+                {#if ksk.fehler}
+                  <p class="ksk-warn" role="alert">{ksk.fehler}</p>
+                {/if}
+                {#if ksk.anzahl === 0}
+                  <p class="ksk-text">
+                    Markiere die Honorare an selbstständige Künstler:innen mit dem Knopf
+                    <strong>KSK</strong> in ihrer Zeile.
+                  </p>
+                {/if}
+                {#if ksk.aehnlich.length}
+                  <p class="ksk-warn">
+                    {ksk.aehnlich.length === 1 ? "Position" : "Positionen"} {ksk.aehnlich.join(", ")}
+                    {ksk.aehnlich.length === 1 ? "sieht" : "sehen"} schon nach KSK-Abgabe aus. Bitte nicht
+                    doppelt einplanen.
+                  </p>
+                {/if}
+                {#if kskVorher !== null && veraendert}
+                  <p class="ksk-info">
+                    Mit den aktuellen Werten neu berechnet (gespeichert waren {kskVorher} €). Speichere,
+                    um den neuen Stand zu übernehmen.
+                  </p>
+                {/if}
+                {#if ksk.ergebnis}
+                  <p class="ksk-text">
+                    Die {ksk.ergebnis.zahlungsjahr} gezahlten Honorare meldest du der KSK bis 31.03.{ksk.ergebnis.zahlungsjahr + 1}.
+                    Der Plan rechnet mit einem Satz: Werden Honorare in verschiedenen Jahren gezahlt,
+                    gilt hier der Satz des gewählten Jahres.
+                  </p>
+                {/if}
+                <details class="ksk-details">
+                  <summary>Welche Honorare zählen?</summary>
+                  <p>{ABGABE_ZAEHLT_MIT}</p>
+                  <p>{ABGABE_ZAEHLT_NICHT}</p>
+                  <p>
+                    Wer kein typischer Verwerter ist (z. B. nur gelegentlich Aufträge vergibt), zahlt erst,
+                    wenn alle Honorare eines Jahres zusammen – über alle Projekte – den Grenzbetrag
+                    übersteigen{ksk.ergebnis ? ` (${ksk.jahr}: ${betragFormat(ksk.ergebnis.grenzbetrag)})` : ""}.
+                    Veranstalter, Theater, Galerien und Verlage zahlen ab dem ersten Euro.
+                  </p>
+                  <p>Das Ergebnis ist eine Schätzung. Verbindlich ist der Bescheid der KSK.</p>
+                </details>
+                <button
+                  class="leise"
+                  title="Die Position bleibt mit ihrem Betrag stehen, wird aber nicht mehr automatisch gerechnet"
+                  onclick={() => kskLoesen(posten)}
+                >
+                  Von Hand weiterführen
+                </button>
+              </div>
+            {/if}
           {/each}
 
           <button class="leise" onclick={() => postenHinzufuegen("kosten", kategorie)}>
@@ -1208,6 +1360,94 @@
     color: var(--warnung-text2);
     font-weight: 600;
   }
+  /* KSK: Markierung „Honorar an Künstler:in“ und Kasten unter der Abgabe */
+  .ksk-knopf {
+    flex-shrink: 0;
+    padding: 5px 9px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    font-family: inherit;
+    color: var(--text-leise);
+    background: var(--weiss);
+    border: 2px solid var(--rand);
+    border-radius: 99px;
+    cursor: pointer;
+  }
+  .ksk-knopf:hover {
+    border-color: var(--akzent);
+    color: var(--text);
+  }
+  .ksk-knopf.an {
+    color: var(--auf-farbe);
+    background: var(--akzent);
+    border-color: var(--akzent);
+  }
+  .posten input[readonly] {
+    border-style: dashed;
+    color: var(--text-muted);
+    cursor: default;
+  }
+  .ksk-box {
+    margin: -2px 40px 14px 52px;
+    padding: 12px 14px;
+    background: var(--flaeche);
+    border-radius: 10px;
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+  .ksk-kopf {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin-bottom: 4px;
+  }
+  .ksk-jahr {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .ksk-jahr select {
+    padding: 5px 8px;
+    font-size: 0.85rem;
+    font-family: inherit;
+    color: var(--text);
+    border: 2px solid var(--rand);
+    border-radius: 8px;
+    background: var(--weiss);
+  }
+  .ksk-anzahl,
+  .ksk-text {
+    color: var(--text-muted);
+  }
+  .ksk-text,
+  .ksk-warn,
+  .ksk-info {
+    margin: 4px 0;
+  }
+  .ksk-warn {
+    color: var(--warnung-text2);
+    font-weight: 600;
+  }
+  .ksk-info {
+    color: var(--akzent-text);
+  }
+  .ksk-details {
+    margin: 6px 0 4px;
+    color: var(--text-muted);
+  }
+  .ksk-details summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .ksk-details p {
+    margin: 6px 0 0;
+  }
+
   .rechen-hinweis {
     font-size: 0.78rem;
     font-weight: 600;

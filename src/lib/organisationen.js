@@ -338,7 +338,11 @@ const PROJEKT = objekt(
     formular: objekt({ _eigeneFelder: liste(objekt({ id: TEXT, titel: TEXT, text: TEXT }, ["id"])) }),
     kfp: objekt(
       {
-        kosten: liste(objekt({ name: TEXT, posten: liste(objekt({ id: TEXT, bezeichnung: TEXT, erlaeuterung: TEXT, betrag: ZAHL_ODER_TEXT, bausteinId: oderNull(TEXT) })) }, ["posten"])),
+        kosten: liste(objekt({ name: TEXT, posten: liste(objekt({
+          id: TEXT, bezeichnung: TEXT, erlaeuterung: TEXT, betrag: ZAHL_ODER_TEXT, bausteinId: oderNull(TEXT),
+          // KSK-Helfer (kskPlan.js): markiertes Honorar bzw. die Abgabe-Position.
+          ksk: JA_NEIN, kskAbgabe: objekt({ jahr: oderNull(ZAHL_ODER_TEXT) }),
+        })) }, ["posten"])),
         finanzierung: liste(objekt({ name: TEXT, posten: liste(objekt({ foerderId: oderNull(TEXT), bezeichnung: TEXT, betrag: ZAHL_ODER_TEXT, anteile: zuordnung(ZAHL_ODER_TEXT) })) }, ["posten"])),
       },
       ["kosten", "finanzierung"],

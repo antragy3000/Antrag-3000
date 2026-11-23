@@ -51,6 +51,16 @@ export const ABGABE_QUELLE =
   "Künstlersozialkasse, kuenstlersozialkasse.de › Unternehmen und Verwerter › " +
   "Künstlersozialabgabe und › Wer ist abgabepflichtig (abgerufen 22.11.2026)";
 
+/// Was zur Grundlage der Abgabe zählt und was nicht (§ 25 KSVG, KSK).
+export const ABGABE_ZAEHLT_MIT =
+  "Grundlage sind alle Honorare, die im Jahr der Zahlung an selbstständige Künstler:innen und " +
+  "Publizist:innen gehen – auch an Menschen, die selbst nicht über die KSK versichert sind, und an " +
+  "Künstler:innen aus dem Ausland. Nebenkosten und Auslagen, die du ihnen erstattest, zählen mit.";
+export const ABGABE_ZAEHLT_NICHT =
+  "Nicht dazu zählen: gesondert ausgewiesene Umsatzsteuer, Zahlungen an GmbH, e. V. und andere " +
+  "juristische Personen, Zahlungen an Verwertungsgesellschaften (z. B. GEMA), Löhne von Angestellten, " +
+  "steuerfreie Reisekosten und Aufwandsentschädigungen (z. B. Übungsleiter- und Ehrenamtspauschale).";
+
 /// Unter diesem Monatsbetrag entfällt die Vorauszahlung (§ 27 Abs. 3 KSVG:
 /// „40 Euro nicht übersteigt“).
 export const VORAUSZAHLUNG_GRENZE = 40;
@@ -243,6 +253,7 @@ export function versichertenFristen(jahrEingabe) {
 ///                Jahr der Planung oder der Aufführung).
 ///  entgelte      Summe der Honorare an selbstständige Künstler:innen und
 ///                Publizist:innen in Euro (Zahl oder Text wie "12.000,00").
+/** @param {{ zahlungsjahr?: any, entgelte?: any }} [eingabe] */
 export function kuenstlersozialabgabe({ zahlungsjahr: jahrEingabe, entgelte } = {}) {
   // Auch "2026" als Text ist ein gültiges Jahr (sonst würde "2026" + 1 zu "20261").
   const zahlungsjahr = Number(jahrEingabe);
@@ -257,13 +268,8 @@ export function kuenstlersozialabgabe({ zahlungsjahr: jahrEingabe, entgelte } = 
   const unterGrenzbetrag = grundlageCent <= cent(w.grenzbetrag);
 
   const hinweise = [
-    `Grundlage sind alle Honorare, die ${zahlungsjahr} an selbstständige Künstler:innen und ` +
-      "Publizist:innen gezahlt werden – auch an Menschen, die selbst nicht über die KSK versichert " +
-      "sind, und an Künstler:innen aus dem Ausland. Nebenkosten und Auslagen, die du ihnen erstattest, " +
-      "zählen mit.",
-    "Nicht dazu zählen: gesondert ausgewiesene Umsatzsteuer, Zahlungen an GmbH, e. V. und andere " +
-      "juristische Personen, Zahlungen an Verwertungsgesellschaften (z. B. GEMA), steuerfreie " +
-      "Reisekosten und Aufwandsentschädigungen (z. B. Übungsleiter- und Ehrenamtspauschale).",
+    ABGABE_ZAEHLT_MIT,
+    ABGABE_ZAEHLT_NICHT,
     `Grenzbetrag ${zahlungsjahr}: ${betragText(w.grenzbetrag)}. Er gilt für alle Honorare des Jahres ` +
       "zusammen (über alle Projekte) und nur, wenn du kein typischer Verwerter bist. Typische Verwerter " +
       "(Veranstalter, Theater, Galerien, Verlage …) zahlen ab dem ersten Euro.",
@@ -293,6 +299,7 @@ export function kuenstlersozialabgabe({ zahlungsjahr: jahrEingabe, entgelte } = 
 /// Monatliche Vorauszahlung, die die KSK für das Jahr `jahr` festsetzt:
 /// ein Zwölftel der Honorare des Vorjahres × Abgabesatz von `jahr`
 /// (§ 27 Abs. 3 KSVG). Bis 40 € im Monat entfällt sie.
+/** @param {{ jahr?: any, vorjahresEntgelte?: any }} [eingabe] */
 export function vorauszahlung({ jahr: jahrEingabe, vorjahresEntgelte } = {}) {
   const jahr = Number(jahrEingabe);
   const w = ABGABE_WERTE[jahr];
@@ -340,6 +347,10 @@ export function vorauszahlung({ jahr: jahrEingabe, vorjahresEntgelte } = {}) {
 ///  trotzdemVersichert  Versichert trotz Einkommen bis 3.900 €: in den
 ///                      ersten drei Jahren der Tätigkeit oder höchstens
 ///                      zum zweiten Mal in sechs Jahren darunter (§ 3 KSVG)
+/**
+ * @param {{ jahr?: any, einkommen?: any, zusatzbeitrag?: any, eltern?: boolean,
+ *   kinderUnter25?: any, ab23?: boolean, trotzdemVersichert?: boolean }} [eingabe]
+ */
 export function versichertenBeitrag({
   jahr: jahrEingabe,
   einkommen,

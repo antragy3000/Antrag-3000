@@ -333,6 +333,14 @@ console.log("Aufbau einer übernommenen Organisation");
   pruefe(weitergabeAufbauPruefen(org([mitHinweis])).ok, "Fristen mit Hinweis (Objekt) gehen durch");
   pruefe(weitergabeAufbauPruefen({ ...org([voll()]), kuenftig: 1, projekte: [{ ...voll(), neuesFeld: { x: 1 } }] }).ok,
     "unbekannte zusätzliche Felder stören nicht");
+  // KSK-Helfer: markiertes Honorar und Abgabe-Position (Jahr gewählt oder offen).
+  const mitKsk = voll();
+  mitKsk.kfp.kosten[0].posten[0].ksk = true;
+  mitKsk.kfp.kosten[0].posten.push(
+    { id: "k2", bezeichnung: "Künstlersozialabgabe (KSK)", erlaeuterung: "", betrag: "50,00", kskAbgabe: { jahr: 2027 } },
+    { id: "k3", bezeichnung: "KSK alt", erlaeuterung: "", betrag: "", kskAbgabe: { jahr: null } },
+  );
+  pruefe(weitergabeAufbauPruefen(org([mitKsk])).ok, "KSK-Markierung und Abgabe-Position gehen durch");
 
   // Jede dieser Varianten hat im Einbruchtest die Anzeige abstürzen lassen
   // (oder das Projekt-Menü festgehalten) – sie muss abgelehnt werden.
@@ -346,6 +354,9 @@ console.log("Aufbau einer übernommenen Organisation");
   kaputt((p) => (p.kfp.kosten = [{}]), "Kostengruppe ohne Posten");
   kaputt((p) => (p.kfp.kosten[0].posten = null), "Posten-Liste null");
   kaputt((p) => (p.kfp.finanzierung = [null]), "Finanzierung mit leerem Eintrag");
+  kaputt((p) => (p.kfp.kosten[0].posten[0].ksk = "ja"), "KSK-Markierung kein Ja/Nein");
+  kaputt((p) => (p.kfp.kosten[0].posten[0].kskAbgabe = "2027"), "KSK-Abgabe kein Objekt");
+  kaputt((p) => (p.kfp.kosten[0].posten[0].kskAbgabe = { jahr: { x: 1 } }), "KSK-Jahr weder Zahl noch Text");
   kaputt((p) => (p.abrechnung.belege = [5, "x", null]), "Belege mit Unsinn");
   kaputt((p) => (p.abrechnung.belege[0].zuordnungen = "x"), "Zuordnungen keine Liste");
   kaputt((p) => (p.formular._eigeneFelder = [null]), "Zusatzfeld leer");

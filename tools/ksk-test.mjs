@@ -24,6 +24,17 @@ import {
   abgabeJahre,
   versichertenJahre,
 } from "../src/lib/ksk.js";
+import {
+  kskStand,
+  kskAbgleichen,
+  kskEinrechnen,
+  kskLoesen,
+  kskUmschalten,
+  kskJahrSetzen,
+  kskJahrVorschlag,
+  istKskHonorar,
+  KSK_TITEL,
+} from "../src/lib/kskPlan.js";
 
 let fehler = 0;
 function pruefe(bedingung, beschreibung) {
@@ -204,6 +215,127 @@ console.log("Fristen");
   pruefe(f.some((x) => x.datum === "2026-12-01"), "Einkommensschätzung für 2027 bis 01.12.2026");
   pruefe(f.some((x) => x.wann.includes("5.")), "Monatsbeitrag am 5. des Folgemonats");
   pruefe(abgabeFristen(2027).some((x) => x.datum === "2028-03-31"), "Abgabe 2027: Meldung bis 31.03.2028");
+}
+
+// ---------- Helfer im Kostenplan ----------
+console.log("Kostenplan-Helfer");
+{
+  const plan = () => ({
+    kosten: [
+      { name: "Honorare / Gagen Gäste", posten: [
+        { id: "h1", bezeichnung: "Band", erlaeuterung: "", betrag: "4 × 1.500", ksk: true },
+        { id: "h2", bezeichnung: "Grafik", erlaeuterung: "", betrag: "6.000", ksk: true },
+        { id: "h3", bezeichnung: "Technik-Firma GmbH", erlaeuterung: "", betrag: "3.000" },
+      ] },
+      { name: "Versicherungen, Rechte & Abgaben (GEMA, KSK …)", posten: [
+        { id: "g1", bezeichnung: "GEMA", erlaeuterung: "", betrag: "400" },
+      ] },
+    ],
+    finanzierung: [],
+  });
+
+  // Ohne Abgabe-Position passiert nichts.
+  const ohne = plan();
+  pruefe(!kskStand(ohne).vorhanden && kskStand(ohne).anzahl === 2, "ohne Abgabe-Position: nichts gerechnet, 2 Honorare markiert");
+  pruefe(!kskAbgleichen(ohne), "ohne Abgabe-Position: Abgleich ändert nichts");
+
+  // Einrechnen legt die Position in der Abgaben-Kategorie an.
+  const p = plan();
+  pruefe(kskEinrechnen(p, { id: "ksk1", jahr: 2027 }), "Einrechnen legt die Position an");
+  pruefe(!kskEinrechnen(p, { id: "ksk2", jahr: 2027 }), "zweites Einrechnen legt keine zweite an");
+  const neuePos = p.kosten[1].posten[1];
+  pruefe(neuePos?.bezeichnung === KSK_TITEL && neuePos.id === "ksk1" && !neuePos.bausteinId, "… in „Versicherungen, Rechte & Abgaben“, gemeinsam, mit Kennung");
+  pruefe(kskAbgleichen(p), "Abgleich trägt den Betrag ein");
+  pruefe(neuePos.betrag === "600,00", "5,0 % auf 12.000 € (4 × 1.500 + 6.000) = 600,00 € (GmbH nicht markiert)");
+  pruefe(neuePos.erlaeuterung === "5,0 % auf 12.000,00 € Honorare (Satz 2027)", "Erläuterung nennt Satz, Grundlage und Jahr");
+  const nachher = JSON.stringify(p);
+  pruefe(!kskAbgleichen(p) && JSON.stringify(p) === nachher, "zweiter Abgleich ändert nichts (kein Kreislauf, kein falsches „ungespeichert“)");
+
+  // Markierung an/aus: zurück zum alten Stand (Feld fehlt, nicht false).
+  const vorUmschalten = JSON.stringify(p);
+  kskUmschalten(p.kosten[0].posten[2]);
+  pruefe(istKskHonorar(p.kosten[0].posten[2]), "GmbH-Zeile markiert");
+  kskAbgleichen(p);
+  pruefe(neuePos.betrag === "750,00", "… dann 5,0 % auf 15.000 € = 750,00 €");
+  kskUmschalten(p.kosten[0].posten[2]);
+  kskAbgleichen(p);
+  pruefe(JSON.stringify(p) === vorUmschalten, "An und wieder Aus ergibt genau den alten Stand");
+  pruefe(!("ksk" in p.kosten[0].posten[2]), "… das Feld fehlt wieder ganz (nicht ksk: false)");
+
+  // Die Abgabe selbst zählt nie als Honorar.
+  neuePos.ksk = true;
+  kskUmschalten(neuePos);
+  kskAbgleichen(p);
+  pruefe(neuePos.betrag === "600,00", "Abgabe-Position zählt nie als Honorar, auch nicht mit ksk: true");
+  delete neuePos.ksk;
+
+  // Nur ksk === true zählt (fremde Daten).
+  p.kosten[0].posten[2].ksk = "ja";
+  kskAbgleichen(p);
+  pruefe(neuePos.betrag === "600,00", "ksk: \"ja\" (fremde Datei) zählt nicht");
+  delete p.kosten[0].posten[2].ksk;
+
+  // Jahr wechseln: Satz des Zahlungsjahres.
+  kskJahrSetzen(neuePos, "2026");
+  kskAbgleichen(p);
+  pruefe(neuePos.kskAbgabe.jahr === 2026 && neuePos.betrag === "588,00", "Jahr 2026 gewählt: 4,9 % = 588,00 €");
+
+  // Jahr offen: nichts rechnen, Betrag bleibt, klarer Hinweis.
+  kskJahrSetzen(neuePos, "");
+  pruefe(neuePos.kskAbgabe.jahr === null, "Jahr kann wieder offen sein");
+  pruefe(!kskAbgleichen(p) && neuePos.betrag === "588,00", "Jahr offen: Betrag bleibt stehen");
+  pruefe(kskStand(p).fehler?.includes("Jahr"), "… mit Bitte, das Jahr zu wählen");
+
+  // Unbekanntes Jahr (z. B. aus fremder Datei): nicht rechnen.
+  neuePos.kskAbgabe.jahr = 2031;
+  pruefe(!kskAbgleichen(p) && kskStand(p).fehler?.includes("2031"), "Jahr ohne Werte: Betrag bleibt, Meldung nennt das Jahr");
+  neuePos.kskAbgabe.jahr = "2027";
+  pruefe(kskAbgleichen(p) && neuePos.betrag === "600,00", "Jahr als Text \"2027\" wird gelesen");
+
+  // Fehlerhafte Rechnung in einem Honorar: nicht mit halber Zahl rechnen.
+  p.kosten[0].posten[0].betrag = "4 × (1.500";
+  pruefe(!kskAbgleichen(p) && neuePos.betrag === "600,00", "Rechenfehler in einem Honorar: Betrag bleibt stehen");
+  pruefe(kskStand(p).fehler?.includes("1.1"), "… und die Meldung nennt die Position 1.1");
+  p.kosten[0].posten[0].betrag = "4 × 1.500";
+
+  // Doppelte Abgabe: nur die erste rechnet, die zweite und „KSK“-Zeilen werden gemeldet.
+  p.kosten[1].posten.push({ id: "alt", bezeichnung: "KSK-Abgabe (alt)", erlaeuterung: "", betrag: "500", kskAbgabe: { jahr: 2027 } });
+  kskAbgleichen(p);
+  pruefe(p.kosten[1].posten[2].betrag === "500", "zweite Abgabe-Position wird nicht automatisch überschrieben");
+  pruefe(kskStand(p).aehnlich.includes("2.3"), "… und als mögliche Doppelung gemeldet");
+  p.kosten[1].posten.pop();
+  p.kosten[1].posten[0].bezeichnung = "GEMA und KSK";
+  pruefe(kskStand(p).aehnlich.includes("2.1"), "Zeile, die „KSK“ erwähnt, wird als mögliche Doppelung gemeldet");
+  p.kosten[1].posten[0].bezeichnung = "GEMA";
+  pruefe(kskStand(p).aehnlich.length === 0, "ohne solche Zeilen keine Doppel-Warnung");
+
+  // Nichts markiert: 0,00 €.
+  const leer = plan();
+  for (const x of leer.kosten[0].posten) delete x.ksk;
+  kskEinrechnen(leer, { id: "k", jahr: 2026 });
+  kskAbgleichen(leer);
+  pruefe(kskStand(leer).anzahl === 0 && leer.kosten[1].posten[1].betrag === "0,00", "nichts markiert: Abgabe 0,00 €");
+
+  // Ohne passende Kategorie: neue Kategorie „Abgaben“.
+  const ohneKat = { kosten: [{ name: "Gagen", posten: [{ id: "a", bezeichnung: "Band", erlaeuterung: "", betrag: "1000", ksk: true }] }], finanzierung: [] };
+  kskEinrechnen(ohneKat, { id: "k" });
+  pruefe(ohneKat.kosten[1]?.name === "Abgaben" && ohneKat.kosten[1].posten[0].kskAbgabe.jahr === null, "ohne Abgaben-Kategorie: neue Kategorie „Abgaben“, Jahr offen");
+
+  // Von Hand weiterführen: Position und Kennung bleiben, Rechnung hört auf.
+  kskLoesen(neuePos);
+  p.kosten[0].posten[1].betrag = "9.000";
+  pruefe(!kskAbgleichen(p) && neuePos.betrag === "600,00" && neuePos.id === "ksk1", "von Hand weitergeführt: Betrag und Kennung bleiben, keine Automatik mehr");
+  pruefe(!kskStand(p).vorhanden, "… und es gibt keine automatische Abgabe mehr");
+
+  // Jahres-Vorschlag aus dem Zeitraum.
+  pruefe(kskJahrVorschlag("März bis Mai 2027") === 2027, "Zeitraum „März bis Mai 2027“: 2027 vorgeschlagen");
+  pruefe(kskJahrVorschlag("01.03.2027 – 31.05.2027") === 2027, "zweimal dasselbe Jahr: 2027");
+  pruefe(kskJahrVorschlag("Nov. 2026 – Feb. 2027") === null, "zwei Jahre: kein Vorschlag, selbst wählen");
+  pruefe(kskJahrVorschlag("2031") === null, "Jahr ohne Werte: kein Vorschlag");
+  pruefe(kskJahrVorschlag("") === null && kskJahrVorschlag(undefined) === null, "kein Zeitraum: kein Vorschlag");
+
+  // Kaputte Pläne brechen nicht ab.
+  pruefe(!kskStand(null).vorhanden && !kskStand({ kosten: [null, { posten: [null, 5] }] }).vorhanden, "kaputter Plan: kein Absturz");
 }
 
 console.log("Werte-Tabelle vollständig und sicher");
