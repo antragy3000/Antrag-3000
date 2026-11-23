@@ -37,7 +37,7 @@ pub struct BelegDatei {
 }
 
 /// Der (lesbare) Belegordner EINES Projekts.
-fn belegordner(app: &tauri::AppHandle, org_ordner: &str, projekt: &str) -> Result<PathBuf, String> {
+pub(crate) fn belegordner(app: &tauri::AppHandle, org_ordner: &str, projekt: &str) -> Result<PathBuf, String> {
     Ok(ordner::org_wurzel(app, org_ordner)?
         .join(ordner::bereinigen(projekt)?)
         .join("Belege"))
@@ -46,7 +46,7 @@ fn belegordner(app: &tauri::AppHandle, org_ordner: &str, projekt: &str) -> Resul
 /// Schuetzt vor Pfad-Tricks im Dateinamen (er kommt aus dem Tresor – seit der
 /// Weitergabe auch aus fremder Hand): kein Verzeichniswechsel, kein Laufwerk
 /// ("C:x" wuerde unter Windows den Belegordner verlassen), kein ADS.
-fn pruefe_name(n: &str) -> Result<&str, String> {
+pub(crate) fn pruefe_name(n: &str) -> Result<&str, String> {
     if n.is_empty()
         || n.contains('/')
         || n.contains('\\')

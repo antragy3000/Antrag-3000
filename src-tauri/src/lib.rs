@@ -9,6 +9,8 @@ mod excel;
 mod katalog;
 mod logo;
 mod ordner;
+// Übergabe an Papierkram 3000 (Abrechnung -> Buchhaltung), seit 0.6.x.
+mod papierkram;
 mod pdf;
 mod sync;
 mod tresor;
@@ -62,6 +64,7 @@ pub fn run() {
             beleg::beleg_datei_oeffnen,
             beleg::beleg_datei_entfernen,
             beleg::beleg_ordner_oeffnen,
+            papierkram::papierkram_uebergeben,
             pdf::antrags_pdf_vorschau,
             pdf::antrags_pdf_speichern,
             sync::zugangspaket_pruefen,

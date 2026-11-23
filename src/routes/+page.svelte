@@ -45,7 +45,8 @@
   import GruppenUebersicht from "$lib/komponenten/GruppenUebersicht.svelte";
   import { gruppenUebersicht } from "$lib/gruppenUebersicht";
   import { bausteinTexteUebernehmen } from "$lib/bausteine";
-  import { verwendungsnachweisAbschnitte } from "$lib/abrechnung";
+  import { verwendungsnachweisAbschnitte, belegNummern } from "$lib/abrechnung";
+  import { uebergabeManifest, uebergabeDateiname } from "$lib/uebergabe";
   import { sachberichtFuerQuelle } from "$lib/sachbericht";
   import { projektNamePruefen } from "$lib/projektname";
   import { projekteNachGruppen, leereGruppenEntfernen, gruppeAnlegen, gruppenNamePruefen, gruppeAufloesen } from "$lib/projektgruppen";
@@ -1206,6 +1207,32 @@
     } catch (e) {
       alert("Der Belegordner konnte nicht geöffnet werden.\n" + e);
     }
+  }
+
+  // „An Papierkram übergeben“: Belege + Dateien + Geldquellen dieses Projekts
+  // als verschlüsselte .a3kuebergabe für die Buchhaltungs-App Papierkram 3000.
+  // Das Manifest (was mitgeht) baut $lib/uebergabe.js, Rust (papierkram.rs)
+  // liest die Belegdateien, verschlüsselt mit einem frischen Einmal-Code und
+  // fragt, wohin gespeichert wird. Geht nie übers Netz.
+  // Gibt { pfad, code } zurück oder null (Speichern abgebrochen).
+  async function papierkramUebergeben() {
+    const projekt = $state.snapshot(aktivesProjekt);
+    const nummern = belegNummern(projekt.abrechnung?.belege ?? [], projekt.kfp);
+    const { manifest, dateien } = uebergabeManifest({
+      organisation: { id: orgId ?? "", name: orgName(daten) },
+      projekt,
+      app: { name: "Antrag 3000", version: appVersion },
+      jetzt: new Date().toISOString(),
+      uebergabeId: crypto.randomUUID(),
+      belegLabel: (b) => nummern.get(b.id) ?? "",
+    });
+    return await invoke("papierkram_uebergeben", {
+      orgOrdner,
+      projekt: projekt.name,
+      manifest: JSON.stringify(manifest),
+      dateien,
+      dateiname: uebergabeDateiname(projekt.name, new Date().toISOString().slice(0, 10)),
+    });
   }
 
   // Excel des Kostenfinanzplans NUR auf ausdrücklichen Wunsch erzeugen.
@@ -3404,6 +3431,7 @@
             dateiOeffnen={belegDateiOeffnen}
             dateiEntfernen={belegDateiEntfernen}
             belegOrdnerOeffnen={belegOrdnerOeffnen}
+            {papierkramUebergeben}
           />
         {/key}
       {:else if bereich === "kostenstellen"}

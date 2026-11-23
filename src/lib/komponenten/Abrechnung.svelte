@@ -5,6 +5,7 @@
   // spaeteren Phasen; die Felder existieren im Datenmodell bereits.
   import { fade } from "svelte/transition";
   import TeilBand from "./TeilBand.svelte";
+  import PapierkramUebergabe from "./PapierkramUebergabe.svelte";
   import { belegeFuerTeil, kostenstellenVonTeil } from "$lib/teilwahl";
   import {
     ZAHLUNGSARTEN,
@@ -44,6 +45,9 @@
     dateiOeffnen,
     dateiEntfernen,
     belegOrdnerOeffnen,
+    // „An Papierkram übergeben“ (Buchhaltungs-App): baut die verschlüsselte
+    // Übergabe-Datei, liefert { pfad, code } oder null (abgebrochen).
+    papierkramUebergeben = null,
     // Im Projektmenü gewählter Teil (oder null): Dann stehen nur Belege da,
     // deren Kostenstelle zu diesem Teil gehört.
     teil = null,
@@ -252,6 +256,9 @@
       <button class="zweit" onclick={ordnerOeffnen} title="Den Ordner mit den Beleg-Dateien im Explorer öffnen">
         📂 Belegordner öffnen
       </button>
+      {#if papierkramUebergeben}
+        <PapierkramUebergabe uebergeben={papierkramUebergeben} anzahl={liste.length} />
+      {/if}
       <button class="primaer" onclick={neu} disabled={beschaeftigt}>+ Neuer Beleg</button>
     </div>
   </div>
@@ -304,8 +311,10 @@
               <button class="leise" class:aktiv={dateienOffenId === b.id} onclick={() => dateienUmschalten(b)} title="Dateien zum Beleg">
                 📎 {b.dateien?.length || 0}
               </button>
-              <button class="leise" onclick={() => bearbeiten(b)}>bearbeiten</button>
-              <button class="leise gefahr" onclick={() => entfernen(b)}>löschen</button>
+              <button class="leise" onclick={() => bearbeiten(b)} title="Beleg ändern (Betrag, Datum, Kostenstelle …)"
+                aria-label={`Beleg ${anzeigeNr(b)} bearbeiten`}>✎ bearbeiten</button>
+              <button class="leise gefahr" onclick={() => entfernen(b)} title="Beleg samt Dateien löschen"
+                aria-label={`Beleg ${anzeigeNr(b)} löschen`}>🗑 löschen</button>
             </td>
           </tr>
         {/each}
