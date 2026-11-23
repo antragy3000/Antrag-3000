@@ -1,6 +1,6 @@
 <script>
   import { alsDialog } from "$lib/dialog.js";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open as dateiWaehlen, save as dateiSpeichern } from "@tauri-apps/plugin-dialog";
   import Foerderungen from "$lib/komponenten/Foerderungen.svelte";
@@ -46,7 +46,7 @@
   import { gruppenUebersicht } from "$lib/gruppenUebersicht";
   import { bausteinTexteUebernehmen } from "$lib/bausteine";
   import { verwendungsnachweisAbschnitte, belegNummern } from "$lib/abrechnung";
-  import { uebergabeManifest, uebergabeDateiname } from "$lib/uebergabe";
+  import { uebergabeManifest, uebergabeDateiname, uebergabeStand } from "$lib/uebergabe";
   import { sachberichtFuerQuelle } from "$lib/sachbericht";
   import { projektNamePruefen } from "$lib/projektname";
   import { projekteNachGruppen, leereGruppenEntfernen, gruppeAnlegen, gruppenNamePruefen, gruppeAufloesen } from "$lib/projektgruppen";
@@ -1215,8 +1215,8 @@
   // liest die Belegdateien, verschlüsselt mit einem frischen Einmal-Code und
   // fragt, wohin gespeichert wird. Geht nie übers Netz.
   // Gibt { pfad, code } zurück oder null (Speichern abgebrochen).
-  async function papierkramUebergeben() {
-    const projekt = $state.snapshot(aktivesProjekt);
+  function papierkramManifest(quelle = aktivesProjekt) {
+    const projekt = $state.snapshot(quelle);
     const nummern = belegNummern(projekt.abrechnung?.belege ?? [], projekt.kfp);
     const { manifest, dateien } = uebergabeManifest({
       organisation: { id: orgId ?? "", name: orgName(daten) },
@@ -1226,6 +1226,11 @@
       uebergabeId: crypto.randomUUID(),
       belegLabel: (b) => nummern.get(b.id) ?? "",
     });
+    return { projekt, manifest, dateien };
+  }
+
+  async function papierkramUebergeben() {
+    const { projekt, manifest, dateien } = papierkramManifest();
     return await invoke("papierkram_uebergeben", {
       orgOrdner,
       projekt: projekt.name,
@@ -1233,6 +1238,198 @@
       dateien,
       dateiname: uebergabeDateiname(projekt.name, new Date().toISOString().slice(0, 10)),
     });
+  }
+
+  // Stufe 2: Kopplung mit Papierkram auf DIESEM Computer (Postfach).
+  // Der Kopplungs-Schlüssel steht nur im Tresor dieser Organisation
+  // (daten.papierkram) – nie in Sync, Weitergabe oder Protokoll.
+  // Reihenfolge beim Koppeln: annehmen (Rust liest nur) -> Schlüssel im
+  // Tresor speichern -> erst dann bestätigen. So kennt Papierkram nie einen
+  // Schlüssel, den Antrag 3000 nicht gespeichert hat.
+  const papierkramKopplung = {
+    get kopplung() {
+      return daten?.papierkram ?? null;
+    },
+    postfachDa: () => invoke("papierkram_postfach_da"),
+    async koppeln(code) {
+      const a = await invoke("papierkram_kopplung_annehmen", { code });
+      const vorher = daten.papierkram ?? null;
+      const jetzt = new Date().toISOString();
+      daten.papierkram = { kopplung_id: a.kopplung_id, schluessel: a.schluessel, buchhaltung: a.buchhaltung, gekoppelt_am: jetzt };
+      try {
+        await tresorSpeichern();
+      } catch (e) {
+        daten.papierkram = vorher;
+        throw e;
+      }
+      try {
+        await invoke("papierkram_kopplung_bestaetigen", {
+          kopplungId: a.kopplung_id,
+          schluessel: a.schluessel,
+          organisation: { id: orgId ?? "", name: orgName(daten) },
+          appVersion,
+          jetzt,
+        });
+      } catch (e) {
+        // Nicht halb gekoppelt bleiben: Papierkram weiß noch nichts davon.
+        // Das Angebot liegt noch – derselbe Code geht beim nächsten Versuch.
+        daten.papierkram = vorher;
+        await tresorSpeichern().catch(() => {});
+        throw e;
+      }
+      // Gleich den ersten Stand aller Projekte mit Belegen hinüberschicken.
+      papierkramAutomatisch();
+      return a.buchhaltung;
+    },
+    // „📤 An Papierkram übergeben“ bei Kopplung: das aktive Projekt sofort.
+    senden: () => papierkramProjektSenden(aktivesProjekt),
+    // Projekte, die automatisch nicht hinübergingen [{name, text}].
+    get fehler() {
+      return pkFehlerJetzt;
+    },
+    async loesen() {
+      daten.papierkram = null;
+      await tresorSpeichern();
+    },
+  };
+
+  // Prüfsumme des Übergabe-Stands (uebergabeStand). Gespeichert wird je
+  // Projekt nur diese Prüfsumme in daten.papierkram.gesendet – damit
+  // Antrag 3000 weiß, was Papierkram schon hat.
+  async function papierkramAbdruck(manifest, dateien) {
+    const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(uebergabeStand(manifest, dateien)));
+    return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  // Ein Projekt ins Postfach legen und merken, welcher Stand gesendet ist.
+  // `d` = die Daten, für die gesendet wird: Wechselt währenddessen die
+  // Organisation (daten wird ersetzt) oder wird die Kopplung gelöst, wird
+  // nichts gemerkt und nichts gespeichert.
+  async function papierkramEinsLegen(d, k, p) {
+    if (daten !== d) return { datei: null, nochGleich: false };
+    const ordner = orgOrdner; // jetzt festhalten – nach einem await könnte er schon zur nächsten Organisation gehören
+    const { projekt, manifest, dateien } = papierkramManifest(p);
+    const abdruck = await papierkramAbdruck(manifest, dateien);
+    if (daten !== d) return { datei: null, nochGleich: false };
+    const datei = await invoke("papierkram_postfach_senden", {
+      orgOrdner: ordner,
+      projekt: projekt.name,
+      projektId: String(projekt.id),
+      manifest: JSON.stringify(manifest),
+      dateien,
+      kopplungId: k.kopplung_id,
+      schluessel: k.schluessel,
+    });
+    const nochGleich = daten === d && d.papierkram?.kopplung_id === k.kopplung_id;
+    if (nochGleich) {
+      d.papierkram.gesendet = { ...(d.papierkram.gesendet ?? {}), [String(projekt.id)]: abdruck };
+      pkFehlerSetzen(String(projekt.id), null);
+    }
+    return { datei, nochGleich };
+  }
+
+  // Automatisch nicht übergebene Projekte {projektId: {name, text}} – nur
+  // für die Anzeige am Knopf (nicht im Tresor). Gilt für die Organisation,
+  // für die gesendet wurde; beim Wechsel wird geleert.
+  let pkFehler = $state({ org: null, liste: {} });
+  function pkFehlerSetzen(id, f) {
+    const liste = pkFehler.org === orgId ? { ...pkFehler.liste } : {};
+    if (f) liste[id] = f;
+    else delete liste[id];
+    pkFehler = { org: orgId, liste };
+  }
+
+  async function papierkramProjektSenden(p) {
+    const d = daten;
+    const k = d?.papierkram;
+    if (!k) throw new Error("Nicht mit Papierkram gekoppelt.");
+    const { datei, nochGleich } = await papierkramEinsLegen(d, k, p);
+    if (nochGleich) await tresorSpeichern().catch((e) => console.warn("Papierkram: Stand nicht gemerkt:", e));
+    return datei;
+  }
+  const pkFehlerJetzt = $derived(pkFehler.org === orgId ? Object.values(pkFehler.liste) : []);
+
+  // AUTOMATIK (Uebergabe-Format.md §6): Ist die Organisation gekoppelt und
+  // Papierkram auf diesem Computer, geht jedes Projekt, dessen Stand sich
+  // seit dem letzten Senden geändert hat, von selbst ins Postfach.
+  // Wann: beim Verlassen der Abrechnung (Seite oder Projekt gewechselt) und
+  // nach dem Entsperren (holt nach, was beim Schließen liegen blieb) und wenn
+  // man aus der Abrechnung heraus zu einem anderen Fenster wechselt (z. B.
+  // zu Papierkram).
+  // Projekte ohne Belege und archivierte Projekte gehen nur mit, wenn sie
+  // schon einmal gesendet wurden.
+  // Fehler: Der Stand wird nicht gemerkt (nächstes Mal neuer Versuch), und
+  // der Knopf „An Papierkram übergeben“ zeigt ⚠ mit dem Grund.
+  let pkAutoLaeuft = null;
+  let pkAutoNochmal = false;
+  function papierkramAutomatisch() {
+    if (pkAutoLaeuft) {
+      pkAutoNochmal = true;
+      return pkAutoLaeuft;
+    }
+    pkAutoLaeuft = (async () => {
+      try {
+        do {
+          pkAutoNochmal = false;
+          await papierkramAutoEinmal();
+        } while (pkAutoNochmal);
+      } finally {
+        pkAutoLaeuft = null;
+      }
+    })();
+    return pkAutoLaeuft;
+  }
+
+  async function papierkramAutoEinmal() {
+    const d = daten;
+    const k = d?.papierkram;
+    if (!k) return;
+    let da = false;
+    try {
+      da = await invoke("papierkram_postfach_da");
+    } catch {
+      da = false;
+    }
+    if (!da) return;
+    let gemerkt = false;
+    for (const p of [...(d.projekte ?? [])]) {
+      if (daten !== d || d.papierkram?.kopplung_id !== k.kopplung_id) return;
+      const id = String(p.id ?? "");
+      if (!id) continue;
+      const vorher = d.papierkram.gesendet?.[id];
+      if (!vorher && (p.archiviert || !(p.abrechnung?.belege?.length > 0))) continue;
+      try {
+        const { manifest, dateien } = papierkramManifest(p);
+        if ((await papierkramAbdruck(manifest, dateien)) === vorher) continue;
+        const { nochGleich } = await papierkramEinsLegen(d, k, p);
+        if (!nochGleich) return;
+        gemerkt = true;
+      } catch (e) {
+        console.warn(`Papierkram: automatische Übergabe für „${p.name}“ nicht möglich:`, e);
+        if (daten === d) pkFehlerSetzen(id, { name: String(p.name ?? ""), text: String(e?.message ?? e) });
+      }
+    }
+    if (gemerkt && daten === d) await tresorSpeichern().catch((e) => console.warn("Papierkram: Stand nicht gemerkt:", e));
+  }
+
+  // Auslöser 1: Abrechnung verlassen (andere Seite oder anderes Projekt).
+  const ABRECHNUNG_BEREICHE = new Set(["belege", "kostenstellen", "geldquellen", "zuteilung", "sachbericht"]);
+  let pkVorher = { bereich: "", projekt: null };
+  $effect(() => {
+    const b = bereich;
+    const pid = daten?.aktivesProjektId ?? null;
+    const offen = ansicht === "offen";
+    const verlassen = ABRECHNUNG_BEREICHE.has(pkVorher.bereich) && (!ABRECHNUNG_BEREICHE.has(b) || pid !== pkVorher.projekt);
+    pkVorher = { bereich: b, projekt: pid };
+    if (offen && verlassen) untrack(() => papierkramAutomatisch());
+  });
+  // Auslöser 2: nach dem Entsperren / Organisationswechsel nachholen.
+  $effect(() => {
+    if (ansicht === "offen" && orgId) untrack(() => papierkramAutomatisch());
+  });
+  // Auslöser 3: aus der Abrechnung heraus zu einem anderen Fenster wechseln.
+  function papierkramFensterWeg() {
+    if (ansicht === "offen" && ABRECHNUNG_BEREICHE.has(bereich) && daten?.papierkram) papierkramAutomatisch();
   }
 
   // Excel des Kostenfinanzplans NUR auf ausdrücklichen Wunsch erzeugen.
@@ -2721,6 +2918,8 @@
   }
 </script>
 
+<svelte:window onblur={papierkramFensterWeg} />
+
 {#if ansicht === "laden"}
   <div class="buehne"></div>
 {:else if ansicht === "einrichten"}
@@ -3432,6 +3631,7 @@
             dateiEntfernen={belegDateiEntfernen}
             belegOrdnerOeffnen={belegOrdnerOeffnen}
             {papierkramUebergeben}
+            {papierkramKopplung}
           />
         {/key}
       {:else if bereich === "kostenstellen"}

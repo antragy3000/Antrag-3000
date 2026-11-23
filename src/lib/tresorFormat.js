@@ -119,6 +119,10 @@ export function frischerTresor() {
     bekannteOrganisationen: [],
     // Letzte Sicherung ("" = noch nie) und seit wann die App mitzählt.
     sicherung: { zuletzt: "", beobachtetSeit: heuteIso() },
+    // Kopplung mit Papierkram 3000 auf diesem Computer (Postfach):
+    // {kopplung_id, schluessel, buchhaltung, gekoppelt_am} oder null.
+    // Der Schlüssel ist geheim – er steht nur hier im Tresor.
+    papierkram: null,
   };
 }
 

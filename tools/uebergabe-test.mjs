@@ -7,7 +7,7 @@
 // Alle Daten hier sind erfunden.
 // ============================================================
 
-import { uebergabeManifest, cent, zeitraumLesen, quelleBewilligt, uebergabeDateiname, dateiTyp } from "../src/lib/uebergabe.js";
+import { uebergabeManifest, cent, zeitraumLesen, quelleBewilligt, uebergabeDateiname, dateiTyp, uebergabeStand } from "../src/lib/uebergabe.js";
 
 let fehler = 0;
 function pruefe(bedingung, beschreibung) {
@@ -142,6 +142,23 @@ console.log("Dateiname und Typ");
 pruefe(uebergabeDateiname("Hafenklang – Klänge am Kai!", "2026-11-23T10:00:00Z") === "Hafenklang-Klaenge-am-Kai_Uebergabe_2026-11-23.a3kuebergabe", "ASCII-Dateiname");
 pruefe(uebergabeDateiname("", "2026-11-23") === "Projekt_Uebergabe_2026-11-23.a3kuebergabe", "leerer Name");
 pruefe(dateiTyp("a.PDF") === "application/pdf" && dateiTyp("x.heic") === "application/octet-stream", "Typ nach Endung");
+
+console.log("Stand fuer die Automatik (Kopplung)");
+{
+  const nochmal = uebergabeManifest({
+    organisation: { id: "org-1", name: "Freie Bühne" },
+    projekt,
+    app: { name: "Antrag 3000", version: "0.7.0" },
+    jetzt: "2026-11-24T09:00:00.000Z",
+    uebergabeId: "uuid-2",
+    belegLabel: (b) => ({ b1: "1.1.1", b3: "" })[b.id] ?? "",
+  });
+  pruefe(uebergabeStand(m, dateien) === uebergabeStand(nochmal.manifest, nochmal.dateien), "andere Kennung/Zeit/Version = gleicher Stand");
+  const geaendert = structuredClone(projekt);
+  geaendert.abrechnung.belege[0].zweck = "anderer Zweck";
+  const g = uebergabeManifest({ organisation: { id: "org-1", name: "Freie Bühne" }, projekt: geaendert, app: {}, jetzt: "", uebergabeId: "u", belegLabel: (b) => ({ b1: "1.1.1", b3: "" })[b.id] ?? "" });
+  pruefe(uebergabeStand(m, dateien) !== uebergabeStand(g.manifest, g.dateien), "geänderter Beleg = anderer Stand");
+}
 
 // Gegenprobe-Datei für Papierkram (nur auf Wunsch): Das Manifest kommt aus
 // genau dieser Funktion; verpackt wird danach in Rust

@@ -197,6 +197,19 @@ export function uebergabeManifest({ organisation, projekt, app, jetzt, uebergabe
 }
 
 /**
+ * Der „Stand“ einer Übergabe als Text – für die Automatik bei Kopplung
+ * (Uebergabe-Format.md §6): alles außer Kennung, Zeitpunkt und App-Version.
+ * Gleicher Stand wie beim letzten Senden = für Papierkram nichts Neues ->
+ * nicht noch einmal schicken. (Gespeichert wird davon nur eine Prüfsumme.)
+ * @param {any} manifest  aus uebergabeManifest
+ * @param {any[]} dateien aus uebergabeManifest
+ */
+export function uebergabeStand(manifest, dateien) {
+  const { uebergabe_id: _u, erstellt_am: _e, app: _a, ...rest } = manifest;
+  return JSON.stringify([rest, dateien]);
+}
+
+/**
  * Dateiname-Vorschlag: „<Projekt-ASCII>_Uebergabe_<JJJJ-MM-TT>.a3kuebergabe“.
  * ASCII, damit die Datei auf jedem Stick/Mailprogramm heil ankommt.
  */

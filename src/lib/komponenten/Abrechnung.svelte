@@ -48,6 +48,8 @@
     // „An Papierkram übergeben“ (Buchhaltungs-App): baut die verschlüsselte
     // Übergabe-Datei, liefert { pfad, code } oder null (abgebrochen).
     papierkramUebergeben = null,
+    // Kopplung mit Papierkram auf diesem Computer (Postfach), siehe +page.svelte.
+    papierkramKopplung = null,
     // Im Projektmenü gewählter Teil (oder null): Dann stehen nur Belege da,
     // deren Kostenstelle zu diesem Teil gehört.
     teil = null,
@@ -257,7 +259,7 @@
         📂 Belegordner öffnen
       </button>
       {#if papierkramUebergeben}
-        <PapierkramUebergabe uebergeben={papierkramUebergeben} anzahl={liste.length} />
+        <PapierkramUebergabe uebergeben={papierkramUebergeben} kopplung={papierkramKopplung} anzahl={liste.length} />
       {/if}
       <button class="primaer" onclick={neu} disabled={beschaeftigt}>+ Neuer Beleg</button>
     </div>

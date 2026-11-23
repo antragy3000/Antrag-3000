@@ -53,6 +53,7 @@ const frischerTresor = () => ({
   katalogFeldDiff: {},
   organisation: { name: "" },
   bekannteOrganisationen: [],
+  papierkram: null,
 });
 
 let fehler = 0;
@@ -223,6 +224,7 @@ console.log("Organisation weitergeben");
     modus: "team",
     sync: { adresse: MARKE, ausweis: MARKE + "-ausweis" },
     teamCa: MARKE + "-ca",
+    papierkram: { kopplung_id: "00", schluessel: MARKE + "-papierkram", buchhaltung: "x" },
     katalogMeldungen: [{ text: MARKE + "-meldung" }],
     bekannteOrganisationen: [{ id: "x", name: MARKE + "-andere" }],
     zuletztGeoeffnet: MARKE + "-zeit",

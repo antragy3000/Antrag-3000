@@ -48,6 +48,11 @@ const S = {
   orgName: "SENSIBEL_ORGANISATION_Verein_Blau",
   orgOrdner: "SENSIBEL_ORGANISATION_ORDNER",
   andereOrg: "SENSIBEL_ANDERE_ORGANISATION_Duo_Lichtung",
+  // Kopplung mit Papierkram (Postfach): Schlüssel und Buchhaltungsname
+  // bleiben im Tresor.
+  pkSchluessel: "5e115e15e115e115e115e115e115e115e115e115e115e115e115e115e115e115",
+  pkKopplung: "c0ffeec0ffeec0ffeec0ffeec0ffee00",
+  pkBuchhaltung: "SENSIBEL_PAPIERKRAM_BUCHHALTUNG",
 };
 
 // Verbotene Feldnamen (dürfen als Schlüssel nie im Board stehen).
@@ -70,6 +75,8 @@ const VERBOTENE_FELDNAMEN = [
   "abdeckung", "anteile",
   // Organisationen: weder die eigene noch die anderen auf dem Geraet.
   "organisation", "bekannteorganisationen", "ordner", "ordnerumzug", "zuletztgeoeffnet",
+  // Kopplung mit Papierkram: nur im Tresor dieses Geraets.
+  "papierkram", "schluessel", "kopplung_id",
 ];
 
 // Tresor mit erfundenen sensiblen Daten.
@@ -147,6 +154,7 @@ const daten = {
   organisation: { name: S.orgName, ordner: S.orgOrdner, ordnerUmzug: true },
   bekannteOrganisationen: [{ id: "cccccccccccccccc", name: S.andereOrg }],
   zuletztGeoeffnet: "2026-11-15T10:00:00.000Z",
+  papierkram: { kopplung_id: S.pkKopplung, schluessel: S.pkSchluessel, buchhaltung: S.pkBuchhaltung, gekoppelt_am: "2026-11-23T10:00:00.000Z" },
 };
 
 const board = boardAusTresor(daten);

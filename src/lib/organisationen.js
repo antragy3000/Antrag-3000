@@ -199,6 +199,7 @@ export const NICHT_WEITERGEGEBEN = [
   "bekannteOrganisationen",
   "sicherung", // wann DIESES Gerät zuletzt gesichert hat
   "organisation", // nur der Name geht mit, nie der Ordner
+  "papierkram", // Kopplungs-Schlüssel gilt nur für Papierkram auf DIESEM Gerät
 ];
 
 /**
