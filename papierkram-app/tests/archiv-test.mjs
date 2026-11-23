@@ -13,6 +13,8 @@ async function test(name, fn) {
 }
 const T = "2026-11-23T10:00:00.000Z";
 const dec = new TextDecoder();
+/** Platzhalter für den Rust-Teil: „PDF“ = die Beschreibung als JSON. */
+const pdf = async (dok) => new TextEncoder().encode("%PDF-Platzhalter " + JSON.stringify(dok));
 const entwurf = (betrag, text = "Farben") => ({ richtung: "ausgabe", betrag_cent: betrag, zahlungsdatum: "2026-11-20", belegdatum: "2026-11-18", text, kategorie: "material", konto: "bank", gegenkonto: "", ust_schluessel: "ku" });
 
 /** Buchhaltung mit 3 Buchungen (eine korrigiert) und 2 Belegen. */
@@ -95,10 +97,10 @@ await test("Archiv erstellen: alle Dateien, Prüfsummen stimmen, Belege Byte fü
   const { bh, lesen } = await beispiel();
   const dateien = new Map();
   const meldungen = [];
-  const z = await archivErstellen(bh, { jetzt: T, appVersion: "0.1.0", ordner: "Papierkram-Archiv_X", schreiben: async (p, b) => { assert.ok(!dateien.has(p), "doppelt: " + p); dateien.set(p, b); }, belegLesen: lesen, fortschritt: (m) => meldungen.push(m) });
+  const z = await archivErstellen(bh, { jetzt: T, appVersion: "0.1.0", ordner: "Papierkram-Archiv_X", schreiben: async (p, b) => { assert.ok(!dateien.has(p), "doppelt: " + p); dateien.set(p, b); }, belegLesen: lesen, pdf, fortschritt: (m) => meldungen.push(m) });
   const pfade = [...dateien.keys()].sort();
   assert.deepEqual(pfade, [
-    "LIESMICH.txt", "belege/B0001_Rechnung-Holz-Maerz.pdf", "belege/B0002_foto",
+    "Buchungen.pdf", "LIESMICH.txt", "Uebersicht.pdf", "belege/B0001_Rechnung-Holz-Maerz.pdf", "belege/B0002_foto",
     "daten/belege.csv", "daten/buchungen.csv", "daten/gdpdu-01-08-2002.dtd", "daten/index.xml", "daten/kategorien.csv",
     "daten/konten.csv", "daten/papierkram.json", "daten/protokoll.csv", "daten/stammdaten.csv", "daten/zuordnungen.csv",
     "pruefsummen.sha256",
@@ -120,12 +122,28 @@ await test("Archiv erstellen: alle Dateien, Prüfsummen stimmen, Belege Byte fü
   for (const [p, b] of dateien) assert.ok(!dec.decode(b).includes("f".repeat(64)), "Schlüssel in " + p);
   // LIESMICH nennt Zahlen
   assert.match(dec.decode(dateien.get("LIESMICH.txt")), /Buchungen:\s+3 \(Nr\. 1 bis 3\)/);
+  // PDFs: Übersicht mit Archivname und geprüfter Kette, Buchungsliste quer
+  const ue = JSON.parse(dec.decode(dateien.get("Uebersicht.pdf")).slice(17));
+  assert.equal(ue.titel, "Übersicht");
+  assert.ok(JSON.stringify(ue).includes("geprüft – keine Buchung wurde verändert"));
+  assert.ok(JSON.stringify(ue).includes("Papierkram-Archiv_X"));
+  assert.equal(JSON.parse(dec.decode(dateien.get("Buchungen.pdf")).slice(17)).quer, true);
+});
+
+await test("Scheitert die PDF, wird keine einzige Datei geschrieben", async () => {
+  const { bh, lesen } = await beispiel();
+  let geschrieben = 0;
+  await assert.rejects(
+    archivErstellen(bh, { jetzt: T, appVersion: "0.1.0", ordner: "X", schreiben: async () => geschrieben++, belegLesen: lesen, pdf: async () => { throw new Error("PDF kaputt"); } }),
+    /PDF kaputt/,
+  );
+  assert.equal(geschrieben, 0);
 });
 
 await test("Veränderter Beleg bricht das Archiv ab", async () => {
   const { bh } = await beispiel();
   await assert.rejects(
-    archivErstellen(bh, { jetzt: T, appVersion: "0.1.0", ordner: "X", schreiben: async () => {}, belegLesen: async () => new TextEncoder().encode("anders") }),
+    archivErstellen(bh, { jetzt: T, appVersion: "0.1.0", ordner: "X", schreiben: async () => {}, pdf, belegLesen: async () => new TextEncoder().encode("anders") }),
     /B0001.*nicht mehr derselbe/,
   );
 });

@@ -96,3 +96,11 @@ export async function belegMitIdAblegen(id, schluessel, belegId, bytes) {
     throw e;
   }
 }
+
+// ---- PDF (seit P4c) ----
+
+/** Bericht (Beschreibung aus berichte.js) als PDF zeichnen lassen -> Uint8Array. */
+export async function pdfErzeugen(dok) {
+  const a = await invoke("pdf_erzeugen", { dok: JSON.stringify(dok) });
+  return a instanceof Uint8Array ? a : new Uint8Array(a);
+}

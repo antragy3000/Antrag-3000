@@ -11,6 +11,7 @@
   import * as tresor from "./tresor.js";
   import { archivPruefen, wiederherstellen, einlesenFertig, belegeUebernehmen, neuerSchluessel, schonDa } from "./einlesen.js";
   import { datumDE } from "./geld.js";
+  import { untrack } from "svelte";
 
   // fertig(o, neu): o = {id, daten}; neu = true, wenn eine Buchhaltung dazukam.
   let { modus = "dazu", offen = [], aktiv = null, appVersion, aendern, fertig, abbrechen } = $props();
@@ -21,7 +22,7 @@
   let fehler = $state("");
   let geprueft = $state.raw(null);
   let da = $state.raw({});
-  let art = $state(modus === "erst" ? "eigen" : "gleich");
+  let art = $state(untrack(() => (modus === "erst" ? "eigen" : "gleich"))); // Anfangswert
   let pw = $state("");
   let pw2 = $state("");
   let halbFertig = null; // angelegte Buchhaltung, falls die Belege scheitern

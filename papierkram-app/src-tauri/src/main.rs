@@ -27,6 +27,9 @@ mod belege;
 // Archivpaket auf einen Datentraeger schreiben (seit P4).
 mod archiv;
 
+// Übersicht und Buchungsliste als PDF zeichnen (seit P4c).
+mod pdf;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -50,6 +53,7 @@ fn main() {
             archiv::archiv_datei,
             archiv::archiv_abschliessen,
             archiv::archiv_lesen,
+            pdf::pdf_erzeugen,
         ])
         .run(tauri::generate_context!())
         .expect("Papierkram 3000 konnte nicht gestartet werden");

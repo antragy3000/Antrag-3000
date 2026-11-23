@@ -8,6 +8,9 @@
   // trügerische Sicherung.
   import * as tresor from "./tresor.js";
   import { archivName, archivErstellen, archivStatus } from "./archiv.js";
+  import { uebersichtDok, buchungslisteDok } from "./berichte.js";
+  import { kettePruefen } from "./journal.js";
+  import BelegAnsicht from "./BelegAnsicht.svelte";
   import { datumDE } from "./geld.js";
   import { untrack } from "svelte";
 
@@ -22,6 +25,7 @@
   let stand = $state("");
   let fehler = $state("");
   let fertig = $state(null); // Pfad des gerade erstellten Archivs
+  let ansicht = $state(null); // geöffneter Bericht zum Ansehen/Drucken
 
   let status = $derived(archivStatus(bh));
   let bisher = $derived([...(bh.archive ?? [])].reverse());
@@ -51,6 +55,7 @@
         jetzt, appVersion, ordner: name,
         schreiben: (pfad, bytes) => tresor.archivDatei(kennung, pfad, bytes),
         belegLesen,
+        pdf: tresor.pdfErzeugen,
         fortschritt: (m) => (stand = m),
       });
       stand = "Abschließen …";
@@ -74,6 +79,18 @@
     } finally {
       arbeitet = false; stand = "";
     }
+  }
+
+  /** Bericht als PDF erzeugen und in der Vorschau öffnen (dort gibt es den Drucken-Knopf). */
+  function bericht(art) {
+    const daten = bh;
+    const jetzt = new Date().toISOString();
+    ansicht = {
+      name: art === "uebersicht" ? "Übersicht.pdf" : "Buchungsliste.pdf",
+      laden: async () => tresor.pdfErzeugen(art === "uebersicht"
+        ? uebersichtDok(daten, { jetzt, kette: await kettePruefen(daten.journal ?? []) })
+        : buchungslisteDok(daten, { jetzt })),
+    };
   }
 </script>
 
@@ -118,12 +135,22 @@
       <div class="wurzel">📁 {archivName(bh, new Date().toISOString())}</div>
       <dl>
         <dt>LIESMICH.txt</dt><dd>was das ist und wie man es prüft</dd>
+        <dt>Uebersicht.pdf</dt><dd>Zahlen je Jahr, zum Lesen und Ausdrucken</dd>
+        <dt>Buchungen.pdf</dt><dd>alle Buchungen und Belege als Liste</dd>
         <dt>📁 daten</dt><dd>Tabellen für Excel und für das Finanzamt</dd>
         <dt>📁 belege</dt><dd>alle Original-Belege</dd>
         <dt>pruefsummen.sha256</dt><dd>Prüfsumme jeder Datei</dd>
       </dl>
     </div>
-    <p class="leise klein">Eine Übersicht und die Buchungsliste als PDF kommen in einem der nächsten Schritte dazu.</p>
+
+    <h3 class="abstand">Ausdrucken</h3>
+    <p class="leise klein">Zum Abheften auf Papier – zusätzlich zum Archiv. Im Vorschau-Fenster findest du oben den Drucker-Knopf.
+      <b>Papier lässt sich nicht wieder einlesen</b>; dafür brauchst du den Archiv-Ordner.</p>
+    <div class="knoepfe-zeile">
+      <button class="knopf-2" onclick={() => bericht("uebersicht")}>Übersicht ansehen / drucken</button>
+      <button class="knopf-2" onclick={() => bericht("liste")}>Buchungsliste ansehen / drucken</button>
+    </div>
+    <p class="leise klein">Belege druckst du einzeln: unter „Buchungen“ den Beleg öffnen.</p>
 
     <h3>Bisherige Archive</h3>
     {#if bisher.length}
@@ -148,13 +175,15 @@
   </section>
 </div>
 
+{#if ansicht}<BelegAnsicht {...ansicht} schliessen={() => (ansicht = null)} />{/if}
+
 <style>
   h1{font-size:var(--fs-xl);margin:0 0 4px}
   .unter{margin:0 0 16px}
   .zeile{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
   .karte{flex:1;min-width:320px;background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);padding:16px 18px}
   h3{font-size:var(--fs-md, 1rem);margin:0 0 8px}
-  .baum + p + h3,.abstand{margin-top:18px}
+  .abstand{margin-top:18px}
   .warnung{background:var(--sig-warnung-bg);border:1px solid var(--sig-warnung-rand);color:var(--sig-warnung-text);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:14px}
   .ort{display:flex;gap:8px;align-items:center}
   .ort span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px solid var(--n-rand);border-radius:var(--radius);padding:9px 10px;background:var(--n-flaeche-2)}
@@ -162,6 +191,7 @@
   .klein{font-size:var(--fs-xs);margin:6px 0 0}
   .umfang{font-size:var(--fs-sm);margin:0 0 12px}
   .breit{width:100%}
+  .knoepfe-zeile{display:flex;gap:8px;flex-wrap:wrap}
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm);margin-bottom:12px;line-height:1.45}
   .pfad{font-family:ui-monospace,monospace;font-size:var(--fs-xs);word-break:break-all}
   .baum{background:var(--n-flaeche-2);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm)}

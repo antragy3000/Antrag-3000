@@ -27,6 +27,12 @@ zeroize = "1"
 # Offizielles Tauri-Plugin, in Antrag 3000 schon im Einsatz. Wird nur aus
 # Rust aufgerufen - das Fenster bekommt dafuer keine eigenen Rechte.
 tauri-plugin-dialog = "2"
+# genpdf (seit P4c): zeichnet Uebersicht.pdf und Buchungen.pdf fuers Archiv
+# und zum Ausdrucken. Gleiche Version wie in Antrag 3000 (dort seit langem
+# fuer das Antrags-PDF im Einsatz); die Spezifikation sieht es so vor, und
+# fuer die Rechnungen (P9) brauchen wir es ohnehin. Ohne Bilder-Funktion,
+# weil die Berichte nur Text und Tabellen enthalten.
+genpdf = "0.2"
 
 # Windows-Anmeldedatenschutz (DPAPI) – vom Tresor-Code fuer "Auf diesem
 # Geraet merken" verwendet (in P0 noch nicht freigeschaltet, aber der Code

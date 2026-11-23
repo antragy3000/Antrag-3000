@@ -28,7 +28,7 @@ async function archiv() {
   bh = zuordnen(bh, ["aaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbb"], 3, T, "0.1.0");
   bh.beleg_schluessel = "f".repeat(64);
   const dateien = new Map();
-  await archivErstellen(bh, { jetzt: T, appVersion: "0.1.0", ordner: "A", schreiben: async (p, b) => dateien.set(p, b), belegLesen: async (b) => inhalt[b.id] });
+  await archivErstellen(bh, { jetzt: T, appVersion: "0.1.0", ordner: "A", schreiben: async (p, b) => dateien.set(p, b), belegLesen: async (b) => inhalt[b.id], pdf: async (d) => new TextEncoder().encode("%PDF " + d.titel) });
   const lesen = async (p) => { if (!dateien.has(p)) throw new Error("fehlt"); return dateien.get(p); };
   return { bh, dateien, lesen, inhalt };
 }

@@ -11,6 +11,8 @@
 //
 //   Papierkram-Archiv_<Name>_Stand-<Datum>_<Uhrzeit>/
 //     LIESMICH.txt          was das ist, wie man es prüft, Aufbewahrung
+//     Uebersicht.pdf        Zusammenfassung zum Lesen und Ausdrucken (P4c)
+//     Buchungen.pdf         alle Buchungen + Belegliste als Tabelle (P4c)
 //     daten/*.csv           Tabellen (Excel, Prüfsoftware des Finanzamts)
 //     daten/index.xml       Beschreibung der Tabellen im Format, das die
 //                           Prüfsoftware der Finanzverwaltung liest
@@ -24,10 +26,11 @@
 // Schreiben auf die Festplatte macht der Rust-Teil (archiv.rs).
 // ============================================================
 
-import { RICHTUNGEN, UST_SCHLUESSEL } from "./journal.js";
+import { RICHTUNGEN, UST_SCHLUESSEL, kettePruefen } from "./journal.js";
 import { KATEGORIEN, kategorieTitel } from "./kategorien.js";
 import { kontoName, RECHTSFORMEN, UST_ARTEN, FELDNAMEN, KONTO_ARTEN } from "./buchhaltung.js";
-import { sha256Hex, zuordnungsKarte, ARTEN } from "./belege.js";
+import { sha256Hex, zuordnungsKarte, ARTEN, belegNummern } from "./belege.js";
+import { uebersichtDok, buchungslisteDok } from "./berichte.js";
 
 export const ARCHIV_FORMAT = "papierkram-archiv";
 export const ARCHIV_VERSION = 1;
@@ -70,12 +73,8 @@ export function archivName(bh, jetzt) {
   return `Papierkram-Archiv_${asciiName(bh.name, 40) || "Buchhaltung"}_Stand-${datum}_${zeit}`;
 }
 
-/** Belegnummern B0001, B0002 … in der Reihenfolge, in der die Belege kamen. */
-export function belegNummern(bh) {
-  const karte = {};
-  (bh.belege ?? []).forEach((b, i) => (karte[b.id] = `B${String(i + 1).padStart(4, "0")}`));
-  return karte;
-}
+// Belegnummern B0001 … stehen in belege.js (auch die Berichte brauchen sie).
+export { belegNummern };
 
 /** Dateiname eines Belegs im Archiv: belege/B0001_rechnung-holz.pdf */
 export function belegPfad(nummer, beleg) {
@@ -375,6 +374,8 @@ export function liesmich(bh, { jetzt, appVersion, anzahlBelege, ordner }) {
     "sicher auf, so wie einen Aktenordner mit Kontoauszügen.",
     "",
     "WAS STEHT WO?",
+    "  Uebersicht.pdf          Zusammenfassung: Zahlen je Jahr, Bewegungen je Konto",
+    "  Buchungen.pdf           alle Buchungen und Belege als Tabelle (zum Ausdrucken)",
     "  daten/buchungen.csv     alle Buchungen (mit Excel oder LibreOffice öffnen)",
     "  daten/belege.csv        Liste der Belege: welche Datei zu welcher Buchung",
     "  daten/zuordnungen.csv   wann ein Beleg einer Buchung zugeordnet wurde",
@@ -384,6 +385,11 @@ export function liesmich(bh, { jetzt, appVersion, anzahlBelege, ordner }) {
     "  daten/papierkram.json   alles in einer Datei, zum Wiedereinlesen in Papierkram",
     "  belege/                 die Original-Belege (B0001, B0002, …)",
     "  pruefsummen.sha256      Prüfsumme jeder Datei",
+    "",
+    "AUSDRUCKEN",
+    "Die beiden PDF-Dateien kannst du ausdrucken und abheften. Wichtig: Papier",
+    "lässt sich nicht wieder einlesen. Um die Buchhaltung auf einem Computer",
+    "wiederherzustellen, brauchst du diesen Ordner.",
     "",
     "KORREKTUREN",
     "Buchungen werden nie gelöscht. Eine Korrektur steht als Storno (gleicher",
@@ -428,7 +434,16 @@ export function pruefsummenText(eintraege) {
  * auszugeben.
  * Gibt eine Zusammenfassung für die Liste „Bisherige Archive“ zurück.
  */
-export async function archivErstellen(bh, { jetzt, appVersion, ordner, schreiben, belegLesen, fortschritt = () => {} }) {
+export async function archivErstellen(bh, { jetzt, appVersion, ordner, schreiben, belegLesen, pdf, fortschritt = () => {} }) {
+  // Die PDFs ZUERST erzeugen (pdf = Rust, Beschreibung -> Bytes): Scheitert
+  // das, ist noch keine Datei geschrieben und kein halbes Archiv entstanden.
+  fortschritt("Übersicht und Buchungsliste (PDF) …");
+  const kette = await kettePruefen(bh.journal ?? []);
+  const pdfs = [
+    ["Uebersicht.pdf", await pdf(uebersichtDok(bh, { jetzt, kette, archiv: ordner }))],
+    ["Buchungen.pdf", await pdf(buchungslisteDok(bh, { jetzt }))],
+  ];
+
   const summen = [];
   const ablegen = async (pfad, inhalt) => {
     const bytes = typeof inhalt === "string" ? enc.encode(inhalt) : inhalt;
@@ -456,6 +471,7 @@ export async function archivErstellen(bh, { jetzt, appVersion, ordner, schreiben
   await ablegen("daten/index.xml", indexXml(bh, tabs, jetzt));
   await ablegen("daten/gdpdu-01-08-2002.dtd", GDPDU_DTD);
   await ablegen("daten/papierkram.json", archivJson(bh, { jetzt, appVersion, belegDateien }));
+  for (const [pfad, bytes] of pdfs) await ablegen(pfad, bytes);
   await ablegen("LIESMICH.txt", liesmich(bh, { jetzt, appVersion, anzahlBelege: belege.length, ordner }));
 
   const pruef = pruefsummenText(summen);

@@ -44,6 +44,13 @@ export async function sha256Hex(bytes) {
 }
 
 /** Lesbare Dateigröße. */
+/** Belegnummern B0001, B0002 … in der Reihenfolge, in der die Belege kamen. */
+export function belegNummern(bh) {
+  const karte = {};
+  (bh.belege ?? []).forEach((b, i) => (karte[b.id] = `B${String(i + 1).padStart(4, "0")}`));
+  return karte;
+}
+
 export function groesse(n) {
   if (n < 1024) return `${n} Byte`;
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
