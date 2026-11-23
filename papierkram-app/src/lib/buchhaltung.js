@@ -113,6 +113,7 @@ export function normalisieren(daten) {
   d.geldquellen ??= [];
   d.a3k_belege ??= [];
   d.uebergaben ??= [];
+  d.kopplungen ??= [];
   d.journal = journal ? [...journal] : [];
   return d;
 }

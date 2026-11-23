@@ -10,7 +10,7 @@ import { belegeEintragen, belegeZu, sha256Hex } from "../src/lib/belege.js";
 import { archivJson } from "../src/lib/archiv.js";
 import { wiederherstellen } from "../src/lib/einlesen.js";
 import {
-  inhaltZerlegen, manifestPruefen, vorschau, abzulegendeDateien, uebernehmen, nochZuBuchen, hinweise, hinweisErledigt,
+  inhaltZerlegen, manifestPruefen, vorschau, abzulegendeDateien, uebernehmen, mitDateienUebernehmen, nochZuBuchen, hinweise, hinweisErledigt,
   buchungsEntwurf, belegBuchen, belegVerknuepfen, passendeBuchungen, erwarteteEinnahmen, belegZustand,
 } from "../src/lib/uebergabe.js";
 import { codeFuerKopfzeile } from "../src/lib/tresor.js";
@@ -76,9 +76,11 @@ async function oeffnenUndUebernehmen(bh, m, dateien = DATEIEN, jetzt = T) {
   const v = vorschau(bh, mm, shas);
   const idx = abzulegendeDateien(bh, mm, shas);
   const metas = idx.map((i) => ({ id: `pk-${shas[i].slice(0, 8)}`, name: mm.dateien[i].name, art: "pdf", typ: mm.dateien[i].typ, groesse: bytes[i].length, sha256: shas[i] }));
-  let d = belegeEintragen(bh, metas, jetzt, V);
-  const abgelegt = new Map(idx.map((i, n) => [i, metas[n]]));
-  const r = uebernehmen(d, mm, abgelegt, jetzt, V);
+  // Genau der Weg von Knopf UND Automatik (mitDateienUebernehmen) …
+  const r = mitDateienUebernehmen(bh, mm, idx, metas, jetzt, V);
+  // … und er ist gleich dem Weg „von Hand“ (Dateien eintragen, dann übernehmen).
+  const vonHand = uebernehmen(belegeEintragen(bh, metas, jetzt, V), mm, new Map(idx.map((i, n) => [i, metas[n]])), jetzt, V);
+  assert.deepEqual(r, vonHand);
   return { v, ...r, idx };
 }
 
@@ -261,6 +263,20 @@ await test("Ältere Buchhaltung bekommt leere Listen; Archiv nimmt alles mit", a
   const zurueck = wiederherstellen({ bh: json.buchhaltung, info: { erstellt_am: T, buchungen: 1, belege: 3, pruefsumme: "x" } }, { jetzt: T, appVersion: V, schluessel: "neu" });
   for (const feld of ["projekte", "geldquellen", "a3k_belege", "uebergaben"]) assert.deepEqual(zurueck[feld], bh[feld], feld);
   assert.equal(nochZuBuchen(zurueck).length, 2);
+});
+
+await test("Ältere Übergabe nach neuerer wird erkannt; gleiche Übergabe zweimal auch", async () => {
+  let { bh } = await oeffnenUndUebernehmen(neu(), manifest((m) => ({ ...m, uebergabe_id: "u-2", erstellt_am: T2 })));
+  const { manifest: alt } = inhaltZerlegen(inhalt(manifest()));
+  const v = vorschau(bh, alt, []);
+  assert.equal(v.veraltet, true, "u-1 (T) ist älter als die übernommene u-2 (T2)");
+  const { manifest: gleich } = inhaltZerlegen(inhalt(manifest((m) => ({ ...m, uebergabe_id: "u-2", erstellt_am: T2 }))));
+  const v2 = vorschau(bh, gleich, []);
+  assert.equal(v2.veraltet, false);
+  assert.equal(v2.schonUebernommen, true);
+  // Anderes Projekt ist davon unabhängig.
+  const { manifest: anders } = inhaltZerlegen(inhalt(manifest((m) => ({ ...m, projekt: { ...m.projekt, id: "proj-9" } }))));
+  assert.equal(vorschau(bh, anders, []).veraltet, false);
 });
 
 await test("Code aus Mail/Word: Striche und Leerzeichen werden kopfzeilentauglich", () => {

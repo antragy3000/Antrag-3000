@@ -7,14 +7,15 @@
   // läuft. Das bestätigst du je Beleg (Ablauf abgestimmt am 23.11.2026).
   import BuchungFormular from "./BuchungFormular.svelte";
   import * as tresor from "./tresor.js";
-  import { dateiVorbereiten, belegeEintragen } from "./belege.js";
+  import { dateiVorbereiten } from "./belege.js";
   import {
-    inhaltZerlegen, vorschau as vorschauBauen, abzulegendeDateien, uebernehmen, nochZuBuchen, hinweise, hinweisErledigt,
+    inhaltZerlegen, vorschau as vorschauBauen, abzulegendeDateien, mitDateienUebernehmen, nochZuBuchen, hinweise, hinweisErledigt,
     buchungsEntwurf, belegBuchen, belegVerknuepfen, passendeBuchungen, belegTitel,
   } from "./uebergabe.js";
+  import { kopplungAnbieten, kopplungLoesen } from "./kopplung.js";
   import { euro, datumDE } from "./geld.js";
 
-  let { bh, aendern, appVersion, belegeAblegen } = $props();
+  let { bh, aendern, appVersion, belegeAblegen, postfach = null, postfachPruefen = async () => {} } = $props();
 
   let meldung = $state("");
   let fehler = $state("");
@@ -38,21 +39,49 @@
     datei = { name: d.name, bytes: new Uint8Array(await d.arrayBuffer()) };
   }
 
+  /** Entschlüsselten Inhalt prüfen und die Vorschau bauen.
+   *  quelle = {postfach: Dateiname} bei einer Übergabe aus dem Postfach. */
+  async function vorbereiten(inhalt, quelle = null) {
+    const { manifest, dateien } = inhaltZerlegen(inhalt);
+    const vorbereitet = [];
+    for (let i = 0; i < dateien.length; i++) vorbereitet.push(await dateiVorbereiten(manifest.dateien[i].name, dateien[i]));
+    const shas = vorbereitet.map((x) => x.sha256);
+    offen = { manifest, vorbereitet, shas, quelle, v: vorschauBauen(bh, manifest, shas) };
+  }
+
   async function oeffnen(ev) {
     ev.preventDefault();
     fehler = ""; arbeitet = true;
     try {
-      const inhalt = await tresor.uebergabeOeffnen(datei.bytes, code);
-      const { manifest, dateien } = inhaltZerlegen(inhalt);
-      const vorbereitet = [];
-      for (let i = 0; i < dateien.length; i++) vorbereitet.push(await dateiVorbereiten(manifest.dateien[i].name, dateien[i]));
-      const shas = vorbereitet.map((x) => x.sha256);
-      offen = { manifest, vorbereitet, shas, v: vorschauBauen(bh, manifest, shas) };
+      await vorbereiten(await tresor.uebergabeOeffnen(datei.bytes, code));
     } catch (e) {
       fehler = e?.message ?? String(e);
     } finally {
       arbeitet = false;
     }
+  }
+
+  async function ausPostfach(u) {
+    fehler = ""; meldung = ""; arbeitet = true; datei = null;
+    try {
+      await vorbereiten(await tresor.postfachOeffnen(u.nachricht.name, u.kopplung.schluessel), { postfach: u.nachricht.name });
+    } catch (e) {
+      fehler = e?.message ?? String(e);
+    } finally {
+      arbeitet = false;
+    }
+  }
+
+  async function verwerfen() {
+    const name = offen?.quelle?.postfach;
+    if (!name || !confirm("Diese Übergabe aus dem Postfach löschen, ohne sie zu übernehmen? In Antrag 3000 bleibt alles, wie es ist – du kannst jederzeit neu übergeben.")) return;
+    fehler = "";
+    try {
+      await tresor.postfachEntfernen(name);
+      meldung = "Übergabe verworfen.";
+      abbrechen();
+      await postfachPruefen();
+    } catch (e) { fehler = e?.message ?? String(e); }
   }
 
   function abbrechen() {
@@ -68,19 +97,80 @@
       const metas = idx.length ? await belegeAblegen(idx.map((i) => vorbereitet[i])) : [];
       let zahlen;
       await aendern((alt) => {
-        const mitDateien = metas.length ? belegeEintragen(alt, metas, jetzt, appVersion) : alt;
-        const r = uebernehmen(mitDateien, manifest, new Map(idx.map((i, n) => [i, metas[n]])), jetzt, appVersion);
+        const r = mitDateienUebernehmen(alt, manifest, idx, metas, jetzt, appVersion);
         zahlen = r.zahlen;
         return r.bh;
       });
       meldung = `„${manifest.projekt.name}“ übernommen: ${zahlen.neu} neu, ${zahlen.geaendert} geändert, ${zahlen.unveraendert} unverändert${zahlen.geloescht ? `, ${zahlen.geloescht} in Antrag 3000 gelöscht` : ""}. Gebucht wurde nichts.`;
+      // Aus dem Postfach erst entfernen, NACHDEM die Übernahme gespeichert ist.
+      const ausFach = offen.quelle?.postfach;
       abbrechen();
+      if (ausFach) {
+        try { await tresor.postfachEntfernen(ausFach); } catch { /* bleibt liegen – beim nächsten Öffnen steht „schon übernommen“ */ }
+        await postfachPruefen();
+      }
     } catch (e) {
       fehler = e?.message ?? String(e);
     } finally {
       arbeitet = false;
     }
   }
+
+  // ---------- Kopplung mit Antrag 3000 (gleicher Computer) ----------
+  const kopplungen = $derived(bh.kopplungen ?? []);
+  const gekoppelt = $derived(kopplungen.filter((k) => k.status === "gekoppelt"));
+  const angeboten = $derived(kopplungen.find((k) => k.status === "angeboten") ?? null);
+  let neuerCode = $state(null); // {id, code} – nur in dieser Sitzung sichtbar
+  let koppelnLaeuft = $state(false);
+
+  async function koppeln() {
+    fehler = ""; meldung = ""; koppelnLaeuft = true;
+    try {
+      const k = await tresor.postfachKopplungErzeugen();
+      const jetzt = new Date().toISOString();
+      let zurueck = [];
+      // ERST im Tresor speichern, DANN das Angebot ablegen und den Code zeigen.
+      await aendern((alt) => {
+        const r = kopplungAnbieten(alt, k, jetzt, appVersion);
+        zurueck = r.zurueckziehen;
+        return r.bh;
+      });
+      for (const id of zurueck) await tresor.postfachAngebotEntfernen(id).catch(() => {});
+      await tresor.postfachAngebotAblegen(k.id, k.schluessel, k.code, bh.name, jetzt);
+      neuerCode = { id: k.id, code: k.code };
+    } catch (e) {
+      fehler = e?.message ?? String(e);
+    } finally {
+      koppelnLaeuft = false;
+    }
+  }
+
+  async function koppelnAbbrechen(id) {
+    fehler = "";
+    try {
+      await tresor.postfachAngebotEntfernen(id).catch(() => {});
+      await aendern((alt) => kopplungLoesen(alt, id, new Date().toISOString(), appVersion));
+      neuerCode = null;
+    } catch (e) { fehler = e?.message ?? String(e); }
+  }
+
+  async function loesen(k) {
+    const wer = k.organisation?.name ? " („" + k.organisation.name + "“)" : "";
+    if (!confirm("Kopplung mit Antrag 3000" + wer + " lösen? Übergaben gehen dann nur noch als Datei mit Code. In Antrag 3000 die Kopplung bitte ebenfalls lösen.")) return;
+    fehler = "";
+    try {
+      await aendern((alt) => kopplungLoesen(alt, k.id, new Date().toISOString(), appVersion));
+      meldung = "Kopplung gelöst.";
+    } catch (e) { fehler = e?.message ?? String(e); }
+  }
+
+  // Sobald die Kopplung bestätigt ist, den Code nicht mehr zeigen.
+  $effect(() => {
+    if (neuerCode && !kopplungen.some((k) => k.id === neuerCode.id && k.status === "angeboten")) neuerCode = null;
+  });
+  const bereit = $derived(postfach?.uebergaben ?? []);
+  const angebotWeg = $derived(!!angeboten && (postfach?.angebotWeg ?? []).includes(angeboten.id));
+  const zeitText = (sek) => (sek ? new Date(sek * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "");
 
   // ---------- Noch zu buchen ----------
   const projekte = $derived(new Map((bh.projekte ?? []).map((p) => [p.id, p])));
@@ -137,6 +227,11 @@
       Aus Antrag 3000{offen.manifest.app.version ? ` ${offen.manifest.app.version}` : ""}, erstellt am {datumDE(offen.manifest.erstellt_am.slice(0, 10))}.
       {v.projektNeu ? "Dieses Projekt ist neu in Papierkram." : "Dieses Projekt wurde schon einmal übernommen."}
     </p>
+    {#if v.veraltet}
+      <div class="warn" role="alert">⚠ Diese Übergabe ist <b>älter</b> als die zuletzt übernommene für dieses Projekt. Übernehmen würde neuere Angaben zurückdrehen – darum geht es hier nicht. Übergib in Antrag 3000 einfach neu.</div>
+    {:else if v.schonUebernommen}
+      <p class="klein leise">Genau diese Übergabe wurde schon übernommen – noch einmal übernehmen ändert nichts.</p>
+    {/if}
     <ul class="liste-zahlen">
       {#if v.neu.length || !(v.geaendert.length || v.geloescht.length || v.unveraendert.length)}<li><b>{v.neu.length}</b> neu – kommen auf „Noch zu buchen“</li>{/if}
       {#if v.geaendert.length}<li><b>{v.geaendert.length}</b> in Antrag 3000 geändert</li>{/if}
@@ -181,8 +276,9 @@
     {/if}
 
     <div class="knoepfe-links">
-      <button class="knopf" onclick={annehmen} disabled={arbeitet}>{arbeitet ? "Wird übernommen …" : "Übernehmen"}</button>
-      <button class="knopf-2" onclick={abbrechen} disabled={arbeitet}>Abbrechen</button>
+      <button class="knopf" onclick={annehmen} disabled={arbeitet || v.veraltet}>{arbeitet ? "Wird übernommen …" : "Übernehmen"}</button>
+      <button class="knopf-2" onclick={abbrechen} disabled={arbeitet}>{offen.quelle?.postfach ? "Später" : "Abbrechen"}</button>
+      {#if offen.quelle?.postfach}<button class="knopf-2 gefahr" onclick={verwerfen} disabled={arbeitet}>Verwerfen</button>{/if}
     </div>
   </div>
 {:else if datei}
@@ -200,6 +296,18 @@
     </div>
   </form>
 {:else}
+  {#if bereit.length}
+    <div class="karte block postfach">
+      <h3>📥 Bereit von Antrag 3000</h3>
+      {#each bereit as u (u.nachricht.name)}
+        <div class="fach-zeile">
+          <div><b>{u.projekt?.name ?? "Neues Projekt"}</b>
+            <small class="leise">{u.kopplung.organisation?.name ? u.kopplung.organisation.name + " · " : ""}abgelegt {zeitText(u.nachricht.geaendert)}</small></div>
+          <button class="knopf klein-knopf" onclick={() => ausPostfach(u)} disabled={arbeitet}>{arbeitet ? "Wird geöffnet …" : "Ansehen"}</button>
+        </div>
+      {/each}
+    </div>
+  {/if}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="ablage" class:ueber
     ondragover={(e) => { e.preventDefault(); ueber = true; }}
@@ -210,6 +318,39 @@
     <button type="button" class="knopf-2" onclick={() => feld.click()}>Datei wählen</button>
     <input bind:this={feld} type="file" hidden accept=".a3kuebergabe"
       onchange={(e) => { nehmen(e.currentTarget.files); e.currentTarget.value = ""; }} />
+  </div>
+
+  <div class="karte block kopplung">
+    <h3>Antrag 3000 auf diesem Computer</h3>
+    {#each gekoppelt as k (k.id)}
+      <div class="fach-zeile">
+        <div>✓ <b>Gekoppelt</b>{#if k.organisation?.name}&nbsp;mit „{k.organisation.name}“{/if}
+          <small class="leise">seit {datumDE(String(k.gekoppelt_am ?? "").slice(0, 10))} – Belege kommen automatisch an und werden übernommen. Gebucht wird erst, wenn du bestätigst.</small></div>
+        <button class="knopf-2 klein-knopf" onclick={() => loesen(k)}>Kopplung lösen</button>
+      </div>
+    {/each}
+    {#if neuerCode}
+      <p class="klein">So geht es weiter:</p>
+      <ol class="schritte klein">
+        <li>In <b>Antrag 3000</b>: Abrechnung → Belege → <b>„📤 An Papierkram übergeben“</b>.</li>
+        <li>Im Fenster, das sich öffnet, diesen Code eingeben:</li>
+      </ol>
+      <p class="grosscode" aria-label="Kopplungs-Code">{neuerCode.code}</p>
+      <p class="klein leise">Danach hierher zurückkommen – die Kopplung erscheint von selbst. Der Code gilt nur für dieses eine Koppeln.</p>
+      <div class="knoepfe-links">
+        <button class="knopf-2" onclick={() => postfachPruefen()}>Nachsehen</button>
+        <button class="knopf-2" onclick={() => koppelnAbbrechen(neuerCode.id)}>Abbrechen</button>
+      </div>
+    {:else if angeboten}
+      <p class="klein">{angebotWeg ? "Das Kopplungs-Angebot ist nicht mehr im Postfach." : "Die Kopplung wurde angeboten, aber in Antrag 3000 noch nicht angenommen. Den Code zeigt Papierkram nur einmal."}</p>
+      <div class="knoepfe-links">
+        <button class="knopf" onclick={koppeln} disabled={koppelnLaeuft}>Neuen Code anzeigen</button>
+        <button class="knopf-2" onclick={() => koppelnAbbrechen(angeboten.id)}>Abbrechen</button>
+      </div>
+    {:else if !gekoppelt.length}
+      <p class="klein">Läuft Antrag 3000 auf <b>diesem</b> Computer? Dann einmal koppeln – danach kommen Übergaben direkt hier an, ohne Datei und Code.</p>
+      <button class="knopf-2" onclick={koppeln} disabled={koppelnLaeuft}>{koppelnLaeuft ? "Einen Moment …" : "Mit Antrag 3000 koppeln"}</button>
+    {/if}
   </div>
 {/if}
 
@@ -332,4 +473,13 @@
   .formular-zeile td{background:var(--n-flaeche-2)}
   .formular-rahmen{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius);padding:12px 14px;max-width:560px}
   .verlauf td{padding:5px 8px 5px 0}
+  .fach-zeile{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--n-rand);font-size:var(--fs-sm)}
+  h3 + .fach-zeile{border-top:0}
+  .fach-zeile small{display:block;font-size:var(--fs-xs)}
+  .fach-zeile button{white-space:nowrap;flex-shrink:0}
+  .postfach{border-color:var(--marke-violett-knopf)}
+  .schritte{margin:0 0 6px 18px;padding:0;line-height:1.6}
+  .grosscode{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-size:1.8rem;font-weight:700;letter-spacing:.12em;text-align:center;padding:10px;border:2px dashed var(--n-rand);border-radius:var(--radius-gross);user-select:all;max-width:420px}
+  .warn{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin-bottom:10px}
+  .gefahr{color:var(--sig-gefahr-text)}
 </style>

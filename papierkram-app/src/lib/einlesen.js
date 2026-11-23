@@ -115,6 +115,8 @@ export function neuerSchluessel() {
 export function wiederherstellen({ bh, info }, { jetzt, appVersion, schluessel, ordner = "" }) {
   const d = normalisieren(bh);
   d.beleg_schluessel = schluessel;
+  // Eingelesen = ungekoppelt (ein Archiv enthält keinen Kopplungs-Schlüssel).
+  d.kopplungen = [];
   d.protokoll = [...d.protokoll, { wann: jetzt, was: "aus_archiv", neu: `Archiv vom ${String(info.erstellt_am ?? "").slice(0, 10)}`, app_version: appVersion }];
   // Das eingelesene Archiv selbst ist eine gültige Sicherung genau dieses
   // Stands – also in „Bisherige Archive“ eintragen. Sonst würde die App

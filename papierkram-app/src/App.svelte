@@ -14,6 +14,10 @@
   import ArchivEinlesen from "./lib/ArchivEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
   import { archivStatus } from "./lib/archiv.js";
+  import { postfachAuswerten, kopplungBestaetigen, manifestLesen } from "./lib/kopplung.js";
+  import { inhaltZerlegen, vorschau as vorschauBauen, abzulegendeDateien, mitDateienUebernehmen } from "./lib/uebergabe.js";
+  import { dateiVorbereiten } from "./lib/belege.js";
+  import { untrack } from "svelte";
   import { kettePruefen, summen } from "./lib/journal.js";
   import { euro, heute } from "./lib/geld.js";
 
@@ -172,6 +176,141 @@
     return eintraege;
   }
 
+  // ---------- Postfach (Übergaben aus Antrag 3000 auf diesem Computer) ----------
+  // WANN nachsehen: beim Öffnen/Umschalten einer Buchhaltung, wenn das
+  // Fenster nach vorn kommt und alle 20 s auf „Übersicht“/„Übergaben“.
+  // Nur ein Blick in einen lokalen Ordner – kein Netz.
+  // Übergaben einer GEKOPPELTEN Organisation werden AUTOMATISCH übernommen
+  // (Absprache §6). Übernehmen bucht nie etwas (§4a): Neue Belege kommen auf
+  // „Noch zu buchen“, Gebuchtes bekommt höchstens einen Hinweis.
+  let postfach = $state.raw({ id: null, uebergaben: [], angebotOffen: [], angebotWeg: [] });
+  let postfachLaeuft = null; // laufende Prüfung (Promise) oder null
+  let postfachNochmal = false;
+  /** Prüft das Postfach. Läuft gerade eine Prüfung, wird danach noch einmal
+   *  geprüft (sonst ginge z. B. „Nachsehen“ still verloren). */
+  async function postfachPruefen() {
+    if (postfachLaeuft) {
+      postfachNochmal = true;
+      return postfachLaeuft;
+    }
+    postfachLaeuft = (async () => {
+      do {
+        postfachNochmal = false;
+        await postfachEinmal();
+      } while (postfachNochmal);
+    })();
+    try { await postfachLaeuft; } finally { postfachLaeuft = null; }
+  }
+  async function postfachEinmal() {
+    const id = aktiv?.id;
+    if (!id) return;
+    try {
+      const inhalt = await tresor.postfachListe();
+      let bh = offen.find((o) => o.id === id)?.daten;
+      if (!bh) return;
+      // Bestätigungen („Kopplung angenommen“) gleich verarbeiten. Die Datei
+      // wird erst gelöscht, NACHDEM die Kopplung gespeichert ist.
+      for (const { nachricht, kopplung } of postfachAuswerten(bh, inhalt).bestaetigungen) {
+        try {
+          const m = manifestLesen(await tresor.postfachOeffnen(nachricht.name, kopplung.schluessel));
+          bh = await aendern(id, (alt) => kopplungBestaetigen(alt, kopplung.id, m, new Date().toISOString(), appVersion));
+          await tresor.postfachEntfernen(nachricht.name);
+        } catch (e) {
+          console.warn("Bestätigung aus Antrag 3000 nicht lesbar:", e);
+        }
+      }
+      // Automatisch übernehmen. Was nicht klappt, bleibt im Postfach und steht
+      // wie bisher mit „Ansehen“ da (und wird nicht alle 20 s neu versucht).
+      let jetztDa = inhalt;
+      const auto = postfachAuswerten(bh, inhalt).uebergaben.filter((u) => !autoFehler.has(autoSchluessel(u)));
+      for (const u of auto) {
+        try {
+          const r = await automatischUebernehmen(id, u);
+          if (r) autoMelden(id, r);
+        } catch (e) {
+          autoFehler.add(autoSchluessel(u));
+          console.warn("Übergabe aus Antrag 3000 nicht automatisch übernommen:", e);
+        }
+      }
+      if (auto.length) {
+        jetztDa = await tresor.postfachListe();
+        bh = offen.find((o) => o.id === id)?.daten ?? bh;
+      }
+      const rest = { ...jetztDa, nachrichten: jetztDa.nachrichten.filter((n) => n.teil !== "ok") };
+      postfach = { id, ...postfachAuswerten(bh, rest) };
+    } catch (e) {
+      console.warn("Postfach nicht lesbar:", e);
+    }
+  }
+  // Fehlgeschlagene automatische Übernahmen (Datei + Stand) – nicht ständig
+  // neu versuchen. Legt Antrag 3000 einen neuen Stand ab, ändert sich die Zeit.
+  const autoFehler = new Set();
+  const autoSchluessel = (u) => `${u.nachricht.name}|${u.nachricht.geaendert}`;
+
+  /** Eine Übergabe aus dem Postfach übernehmen, wie der Knopf „Übernehmen“.
+   *  Gibt {projektId, projekt, zahlen} zurück oder null (nichts zu tun). */
+  async function automatischUebernehmen(id, u) {
+    const name = u.nachricht.name;
+    const { manifest, dateien } = inhaltZerlegen(await tresor.postfachOeffnen(name, u.kopplung.schluessel));
+    const vorbereitet = [];
+    for (let i = 0; i < dateien.length; i++) vorbereitet.push(await dateiVorbereiten(manifest.dateien[i].name, dateien[i]));
+    const shas = vorbereitet.map((x) => x.sha256);
+    const bh = offen.find((o) => o.id === id)?.daten;
+    if (!bh) return null;
+    const v = vorschauBauen(bh, manifest, shas);
+    // Älter als das schon Übernommene oder genau diese schon übernommen:
+    // nichts zu tun, die Datei ist überholt.
+    if (v.veraltet || v.schonUebernommen) {
+      await tresor.postfachEntfernen(name);
+      return null;
+    }
+    const idx = abzulegendeDateien(bh, manifest, shas);
+    const metas = idx.length ? await belegeAblegen(id, idx.map((i) => vorbereitet[i])) : [];
+    let zahlen;
+    await aendern(id, (alt) => {
+      const r = mitDateienUebernehmen(alt, manifest, idx, metas, new Date().toISOString(), appVersion);
+      zahlen = r.zahlen;
+      return r.bh;
+    });
+    // Erst NACH dem Speichern aus dem Postfach nehmen. Klappt das Löschen
+    // nicht, gilt sie beim nächsten Blick als „schon übernommen“.
+    await tresor.postfachEntfernen(name).catch(() => {});
+    return { projektId: manifest.projekt.id, projekt: manifest.projekt.name, zahlen };
+  }
+
+  // Hinweise „Von Antrag 3000 übernommen“ in der Übersicht – nur für diese
+  // Sitzung (was zu buchen ist, steht dauerhaft unter „Übergaben“).
+  // Mehrere Übernahmen desselben Projekts werden zusammengezählt.
+  let autoMeldungen = $state.raw([]); // [{bh, projektId, projekt, neu, geaendert, geloescht}]
+  function autoMelden(bhId, r) {
+    const z = r.zahlen;
+    if (!z.neu && !z.geaendert && !z.geloescht) return;
+    const alt = autoMeldungen.find((m) => m.bh === bhId && m.projektId === r.projektId);
+    autoMeldungen = [
+      ...autoMeldungen.filter((m) => m !== alt),
+      { bh: bhId, projektId: r.projektId, projekt: r.projekt, neu: (alt?.neu ?? 0) + z.neu, geaendert: (alt?.geaendert ?? 0) + z.geaendert, geloescht: (alt?.geloescht ?? 0) + z.geloescht },
+    ];
+  }
+  const meineAutoMeldungen = $derived(autoMeldungen.filter((m) => m.bh === aktiv?.id));
+  const autoText = (m) =>
+    [m.neu && `${m.neu} neu`, m.geaendert && `${m.geaendert} geändert`, m.geloescht && `${m.geloescht} gelöscht`].filter(Boolean).join(", ");
+
+  const aktivIdJetzt = $derived(phase === "offen" ? (aktiv?.id ?? null) : null);
+  // Auch beim Wechsel auf „Übersicht“ oder „Übergaben“ nachsehen – nicht nur,
+  // wenn das Fenster wieder nach vorn kommt (darauf allein ist kein Verlass).
+  $effect(() => {
+    if (!aktivIdJetzt || (seite !== "uebersicht" && seite !== "uebergaben")) return;
+    untrack(() => postfachPruefen());
+    // Solange eine dieser Seiten offen ist, alle 20 s nachsehen (nur ein
+    // Blick in einen lokalen Ordner – kein Netz).
+    const uhr = setInterval(() => postfachPruefen(), 20000);
+    return () => clearInterval(uhr);
+  });
+  $effect(() => {
+    if (aktivIdJetzt) untrack(() => postfachPruefen());
+  });
+  let postfachZahl = $derived(postfach.id === aktiv?.id ? postfach.uebergaben.length : 0);
+
   function taste(e) {
     if (e.key !== "Escape") return;
     if (dialog) dialog = null; else menueOffen = false;
@@ -188,7 +327,7 @@
 
 <!-- Eine Datei, die NEBEN der Ablage-Fläche losgelassen wird, würde das
      Fenster sonst durch die Datei ersetzen – mit allem Ungespeicherten. -->
-<svelte:window onkeydown={taste} ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
+<svelte:window onkeydown={taste} onfocus={postfachPruefen} ondragover={(e) => e.preventDefault()} ondrop={(e) => e.preventDefault()} />
 
 {#if phase === "laden"}
   <div class="mitte">Einen Moment …</div>
@@ -255,7 +394,7 @@
 
       <nav>
         {#each NAV as n}
-          {#if n.da}<button class:an={seite === n.id} onclick={() => (seite = n.id)}>{n.titel}</button>
+          {#if n.da}<button class:an={seite === n.id} onclick={() => (seite = n.id)}>{n.titel}{#if n.id === "uebergaben" && postfachZahl}<span class="zaehler" aria-label="{postfachZahl} neu">{postfachZahl}</span>{/if}</button>
           {:else}<span title="Kommt in einer späteren Etappe">{n.titel}</span>{/if}
         {/each}
       </nav>
@@ -283,7 +422,8 @@
         {#key aktiv.id}<Bank bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)} />{/key}
       {:else if seite === "uebergaben"}
         {#key aktiv.id}<Uebergaben bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)}
-          belegeAblegen={(dateien) => belegeAblegen(aktiv.id, dateien)} />{/key}
+          belegeAblegen={(dateien) => belegeAblegen(aktiv.id, dateien)}
+          postfach={postfach.id === aktiv.id ? postfach : null} {postfachPruefen} />{/key}
       {:else if seite === "projekte"}
         {#key aktiv.id}<Projekte bh={aktiv.daten} zuUebergaben={() => (seite = "uebergaben")} />{/key}
       {:else if seite === "archiv"}
@@ -304,6 +444,21 @@
               <button class="knopf-2" onclick={() => (dialog = "einlesen")}>Fortsetzen</button>
             </div>
           {/if}
+          {#each meineAutoMeldungen as m (m.projektId)}
+            <div class="aufgabe">
+              <span>📥 <b>Von Antrag 3000 übernommen:</b> „{m.projekt}“ – {autoText(m)}. Gebucht wird erst, wenn du bestätigst.</span>
+              <span class="zwei-knoepfe">
+                <button class="knopf-2" onclick={() => (seite = "uebergaben")}>Zu buchen</button>
+                <button class="knopf-2" aria-label="Hinweis ausblenden" title="Hinweis ausblenden" onclick={() => (autoMeldungen = autoMeldungen.filter((x) => x !== m))}>✕</button>
+              </span>
+            </div>
+          {/each}
+          {#if postfachZahl}
+            <div class="aufgabe">
+              <span>📥 <b>{postfachZahl === 1 ? "Eine neue Übergabe" : `${postfachZahl} neue Übergaben`} von Antrag 3000</b> liegt bereit.</span>
+              <button class="knopf-2" onclick={() => (seite = "uebergaben")}>Ansehen</button>
+            </div>
+          {/if}
           {#if archiv?.faellig}
             <div class="aufgabe">
               <span>💾 <b>Archiv:</b> {archiv.text} – es schützt deine Bücher, falls du das Passwort vergisst.</span>
@@ -318,7 +473,7 @@
               </div>
             {/each}
             <p class="leise klein">Diese Angaben brauchst du für Rechnungen und das Finanzamt. Du kannst sie jederzeit nachtragen.</p>
-          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen}
+          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen && !postfachZahl && !meineAutoMeldungen.length}
             <p>✓ Alles erledigt.</p>
           {/if}
         </section>
@@ -369,6 +524,7 @@
   nav span,nav button,.nav-knopf{display:block;text-align:left;padding:8px 10px;border-radius:var(--radius);color:var(--n-leise);background:none;border:0;font:inherit}
   nav button,.nav-knopf{color:var(--n-text-2);cursor:pointer}
   nav button:hover,.nav-knopf:hover{background:var(--n-flaeche-2)}
+  .zaehler{display:inline-block;margin-left:6px;min-width:18px;padding:0 5px;border-radius:999px;background:var(--marke-violett-knopf);color:#fff;font-size:var(--fs-xs);font-weight:600;text-align:center;line-height:18px}
   nav button.an,.nav-knopf.an{background:var(--marke-violett-tint);color:var(--marke-violett-dunkel);font-weight:600}
   .unten{margin-top:auto;display:flex;flex-direction:column;gap:6px}
   .link-knopf{display:block;width:100%;margin-top:12px;background:none;border:0;font:inherit;font-size:var(--fs-sm);color:var(--marke-violett-dunkel);cursor:pointer;text-decoration:underline}
@@ -383,6 +539,7 @@
   .aufgaben h2{font-size:var(--fs-lg);margin:0 0 10px}
   .aufgabe{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--n-rand)}
   .aufgabe .knopf-2{padding:5px 12px}
+  .zwei-knoepfe{display:flex;gap:6px;flex-shrink:0}
   .klein{font-size:var(--fs-sm)}
   .zahlen{margin-top:14px}
   .zahlenreihe{display:flex;gap:24px;margin-bottom:12px}

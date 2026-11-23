@@ -25,7 +25,7 @@
 
 import { normalisieren } from "./buchhaltung.js";
 import { buchen } from "./journal.js";
-import { zuordnen } from "./belege.js";
+import { zuordnen, belegeEintragen } from "./belege.js";
 import { karten, wirksameNr } from "./bank.js";
 
 export const FORMAT = "antrag3000-uebergabe";
@@ -213,7 +213,12 @@ export function vorschau(bh, m, shas) {
   }
   const foerderungen = m.geldquellen.filter((q) => q.bewilligt);
   const projektNeu = !d.projekte.some((p) => p.id === m.projekt.id);
-  return { projekt: m.projekt, organisation: m.organisation, projektNeu, neu, geaendert, unveraendert, geloescht, neueDateien, foerderungen };
+  // Eine ÄLTERE Übergabe nach einer neueren würde Änderungen zurückdrehen
+  // und Belege fälschlich als gelöscht melden -> nicht übernehmen.
+  const frueher = d.uebergaben.filter((u) => u.projekt_id === m.projekt.id).map((u) => String(u.erstellt_am ?? "")).sort();
+  const veraltet = frueher.length > 0 && String(m.erstellt_am) < frueher[frueher.length - 1];
+  const schonUebernommen = d.uebergaben.some((u) => u.uebergabe_id === m.uebergabe_id);
+  return { projekt: m.projekt, organisation: m.organisation, projektNeu, neu, geaendert, unveraendert, geloescht, neueDateien, foerderungen, veraltet, schonUebernommen };
 }
 
 /**
@@ -296,6 +301,16 @@ export function uebernehmen(bh, m, abgelegt, jetzt, appVersion) {
   d.uebergaben = [...d.uebergaben, { wann: jetzt, uebergabe_id: m.uebergabe_id, projekt_id: pid, projekt: m.projekt.name, erstellt_am: m.erstellt_am, a3k_version: m.app.version, zahlen, app_version: appVersion }];
   d.protokoll = [...d.protokoll, { wann: jetzt, was: "uebergabe", feld: "uebergabe", neu: `${m.projekt.name}: ${zahlen.neu} neu, ${zahlen.geaendert} geändert, ${zahlen.geloescht} gelöscht`, app_version: appVersion }];
   return { bh: d, zahlen };
+}
+
+/**
+ * Übernehmen samt neu abgelegter Dateien – für den Knopf „Übernehmen“ und
+ * die Automatik bei Kopplung (App.svelte). `idx` = abzulegendeDateien,
+ * `metas` = die dafür abgelegten Beleg-Einträge (gleiche Reihenfolge).
+ */
+export function mitDateienUebernehmen(bh, m, idx, metas, jetzt, appVersion) {
+  const mitDateien = metas.length ? belegeEintragen(bh, metas, jetzt, appVersion) : bh;
+  return uebernehmen(mitDateien, m, new Map(idx.map((i, n) => [i, metas[n]])), jetzt, appVersion);
 }
 
 // ---------- Liste „Noch zu buchen“ und Hinweise ----------

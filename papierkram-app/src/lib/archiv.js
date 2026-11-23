@@ -225,7 +225,7 @@ export function tabellen(bh) {
     },
   ];
 }
-const WAS = { angelegt: "angelegt", geaendert: "geändert", konto_angelegt: "Konto angelegt", konto_umbenannt: "Konto umbenannt", aus_archiv: "aus Archiv eingelesen", bankimport: "Kontoauszug importiert", bank_verknuepft: "Kontobewegung verknüpft", bank_geloest: "Verknüpfung gelöst", anfangsbestand: "Anfangsbestand", uebergabe: "Übergabe aus Antrag 3000 übernommen", uebergabe_verknuepft: "Übergebenen Beleg verknüpft", uebergabe_hinweis: "Hinweis aus Antrag 3000 gesehen" };
+const WAS = { angelegt: "angelegt", geaendert: "geändert", konto_angelegt: "Konto angelegt", konto_umbenannt: "Konto umbenannt", aus_archiv: "aus Archiv eingelesen", bankimport: "Kontoauszug importiert", bank_verknuepft: "Kontobewegung verknüpft", bank_geloest: "Verknüpfung gelöst", anfangsbestand: "Anfangsbestand", uebergabe: "Übergabe aus Antrag 3000 übernommen", uebergabe_verknuepft: "Übergebenen Beleg verknüpft", uebergabe_hinweis: "Hinweis aus Antrag 3000 gesehen", kopplung_angeboten: "Kopplung mit Antrag 3000 angeboten", kopplung_bestaetigt: "Mit Antrag 3000 gekoppelt", kopplung_geloest: "Kopplung mit Antrag 3000 gelöst" };
 const wert = (v) => (v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
 // ---------- index.xml ----------
@@ -345,9 +345,11 @@ export const GDPDU_DTD = [
  * Alles maschinenlesbar zum Wiedereinlesen. Der Beleg-Schlüssel kommt NICHT
  * hinein: Die Belege liegen im Archiv ohnehin unverschlüsselt, und beim
  * Einlesen bekommt die neue Buchhaltung einen frischen Schlüssel.
+ * Auch die Kopplungen mit Antrag 3000 nicht (sie enthalten den
+ * Kopplungs-Schlüssel) – eine eingelesene Buchhaltung ist ungekoppelt.
  */
 export function archivJson(bh, { jetzt, appVersion, belegDateien }) {
-  const { beleg_schluessel: _weg, ...rest } = bh;
+  const { beleg_schluessel: _weg, kopplungen: _auchWeg, ...rest } = bh;
   return JSON.stringify({ format: ARCHIV_FORMAT, version: ARCHIV_VERSION, erstellt_am: jetzt, app_version: appVersion, beleg_dateien: belegDateien, buchhaltung: rest }, null, 1);
 }
 

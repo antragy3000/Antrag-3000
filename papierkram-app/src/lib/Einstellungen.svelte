@@ -12,7 +12,7 @@
   import { untrack } from "svelte";
 
   // Protokoll-Einträge der Bank-Seite (bank.js).
-  const BANK_WAS = { bankimport: "Kontoauszug importiert", bank_verknuepft: "Kontobewegung verknüpft", bank_geloest: "Verknüpfung gelöst", anfangsbestand: "Anfangsbestand", uebergabe: "Übergabe aus Antrag 3000 übernommen", uebergabe_verknuepft: "Übergebenen Beleg verknüpft", uebergabe_hinweis: "Hinweis aus Antrag 3000 gesehen" };
+  const BANK_WAS = { bankimport: "Kontoauszug importiert", bank_verknuepft: "Kontobewegung verknüpft", bank_geloest: "Verknüpfung gelöst", anfangsbestand: "Anfangsbestand", uebergabe: "Übergabe aus Antrag 3000 übernommen", uebergabe_verknuepft: "Übergebenen Beleg verknüpft", uebergabe_hinweis: "Hinweis aus Antrag 3000 gesehen", kopplung_angeboten: "Kopplung mit Antrag 3000 angeboten", kopplung_bestaetigt: "Mit Antrag 3000 gekoppelt", kopplung_geloest: "Kopplung mit Antrag 3000 gelöst" };
 
   // aendern(fn): speichert über die Warteschlange in App.svelte.
   let { bh, appVersion, aendern } = $props();

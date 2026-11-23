@@ -135,3 +135,20 @@ export async function uebergabeOeffnen(bytes, code) {
   const a = await invoke("uebergabe_oeffnen", bytes, { headers: { code: codeFuerKopfzeile(code) } });
   return a instanceof Uint8Array ? a : new Uint8Array(a);
 }
+
+// ---- Postfach + Kopplung mit Antrag 3000 auf diesem Computer (seit P6, Stufe 2) ----
+
+/** Neue Kopplung erzeugen -> {id, schluessel, code}. Legt noch nichts ab. */
+export const postfachKopplungErzeugen = () => invoke("postfach_kopplung_erzeugen");
+/** Angebot ins Postfach legen (ERST nachdem die Kopplung gespeichert ist). */
+export const postfachAngebotAblegen = (id, schluessel, code, buchhaltung, erstelltAm) =>
+  invoke("postfach_angebot_ablegen", { id, schluessel, code, buchhaltung, erstelltAm });
+export const postfachAngebotEntfernen = (id) => invoke("postfach_angebot_entfernen", { id });
+/** -> {angebote:[id], nachrichten:[{name, kopplung_id, teil, groesse, geaendert}]} */
+export const postfachListe = () => invoke("postfach_liste");
+/** Nachricht öffnen -> Uint8Array (Inhalt wie bei uebergabeOeffnen). */
+export async function postfachOeffnen(name, schluessel) {
+  const a = await invoke("postfach_oeffnen", { name, schluessel });
+  return a instanceof Uint8Array ? a : new Uint8Array(a);
+}
+export const postfachEntfernen = (name) => invoke("postfach_entfernen", { name });

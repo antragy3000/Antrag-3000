@@ -35,6 +35,8 @@ mod pdf;
 // Papierkram braucht davon nur das Auspacken (Verpacken ist für Antrag 3000).
 #[allow(dead_code)]
 mod uebergabe;
+// Postfach für Übergaben aus Antrag 3000 auf demselben Computer (Stufe 2).
+mod postfach;
 
 /// Übergabe entschlüsseln. Die Datei-Bytes kommen roh (wie bei den
 /// Belegen), der Einmal-Code in der Kopfzeile "code". Zurück geht der
@@ -91,6 +93,12 @@ fn main() {
             archiv::archiv_lesen,
             pdf::pdf_erzeugen,
             uebergabe_oeffnen,
+            postfach::postfach_kopplung_erzeugen,
+            postfach::postfach_angebot_ablegen,
+            postfach::postfach_angebot_entfernen,
+            postfach::postfach_liste,
+            postfach::postfach_oeffnen,
+            postfach::postfach_entfernen,
         ])
         .run(tauri::generate_context!())
         .expect("Papierkram 3000 konnte nicht gestartet werden");
