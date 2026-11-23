@@ -1881,6 +1881,15 @@
 
   // „⬆ Update"-Knopf: Windows nutzt den Tauri-Selbstupdater (UpdatePruefung),
   // macOS den Hinweis (Download von Hand).
+  // Das mitgelieferte Benutzerhandbuch (PDF) im PDF-Programm öffnen.
+  async function handbuchOeffnen() {
+    try {
+      await invoke("handbuch_oeffnen");
+    } catch (e) {
+      alert("Das Handbuch konnte nicht geöffnet werden.\n" + e);
+    }
+  }
+
   function updateSuchen() {
     if (istMac) {
       macUpdatePruefen(true);
@@ -3084,6 +3093,7 @@
       <symbol id="nav-sachbericht" viewBox="0 0 24 24"><path d="M14.5 4.5 19.5 9.5 9 20H4v-5z"/><path d="m12.5 6.5 5 5"/></symbol>
       <symbol id="nav-stammdaten" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></symbol>
       <symbol id="nav-sicherung" viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="nav-handbuch" viewBox="0 0 24 24"><path d="M5 5.5A2.5 2.5 0 0 1 7.5 3H19v14.5H7.5A2.5 2.5 0 0 0 5 20z"/><path d="M5 20a1.5 1.5 0 0 0 1.5 1.5H19"/><path d="M9 7.5h6"/></symbol>
       <symbol id="nav-sperren" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
     </svg>
     <header class="kopf">
@@ -3334,6 +3344,9 @@
         <button class="eintrag sicherung" class:faellig={sicherungStand.faellig} onclick={() => (sicherungOffen = true)}>
           <svg class="ic" aria-hidden="true"><use href="#nav-sicherung" /></svg>
           <span class="eintrag-text">Sicherung<small>{sicherungStand.text}</small></span>
+        </button>
+        <button class="eintrag" onclick={handbuchOeffnen} title="Benutzerhandbuch als PDF öffnen">
+          <svg class="ic" aria-hidden="true"><use href="#nav-handbuch" /></svg><span class="eintrag-text">Handbuch</span>
         </button>
         <div class="leiste-klein">
           {#if appVersion}<span>Version {appVersion}</span>{/if}

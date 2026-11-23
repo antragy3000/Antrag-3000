@@ -251,6 +251,27 @@ pub fn verwendungsnachweis_word(
     Ok(pfad.to_string_lossy().to_string())
 }
 
+/// Das mitgelieferte Benutzerhandbuch (PDF) im System-Betrachter oeffnen.
+///
+/// Das PDF steckt im Installationspaket (tauri.conf.json → bundle.resources)
+/// und liegt damit immer in der Version, die zur installierten App passt.
+/// Der Pfad ist fest – es kommt nichts von aussen herein, das man
+/// umbiegen koennte.
+#[tauri::command]
+pub fn handbuch_oeffnen(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+    let pfad = app
+        .path()
+        .resolve("Benutzerhandbuch Antrag 3000.pdf", tauri::path::BaseDirectory::Resource)
+        .map_err(|e| format!("Handbuch nicht gefunden: {e}"))?;
+    if !pfad.exists() {
+        return Err("Das Handbuch fehlt im Programmordner. Eine Neuinstallation legt es wieder an.".into());
+    }
+    tauri_plugin_opener::open_path(pfad, None::<&str>)
+        .map_err(|e| format!("Handbuch laesst sich nicht oeffnen: {e}"))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

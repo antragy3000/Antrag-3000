@@ -59,6 +59,7 @@ pub fn run() {
             dokument::formular_word_erzeugen,
             dokument::dokument_hochladen,
             dokument::verwendungsnachweis_word,
+            dokument::handbuch_oeffnen,
             pdf::verwendungsnachweis_pdf,
             beleg::beleg_datei_hinzufuegen,
             beleg::beleg_datei_oeffnen,
