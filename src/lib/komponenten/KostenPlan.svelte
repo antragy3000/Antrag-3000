@@ -742,7 +742,7 @@
         {#if finanzPosten.length === 0}
           <p class="finanz-leer">
             Noch keine Finanzierung. Über <strong>„+ Förderer"</strong> wählst du einen
-            Förderer aus deiner <strong>Merkliste</strong> (oder trägst Eigenmittel /
+            Förderer aus deinen <strong>Anträgen</strong> (oder trägst Eigenmittel /
             Einnahmen ein) und den Betrag, den du dort beantragst.
           </p>
         {/if}

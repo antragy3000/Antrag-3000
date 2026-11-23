@@ -190,7 +190,7 @@
     {/if}
     {#if umschalten}
       <button class="zweit" onclick={() => umschalten(f.id)}>
-        {gemerkt ? "★ Von der Merkliste entfernen" : "☆ Auf die Merkliste setzen"}
+        {gemerkt ? "★ Aus meinen Anträgen entfernen" : "☆ Zu meinen Anträgen"}
       </button>
     {/if}
     {#if webseiteSicher}

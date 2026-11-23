@@ -15,6 +15,7 @@ import { gruppenUmstellen } from "./projektgruppen";
 import { bausteineUmstellen } from "./bausteine";
 import { abdeckungAufraeumen } from "./teilantrag";
 import { orgFelderErgaenzen } from "./organisationen.js";
+import { sicherungVorbereiten, heuteIso } from "./sicherungsAlter.js";
 
 // Die editierbaren „offiziellen Fristen" im Tresor sind konkrete Datums-
 // Strings (per Datumsfeld bearbeitbar). Wiederkehrende Daten ohne Jahr aus
@@ -127,6 +128,8 @@ export function frischerTresor() {
     // diesem Gerät [{id,name}], damit gesperrte im Umschalter erkennbar sind.
     organisation: { name: "" },
     bekannteOrganisationen: [],
+    // Letzte Sicherung ("" = noch nie) und seit wann die App mitzählt.
+    sicherung: { zuletzt: "", beobachtetSeit: heuteIso() },
   };
 }
 
@@ -477,6 +480,9 @@ export function normalisieren(d) {
   }
   // Organisationen (B+): ältere Tresore haben noch keinen eigenen Namen.
   if (orgFelderErgaenzen(d)) veraendert = true;
+  // Wann zuletzt gesichert? Ältere Tresore wissen es nicht – dann zählt die
+  // App ab heute mit, statt sofort zu warnen (siehe sicherungsAlter.js).
+  if (sicherungVorbereiten(d)) veraendert = true;
   if (d.version !== 2) {
     d.version = 2;
     veraendert = true;

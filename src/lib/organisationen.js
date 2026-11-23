@@ -197,6 +197,7 @@ export const NICHT_WEITERGEGEBEN = [
   "katalogStand",
   "katalogFeldDiff",
   "bekannteOrganisationen",
+  "sicherung", // wann DIESES Gerät zuletzt gesichert hat
   "organisation", // nur der Name geht mit, nie der Ordner
 ];
 

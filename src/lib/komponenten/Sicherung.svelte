@@ -25,6 +25,8 @@
     nachWiederherstellung,
     nurWiederherstellen = false,
     vorSichern = null,
+    // Wird nach einer erfolgreichen Sicherung aufgerufen (merkt sich den Tag).
+    nachSichern = null,
     org = null,
     orgOrdner = "",
     name = "",
@@ -110,6 +112,8 @@
           : `Sicherung gespeichert und geprüft: ${was}.\n${ziel}`;
         probleme = b.probleme;
       }
+      // Klappt das Vermerken nicht, bleibt die Sicherung trotzdem gültig.
+      if (nachSichern) await nachSichern().catch(() => {});
     } catch (e) {
       fehler = String(e);
     } finally {
@@ -331,7 +335,7 @@
                 du auf dem neuen Computer neu ankreuzen.</li>
             </ol>
             <p class="klein">
-              Dein Tresor enthält alles Übrige: Projekte, Stammdaten, Merklisten und einen
+              Dein Tresor enthält alles Übrige: Projekte, Stammdaten, Anträge und einen
               Team-Zugang. Prüfe auf dem neuen Computer kurz, ob alles da ist, bevor du den
               alten abgibst.
             </p>

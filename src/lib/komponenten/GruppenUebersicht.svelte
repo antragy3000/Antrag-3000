@@ -39,7 +39,7 @@
           <tr>
             <th>Ausgabe</th>
             <th class="zahl" title="Summe des Kostenplans">Kosten</th>
-            <th class="zahl" title="Alle Anträge auf der Merkliste, auch die noch in Arbeit; bei einem Teil-Antrag nur sein Anteil">Beantragt</th>
+            <th class="zahl" title="Alle Anträge, auch die noch in Arbeit; bei einem Teil-Antrag nur sein Anteil">Beantragt</th>
             <th class="zahl" title="Nur Anträge mit „Zusage erhalten“; steht der Förderer als Geldquelle mit Soll in der Abrechnung, gilt dieser Betrag">Bewilligt</th>
             <th class="zahl" title="In der Zuteilung Belegen zugeordnet, nur bei Förderern">Abgerechnet</th>
             <th class="zahl" title="Nächste Frist für einen Verwendungsnachweis">Nachweis bis</th>
@@ -115,7 +115,7 @@
         </table>
       </div>
     {:else}
-      <p class="leer">In keiner Ausgabe steht bisher eine Förderung auf der Merkliste.</p>
+      <p class="leer">In keiner Ausgabe gibt es bisher einen Antrag.</p>
     {/if}
   </section>
 </div>

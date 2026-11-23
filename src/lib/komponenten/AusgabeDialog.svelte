@@ -61,7 +61,7 @@
       </label>
       <label class="wahl">
         <input type="checkbox" bind:checked={merkliste} />
-        <span>Merkliste mit Kontakten und Checklisten <small>(Status beginnen neu)</small></span>
+        <span>Anträge mit Kontakten und Checklisten <small>(Status beginnen neu)</small></span>
       </label>
     </fieldset>
 

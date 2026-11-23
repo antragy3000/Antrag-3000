@@ -57,7 +57,7 @@
   {#if !projekt}
     <div class="leer">
       <h2>Willkommen bei Antrag 3000</h2>
-      <p>Merkliste, Fristen und Abrechnung gehören immer zu einem Projekt.</p>
+      <p>Anträge, Fristen und Abrechnung gehören immer zu einem Projekt.</p>
       <button class="primaer" onclick={projektErstellen}>Projekt erstellen</button>
     </div>
   {:else}

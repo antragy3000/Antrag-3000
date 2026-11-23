@@ -199,7 +199,7 @@
     />
   {/if}
   <div class="kopfzeile">
-    <h2>Merkliste <span class="anzahl">{gemerkte.length}</span></h2>
+    <h2>Anträge <span class="anzahl">{gemerkte.length}</span></h2>
     <div class="kopf-knoepfe">
       {#if oeffneKatalog}
         <button class="ordner" onclick={oeffneKatalog}>
@@ -284,8 +284,8 @@
           <div class="aktionen">
             <button
               class="stern"
-              title="Von der Merkliste entfernen"
-              aria-label="Von der Merkliste entfernen"
+              title="Aus meinen Anträgen entfernen"
+              aria-label="Aus meinen Anträgen entfernen"
               onclick={(e) => {
                 e.stopPropagation();
                 umschalten(f.id);

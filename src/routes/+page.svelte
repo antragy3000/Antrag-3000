@@ -53,6 +53,7 @@
   import { ANTRAG_STANDARD, CHECK_STANDARD } from "$lib/status";
   import { boardAusTresor, geteilteFoerdererAusTresor } from "$lib/sync";
   import { verlassenErlaubt } from "$lib/ungespeichert";
+  import { sicherungsAlter, heuteIso } from "$lib/sicherungsAlter.js";
   import { orgName, orgListe, bekannteAbgleichen, namePruefen, neueOrgDaten, startOrg, orgOrdnerVon, offeneOrgFinden, weitergabeInhalt, NAME_UNBEKANNT } from "$lib/organisationen.js";
   // Reine Tresor-Struktur-Helfer (Vorlagen + Migration) – ausgelagert nach
   // $lib/tresorFormat.js, damit diese Datei kleiner bleibt.
@@ -109,21 +110,10 @@
 
   // Welcher Bereich ist nach dem Entsperren aktiv?
   let bereich = $state("uebersicht"); // uebersicht | foerderungen | merkliste | fristen | formular | kostenplan | belege | stammdaten
-  // Oberster Arbeits-Modus: "antrag" (Recherche/Antrag) oder "abrechnung"
-  // (Belege/Verwendungsnachweis). Blendet jeweils nur die passenden Reiter
-  // ein, damit der andere Modus nicht visuell stört. Stammdaten ist in
-  // beiden Modi erreichbar (globale Angaben).
-  let arbeitsModus = $state("antrag");
-  const ANTRAG_BEREICHE = ["foerderungen", "merkliste", "fristen", "formular", "kostenplan", "stammdaten"];
-  const ABRECHNUNG_BEREICHE = ["belege", "kostenstellen", "geldquellen", "zuteilung", "sachbericht", "stammdaten"];
-  function arbeitsModusWechseln(m) {
-    const erlaubt = m === "abrechnung" ? ABRECHNUNG_BEREICHE : ANTRAG_BEREICHE;
-    if (!erlaubt.includes(bereich)) {
-      if (!verlassenErlaubt()) return;
-      bereich = m === "abrechnung" ? "belege" : "foerderungen";
-    }
-    arbeitsModus = m;
-  }
+  // Alle Bereiche stehen in der Seitenleiste, nach Arbeitsschritten
+  // geordnet (Beantragen · Projekt · Abrechnung). Den früheren Umschalter
+  // „Antrag | Abrechnung" gibt es nicht mehr: Er versteckte die Hälfte der
+  // Bereiche, und ein Projekt läuft oft in beiden Phasen zugleich.
   // Reiter wechseln – bei ungespeicherten Eingaben (Sammel-Formular,
   // Kostenplan, Stammdaten) vorher nachfragen, statt sie still zu verwerfen.
   function zu(ziel) {
@@ -133,18 +123,41 @@
   // Von der Übersicht kommend: Diese Förderung öffnet der Bereich „Fristen"
   // gleich in der Detailansicht (einmalig, danach wieder null).
   let detailStartId = $state(null);
-  // Springt von einer Kachel der Übersicht an die passende Stelle und stellt
-  // dabei den Modus (Antrag/Abrechnung) passend ein.
+  // Seitenleiste: Bereiche nach Arbeitsschritten. Der Bereich-Schlüssel ist
+  // zugleich der Name des Symbols (#nav-…).
+  const NAV_GRUPPEN = [
+    { id: "beantragen", titel: "Beantragen", eintraege: [
+      { bereich: "foerderungen", text: "Förderungen finden" },
+      { bereich: "merkliste", text: "Anträge" },
+      { bereich: "fristen", text: "Fristen" },
+    ] },
+    { id: "projekt", titel: "Projekt", eintraege: [
+      { bereich: "formular", text: "Projekttext & Dateien" },
+      { bereich: "kostenplan", text: "Kostenplan" },
+    ] },
+    { id: "abrechnung", titel: "Abrechnung", eintraege: [
+      { bereich: "belege", text: "Belege" },
+      { bereich: "kostenstellen", text: "Kostenstellen" },
+      { bereich: "geldquellen", text: "Geldquellen" },
+      { bereich: "zuteilung", text: "Zuteilung" },
+      { bereich: "sachbericht", text: "Sachbericht" },
+    ] },
+  ];
+  // Kleine Zahl hinter einem Eintrag (Anzahl Anträge bzw. Belege).
+  /** @param {string} b */
+  function navZahl(b) {
+    if (b === "merkliste") return aktivesProjekt?.merkliste?.length ?? 0;
+    if (b === "belege") return aktivesProjekt?.abrechnung?.belege?.length ?? 0;
+    return 0;
+  }
+  // Springt von einer Kachel der Übersicht an die passende Stelle.
   function zuZiel(ziel) {
     if (ziel.bereich === "foerderung") {
       detailStartId = ziel.foerderungId;
-      arbeitsModus = "antrag";
       bereich = "fristen";
       return;
     }
     if (ziel.ansicht) foerderAnsicht = ziel.ansicht;
-    if (ANTRAG_BEREICHE.includes(ziel.bereich) && ziel.bereich !== "stammdaten") arbeitsModus = "antrag";
-    if (ABRECHNUNG_BEREICHE.includes(ziel.bereich) && ziel.bereich !== "stammdaten") arbeitsModus = "abrechnung";
     bereich = ziel.bereich;
   }
   let foerderAnsicht = $state("alle"); // innerhalb "Förderungen": alle | passend
@@ -274,6 +287,7 @@
     // Beim Start eventuelle Klartext-Reste aus dem Temp-Ordner entfernen
     // (z. B. nach einem Absturz der vorigen Sitzung – Belege/PDF-Vorschau).
     invoke("temp_aufraeumen").catch(() => {});
+    getVersion().then((v) => (appVersion = v)).catch(() => {});
 
     // Nutzer-Aktivitaet für den Idle-Lock erfassen (nur Zeitstempel setzen).
     for (const ev of ["mousemove", "keydown", "mousedown", "wheel", "touchstart"]) {
@@ -559,7 +573,6 @@
     orgMenuOffen = false;
     fehler = "";
     bereich = "uebersicht";
-    arbeitsModus = "antrag";
     await merkenVorbelegen();
     ansicht = "entsperren";
   }
@@ -687,7 +700,6 @@
   // Zur Ansicht nach dem Wechsel: wie frisch entsperrt.
   function ansichtZuruecksetzen() {
     bereich = "uebersicht";
-    arbeitsModus = "antrag";
     teilWahl = null;
     gruppeBlick = null;
     projektMenuOffen = false;
@@ -1494,17 +1506,32 @@
     };
   });
 
+  // kurz: steht als Wort in der Kopfleiste (nicht nur als Farbpunkt);
+  // text: ausführlich im Tooltip.
   let verbindungsStatus = $derived(
     !online
-      ? { klasse: "rot", text: "Offline – keine Netzwerkverbindung" }
+      ? { klasse: "rot", kurz: "Offline", text: "Offline – keine Netzwerkverbindung" }
       : daten?.modus === "einzel"
-        ? { klasse: "blau", text: "Einzelplatz – online (Updates verfügbar)" }
+        ? { klasse: "blau", kurz: "Online", text: "Einzelplatz – online" }
         : !daten?.sync
-          ? { klasse: "blau", text: "Online, nicht mit einem Team verbunden" }
+          ? { klasse: "blau", kurz: "Online", text: "Online, nicht mit einem Team verbunden" }
           : syncVerbunden
-            ? { klasse: "gruen", text: "Online und mit dem Team verbunden" }
-            : { klasse: "orange", text: "Online, Server zurzeit nicht erreichbar" }
+            ? { klasse: "gruen", kurz: "Team verbunden", text: "Online und mit dem Team verbunden" }
+            : { klasse: "orange", kurz: "Server nicht erreichbar", text: "Online, Server zurzeit nicht erreichbar" }
   );
+
+  // Wie lange ist die letzte Sicherung her? Steht in der Seitenleiste und
+  // erinnert nach 30 Tagen auch auf der Übersicht (sicherungsAlter.js).
+  let sicherungStand = $derived(sicherungsAlter(daten?.sicherung));
+  // Nach einer erfolgreichen Sicherung: Tag vermerken (verschlüsselt im Tresor
+  // dieser Organisation).
+  async function sicherungVermerken() {
+    if (!daten) return;
+    daten.sicherung = { ...(daten.sicherung ?? {}), zuletzt: heuteIso() };
+    await tresorSpeichern();
+  }
+  // Versionsnummer für die Fußzeile der Seitenleiste.
+  let appVersion = $state("");
 
   // Einmaliger Verbindungstest; aktualisiert syncVerbunden und gibt das
   // {ok, fehler}-Ergebnis zurück (von "Verbindung testen" genutzt).
@@ -2797,25 +2824,39 @@
   </div>
 {:else if ansicht === "offen"}
   <div class="app">
-    <header>
+    <svg class="sprite" width="0" height="0" aria-hidden="true">
+      <symbol id="nav-uebersicht" viewBox="0 0 24 24"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10v9h12v-9"/><path d="M10 19v-5h4v5"/></symbol>
+      <symbol id="nav-foerderungen" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+      <symbol id="nav-merkliste" viewBox="0 0 24 24"><path d="M7 4h7l4 4v12H7z"/><path d="M14 4v4h4"/><path d="M10 13h5M10 16.5h5"/></symbol>
+      <symbol id="nav-fristen" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14.5" rx="2"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/></symbol>
+      <symbol id="nav-formular" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="nav-kostenplan" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.5h16M10 9.5V20"/></symbol>
+      <symbol id="nav-belege" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-2.5-1.5-2 1.5-1.5-1.5-1.5 1.5-2-1.5L6 20.5z"/><path d="M9 8.5h6M9 12h6"/></symbol>
+      <symbol id="nav-kostenstellen" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="8" cy="18" r="1.6"/></symbol>
+      <symbol id="nav-geldquellen" viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="6.5" ry="2.8"/><path d="M5.5 7v5c0 1.5 2.9 2.8 6.5 2.8s6.5-1.3 6.5-2.8V7"/><path d="M5.5 12v5c0 1.5 2.9 2.8 6.5 2.8s6.5-1.3 6.5-2.8v-5"/></symbol>
+      <symbol id="nav-zuteilung" viewBox="0 0 24 24"><path d="M12 4v6"/><path d="M12 10c0 3-6 3-6 6v4M12 10c0 3 6 3 6 6v4"/><path d="m4 18 2 2 2-2M16 18l2 2 2-2"/></symbol>
+      <symbol id="nav-sachbericht" viewBox="0 0 24 24"><path d="M14.5 4.5 19.5 9.5 9 20H4v-5z"/><path d="m12.5 6.5 5 5"/></symbol>
+      <symbol id="nav-stammdaten" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></symbol>
+      <symbol id="nav-sicherung" viewBox="0 0 24 24"><path d="M12 3.5 19 6v5.5c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="nav-sperren" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
+    </svg>
+    <header class="kopf">
       <div class="links">
         <span class="logo" role="img" aria-label="Antrag 3000">
-          <svg viewBox="0 0 470 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-            <svg x="6" y="10" width="100" height="100" viewBox="19.75 9.5 89.5 89.5">
-              <g fill="var(--akzent-hell)">
-                <rect x="30" y="88" width="62" height="7" rx="3" transform="rotate(0.5 61 91.5)"></rect>
-                <rect x="27" y="78.5" width="66" height="7" rx="3" transform="rotate(-1.5 60 82)" opacity="0.9"></rect>
-                <rect x="33" y="69" width="70" height="7" rx="3" transform="rotate(1 68 72.5)"></rect>
-                <rect x="31" y="59.5" width="58" height="7" rx="3" transform="rotate(2 60 63)" opacity="0.92"></rect>
-                <rect x="26" y="50" width="66" height="7" rx="3" transform="rotate(-1 59 53.5)"></rect>
-                <rect x="34" y="40.5" width="68" height="7" rx="3" transform="rotate(1.5 68 44)" opacity="0.9"></rect>
-                <rect x="30" y="31" width="56" height="7" rx="3" transform="rotate(-2.5 58 34.5)"></rect>
-                <rect x="29" y="22" width="62" height="7" rx="3" transform="rotate(1.5 60 25.5)" opacity="0.94"></rect>
-                <rect x="35" y="13.5" width="52" height="7" rx="3" transform="rotate(4 61 17)"></rect>
-              </g>
-            </svg>
-            <text x="122" y="82" font-family="'DM Serif Display', Georgia, 'Times New Roman', serif" font-size="60" fill="var(--text)">Antrag <tspan fill="var(--akzent-hell)">3000</tspan></text>
+          <svg class="logo-marke" viewBox="19.75 9.5 89.5 89.5" aria-hidden="true">
+            <g fill="var(--akzent-hell)">
+              <rect x="30" y="88" width="62" height="7" rx="3" transform="rotate(0.5 61 91.5)"></rect>
+              <rect x="27" y="78.5" width="66" height="7" rx="3" transform="rotate(-1.5 60 82)" opacity="0.9"></rect>
+              <rect x="33" y="69" width="70" height="7" rx="3" transform="rotate(1 68 72.5)"></rect>
+              <rect x="31" y="59.5" width="58" height="7" rx="3" transform="rotate(2 60 63)" opacity="0.92"></rect>
+              <rect x="26" y="50" width="66" height="7" rx="3" transform="rotate(-1 59 53.5)"></rect>
+              <rect x="34" y="40.5" width="68" height="7" rx="3" transform="rotate(1.5 68 44)" opacity="0.9"></rect>
+              <rect x="30" y="31" width="56" height="7" rx="3" transform="rotate(-2.5 58 34.5)"></rect>
+              <rect x="29" y="22" width="62" height="7" rx="3" transform="rotate(1.5 60 25.5)" opacity="0.94"></rect>
+              <rect x="35" y="13.5" width="52" height="7" rx="3" transform="rotate(4 61 17)"></rect>
+            </g>
           </svg>
+          <span class="logo-wort" aria-hidden="true">Antrag <span>3000</span></span>
         </span>
         <div class="projektwahl">
           <div class="projekt-menu">
@@ -3002,73 +3043,59 @@
           {/if}
         </div>
       </div>
-      <nav title={gruppeAktiv ? "Zum Bearbeiten im Projektmenü eine Ausgabe oder einen Teil wählen" : undefined}>
-        <button class:aktiv={bereich === "uebersicht"} onclick={() => zu("uebersicht")}>
-          Übersicht
-        </button>
-        <span class="nav-trenner" aria-hidden="true"></span>
-        <div class="modus-schalter" role="group" aria-label="Modus wählen">
-          <button class:aktiv={arbeitsModus === "antrag" && !gruppeAktiv} disabled={!!gruppeAktiv} onclick={() => arbeitsModusWechseln("antrag")}>
-            Antrag
-          </button>
-          <button class:aktiv={arbeitsModus === "abrechnung" && !gruppeAktiv} disabled={!!gruppeAktiv} onclick={() => arbeitsModusWechseln("abrechnung")}>
-            Abrechnung
-          </button>
-        </div>
-        <span class="nav-trenner" aria-hidden="true"></span>
-        {#if arbeitsModus === "antrag"}
-          <button class:aktiv={bereich === "foerderungen"} disabled={!!gruppeAktiv} onclick={() => zu("foerderungen")}>
-            Förderungen
-          </button>
-          <span class="nav-trenner" aria-hidden="true"></span>
-          <button class:aktiv={bereich === "merkliste"} disabled={!!gruppeAktiv} onclick={() => zu("merkliste")}>
-            Merkliste{#if aktivesProjekt?.merkliste.length && !gruppeAktiv}&nbsp;({aktivesProjekt.merkliste.length}){/if}
-          </button>
-          <button class:aktiv={bereich === "fristen"} disabled={!!gruppeAktiv} onclick={() => zu("fristen")}>
-            Fristen
-          </button>
-          <!-- Reiter „Dateien" (intern weiter "formular"): Arbeitsdokumente,
-               Dateien teilen und Sammel-Formular. -->
-          <button class:aktiv={bereich === "formular"} disabled={!!gruppeAktiv} onclick={() => zu("formular")}>
-            Dateien
-          </button>
-          <button class:aktiv={bereich === "kostenplan"} disabled={!!gruppeAktiv} onclick={() => zu("kostenplan")}>
-            Kostenplan
-          </button>
-        {:else}
-          <button class:aktiv={bereich === "belege"} disabled={!!gruppeAktiv} onclick={() => zu("belege")}>
-            Belege{#if aktivesProjekt?.abrechnung?.belege?.length && !gruppeAktiv}&nbsp;({aktivesProjekt.abrechnung.belege.length}){/if}
-          </button>
-          <button class:aktiv={bereich === "kostenstellen"} disabled={!!gruppeAktiv} onclick={() => zu("kostenstellen")}>
-            Kostenstellen
-          </button>
-          <button class:aktiv={bereich === "geldquellen"} disabled={!!gruppeAktiv} onclick={() => zu("geldquellen")}>
-            Geldquellen
-          </button>
-          <button class:aktiv={bereich === "zuteilung"} disabled={!!gruppeAktiv} onclick={() => zu("zuteilung")}>
-            Zuteilung
-          </button>
-          <button class:aktiv={bereich === "sachbericht"} disabled={!!gruppeAktiv} onclick={() => zu("sachbericht")}>
-            Sachbericht
-          </button>
-        {/if}
-        <span class="nav-trenner" aria-hidden="true"></span>
-        <button class:aktiv={bereich === "stammdaten"} onclick={() => zu("stammdaten")}>
-          Stammdaten &amp; Team
-        </button>
-      </nav>
       <div class="rechts">
-        <button class="leise" onclick={() => (sicherungOffen = true)}>🛡 Sicherung</button>
-        <button class="leise" onclick={updateSuchen} title="Nach App-Updates suchen">⬆ Update</button>
-        <button class="leise" onclick={() => verlassenErlaubt() && sperren()}>Sperren</button>
-        <span
-          class="status-punkt {verbindungsStatus.klasse}"
-          title={verbindungsStatus.text}
-          role="img"
-          aria-label={verbindungsStatus.text}
-        ></span>
+        <span class="verbindung" title={verbindungsStatus.text}>
+          <span class="status-punkt {verbindungsStatus.klasse}" aria-hidden="true"></span>
+          <span class="verbindung-text">{verbindungsStatus.kurz}</span>
+        </span>
+        <button class="sperren" onclick={() => verlassenErlaubt() && sperren()}>
+          <svg class="ic" aria-hidden="true"><use href="#nav-sperren" /></svg>Sperren
+        </button>
       </div>
     </header>
+    <div class="rumpf">
+    <nav
+      class="leiste"
+      aria-label="Bereiche"
+      title={gruppeAktiv ? "Zum Bearbeiten im Projektmenü eine Ausgabe oder einen Teil wählen" : undefined}
+    >
+      <div class="leiste-gruppe">
+        <button class="eintrag" aria-current={bereich === "uebersicht" ? "page" : undefined} onclick={() => zu("uebersicht")}>
+          <svg class="ic" aria-hidden="true"><use href="#nav-uebersicht" /></svg><span class="eintrag-text">Übersicht</span>
+        </button>
+      </div>
+      {#each NAV_GRUPPEN as g (g.id)}
+        <div class="leiste-gruppe" role="group" aria-labelledby={`leiste-${g.id}`}>
+          <div class="leiste-titel" id={`leiste-${g.id}`}>{g.titel}</div>
+          {#each g.eintraege as e (e.bereich)}
+            {@const zahl = gruppeAktiv ? 0 : navZahl(e.bereich)}
+            <button
+              class="eintrag"
+              aria-current={bereich === e.bereich && !gruppeAktiv ? "page" : undefined}
+              disabled={!!gruppeAktiv}
+              onclick={() => zu(e.bereich)}
+            >
+              <svg class="ic" aria-hidden="true"><use href={`#nav-${e.bereich}`} /></svg><span class="eintrag-text">{e.text}</span>
+              {#if zahl}<span class="eintrag-zahl">{zahl}</span>{/if}
+            </button>
+          {/each}
+        </div>
+      {/each}
+      <div class="leiste-fuss">
+        <button class="eintrag" aria-current={bereich === "stammdaten" ? "page" : undefined} onclick={() => zu("stammdaten")}>
+          <svg class="ic" aria-hidden="true"><use href="#nav-stammdaten" /></svg><span class="eintrag-text">Stammdaten &amp; Team</span>
+        </button>
+        <button class="eintrag sicherung" class:faellig={sicherungStand.faellig} onclick={() => (sicherungOffen = true)}>
+          <svg class="ic" aria-hidden="true"><use href="#nav-sicherung" /></svg>
+          <span class="eintrag-text">Sicherung<small>{sicherungStand.text}</small></span>
+        </button>
+        <div class="leiste-klein">
+          {#if appVersion}<span>Version {appVersion}</span>{/if}
+          <button class="text-knopf" onclick={updateSuchen}>Update suchen</button>
+        </div>
+      </div>
+    </nav>
+    <div class="inhalt">
     {#if ordnerHinweise.length > 0}
       <div class="archiv-banner" role="status">
         <span>📁 {ordnerHinweise.join(" ")}</span>
@@ -3079,6 +3106,18 @@
       <div class="archiv-banner" role="status">
         <span>🔒 Dieses Projekt ist <strong>archiviert</strong> und wird nur angezeigt – Änderungen sind gesperrt.</span>
         <button class="archiv-holen" onclick={() => projektEntarchivieren(aktivesProjekt)}>Aus dem Archiv holen</button>
+      </div>
+    {/if}
+    {#if bereich === "uebersicht" && !gruppeAktiv && sicherungStand.faellig}
+      <div class="sicherung-hinweis" role="status">
+        <span>
+          {#if sicherungStand.tage === null}
+            Du hast noch keine Sicherung gemacht. Dein Tresor liegt nur auf diesem Gerät – ohne Sicherung wäre er bei einem Defekt verloren.
+          {:else}
+            Deine letzte Sicherung ist {sicherungStand.tage} Tage her. Änderungen seitdem wären bei einem Defekt des Geräts verloren.
+          {/if}
+        </span>
+        <button class="hinweis-knopf" onclick={() => (sicherungOffen = true)}>Jetzt sichern</button>
       </div>
     {/if}
     <main inert={schreibschutz && !gruppeAktiv}>
@@ -3274,7 +3313,7 @@
           <div class="karte">
             <h1>Noch kein Projekt erstellt</h1>
             <p class="untertitel">
-              Matching und Merkliste gehören immer zu einem Projekt –
+              Matching und Anträge gehören immer zu einem Projekt –
               mit eigenem Fragebogen und eigener Auswahl. Erstelle dein
               erstes Projekt, um loszulegen.
             </p>
@@ -3452,9 +3491,11 @@
         />
       {/if}
     </main>
+    </div>
+    </div>
 
     {#if sicherungOffen}
-      <Sicherung org={orgId} {orgOrdner} name={orgName(daten)} eintraege={orgEintraege} schliessen={() => (sicherungOffen = false)} {nachWiederherstellung} vorSichern={tresorSpeichern} />
+      <Sicherung org={orgId} {orgOrdner} name={orgName(daten)} eintraege={orgEintraege} schliessen={() => (sicherungOffen = false)} {nachWiederherstellung} vorSichern={tresorSpeichern} nachSichern={sicherungVermerken} />
     {/if}
 
     {#if updateOffen}
@@ -3649,7 +3690,7 @@
           <h1>Projekt löschen?</h1>
           <p class="untertitel">
             Das Projekt <strong>„{aktivesProjekt?.name}"</strong> wird endgültig
-            aus dem Tresor entfernt – mit Merkliste, Anträgen, Kostenplan und
+            aus dem Tresor entfernt – mit Anträgen, Kostenplan und
             Abrechnung. Das lässt sich nicht rückgängig machen.
             Der Ordner <strong>{ablagePfad}\{aktivesProjekt?.name}</strong>
             mit deinen Dateien und Belegen bleibt stehen.
@@ -3865,13 +3906,13 @@
     gap: 8px;
     width: auto;
     margin: 0;
-    padding: 7px 12px;
+    padding: 6px 8px 6px 10px;
     font-size: 0.95rem;
     font-weight: 600;
     font-family: inherit;
     color: var(--text);
-    background: var(--weiss);
-    border: 2px solid var(--rand);
+    background: none;
+    border: 1px solid transparent;
     border-radius: 8px;
     cursor: pointer;
     max-width: 360px;
@@ -3892,12 +3933,15 @@
     font-weight: 400;
     color: var(--text-muted);
   }
-  .projekt-knopf:hover {
-    border-color: var(--akzent);
+  .projekt-knopf:hover:not(:disabled),
+  .projekt-knopf[aria-expanded="true"] {
+    background: var(--flaeche-2b);
+    border-color: var(--rand);
   }
   /* Organisations-Umschalter: eine Stufe leiser als die Projektwahl. */
   .org-knopf {
     font-weight: 500;
+    color: var(--text-2);
     max-width: 220px;
   }
   .org-trenner {
@@ -4577,27 +4621,60 @@
     color: var(--warnung-text2);
   }
 
-  /* Ansicht nach dem Entsperren */
-  .app header {
+  /* Ansicht nach dem Entsperren: feste schmale Kopfleiste (Kontext +
+     Sperren), darunter links die Seitenleiste, rechts der Inhalt. Beim
+     Scrollen bleiben Kopf und Leiste stehen, damit „Organisation › Projekt"
+     und die Bereiche immer sichtbar sind – auch im 800×600-Fenster. */
+  .sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+  .ic {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .kopf {
+    position: sticky;
+    top: 0;
+    /* Unter allen Dialog-Schleiern (ab 10), über dem Seiteninhalt. */
+    z-index: 5;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    /* Bei schmalem Fenster duerfen die drei Kopf-Bloecke (Logo, Reiter,
-       rechte Knoepfe) auf mehrere Zeilen umbrechen, statt zu ueberlaufen. */
-    flex-wrap: wrap;
-    row-gap: 10px;
-    padding: 12px 24px;
+    gap: 12px;
+    height: 52px;
+    box-sizing: border-box;
+    padding: 0 12px 0 14px;
     background: var(--weiss);
-    box-shadow: 0 1px 2px var(--schatten-xs);
+    border-bottom: 1px solid var(--rand);
   }
   .logo {
     display: flex;
     align-items: center;
+    gap: 8px;
+    flex: none;
   }
-  .logo > svg {
-    height: 30px;
-    width: auto;
+  .logo-marke {
+    width: 26px;
+    height: 26px;
     display: block;
+  }
+  .logo-wort {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.1rem;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .logo-wort span {
+    color: var(--akzent-hell);
   }
   .logo-gross {
     display: flex;
@@ -4654,105 +4731,262 @@
     padding: 4px 8px;
     word-break: break-all;
   }
-  .app header button.leise {
-    width: auto;
-    margin: 0;
-  }
   .rechts {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 6px;
+    margin-left: auto;
+    flex: none;
+  }
+  /* Verbindungsstatus als Wort, nicht nur als Farbpunkt. */
+  .verbindung {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 8px;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+    cursor: default;
   }
   .status-punkt {
-    width: 11px;
-    height: 11px;
+    width: 8px;
+    height: 8px;
     border-radius: 50%;
-    margin-left: 6px;
     flex: 0 0 auto;
-    cursor: default;
-    box-shadow: 0 0 0 3px var(--schatten-schwach);
   }
   .status-punkt.rot { background: var(--gefahr); }
   .status-punkt.blau { background: var(--akzent); }
   .status-punkt.orange { background: var(--warnung-3); }
   .status-punkt.gruen { background: var(--erfolg); }
 
-  nav {
+  button.sperren {
     display: flex;
-    /* Reiter brechen bei zu schmalem Fenster in die naechste Zeile um.
-       min-width:0 erlaubt dem Nav-Block zu schrumpfen, damit die Knoepfe
-       wirklich umbrechen statt ueberzulaufen. */
-    flex-wrap: wrap;
-    min-width: 0;
-    gap: 6px 4px;
-  }
-  nav button {
+    align-items: center;
+    gap: 6px;
     width: auto;
     margin: 0;
-    padding: 7px 14px;
+    padding: 6px 12px;
     font-size: 0.9rem;
     font-weight: 500;
+    color: var(--text);
+    background: var(--weiss);
+    border: 1px solid var(--rand);
+    border-radius: 8px;
+  }
+  button.sperren:hover:not(:disabled) {
+    background: var(--flaeche-2b);
+  }
+
+  .rumpf {
+    display: flex;
+    align-items: flex-start;
+    min-height: calc(100vh - 52px);
+  }
+  .inhalt {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* Seitenleiste: immer mit Beschriftung (Symbole allein wären für
+     Einsteiger:innen ein Rätsel). */
+  .leiste {
+    position: sticky;
+    top: 52px;
+    z-index: 4;
+    flex: 0 0 228px;
+    height: calc(100vh - 52px);
+    box-sizing: border-box;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    padding: 10px 8px 10px;
+    background: var(--flaeche);
+    border-right: 1px solid var(--rand);
+  }
+  .leiste-gruppe + .leiste-gruppe {
+    margin-top: 14px;
+  }
+  .leiste-titel {
+    padding: 0 10px 2px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .leiste .eintrag {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    margin: 0;
+    padding: 0 10px;
+    min-height: 32px;
+    font-size: 0.92rem;
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
     color: var(--text-2);
     background: none;
     border-radius: 8px;
   }
-  /* Gruppe gewählt: Bereiche einer einzelnen Ausgabe sind gesperrt. */
-  nav button:disabled {
-    opacity: 0.4;
-    cursor: default;
+  .leiste .eintrag .ic {
+    color: var(--text-muted);
   }
-  nav button:hover:not(.aktiv):not(:disabled) {
-    background: var(--flaeche-2b);
+  .leiste .eintrag:hover:not(:disabled) {
+    background: var(--flaeche-3);
     color: var(--text);
   }
-  /* Auch unter der Maus: die allgemeine Regel `button:hover` würde den
-     aktiven Reiter sonst dunkel färben (Schrift kaum lesbar). */
-  nav button.aktiv,
-  nav button.aktiv:hover:not(:disabled) {
+  /* Der eine „Du bist hier"-Stil der ganzen App. */
+  .leiste .eintrag[aria-current="page"],
+  .leiste .eintrag[aria-current="page"]:hover:not(:disabled) {
     background: var(--akzent-bg);
     color: var(--akzent-text);
     font-weight: 600;
   }
-  /* trennt die drei Navigations-Blöcke */
-  .nav-trenner {
-    width: 1px;
-    align-self: center;
-    height: 22px;
-    background: var(--rand);
-    margin: 0 6px;
+  .leiste .eintrag[aria-current="page"] .ic {
+    color: var(--akzent-text);
   }
-
-  /* Oberster Modus-Umschalter (Antrag | Abrechnung): segmentierter Schalter,
-     deutlich abgesetzt von den normalen Reitern. */
-  .modus-schalter {
-    display: inline-flex;
-    align-items: center;
-    background: var(--flaeche-2c);
-    border-radius: 9px;
-    padding: 2px;
-    gap: 2px;
-  }
-  .modus-schalter button {
-    padding: 6px 14px;
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--text-2);
+  /* Projektgruppe gewählt: Bereiche einer einzelnen Ausgabe sind gesperrt. */
+  .leiste .eintrag:disabled {
     background: none;
-    border-radius: 7px;
+    opacity: 0.45;
+    cursor: default;
   }
-  .modus-schalter button:hover:not(.aktiv) {
-    background: var(--flaeche-3c);
+  .eintrag-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .eintrag-zahl {
+    margin-left: auto;
+    font-size: 0.8rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+  }
+  .leiste-fuss {
+    margin-top: auto;
+    padding-top: 14px;
+  }
+  .leiste .eintrag.sicherung {
+    align-items: flex-start;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .leiste .eintrag.sicherung .ic {
+    margin-top: 1px;
+  }
+  .eintrag.sicherung small {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+  /* Zu lange nicht gesichert: gelb hinterlegt. */
+  .leiste .eintrag.sicherung.faellig,
+  .leiste .eintrag.sicherung.faellig:hover:not(:disabled) {
+    background: var(--warnung-bg);
     color: var(--text);
   }
-  .modus-schalter button.aktiv {
-    background: var(--akzent);
-    color: var(--auf-farbe);
+  .eintrag.sicherung.faellig small,
+  .leiste .eintrag.sicherung.faellig .ic {
+    color: var(--warnung-text);
+  }
+  .leiste-klein {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 8px 10px 0;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+  }
+  button.text-knopf {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    font-size: inherit;
+    font-weight: 400;
+    color: var(--text-muted);
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  button.text-knopf:hover:not(:disabled) {
+    background: none;
+    color: var(--text);
+  }
+
+  /* Erinnerung auf der Übersicht, wenn die Sicherung zu lange her ist. */
+  .sicherung-hinweis {
+    display: flex;
+    align-items: center;
+    gap: 12px 16px;
+    flex-wrap: wrap;
+    margin: 20px 24px 0;
+    padding: 10px 14px;
+    font-size: 0.9rem;
+    line-height: 1.45;
+    color: var(--warnung-text);
+    background: var(--warnung-bg);
+    border: 1px solid var(--warnung-rand);
+    border-radius: 10px;
+  }
+  .sicherung-hinweis span {
+    flex: 1 1 280px;
+  }
+  button.hinweis-knopf {
+    width: auto;
+    margin: 0;
+    padding: 6px 14px;
+    font-size: 0.88rem;
+  }
+
+  /* 800×600 (Startgröße der App): Leiste etwas schmaler, Wortmarke weg,
+     Beschriftungen bleiben. */
+  @media (max-width: 1000px) {
+    .leiste {
+      flex-basis: 204px;
+    }
+    .logo-wort {
+      display: none;
+    }
+    .leiste .eintrag {
+      gap: 9px;
+      padding: 0 8px;
+    }
+    .leiste-titel,
+    .leiste-klein {
+      padding-left: 8px;
+      padding-right: 8px;
+    }
+  }
+  @media (max-height: 640px) {
+    .leiste-gruppe + .leiste-gruppe {
+      margin-top: 8px;
+    }
+    .leiste .eintrag {
+      min-height: 28px;
+    }
+    .leiste-fuss {
+      padding-top: 8px;
+    }
+    .leiste .eintrag.sicherung {
+      padding-top: 4px;
+      padding-bottom: 4px;
+    }
+  }
+  /* Sehr schmal (unter 720 px): Kopfleiste spart den Verbindungstext. */
+  @media (max-width: 720px) {
+    .verbindung-text {
+      display: none;
+    }
   }
 
   .links {
     display: flex;
     align-items: center;
-    gap: 20px;
+    gap: 14px;
+    min-width: 0;
   }
   .projektwahl {
     display: flex;

@@ -45,8 +45,8 @@
         <button
           class="stern"
           class:aktiv={gemerkt}
-          title={gemerkt ? "Von der Merkliste entfernen" : "Auf die Merkliste"}
-          aria-label={gemerkt ? "Von der Merkliste entfernen" : "Auf die Merkliste"}
+          title={gemerkt ? "Aus meinen Anträgen entfernen" : "Zu meinen Anträgen"}
+          aria-label={gemerkt ? "Aus meinen Anträgen entfernen" : "Zu meinen Anträgen"}
           onclick={(e) => {
             e.stopPropagation();
             merken(f.id);

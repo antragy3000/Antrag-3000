@@ -207,7 +207,7 @@
 <div class="bereich">
   <h2>Team-Synchronisation</h2>
   <p class="untertitel">
-    Teilt nur <strong>unkritische</strong> Daten (Förder-Status, Merklisten,
+    Teilt nur <strong>unkritische</strong> Daten (Förder-Status, Antragslisten,
     Fristen) mit deinem Team über deine eigene NAS. Sensible Daten bleiben
     verschlüsselt auf diesem Gerät.
   </p>

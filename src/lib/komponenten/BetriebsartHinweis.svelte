@@ -18,7 +18,7 @@
           ohne Zugangs-Paket. {automatisch
             ? "Die App holt sie bei jedem Start still auf den neuesten Stand."
             : "Du holst sie per Knopf „Förder-Datenbank aktualisieren“ auf den neuesten Stand."}</li>
-        <li><strong>Nichts wird geteilt:</strong> Status, Fristen, Merkliste und eigene
+        <li><strong>Nichts wird geteilt:</strong> Status, Fristen, Anträge und eigene
           Förderer bleiben nur auf diesem Gerät.</li>
         <li>Eine laufende Team-Synchronisation wird angehalten.
           {#if teamEingerichtet}Dein Team-Zugang bleibt gespeichert.{/if}</li>

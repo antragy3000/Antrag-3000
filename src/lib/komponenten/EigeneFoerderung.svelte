@@ -74,7 +74,7 @@
     <h2>Eigene Förderung</h2>
     <p class="untertitel">
       Für selbst recherchierte Förderungen, die nicht in der Datenbank stehen.
-      Sie wird direkt auf deine Merkliste gesetzt.
+      Sie erscheint direkt unter deinen Anträgen.
     </p>
 
     <label for="ef-name">Name der Förderung *</label>
