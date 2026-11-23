@@ -1,0 +1,11 @@
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--schrift-sans);color:var(--n-text);background:var(--n-flaeche-2);font-size:15px}
+.knopf{background:var(--marke-violett-knopf);color:#fff;border:0;border-radius:var(--radius);padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.knopf:hover{background:var(--marke-violett-dunkel)}
+.knopf:disabled{opacity:.5;cursor:default}
+.feld{margin-bottom:12px}
+.feld label{display:block;font-size:var(--fs-xs);color:var(--n-muted);font-weight:600;margin-bottom:4px}
+.feld input{width:100%;padding:9px 10px;border:1px solid var(--n-rand);border-radius:var(--radius);font:inherit;color:var(--n-text)}
+.fehler{background:var(--sig-gefahr-bg);border:1px solid var(--sig-gefahr-rand);color:var(--sig-gefahr-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin-bottom:12px}
+.hinweis{background:var(--marke-violett-tint);color:var(--marke-violett-dunkel);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:14px}

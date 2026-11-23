@@ -33,6 +33,7 @@ const ziele = [
   "src/theme.css",
   "foerderer-app/ui/style.css",
   "admin-app/ui/style.css",
+  "papierkram-app/src/tokens.css",
   "website/index.html",
   "website/impressum.html",
   "website/datenschutz.html",
