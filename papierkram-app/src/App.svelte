@@ -7,6 +7,8 @@
   import GesperrteOeffnen from "./lib/GesperrteOeffnen.svelte";
   import Einstellungen from "./lib/Einstellungen.svelte";
   import Buchungen from "./lib/Buchungen.svelte";
+  import Archiv from "./lib/Archiv.svelte";
+  import { archivStatus } from "./lib/archiv.js";
   import { kettePruefen, summen } from "./lib/journal.js";
   import { euro, heute } from "./lib/geld.js";
 
@@ -36,6 +38,7 @@
   let offenePunkte = $derived(aktiv ? pruefen(aktiv.daten).fehlt : []);
   let jahr = Number(heute().slice(0, 4));
   let jahresSumme = $derived(aktiv ? summen(aktiv.daten.journal ?? [], jahr) : null);
+  let archiv = $derived(aktiv ? archivStatus(aktiv.daten) : null);
 
   // Zuletzt benutzte Buchhaltung merken (nur die zufällige ID, kein Inhalt).
   const MERK = "papierkram.zuletzt";
@@ -157,7 +160,7 @@
     { id: "uebersicht", titel: "Übersicht", da: true },
     { id: "buchungen", titel: "Buchungen", da: true }, { titel: "Bank" }, { titel: "Rechnungen" },
     { titel: "Projekte & Förderungen" }, { titel: "Übergaben" }, { titel: "Umsatzsteuer" },
-    { titel: "Auswertungen" }, { titel: "KSK" }, { titel: "Archiv" },
+    { titel: "Auswertungen" }, { titel: "KSK" }, { id: "archiv", titel: "Archiv", da: true },
   ];
 </script>
 
@@ -219,6 +222,12 @@
         {/each}
       </nav>
       <div class="unten">
+        <!-- Archiv-Erinnerung immer sichtbar (Spezifikation: Rahmen A). -->
+        {#if archiv?.text}
+          <button class="archivstatus" class:faellig={archiv.faellig} onclick={() => (seite = "archiv")}>
+            {archiv.faellig ? "⚠" : "✓"} {archiv.text}{#if archiv.faellig}<b>Jetzt archivieren →</b>{/if}
+          </button>
+        {/if}
         <button class="nav-knopf" class:an={seite === "einstellungen"} onclick={() => (seite = "einstellungen")}>⚙ Einstellungen</button>
         <button class="sperr" onclick={sperren}>🔒 Sperren</button>
       </div>
@@ -232,6 +241,10 @@
           aendern={(fn) => aendern(aktiv.id, fn)}
           belegeAblegen={(dateien) => belegeAblegen(aktiv.id, dateien)}
           belegLesen={(b) => tresor.belegLesen(aktiv.id, b.id, aktiv.daten.beleg_schluessel)} />{/key}
+      {:else if seite === "archiv"}
+        {#key aktiv.id}<Archiv bh={aktiv.daten} {appVersion}
+          aendern={(fn) => aendern(aktiv.id, fn)}
+          belegLesen={(b) => tresor.belegLesen(aktiv.id, b.id, aktiv.daten.beleg_schluessel)} />{/key}
       {:else}
         <h1>Übersicht</h1>
         <p class="leise">{aktiv.daten.name} · {kurzbeschreibung(aktiv.daten)}</p>
@@ -240,6 +253,12 @@
         {/if}
         <section class="aufgaben">
           <h2>Was ist zu tun?</h2>
+          {#if archiv?.faellig}
+            <div class="aufgabe">
+              <span>💾 <b>Archiv:</b> {archiv.text} – es schützt deine Bücher, falls du das Passwort vergisst.</span>
+              <button class="knopf-2" onclick={() => (seite = "archiv")}>Archivieren</button>
+            </div>
+          {/if}
           {#if offenePunkte.length}
             {#each offenePunkte as punkt}
               <div class="aufgabe">
@@ -248,7 +267,7 @@
               </div>
             {/each}
             <p class="leise klein">Diese Angaben brauchst du für Rechnungen und das Finanzamt. Du kannst sie jederzeit nachtragen.</p>
-          {:else}
+          {:else if !archiv?.faellig}
             <p>✓ Alles erledigt.</p>
           {/if}
         </section>
@@ -297,6 +316,9 @@
   nav button:hover,.nav-knopf:hover{background:var(--n-flaeche-2)}
   nav button.an,.nav-knopf.an{background:var(--marke-violett-tint);color:var(--marke-violett-dunkel);font-weight:600}
   .unten{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+  .archivstatus{display:block;width:100%;text-align:left;font:inherit;font-size:var(--fs-xs);line-height:1.4;border-radius:var(--radius);padding:8px;cursor:pointer;background:var(--n-flaeche-2);border:1px solid var(--n-rand);color:var(--n-text-2)}
+  .archivstatus.faellig{background:var(--sig-warnung-bg);border-color:var(--sig-warnung-rand);color:var(--sig-warnung-text)}
+  .archivstatus b{display:block}
   .sperr{background:none;border:1px solid var(--n-rand);border-radius:var(--radius);padding:8px;cursor:pointer;font:inherit;color:var(--n-text-2)}
   main{flex:1;padding:24px 28px;min-width:0}
   .aufgaben{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);padding:16px 18px;max-width:680px}

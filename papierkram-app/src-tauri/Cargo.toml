@@ -22,6 +22,11 @@ serde_json = "1"
 argon2 = "0.5"
 aes-gcm = { version = "0.10", features = ["stream"] }
 zeroize = "1"
+# tauri-plugin-dialog (seit P4): die Ordner-Auswahl des Betriebssystems, damit
+# du waehlen kannst, wohin das Archiv geschrieben wird (z. B. USB-Stick).
+# Offizielles Tauri-Plugin, in Antrag 3000 schon im Einsatz. Wird nur aus
+# Rust aufgerufen - das Fenster bekommt dafuer keine eigenen Rechte.
+tauri-plugin-dialog = "2"
 
 # Windows-Anmeldedatenschutz (DPAPI) – vom Tresor-Code fuer "Auf diesem
 # Geraet merken" verwendet (in P0 noch nicht freigeschaltet, aber der Code

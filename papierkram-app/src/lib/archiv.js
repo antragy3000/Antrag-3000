@@ -1,0 +1,489 @@
+// ============================================================
+// Archivpaket: die ganze Buchhaltung als LESBARER Ordner (Spezifikation §5)
+// ============================================================
+//
+// WARUM es das Archiv gibt: Papierkram ist mit deinem Passwort verschlüsselt.
+// Vergisst du es, kann niemand die Daten retten. Das Archiv ist die einzige
+// bewusste Klartext-Kopie: ohne Passwort und ohne Papierkram lesbar –
+// mit Excel, einem Texteditor und jedem PDF-Programm.
+//
+// Ein Ordner statt ZIP: Jede:r kann ihn ohne Zusatzprogramm öffnen.
+//
+//   Papierkram-Archiv_<Name>_Stand-<Datum>_<Uhrzeit>/
+//     LIESMICH.txt          was das ist, wie man es prüft, Aufbewahrung
+//     daten/*.csv           Tabellen (Excel, Prüfsoftware des Finanzamts)
+//     daten/index.xml       Beschreibung der Tabellen im Format, das die
+//                           Prüfsoftware der Finanzverwaltung liest
+//                           („Beschreibungsstandard für die Datenträger-
+//                           überlassung“, gdpdu-01-08-2002.dtd)
+//     daten/papierkram.json alles maschinenlesbar, zum Wiedereinlesen (P4b)
+//     belege/B0001_…        die Original-Belege, Byte für Byte
+//     pruefsummen.sha256    SHA-256 jeder Datei
+//
+// Diese Datei enthält nur reine Funktionen (mit node testbar). Das
+// Schreiben auf die Festplatte macht der Rust-Teil (archiv.rs).
+// ============================================================
+
+import { RICHTUNGEN, UST_SCHLUESSEL } from "./journal.js";
+import { KATEGORIEN, kategorieTitel } from "./kategorien.js";
+import { kontoName, RECHTSFORMEN, UST_ARTEN, FELDNAMEN, KONTO_ARTEN } from "./buchhaltung.js";
+import { sha256Hex, zuordnungsKarte, ARTEN } from "./belege.js";
+
+export const ARCHIV_FORMAT = "papierkram-archiv";
+export const ARCHIV_VERSION = 1;
+/** Nach so vielen Tagen erinnert die App ans nächste Archiv (Spezifikation §5). */
+export const ERINNERUNG_TAGE = 30;
+
+const enc = new TextEncoder();
+const BOM = "﻿";
+const NL = "\r\n"; // Windows-Zeilenende: Editor und Excel zeigen es überall richtig
+
+// ---------- Namen ----------
+
+const UMLAUTE = { ä: "ae", ö: "oe", ü: "ue", Ä: "Ae", Ö: "Oe", Ü: "Ue", ß: "ss" };
+
+/**
+ * Macht aus einem Namen einen sicheren Datei-Namen: nur A–Z, 0–9, Punkt,
+ * Minus und Unterstrich. WARUM so streng: Das Archiv soll auf jedem
+ * Datenträger (auch alten USB-Sticks) und jedem Betriebssystem lesbar sein.
+ */
+export function asciiName(s, max = 60) {
+  const t = String(s ?? "")
+    .replace(/[äöüÄÖÜß]/g, (z) => UMLAUTE[z])
+    .normalize("NFKD").replace(/[̀-ͯ]/g, "") // é -> e
+    .replace(/[^A-Za-z0-9._-]+/g, "-")
+    .replace(/-{2,}/g, "-")
+    .replace(/^[-._]+|[-._]+$/g, "");
+  return t.slice(0, max).replace(/[-._]+$/g, "");
+}
+
+const zwei = (n) => String(n).padStart(2, "0");
+/** Ortszeit als {datum: "2026-11-23", zeit: "1015"}. */
+function ortszeit(iso) {
+  const d = new Date(iso);
+  return { datum: `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`, zeit: `${zwei(d.getHours())}${zwei(d.getMinutes())}` };
+}
+
+/** Ordnername des Archivs, z. B. Papierkram-Archiv_Freie-Buehne_Stand-2026-11-23_1015 */
+export function archivName(bh, jetzt) {
+  const { datum, zeit } = ortszeit(jetzt);
+  return `Papierkram-Archiv_${asciiName(bh.name, 40) || "Buchhaltung"}_Stand-${datum}_${zeit}`;
+}
+
+/** Belegnummern B0001, B0002 … in der Reihenfolge, in der die Belege kamen. */
+export function belegNummern(bh) {
+  const karte = {};
+  (bh.belege ?? []).forEach((b, i) => (karte[b.id] = `B${String(i + 1).padStart(4, "0")}`));
+  return karte;
+}
+
+/** Dateiname eines Belegs im Archiv: belege/B0001_rechnung-holz.pdf */
+export function belegPfad(nummer, beleg) {
+  const roh = String(beleg.name ?? "");
+  const punkt = roh.lastIndexOf(".");
+  const endung = punkt > 0 ? asciiName(roh.slice(punkt + 1), 8).toLowerCase() : "";
+  const stamm = asciiName(punkt > 0 ? roh.slice(0, punkt) : roh, 50) || "beleg";
+  return `belege/${nummer}_${stamm}${endung ? "." + endung : ""}`;
+}
+
+// ---------- CSV ----------
+
+/** Datum 2026-11-23 -> 23.11.2026 (leer bleibt leer). */
+function datumZelle(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? ""));
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : "";
+}
+/** Cent -> 12,50 bzw. -12,50 (ohne Tausenderpunkt; so steht es auch in index.xml). */
+function betragZelle(cent) {
+  if (cent === null || cent === undefined || cent === "") return "";
+  const n = Number(cent);
+  const s = Math.abs(n);
+  return `${n < 0 ? "-" : ""}${Math.floor(s / 100)},${zwei(s % 100)}`;
+}
+/**
+ * Textzelle in Anführungszeichen. Zeilenumbrüche werden zu Leerzeichen
+ * (jede Zeile = ein Datensatz). SCHUTZ: Beginnt ein Text mit = + - @, würde
+ * Excel ihn als Formel ausführen – Absendernamen aus fremden E-Rechnungen
+ * könnten so Schaden anrichten. Dann steht ein ' davor.
+ */
+function textZelle(wert) {
+  let s = String(wert ?? "").replace(/[\r\n\t]+/g, " ");
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+function zelle(wert, art) {
+  if (art === "betrag") return betragZelle(wert);
+  if (art === "datum") return datumZelle(wert);
+  if (art === "nummer") return wert === null || wert === undefined || wert === "" ? "" : String(Math.trunc(Number(wert)));
+  return textZelle(wert);
+}
+
+/** Eine Tabelle als CSV-Text: Semikolon, Kopfzeile, UTF-8 mit BOM (damit Excel Umlaute richtig zeigt). */
+export function csvText(tabelle) {
+  const kopf = tabelle.spalten.map((s) => textZelle(s.name)).join(";");
+  const zeilen = tabelle.zeilen.map((z) => tabelle.spalten.map((s, i) => zelle(z[i], s.art)).join(";"));
+  return BOM + [kopf, ...zeilen].join(NL) + NL;
+}
+
+// ---------- Tabellen ----------
+
+const S = (name, art = "text", beschreibung = "") => ({ name, art, beschreibung });
+
+/** Alle Tabellen des Archivs (Definition + Zeilen). Beschreibung und CSV entstehen aus derselben Quelle. */
+export function tabellen(bh) {
+  const journal = bh.journal ?? [];
+  const nummern = belegNummern(bh);
+  const karte = zuordnungsKarte(bh);
+  const buchungenZuBeleg = {};
+  for (const [lfdnr, ids] of Object.entries(karte)) for (const id of ids) (buchungenZuBeleg[id] ??= []).push(Number(lfdnr));
+
+  return [
+    {
+      datei: "buchungen.csv", name: "Buchungen",
+      beschreibung: "Alle Buchungen in der Reihenfolge der Erfassung (Journal). Nichts wird gelöscht: Korrekturen stehen als Storno (Betrag mit umgekehrtem Vorzeichen) plus neue Buchung da.",
+      schluessel: 1,
+      spalten: [
+        S("Nr", "nummer", "Laufende Nummer, lückenlos"),
+        S("Erfasst_am", "text", "Zeitpunkt der Erfassung (UTC)"),
+        S("Zahlungsdatum", "datum", "Tag der Zahlung; zählt für die Steuer"),
+        S("Belegdatum", "datum", "Datum auf der Rechnung"),
+        S("Art", "text", "Einnahme, Ausgabe oder Umbuchung"),
+        S("Betrag", "betrag", "Bruttobetrag in Euro; bei Storno negativ"),
+        S("Umsatzsteuer", "text"),
+        S("Kategorie_ID", "text"),
+        S("Kategorie", "text"),
+        S("Konto", "text"),
+        S("Gegenkonto", "text", "Nur bei Umbuchungen: wohin das Geld ging"),
+        S("Text", "text"),
+        S("Storno_von", "nummer", "Diese Buchung hebt Buchung Nr. … auf"),
+        S("Korrektur_von", "nummer", "Diese Buchung ersetzt Buchung Nr. …"),
+        S("Herkunft", "text"),
+        S("Belege", "text", "Belegnummern, siehe belege.csv"),
+        S("Pruefsumme", "text", "SHA-256 dieser Buchung"),
+        S("Pruefsumme_vorher", "text", "SHA-256 der Buchung davor (Kette)"),
+      ],
+      zeilen: journal.map((b) => [
+        b.lfdnr, b.erfasst_am, b.zahlungsdatum, b.belegdatum, RICHTUNGEN[b.richtung] ?? b.richtung, b.betrag_cent,
+        b.ust_schluessel ? UST_SCHLUESSEL[b.ust_schluessel] ?? b.ust_schluessel : "",
+        b.kategorie ?? "", b.kategorie ? kategorieTitel(b.kategorie) : "",
+        kontoName(bh, b.konto), b.gegenkonto ? kontoName(bh, b.gegenkonto) : "",
+        b.text, b.storno_von, b.korrektur_von, b.herkunft,
+        [...(karte[b.lfdnr] ?? [])].map((id) => nummern[id]).sort().join(" "),
+        b.hash, b.vorg_hash,
+      ]),
+    },
+    {
+      datei: "belege.csv", name: "Belege",
+      beschreibung: "Alle aufbewahrten Belege. Die Dateien liegen im Ordner belege/. SHA256 ist die Prüfsumme der Datei beim Ablegen.",
+      schluessel: 1,
+      spalten: [
+        S("Belegnummer"), S("Datei", "text", "Pfad im Archiv"), S("Originalname"), S("Art"),
+        S("Groesse_Bytes", "nummer"), S("SHA256"), S("Erfasst_am", "text", "Zeitpunkt des Ablegens (UTC)"),
+        S("Buchungen", "text", "Nummern der Buchungen, zu denen der Beleg gehört"), S("Beleg_ID", "text", "Interne Kennung"),
+      ],
+      zeilen: (bh.belege ?? []).map((b) => [
+        nummern[b.id], belegPfad(nummern[b.id], b), b.name, b.erechnung ? "E-Rechnung" : ARTEN[b.art] ?? b.art,
+        b.groesse, b.sha256, b.erfasst_am, (buchungenZuBeleg[b.id] ?? []).sort((x, y) => x - y).join(" "), b.id,
+      ]),
+    },
+    {
+      datei: "zuordnungen.csv", name: "Zuordnungen",
+      beschreibung: "Protokoll: wann welcher Beleg einer Buchung zugeordnet oder wieder gelöst wurde.",
+      spalten: [S("Wann"), S("Was"), S("Belegnummer"), S("Buchung_Nr", "nummer"), S("App_Version")],
+      zeilen: (bh.zuordnungen ?? []).map((z) => [z.wann, z.was === "geloest" ? "gelöst" : "zugeordnet", nummern[z.beleg] ?? z.beleg, z.lfdnr, z.app_version]),
+    },
+    {
+      datei: "kategorien.csv", name: "Kategorien",
+      beschreibung: "Die Kategorien, nach denen gebucht wird.",
+      schluessel: 1,
+      spalten: [S("ID"), S("Titel"), S("Art")],
+      zeilen: KATEGORIEN.map((k) => [k.id, k.titel, RICHTUNGEN[k.richtung] ?? k.richtung]),
+    },
+    {
+      datei: "konten.csv", name: "Konten",
+      beschreibung: "Wo das Geld liegt: Bankkonto, Barkasse, Privat.",
+      schluessel: 1,
+      spalten: [S("ID"), S("Name"), S("Art")],
+      zeilen: (bh.konten ?? []).map((k) => [k.id, k.name, KONTO_ARTEN[k.art] ?? k.art]),
+    },
+    {
+      datei: "stammdaten.csv", name: "Stammdaten",
+      beschreibung: "Angaben zur Buchhaltung (Stand beim Erstellen des Archivs).",
+      spalten: [S("Feld"), S("Wert")],
+      zeilen: [
+        ["Name der Buchhaltung", bh.name],
+        ["Rechtsform", RECHTSFORMEN[bh.rechtsform]?.titel ?? bh.rechtsform],
+        ["Umsatzsteuer", UST_ARTEN[bh.ust?.art]?.titel ?? bh.ust?.art],
+        ...Object.entries(bh.stammdaten ?? {}).map(([k, v]) => [FELDNAMEN[`stammdaten.${k}`] ?? k, v]),
+        ["Angelegt am", bh.angelegt_am],
+      ],
+    },
+    {
+      datei: "protokoll.csv", name: "Protokoll",
+      beschreibung: "Änderungen an Stammdaten, Konten und Einstellungen, mit Programmversion.",
+      spalten: [S("Wann"), S("Was"), S("Feld"), S("Alt"), S("Neu"), S("App_Version")],
+      zeilen: (bh.protokoll ?? []).map((p) => [p.wann, WAS[p.was] ?? p.was, p.feld === "konten" ? "Konten" : FELDNAMEN[p.feld] ?? p.feld ?? "", wert(p.alt), wert(p.neu), p.app_version]),
+    },
+  ];
+}
+const WAS = { angelegt: "angelegt", geaendert: "geändert", konto_angelegt: "Konto angelegt", konto_umbenannt: "Konto umbenannt" };
+const wert = (v) => (v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+
+// ---------- index.xml ----------
+
+const xml = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function spalteXml(s, primaer) {
+  const tag = primaer ? "VariablePrimaryKey" : "VariableColumn";
+  const typ = s.art === "betrag" ? "<Numeric><Accuracy>2</Accuracy></Numeric>"
+    : s.art === "nummer" ? "<Numeric/>"
+    : s.art === "datum" ? "<Date><Format>DD.MM.YYYY</Format></Date>"
+    : "<AlphaNumeric/>";
+  return `        <${tag}><Name>${xml(s.name)}</Name>${s.beschreibung ? `<Description>${xml(s.beschreibung)}</Description>` : ""}${typ}</${tag}>`;
+}
+
+/**
+ * Beschreibung der CSV-Dateien nach dem „Beschreibungsstandard für die
+ * Datenträgerüberlassung“ (Element-Reihenfolge laut gdpdu-01-08-2002.dtd).
+ * Range From 2: Die erste Zeile jeder Datei ist die Kopfzeile.
+ */
+export function indexXml(bh, tabs, jetzt) {
+  const { datum } = ortszeit(jetzt);
+  const ort = [bh.stammdaten?.plz, bh.stammdaten?.ort].filter(Boolean).join(" ");
+  const t = tabs.map((tab) => [
+    "    <Table>",
+    `      <URL>${xml(tab.datei)}</URL>`,
+    `      <Name>${xml(tab.name)}</Name>`,
+    `      <Description>${xml(tab.beschreibung)}</Description>`,
+    "      <UTF8/>",
+    "      <DecimalSymbol>,</DecimalSymbol>",
+    "      <DigitGroupingSymbol>.</DigitGroupingSymbol>",
+    "      <Range><From>2</From></Range>",
+    "      <VariableLength>",
+    "        <ColumnDelimiter>;</ColumnDelimiter>",
+    "        <RecordDelimiter>&#13;&#10;</RecordDelimiter>",
+    '        <TextEncapsulator>"</TextEncapsulator>',
+    ...tab.spalten.map((s, i) => spalteXml(s, i < (tab.schluessel ?? 0))),
+    "      </VariableLength>",
+    "    </Table>",
+  ].join(NL));
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<!DOCTYPE DataSet SYSTEM "gdpdu-01-08-2002.dtd">',
+    "<DataSet>",
+    "  <Version>1.0</Version>",
+    "  <DataSupplier>",
+    `    <Name>${xml(bh.stammdaten?.name || bh.name)}</Name>`,
+    `    <Location>${xml(ort || "-")}</Location>`,
+    `    <Comment>${xml(`Archiv aus Papierkram 3000, Stand ${datumZelle(datum)}`)}</Comment>`,
+    "  </DataSupplier>",
+    "  <Media>",
+    `    <Name>${xml(`Papierkram-Archiv ${datum}`)}</Name>`,
+    ...t,
+    "  </Media>",
+    "</DataSet>",
+    "",
+  ].join(NL);
+}
+
+/**
+ * Die Struktur-Regeln des Beschreibungsstandards (nur die Element-
+ * Deklarationen). Prüfprogramme erwarten sie neben index.xml.
+ */
+export const GDPDU_DTD = [
+  "<!ELEMENT DataSet (Version, DataSupplier?, Command*, Media+, Command*)>",
+  "<!ELEMENT Version (#PCDATA)>",
+  "<!ELEMENT DataSupplier (Name, Location, Comment)>",
+  "<!ELEMENT Location (#PCDATA)>",
+  "<!ELEMENT Comment (#PCDATA)>",
+  "<!ELEMENT Command (#PCDATA)>",
+  "<!ELEMENT Media (Name, Command*, Table+, Command*)>",
+  "<!ELEMENT Table (URL, Name?, Description?, Validity?, (ANSI | Macintosh | OEM | UTF16 | UTF7 | UTF8)?, (DecimalSymbol, DigitGroupingSymbol)?, SkipNumBytes?, Range?, Epoch?, (VariableLength | FixedLength))>",
+  "<!ELEMENT URL (#PCDATA)>",
+  "<!ELEMENT Name (#PCDATA)>",
+  "<!ELEMENT Description (#PCDATA)>",
+  "<!ELEMENT Validity (Range, Format?)>",
+  "<!ELEMENT Range (From, (To | Length)?)>",
+  "<!ELEMENT FixedRange (From, (To | Length))>",
+  "<!ELEMENT From (#PCDATA)>",
+  "<!ELEMENT To (#PCDATA)>",
+  "<!ELEMENT Length (#PCDATA)>",
+  "<!ELEMENT Format (#PCDATA)>",
+  "<!ELEMENT ANSI EMPTY>",
+  "<!ELEMENT Macintosh EMPTY>",
+  "<!ELEMENT OEM EMPTY>",
+  "<!ELEMENT UTF16 EMPTY>",
+  "<!ELEMENT UTF7 EMPTY>",
+  "<!ELEMENT UTF8 EMPTY>",
+  "<!ELEMENT DecimalSymbol (#PCDATA)>",
+  "<!ELEMENT DigitGroupingSymbol (#PCDATA)>",
+  "<!ELEMENT SkipNumBytes (#PCDATA)>",
+  "<!ELEMENT Epoch (#PCDATA)>",
+  "<!ELEMENT VariableLength (ColumnDelimiter?, RecordDelimiter?, TextEncapsulator?, ((VariablePrimaryKey+, VariableColumn*) | (VariableColumn+)), ForeignKey*)>",
+  "<!ELEMENT ColumnDelimiter (#PCDATA)>",
+  "<!ELEMENT RecordDelimiter (#PCDATA)>",
+  "<!ELEMENT TextEncapsulator (#PCDATA)>",
+  "<!ELEMENT VariableColumn (Name, Description?, (Numeric | (AlphaNumeric, MaxLength?) | Date), Map*)>",
+  "<!ELEMENT VariablePrimaryKey (Name, Description?, (Numeric | (AlphaNumeric, MaxLength?) | Date), Map*)>",
+  "<!ELEMENT FixedLength ((Length | RecordDelimiter)?, ((FixedPrimaryKey+, FixedColumn*) | (FixedColumn+)), ForeignKey*)>",
+  "<!ELEMENT FixedColumn (Name, Description?, (Numeric | AlphaNumeric | Date), Map*, FixedRange)>",
+  "<!ELEMENT FixedPrimaryKey (Name, Description?, (Numeric | AlphaNumeric | Date), Map*, FixedRange)>",
+  "<!ELEMENT AlphaNumeric EMPTY>",
+  "<!ELEMENT MaxLength (#PCDATA)>",
+  "<!ELEMENT Numeric ((ImpliedAccuracy | Accuracy)?)>",
+  "<!ELEMENT Accuracy (#PCDATA)>",
+  "<!ELEMENT ImpliedAccuracy (#PCDATA)>",
+  "<!ELEMENT Date (Format?)>",
+  "<!ELEMENT Map (Description?, From, To)>",
+  "<!ELEMENT ForeignKey (Name+, References)>",
+  "<!ELEMENT References (#PCDATA)>",
+  "",
+].join(NL);
+
+// ---------- papierkram.json ----------
+
+/**
+ * Alles maschinenlesbar zum Wiedereinlesen. Der Beleg-Schlüssel kommt NICHT
+ * hinein: Die Belege liegen im Archiv ohnehin unverschlüsselt, und beim
+ * Einlesen bekommt die neue Buchhaltung einen frischen Schlüssel.
+ */
+export function archivJson(bh, { jetzt, appVersion, belegDateien }) {
+  const { beleg_schluessel: _weg, ...rest } = bh;
+  return JSON.stringify({ format: ARCHIV_FORMAT, version: ARCHIV_VERSION, erstellt_am: jetzt, app_version: appVersion, beleg_dateien: belegDateien, buchhaltung: rest }, null, 1);
+}
+
+// ---------- LIESMICH ----------
+
+export function liesmich(bh, { jetzt, appVersion, anzahlBelege, ordner }) {
+  const { datum } = ortszeit(jetzt);
+  const j = bh.journal ?? [];
+  return BOM + [
+    "PAPIERKRAM-ARCHIV",
+    "=================",
+    "",
+    `Buchhaltung:   ${bh.name}`,
+    `Stand:         ${datumZelle(datum)} (erstellt mit Papierkram 3000, Version ${appVersion})`,
+    `Buchungen:     ${j.length}${j.length ? ` (Nr. 1 bis ${j.length})` : ""}`,
+    `Belege:        ${anzahlBelege}`,
+    "",
+    "WAS IST DAS?",
+    "Eine vollständige Kopie dieser Buchhaltung, die man OHNE Passwort und",
+    "OHNE Papierkram lesen kann. Sie ist die Sicherung für den Fall, dass das",
+    "Passwort vergessen wird oder der Computer kaputtgeht.",
+    "",
+    "ACHTUNG: Dieser Ordner ist NICHT verschlüsselt. Bewahre den Datenträger",
+    "sicher auf, so wie einen Aktenordner mit Kontoauszügen.",
+    "",
+    "WAS STEHT WO?",
+    "  daten/buchungen.csv     alle Buchungen (mit Excel oder LibreOffice öffnen)",
+    "  daten/belege.csv        Liste der Belege: welche Datei zu welcher Buchung",
+    "  daten/zuordnungen.csv   wann ein Beleg einer Buchung zugeordnet wurde",
+    "  daten/kategorien.csv, konten.csv, stammdaten.csv, protokoll.csv",
+    "  daten/index.xml         Beschreibung der Tabellen für die Prüfsoftware",
+    "                          des Finanzamts (Datenträgerüberlassung)",
+    "  daten/papierkram.json   alles in einer Datei, zum Wiedereinlesen in Papierkram",
+    "  belege/                 die Original-Belege (B0001, B0002, …)",
+    "  pruefsummen.sha256      Prüfsumme jeder Datei",
+    "",
+    "KORREKTUREN",
+    "Buchungen werden nie gelöscht. Eine Korrektur steht als Storno (gleicher",
+    "Betrag mit Minus) und als neue, richtige Buchung in der Liste.",
+    "",
+    "IST NOCH ALLES ECHT?",
+    "Jede Datei hat in pruefsummen.sha256 eine Prüfsumme (SHA-256). Unter",
+    "Windows kannst du eine Datei so nachprüfen (Eingabeaufforderung):",
+    "  certutil -hashfile belege\\B0001_name.pdf SHA256",
+    "Stimmt die Zahl mit der in pruefsummen.sha256 überein, ist die Datei",
+    "unverändert. Papierkram prüft beim Wiedereinlesen alle Dateien selbst.",
+    "Zusätzlich trägt jede Buchung eine Prüfsumme, die die Buchung davor",
+    "einschließt (Spalten Pruefsumme und Pruefsumme_vorher).",
+    "",
+    "WIE LANGE AUFBEWAHREN?",
+    "Nach heutigem Stand (§ 147 Abgabenordnung, seit 2025): Bücher und",
+    "Aufzeichnungen 10 Jahre, Buchungsbelege 8 Jahre, Geschäftsbriefe 6 Jahre.",
+    "Die Frist beginnt am Ende des Kalenderjahres, zu dem die Unterlage gehört,",
+    "und kann länger laufen, solange eine Steuerfestsetzung noch offen ist.",
+    "Im Zweifel frag deine Steuerberatung. Am einfachsten: das Archiv nie",
+    "löschen und jedes Jahr ein neues dazulegen.",
+    "",
+    `Ordner: ${ordner}`,
+    "",
+  ].join(NL);
+}
+
+// ---------- Prüfsummen ----------
+
+/** Format wie das Programm sha256sum: "<prüfsumme>  <pfad>", nach Pfad sortiert. */
+export function pruefsummenText(eintraege) {
+  return [...eintraege].sort((a, b) => (a.pfad < b.pfad ? -1 : 1)).map((e) => `${e.sha256}  ${e.pfad}`).join("\n") + "\n";
+}
+
+// ---------- Erstellen ----------
+
+/**
+ * Erstellt das Archiv Datei für Datei. `schreiben(pfad, bytes)` legt eine
+ * Datei ab (Rust), `belegLesen(beleg)` liefert die entschlüsselten Bytes.
+ * Jeder Beleg wird VOR dem Schreiben gegen seine Prüfsumme geprüft – stimmt
+ * eine nicht, bricht das Archiv ab, statt eine veränderte Datei als echt
+ * auszugeben.
+ * Gibt eine Zusammenfassung für die Liste „Bisherige Archive“ zurück.
+ */
+export async function archivErstellen(bh, { jetzt, appVersion, ordner, schreiben, belegLesen, fortschritt = () => {} }) {
+  const summen = [];
+  const ablegen = async (pfad, inhalt) => {
+    const bytes = typeof inhalt === "string" ? enc.encode(inhalt) : inhalt;
+    await schreiben(pfad, bytes);
+    summen.push({ pfad, sha256: await sha256Hex(bytes) });
+  };
+
+  const belege = bh.belege ?? [];
+  const nummern = belegNummern(bh);
+  const belegDateien = {};
+  for (let i = 0; i < belege.length; i++) {
+    const b = belege[i];
+    fortschritt(`Beleg ${i + 1} von ${belege.length} …`);
+    const bytes = await belegLesen(b);
+    if ((await sha256Hex(bytes)) !== b.sha256)
+      throw new Error(`Beleg ${nummern[b.id]} („${b.name}“) ist nicht mehr derselbe wie beim Ablegen. Das Archiv wurde abgebrochen, damit keine veränderte Datei als echt gilt.`);
+    const pfad = belegPfad(nummern[b.id], b);
+    belegDateien[b.id] = pfad;
+    await ablegen(pfad, bytes);
+  }
+
+  fortschritt("Tabellen …");
+  const tabs = tabellen(bh);
+  for (const t of tabs) await ablegen(`daten/${t.datei}`, csvText(t));
+  await ablegen("daten/index.xml", indexXml(bh, tabs, jetzt));
+  await ablegen("daten/gdpdu-01-08-2002.dtd", GDPDU_DTD);
+  await ablegen("daten/papierkram.json", archivJson(bh, { jetzt, appVersion, belegDateien }));
+  await ablegen("LIESMICH.txt", liesmich(bh, { jetzt, appVersion, anzahlBelege: belege.length, ordner }));
+
+  const pruef = pruefsummenText(summen);
+  await schreiben("pruefsummen.sha256", enc.encode(pruef));
+
+  return {
+    wann: jetzt,
+    name: ordner,
+    bis_lfdnr: (bh.journal ?? []).length,
+    belege: belege.length,
+    dateien: summen.length + 1,
+    pruefsumme: await sha256Hex(enc.encode(pruef)),
+  };
+}
+
+// ---------- Erinnerung ----------
+
+/**
+ * Wie alt ist das letzte Archiv? {tage: Zahl|null, faellig, text}.
+ * Ohne Buchungen und Belege ist noch nichts zu sichern.
+ */
+export function archivStatus(bh, jetzt = new Date().toISOString()) {
+  const letztes = (bh.archive ?? []).at(-1);
+  const etwasDa = (bh.journal ?? []).length > 0 || (bh.belege ?? []).length > 0;
+  if (!letztes) return { tage: null, faellig: etwasDa, text: etwasDa ? "Noch kein Archiv" : "" };
+  const tage = Math.floor((new Date(jetzt) - new Date(letztes.wann)) / 86_400_000);
+  const neues = (bh.journal ?? []).length > letztes.bis_lfdnr || (bh.belege ?? []).length > letztes.belege;
+  const faellig = tage >= ERINNERUNG_TAGE && neues;
+  const text = tage <= 0 ? "Archiv von heute" : tage === 1 ? "Letztes Archiv gestern" : `Letztes Archiv vor ${tage} Tagen`;
+  return { tage, faellig, neues, text };
+}

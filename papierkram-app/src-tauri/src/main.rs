@@ -24,9 +24,14 @@ mod tresor;
 // Belege verschluesselt ablegen und lesen (eigener Teil von Papierkram).
 mod belege;
 
+// Archivpaket auf einen Datentraeger schreiben (seit P4).
+mod archiv;
+
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(tresor::TresorZustand::default())
+        .manage(archiv::ArchivZustand::default())
         .invoke_handler(tauri::generate_handler![
             tresor::tresor_status,
             tresor::tresor_erstellen,
@@ -40,6 +45,10 @@ fn main() {
             belege::beleg_schluessel_erzeugen,
             belege::beleg_ablegen,
             belege::beleg_lesen,
+            archiv::archiv_ordner_waehlen,
+            archiv::archiv_beginnen,
+            archiv::archiv_datei,
+            archiv::archiv_abschliessen,
         ])
         .run(tauri::generate_context!())
         .expect("Papierkram 3000 konnte nicht gestartet werden");

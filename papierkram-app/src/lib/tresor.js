@@ -53,3 +53,18 @@ export async function belegLesen(id, belegId, schluessel) {
   const antwort = await invoke("beleg_lesen", { org: id, id: belegId, schluessel });
   return antwort instanceof Uint8Array ? antwort : new Uint8Array(antwort);
 }
+
+// ---- Archiv (seit P4) ----
+
+/** Ordner-Auswahl des Betriebssystems -> Pfad oder null (abgebrochen). */
+export const archivOrdnerWaehlen = () => invoke("archiv_ordner_waehlen");
+
+/** Legt den (noch unvollständigen) Archivordner an. -> [kennung, endgültiger Pfad] */
+export const archivBeginnen = (eltern, name) => invoke("archiv_beginnen", { eltern, name });
+
+/** Eine Datei ins Archiv schreiben (Pfad nur aus sicheren Zeichen, siehe archiv.js). */
+export const archivDatei = (kennung, pfad, bytes) =>
+  invoke("archiv_datei", bytes, { headers: { archiv: kennung, pfad } });
+
+/** Archiv fertigstellen (Ordner bekommt seinen endgültigen Namen). -> Pfad */
+export const archivAbschliessen = (kennung) => invoke("archiv_abschliessen", { archiv: kennung });

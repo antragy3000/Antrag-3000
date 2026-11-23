@@ -105,6 +105,7 @@ export function normalisieren(daten) {
   d.protokoll ??= [];
   d.belege ??= []; // seit P3: Liste der verschlüsselt abgelegten Belege
   d.zuordnungen ??= []; // seit P3: Protokoll Beleg <-> Buchung
+  d.archive ??= []; // seit P4: Liste der erstellten Archive (wann, wohin, bis Nr.)
   d.journal = journal ? [...journal] : [];
   return d;
 }
