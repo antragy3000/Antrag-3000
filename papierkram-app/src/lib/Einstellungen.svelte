@@ -6,16 +6,20 @@
   // Eintrag ins Änderungsprotokoll (das verlangen die GoBD).
   import {
     UST_ARTEN, VERSTEUERUNG, ZEITRAEUME, RECHTSFORMEN, FELDNAMEN,
-    stammdatenAendern, pruefen, normalisieren,
+    KONTO_ARTEN, stammdatenAendern, pruefen, normalisieren, kontoAnlegen, kontoUmbenennen,
   } from "./buchhaltung.js";
   import RechtsformWahl from "./RechtsformWahl.svelte";
   import { untrack } from "svelte";
 
-  let { bh, appVersion, speichern } = $props();
+  // aendern(fn): speichert über die Warteschlange in App.svelte.
+  let { bh, appVersion, aendern } = $props();
+
+  /** Entwurf = Kopie OHNE Journal (die Buchungen gehören nicht hierher). */
+  function kopie(d) { const { journal: _j, ...rest } = normalisieren(d); return rest; }
 
   // Bewusst nur der Anfangswert: Beim Wechsel der Buchhaltung baut App.svelte
   // diese Seite per {#key} neu auf.
-  let entwurf = $state(untrack(() => normalisieren(bh)));
+  let entwurf = $state(untrack(() => kopie(bh)));
   let meldung = $state("");
   let fehler = $state({});
   let allgemeinFehler = $state("");
@@ -31,19 +35,45 @@
     const p = pruefen(entwurf);
     fehler = p.fehler;
     if (!p.ok) return;
-    const { bh: neu, geaendert: felder } = stammdatenAendern(bh, entwurf, new Date().toISOString(), appVersion);
+    const jetzt = new Date().toISOString();
+    const felder = stammdatenAendern(bh, entwurf, jetzt, appVersion).geaendert;
     if (!felder.length) return (meldung = "Nichts geändert.");
     arbeitet = true;
     try {
-      await speichern(neu);
-      entwurf = normalisieren(neu);
+      const neu = await aendern((alt) => stammdatenAendern(alt, entwurf, jetzt, appVersion).bh);
+      entwurf = kopie(neu);
       meldung = felder.length === 1 ? "Gespeichert (1 Änderung)." : `Gespeichert (${felder.length} Änderungen).`;
     } catch (e) {
       allgemeinFehler = "Speichern hat nicht geklappt: " + e;
     } finally { arbeitet = false; }
   }
 
-  function verwerfen() { entwurf = normalisieren(bh); fehler = {}; meldung = ""; }
+  function verwerfen() { entwurf = kopie(bh); fehler = {}; meldung = ""; }
+
+  // ---- Konten (werden sofort gespeichert, nicht über den Entwurf) ----
+  let kontoNeu = $state({ name: "", art: "bank" });
+  let kontoFehler = $state("");
+  let kontoMeldung = $state("");
+  let umbenennen = $state({}); // id -> neuer Name (während der Eingabe)
+  async function kontoSpeichern(fn, text) {
+    kontoFehler = kontoMeldung = "";
+    try { await aendern(fn); kontoMeldung = text; return true; }
+    catch (e) { kontoFehler = e.message ?? String(e); return false; }
+  }
+  async function kontoHinzu(e) {
+    e.preventDefault();
+    const jetzt = new Date().toISOString();
+    const { name, art } = kontoNeu;
+    if (await kontoSpeichern((alt) => kontoAnlegen(alt, { name, art }, jetzt, appVersion).bh, `Konto „${name.trim()}“ angelegt.`))
+      kontoNeu = { name: "", art: "bank" };
+  }
+  async function kontoName(id) {
+    const name = umbenennen[id];
+    if (name === undefined) return;
+    const jetzt = new Date().toISOString();
+    if (await kontoSpeichern((alt) => kontoUmbenennen(alt, id, name, jetzt, appVersion).bh, "Konto umbenannt."))
+      { const { [id]: _w, ...rest } = umbenennen; umbenennen = rest; }
+  }
 
   /** Gespeicherte Werte im Verlauf lesbar machen. */
   function lesbar(feld, wert) {
@@ -118,11 +148,40 @@
   </section>
 
   {#if allgemeinFehler}<div class="fehler">{allgemeinFehler}</div>{/if}
+
   <div class="leiste">
     <button class="knopf" disabled={arbeitet || !geaendert}>{arbeitet ? "Bitte warten …" : "Speichern"}</button>
     {#if geaendert}<button type="button" class="knopf-2" onclick={verwerfen}>Änderungen verwerfen</button>{/if}
     {#if meldung}<span class="ok">✓ {meldung}</span>{/if}
   </div>
+
+  <section>
+    <h2>Konten</h2>
+    <p class="leise klein">Wo dein Geld liegt. Jede Buchung gehört zu einem Konto. Konten lassen sich umbenennen, aber nicht löschen – alte Buchungen verweisen auf sie.</p>
+    <table class="konten">
+      <tbody>
+        {#each bh.konten ?? [] as k (k.id)}
+          <tr>
+            <td><input aria-label="Name des Kontos" value={umbenennen[k.id] ?? k.name}
+              oninput={(e) => (umbenennen = { ...umbenennen, [k.id]: e.currentTarget.value })}
+              onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); kontoName(k.id); } }} /></td>
+            <td class="leise">{KONTO_ARTEN[k.art]}</td>
+            <td>{#if umbenennen[k.id] !== undefined && umbenennen[k.id] !== k.name}<button type="button" class="knopf-2 klein-knopf" onclick={() => kontoName(k.id)}>Übernehmen</button>{/if}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    <div class="konto-neu">
+      <input aria-label="Name des neuen Kontos" placeholder="Neues Konto, z. B. PayPal" bind:value={kontoNeu.name}
+        onkeydown={(e) => { if (e.key === "Enter") kontoHinzu(e); }} />
+      <select aria-label="Art des neuen Kontos" bind:value={kontoNeu.art}>
+        {#each Object.entries(KONTO_ARTEN) as [k, t]}<option value={k}>{t}</option>{/each}
+      </select>
+      <button type="button" class="knopf-2" onclick={kontoHinzu}>Hinzufügen</button>
+    </div>
+    {#if kontoFehler}<div class="fehler">{kontoFehler}</div>{/if}
+    {#if kontoMeldung}<span class="ok">✓ {kontoMeldung}</span>{/if}
+  </section>
 
   <section class="verlauf">
     <button type="button" class="aufklapp" aria-expanded={verlaufOffen} onclick={() => (verlaufOffen = !verlaufOffen)}>{verlaufOffen ? "▾" : "▸"} Änderungsverlauf ({verlauf.length})</button>
@@ -135,6 +194,8 @@
             <tr>
               <td>{datum(p.wann)}</td>
               {#if p.was === "angelegt"}<td colspan="3">Buchhaltung angelegt</td>
+              {:else if p.was === "konto_angelegt"}<td>Konto angelegt</td><td>–</td><td>{p.neu}</td>
+              {:else if p.was === "konto_umbenannt"}<td>Konto umbenannt</td><td>{p.alt}</td><td>{p.neu}</td>
               {:else}<td>{FELDNAMEN[p.feld] ?? p.feld}</td><td>{lesbar(p.feld, p.alt)}</td><td>{lesbar(p.feld, p.neu)}</td>{/if}
               <td class="leise">{p.app_version}</td>
             </tr>
@@ -167,4 +228,11 @@
   th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--n-rand);vertical-align:top}
   th{color:var(--n-muted);font-weight:600;font-size:var(--fs-xs)}
   .verlauf{overflow-x:auto}
+  .klein{font-size:var(--fs-sm)}
+  .konten input{width:100%;padding:7px 9px;border:1px solid var(--n-rand);border-radius:var(--radius);font:inherit}
+  .konten td{border-bottom:0;padding:4px 6px 4px 0;vertical-align:middle}
+  .klein-knopf{padding:5px 10px}
+  .konto-neu{display:flex;gap:8px;margin:8px 0}
+  .konto-neu input,.konto-neu select{padding:7px 9px;border:1px solid var(--n-rand);border-radius:var(--radius);font:inherit;background:#fff}
+  .konto-neu input{flex:1}
 </style>

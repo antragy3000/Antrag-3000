@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node tests/buchhaltung-test.mjs",
+    "test": "node tests/buchhaltung-test.mjs && node tests/journal-test.mjs",
     "tauri": "tauri"
   },
   "license": "GPL-3.0-or-later",

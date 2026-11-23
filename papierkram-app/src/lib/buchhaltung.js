@@ -68,15 +68,29 @@ export function neueBuchhaltung({ name, rechtsform = "person" }, jetzt, appVersi
   return bh;
 }
 
+/** Konten, die jede neue Buchhaltung bekommt. IDs sind fest (stehen in Buchungen). */
+export const KONTO_ARTEN = { bank: "Bankkonto", kasse: "Bargeld", privat: "Privat" };
+const STANDARD_KONTEN = [
+  { id: "bank", name: "Bankkonto", art: "bank" },
+  { id: "kasse", name: "Barkasse", art: "kasse" },
+];
+/** Für Selbständige und Gruppen: eigenes Geld, das rein- oder rausgeht (Einlage/Entnahme). */
+const PRIVAT_KONTO = { id: "privat", name: "Privat (eigenes Geld)", art: "privat" };
+
 /**
  * Ergänzt fehlende Felder mit Standardwerten (z. B. bei Buchhaltungen aus
  * einer älteren Programmversion). Ändert vorhandene Werte nie.
+ *
+ * Das JOURNAL wird dabei nicht kopiert und nie verändert: Die Buchungen
+ * sind versiegelt (Hash-Kette), schon ein ergänztes Feld würde sie
+ * ungültig machen. Neue Buchungen entstehen nur über journal.js.
  */
 export function normalisieren(daten) {
   // Kopie über JSON statt structuredClone: Svelte reicht Daten als
   // "Proxy" weiter, die structuredClone nicht kopieren kann. Die
   // Buchhaltung ist ohnehin reines JSON (so liegt sie auch im Tresor).
-  const d = JSON.parse(JSON.stringify(daten ?? {}));
+  const { journal, ...rest } = daten ?? {};
+  const d = JSON.parse(JSON.stringify(rest));
   d.format ??= FORMAT;
   d.version ??= FORMAT_VERSION;
   d.name ??= "";
@@ -86,7 +100,10 @@ export function normalisieren(daten) {
   d.gemeinnuetzig = d.rechtsform === "verein" ? Boolean(d.gemeinnuetzig) : false;
   d.ust = { art: "ku", versteuerung: "ist", zeitraum: "quartal", ...(d.ust ?? {}) };
   d.stammdaten = { ...LEERE_STAMMDATEN, ...(d.stammdaten ?? {}) };
+  d.konten ??= STANDARD_KONTEN.map((k) => ({ ...k }));
+  if (d.rechtsform !== "verein" && !d.konten.some((k) => k.id === "privat")) d.konten.push({ ...PRIVAT_KONTO });
   d.protokoll ??= [];
+  d.journal = journal ? [...journal] : [];
   return d;
 }
 
@@ -151,11 +168,11 @@ export function ibanGueltig(iban) {
  * `fehlt` sind offene Angaben (später auf der Übersicht als Aufgabe).
  */
 export function pruefen(bh) {
-  const d = normalisieren(bh);
+  // Ohne Kopie (wird bei jeder Anzeige aufgerufen; das Journal kann groß sein).
   const fehler = {};
   const fehlt = [];
-  if (!d.name.trim()) fehler.name = "Bitte gib einen Namen ein.";
-  const s = d.stammdaten;
+  if (!String(bh.name ?? "").trim()) fehler.name = "Bitte gib einen Namen ein.";
+  const s = { ...LEERE_STAMMDATEN, ...(bh.stammdaten ?? {}) };
   if (s.ust_id && !/^DE\d{9}$/.test(s.ust_id.replace(/\s+/g, "").toUpperCase()))
     fehler["stammdaten.ust_id"] = "Eine deutsche USt-IdNr. hat die Form DE und 9 Ziffern, z. B. DE123456789.";
   // Steuernummer: auf dem Bescheid z. B. 12/345/67890 (10–11 Ziffern),
@@ -177,9 +194,44 @@ export function pruefen(bh) {
 
 /** Kurze Beschreibung für Umschalter und Übersicht, z. B. „Verein · gemeinnützig“. */
 export function kurzbeschreibung(bh) {
-  const d = normalisieren(bh);
-  const teile = [RECHTSFORMEN[d.rechtsform].titel];
-  if (d.gemeinnuetzig) teile.push("gemeinnützig");
-  teile.push(d.ust.art === "ku" ? "Kleinunternehmer" : "mit Umsatzsteuer");
+  const teile = [(RECHTSFORMEN[bh.rechtsform] ?? RECHTSFORMEN.person).titel];
+  if (bh.rechtsform === "verein" && bh.gemeinnuetzig) teile.push("gemeinnützig");
+  teile.push(bh.ust?.art === "regel" ? "mit Umsatzsteuer" : "Kleinunternehmer");
   return teile.join(" · ");
+}
+
+/**
+ * Neues Konto (z. B. zweites Bankkonto, PayPal). Kommt ins Protokoll.
+ * Konten werden nie gelöscht – Buchungen verweisen auf ihre ID.
+ */
+export function kontoAnlegen(bh, { name, art }, jetzt, appVersion) {
+  const neu = normalisieren(bh);
+  const titel = String(name ?? "").trim();
+  if (!titel) throw new Error("Bitte gib dem Konto einen Namen.");
+  if (!KONTO_ARTEN[art]) throw new Error("Bitte wähle die Art des Kontos.");
+  if (neu.konten.some((k) => k.name.toLowerCase() === titel.toLowerCase())) throw new Error("Ein Konto mit diesem Namen gibt es schon.");
+  let n = neu.konten.length + 1;
+  while (neu.konten.some((k) => k.id === "k" + n)) n++;
+  const konto = { id: "k" + n, name: titel, art };
+  neu.konten.push(konto);
+  neu.protokoll.push({ wann: jetzt, was: "konto_angelegt", feld: "konten", neu: `${titel} (${KONTO_ARTEN[art]})`, app_version: appVersion });
+  return { bh: neu, konto };
+}
+
+/** Konto umbenennen. Die ID bleibt, darum passen alte Buchungen weiter. */
+export function kontoUmbenennen(bh, id, name, jetzt, appVersion) {
+  const neu = normalisieren(bh);
+  const konto = neu.konten.find((k) => k.id === id);
+  const titel = String(name ?? "").trim();
+  if (!konto) throw new Error("Dieses Konto gibt es nicht.");
+  if (!titel) throw new Error("Bitte gib dem Konto einen Namen.");
+  if (titel === konto.name) return { bh: neu, geaendert: false };
+  if (neu.konten.some((k) => k.id !== id && k.name.toLowerCase() === titel.toLowerCase())) throw new Error("Ein Konto mit diesem Namen gibt es schon.");
+  neu.protokoll.push({ wann: jetzt, was: "konto_umbenannt", feld: "konten", alt: konto.name, neu: titel, app_version: appVersion });
+  konto.name = titel;
+  return { bh: neu, geaendert: true };
+}
+
+export function kontoName(bh, id) {
+  return bh.konten?.find((k) => k.id === id)?.name ?? id ?? "";
 }

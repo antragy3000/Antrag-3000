@@ -6,6 +6,9 @@
   import NeueBuchhaltung from "./lib/NeueBuchhaltung.svelte";
   import GesperrteOeffnen from "./lib/GesperrteOeffnen.svelte";
   import Einstellungen from "./lib/Einstellungen.svelte";
+  import Buchungen from "./lib/Buchungen.svelte";
+  import { kettePruefen, summen } from "./lib/journal.js";
+  import { euro, heute } from "./lib/geld.js";
 
   // Ablauf: laden -> einrichten (noch keine Buchhaltung) | sperre -> offen
   let phase = $state("laden");
@@ -16,7 +19,11 @@
   let pw = $state("");
   let pw2 = $state("");
 
-  let offen = $state([]); // [{id, daten}] – alle gerade entsperrten Buchhaltungen
+  // [{id, daten}] – alle gerade entsperrten Buchhaltungen. "raw": Die Daten
+  // werden nie stückweise verändert, sondern immer als Ganzes ersetzt – das
+  // spart Arbeit bei langen Journalen und schützt die versiegelten Buchungen.
+  let offen = $state.raw([]);
+  let ketten = $state.raw({}); // id -> Ergebnis von kettePruefen
   let alleIds = $state([]); // auch die gesperrten (nur IDs, keine Inhalte)
   let aktivId = $state(null);
   let seite = $state("uebersicht");
@@ -27,6 +34,8 @@
   let andere = $derived(offen.filter((o) => o.id !== aktiv?.id).sort((a, b) => a.daten.name.localeCompare(b.daten.name, "de")));
   let gesperrt = $derived(alleIds.filter((id) => !offen.some((o) => o.id === id)).length);
   let offenePunkte = $derived(aktiv ? pruefen(aktiv.daten).fehlt : []);
+  let jahr = Number(heute().slice(0, 4));
+  let jahresSumme = $derived(aktiv ? summen(aktiv.daten.journal ?? [], jahr) : null);
 
   // Zuletzt benutzte Buchhaltung merken (nur die zufällige ID, kein Inhalt).
   const MERK = "papierkram.zuletzt";
@@ -43,6 +52,14 @@
   /** Neu geöffnete Buchhaltungen zu den offenen dazunehmen (ohne Doppelte). */
   function dazunehmen(liste) {
     offen = [...offen.filter((o) => !liste.some((n) => n.id === o.id)), ...liste];
+    kettenPruefen(liste);
+  }
+  /** Beim Öffnen jede Hash-Kette prüfen (Spezifikation: Regel 5). */
+  async function kettenPruefen(liste) {
+    for (const o of liste) {
+      const ergebnis = await kettePruefen(o.daten.journal ?? []);
+      ketten = { ...ketten, [o.id]: ergebnis };
+    }
   }
   async function idsLaden() { try { alleIds = await tresor.liste(); } catch { alleIds = offen.map((o) => o.id); } }
 
@@ -65,8 +82,9 @@
   }
   function entsperren(e) { e.preventDefault(); los(() => tresor.entsperren(pw)); }
   async function sperren() {
+    await warteschlange; // erst laufende Speichervorgänge abschließen
     await tresor.sperren();
-    offen = []; aktivId = null; dialog = null; menueOffen = false; seite = "uebersicht";
+    offen = []; ketten = {}; aktivId = null; dialog = null; menueOffen = false; seite = "uebersicht";
     phase = "sperre";
   }
 
@@ -79,9 +97,27 @@
     dazunehmen(liste); dialog = null; waehlen(neu[0].id);
     return true;
   }
-  async function speichern(daten) {
-    await tresor.speichern(aktiv.id, daten);
-    offen = offen.map((o) => (o.id === aktiv.id ? { id: o.id, daten } : o));
+  /**
+   * Eine Buchhaltung ändern und speichern. `fn(alteDaten)` liefert die neuen
+   * Daten. WARUM eine Warteschlange: Alle Änderungen laufen nacheinander und
+   * jede baut auf dem zuletzt GESPEICHERTEN Stand auf – so bekommen zwei
+   * schnelle Buchungen nie dieselbe Nummer. Die ID wird VOR dem Warten
+   * festgehalten, damit beim Umschalten nichts in der falschen Buchhaltung landet.
+   * Der sichtbare Stand ändert sich erst, wenn das Speichern geklappt hat.
+   */
+  let warteschlange = Promise.resolve();
+  function aendern(id, fn) {
+    const auftrag = warteschlange.then(async () => {
+      const alt = offen.find((o) => o.id === id);
+      if (!alt) throw new Error("Diese Buchhaltung ist nicht mehr geöffnet.");
+      const daten = await fn(alt.daten);
+      await tresor.speichern(id, daten);
+      offen = offen.map((o) => (o.id === id ? { id, daten } : o));
+      ketten = { ...ketten, [id]: await kettePruefen(daten.journal ?? []) };
+      return daten;
+    });
+    warteschlange = auftrag.catch(() => {});
+    return auftrag;
   }
 
   function taste(e) {
@@ -92,7 +128,7 @@
   // Bereiche der Seitenleiste. Was noch nicht gebaut ist, bleibt grau.
   const NAV = [
     { id: "uebersicht", titel: "Übersicht", da: true },
-    { titel: "Buchungen" }, { titel: "Bank" }, { titel: "Rechnungen" },
+    { id: "buchungen", titel: "Buchungen", da: true }, { titel: "Bank" }, { titel: "Rechnungen" },
     { titel: "Projekte & Förderungen" }, { titel: "Übergaben" }, { titel: "Umsatzsteuer" },
     { titel: "Auswertungen" }, { titel: "KSK" }, { titel: "Archiv" },
   ];
@@ -161,10 +197,15 @@
 
     <main>
       {#if seite === "einstellungen"}
-        {#key aktiv.id}<Einstellungen bh={aktiv.daten} {appVersion} {speichern} />{/key}
+        {#key aktiv.id}<Einstellungen bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)} />{/key}
+      {:else if seite === "buchungen"}
+        {#key aktiv.id}<Buchungen bh={aktiv.daten} kette={ketten[aktiv.id]} aendern={(fn) => aendern(aktiv.id, fn)} />{/key}
       {:else}
         <h1>Übersicht</h1>
         <p class="leise">{aktiv.daten.name} · {kurzbeschreibung(aktiv.daten)}</p>
+        {#if ketten[aktiv.id] && !ketten[aktiv.id].ok}
+          <div class="fehler"><b>Achtung, die Prüfung der Buchungen hat einen Fehler gefunden:</b> {ketten[aktiv.id].grund}</div>
+        {/if}
         <section class="aufgaben">
           <h2>Was ist zu tun?</h2>
           {#if offenePunkte.length}
@@ -176,8 +217,17 @@
             {/each}
             <p class="leise klein">Diese Angaben brauchst du für Rechnungen und das Finanzamt. Du kannst sie jederzeit nachtragen.</p>
           {:else}
-            <p>✓ Alles erledigt. Buchungen kommen in der nächsten Etappe.</p>
+            <p>✓ Alles erledigt.</p>
           {/if}
+        </section>
+        <section class="aufgaben zahlen">
+          <h2>{jahr} bisher</h2>
+          <div class="zahlenreihe">
+            <div><small>Einnahmen</small><b>{euro(jahresSumme.einnahmen)}</b></div>
+            <div><small>Ausgaben</small><b>{euro(jahresSumme.ausgaben)}</b></div>
+            <div><small>Ergebnis</small><b>{euro(jahresSumme.ergebnis)}</b></div>
+          </div>
+          <button class="knopf-2" onclick={() => (seite = "buchungen")}>Zu den Buchungen ({jahresSumme.anzahl})</button>
         </section>
       {/if}
     </main>
@@ -222,4 +272,8 @@
   .aufgabe{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--n-rand)}
   .aufgabe .knopf-2{padding:5px 12px}
   .klein{font-size:var(--fs-sm)}
+  .zahlen{margin-top:14px}
+  .zahlenreihe{display:flex;gap:24px;margin-bottom:12px}
+  .zahlenreihe small{display:block;color:var(--n-muted);font-size:var(--fs-xs)}
+  .zahlenreihe b{font-size:var(--fs-lg);font-variant-numeric:tabular-nums}
 </style>
