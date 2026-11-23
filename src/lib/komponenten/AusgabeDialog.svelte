@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Dialog „Nächste Ausgabe anlegen": Name, was von der vorigen Ausgabe
   // mitkommt, und die Projektgruppe. Die Regeln dazu stehen in $lib/ausgaben.
   import { projektNamePruefen } from "$lib/projektname";
@@ -37,8 +38,8 @@
   }
 </script>
 
-<div class="schleier" onclick={abbrechen} role="presentation">
-  <form class="dialog" onsubmit={absenden} onclick={(e) => e.stopPropagation()}>
+<div class="schleier">
+  <form use:alsDialog={{ schliessen: abbrechen }} class="dialog" onsubmit={absenden}>
     <h2>Nächste Ausgabe anlegen</h2>
 
     <label class="feld" for="ausgabe-name">Name der neuen Ausgabe</label>

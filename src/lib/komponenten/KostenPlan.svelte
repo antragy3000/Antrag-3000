@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Kostenfinanzplan-Editor: Kategorien mit Positionen, automatische
   // Summen, Fehlbedarfs-Anzeige. Tresor-Inhalt (Budget ist sensibel).
   import { tick, untrack } from "svelte";
@@ -559,6 +560,7 @@
               class="kategorie-name"
               type="text"
               placeholder="Name der Kategorie (z. B. Personalkosten)"
+              aria-label="Name der Kategorie"
               bind:value={kategorie.name}
             />
             <span class="summe">{betragFormat(filter === ALLE ? kategorieSumme(kategorie) : summeGefiltert([kategorie], filter, bausteineKopie, postenBetrag))}</span>
@@ -591,12 +593,14 @@
                 class="bezeichnung"
                 type="text"
                 placeholder="Bezeichnung"
+                aria-label="Bezeichnung der Position"
                 bind:value={posten.bezeichnung}
               />
               <input
                 class="erlaeuterung"
                 type="text"
                 placeholder="Erläuterung (z. B. 625 € pro Woche)"
+                aria-label="Erläuterung der Position"
                 bind:value={posten.erlaeuterung}
                 readonly={auto}
                 title={auto ? `${posten.erlaeuterung} – wird automatisch ausgefüllt` : undefined}
@@ -631,6 +635,7 @@
                   class="betrag"
                   type="text"
                   placeholder="0,00 oder 50 × 4 × 3"
+                  aria-label="Betrag in Euro"
                   bind:value={posten.betrag}
                   readonly={auto}
                   title={auto ? "Wird aus den markierten Honoraren berechnet" : undefined}
@@ -759,6 +764,7 @@
             </span>
             <select
               class="quelle"
+              aria-label="Geldquelle"
               bind:value={posten.foerderId}
               onchange={() => quelleGewechselt(posten)}
             >
@@ -777,6 +783,7 @@
                 class="bezeichnung"
                 type="text"
                 placeholder="z. B. Eigenmittel, Ticketeinnahmen"
+                aria-label="Bezeichnung der Geldquelle"
                 bind:value={posten.bezeichnung}
               />
             {/if}
@@ -785,6 +792,7 @@
                 class="betrag"
                 type="text"
                 placeholder="beantragter Betrag"
+                aria-label="Beantragter Betrag in Euro"
                 bind:value={posten.betrag}
               />
               {#if rechenHinweis(posten.betrag)}
@@ -838,8 +846,8 @@
 </div>
 
 {#if hinweisOffen}
-  <div class="schleier" onclick={() => (hinweisOffen = false)} role="presentation">
-    <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+  <div class="schleier">
+    <div use:alsDialog={{ schliessen: () => (hinweisOffen = false) }} class="dialog">
       <h2>Kostenplan als Excel erstellen</h2>
       <p>
         Antrag 3000 behandelt deinen Kostenplan als <strong>sensible
@@ -872,8 +880,8 @@
 {/if}
 
 {#if vorschauOffen}
-  <div class="schleier" onclick={() => (vorschauOffen = false)} role="presentation">
-    <div class="vorschau" onclick={(e) => e.stopPropagation()} role="presentation">
+  <div class="schleier">
+    <div use:alsDialog={{ schliessen: () => (vorschauOffen = false) }} class="vorschau">
       <div class="vorschau-kopf">
         <h2>Vorschau Kostenplan</h2>
         <button class="schliessen" onclick={() => (vorschauOffen = false)} aria-label="Schließen">✕</button>

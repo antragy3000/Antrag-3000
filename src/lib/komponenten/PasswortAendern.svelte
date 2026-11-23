@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Tresor-Passwort ändern. Die eigentliche Arbeit macht Rust
   // (tresor_passwort_aendern): altes Passwort prüfen, mit neuem Salt neu
   // verschlüsseln, Vorversion mit altem Passwort löschen, „Merken" erneuern.
@@ -93,8 +94,8 @@
   }
 </script>
 
-<div class="schleier" onclick={() => !beschaeftigt && schliessen()} role="presentation">
-  <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+<div class="schleier">
+  <div use:alsDialog={{ schliessen: beschaeftigt ? null : schliessen }} class="dialog">
     <h2>{vergessen ? "Neues Passwort festlegen" : "Tresor-Passwort ändern"}</h2>
     {#if fertig}
       <p class="ok">✓ {name ? `„${name}“` : "Dein Tresor"} ist jetzt mit dem neuen Passwort verschlüsselt.</p>

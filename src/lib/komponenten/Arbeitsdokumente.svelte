@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Arbeitsdokumente: Links zu Texten, die ihr gemeinsam außerhalb der App
   // schreibt (z. B. CryptPad). Zwei Ansichten derselben Projekt-Liste:
   //  - Projekt (foerderungId = null): alle Dokumente, mit Zuordnungen.
@@ -145,8 +146,8 @@
 </section>
 
 {#if dialog}
-  <div class="schleier" onclick={() => (dialog = null)} role="presentation">
-    <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+  <div class="schleier">
+    <div use:alsDialog={{ schliessen: () => (dialog = null) }} class="dialog">
       <h2>{dialog.id ? "Arbeitsdokument ändern" : "Arbeitsdokument hinzufügen"}</h2>
       <label for="dok-titel">Titel</label>
       <input id="dok-titel" type="text" maxlength={TITEL_MAX} placeholder="z. B. Projektbeschreibung (gemeinsam)"

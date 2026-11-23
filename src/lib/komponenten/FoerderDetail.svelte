@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Katalog-Pop-up einer Förderung („Förderungen finden", Matching). Ein
   // gemerkter Antrag hat stattdessen seine eigene Seite (AntragSeite.svelte).
   import { openUrl } from "@tauri-apps/plugin-opener";
@@ -33,8 +34,8 @@
 
 </script>
 
-<div class="schleier" onclick={schliessen} role="presentation">
-  <article class="detail" onclick={(e) => e.stopPropagation()}>
+<div class="schleier">
+  <article use:alsDialog={{ schliessen }} class="detail">
     <header>
       <div>
         <span class="land land-{f.land}">{LAND[f.land] ?? f.land}</span>

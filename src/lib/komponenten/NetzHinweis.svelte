@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Datenschutz-Hinweis (Paket 5): erklärt, wann sich die App mit dem
   // Internet verbindet, und lässt wählen: automatisch beim Start oder nur auf
   // Knopfdruck. Erscheint beim ersten Start (netzModus noch nicht gewählt –
@@ -23,8 +24,8 @@
   }
 </script>
 
-<div class="schleier" onclick={() => !ersterStart && schliessen?.()} role="presentation">
-  <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+<div class="schleier">
+  <div use:alsDialog={{ schliessen: ersterStart ? null : (schliessen ?? null) }} class="dialog">
     <h2>Datenschutz: Wann geht die App ins Internet?</h2>
     <p><strong>Deine Daten bleiben auf diesem Gerät.</strong> Stammdaten, Projekte,
       Formular-Texte, Kostenplan und Bankverbindung liegen verschlüsselt im Tresor.

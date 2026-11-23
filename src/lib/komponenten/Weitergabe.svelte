@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Organisation weitergeben (art = "geben") und eine weitergegebene
   // Organisation hinzufügen (art = "nehmen"). Die Arbeit an der Datei macht
   // Rust (weitergabe.rs); WAS mitgeht, bestimmt die Positivliste in
@@ -203,8 +204,8 @@
   }
 </script>
 
-<div class="schleier" onclick={schliessen} role="presentation">
-  <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+<div class="schleier">
+  <div use:alsDialog={{ schliessen }} class="dialog">
     {#if meldung}
       <h2>{art === "geben" ? "Weitergegeben" : "Hinzugefügt"}</h2>
       <p class="ok" style="white-space: pre-line">{meldung}</p>

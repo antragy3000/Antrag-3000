@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Förder-Datenbank (Phase 3 / Etappe 2):
   //  - Stand der aktiven Katalog-Fassung anzeigen.
   //  - Update aus Datei automatisch übernehmen + Änderungs-Hinweis.
@@ -126,8 +127,8 @@
   );
 </script>
 
-<div class="schleier" onclick={schliessen} role="presentation">
-  <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+<div class="schleier">
+  <div use:alsDialog={{ schliessen }} class="dialog">
     <h2>Förder-Datenbank</h2>
 
     <section>

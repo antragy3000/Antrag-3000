@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Formular für eine selbst recherchierte Förderung. Wird direkt auf
   // die Merkliste gesetzt und liegt verschlüsselt im Projekt.
   // Mit `vorlage` (eine vorhandene eigene Förderung) dient es zum Bearbeiten:
@@ -87,8 +88,8 @@
   }
 </script>
 
-<div class="schleier" onclick={schliessen} role="presentation">
-  <form class="dialog" onsubmit={speichern} onclick={(e) => e.stopPropagation()}>
+<div class="schleier">
+  <form use:alsDialog={{ schliessen }} class="dialog" onsubmit={speichern}>
     {#if bearbeiten}
       <h2>Eigene Förderung bearbeiten</h2>
       <p class="untertitel">

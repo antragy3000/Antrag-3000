@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Sicherung (Backup): erstellen und wiederherstellen. Zwei Arten:
   //  - „mit Dateien" (.a3ksicherung): Tresor(e) plus Dateien, als Ganzes
   //    verschlüsselt. Die Arbeit und alle Prüfungen macht Rust (backup.rs).
@@ -235,8 +236,8 @@
   );
 </script>
 
-<div class="schleier" onclick={schliessen} role="presentation">
-  <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+<div class="schleier">
+  <div use:alsDialog={{ schliessen }} class="dialog">
     <h2>{nurWiederherstellen ? "Sicherung einspielen" : "Sicherung"}</h2>
 
     {#if !bestaetigen}

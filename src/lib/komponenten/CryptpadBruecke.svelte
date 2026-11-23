@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Sammel-Formular ↔ CryptPad über die Zwischenablage (Logik und
   // Begründung: $lib/cryptpadBruecke.js). Die App sendet selbst nichts:
   //  ↗ Hinweg: Text mit Abschnitts-Markern in die Zwischenablage kopieren,
@@ -120,8 +121,8 @@
 {#if meldung}<span class="meldung">{meldung}</span>{/if}
 
 {#if hinSchritt}
-  <div class="schleier" onclick={() => (hinSchritt = null)} role="presentation">
-    <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+  <div class="schleier">
+    <div use:alsDialog={{ schliessen: () => (hinSchritt = null) }} class="dialog">
       {#if hinSchritt === "hinweis"}
         <h2>Formular in CryptPad öffnen</h2>
         <p>Antrag 3000 kopiert alle Texte dieses Formulars in die <strong>Zwischenablage</strong>
@@ -176,8 +177,8 @@
 {/if}
 
 {#if rueckSchritt}
-  <div class="schleier" onclick={() => (rueckSchritt = null)} role="presentation">
-    <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+  <div class="schleier">
+    <div use:alsDialog={{ schliessen: () => (rueckSchritt = null) }} class="dialog">
       <h2>Aus CryptPad übernehmen</h2>
       {#if rueckSchritt === "einfuegen"}
         <p>In CryptPad den ganzen Text markieren (<strong>Strg+A</strong>) und kopieren

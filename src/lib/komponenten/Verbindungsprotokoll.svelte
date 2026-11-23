@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Verbindungsprotokoll (Paket 6): zeigt jede Verbindung der App ins Internet
   // seit dem Start – wann, wozu, zu welchem Server, was mitgeschickt wurde, ob
   // von selbst oder per Klick, und ob sie geklappt hat. Die Daten führt
@@ -15,8 +16,8 @@
   let gesamt = $derived(verbindungen.reduce((s, v) => s + v.anzahl, 0));
 </script>
 
-<div class="schleier" onclick={schliessen} role="presentation">
-  <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+<div class="schleier">
+  <div use:alsDialog={{ schliessen }} class="dialog">
     <h2>Verbindungsprotokoll</h2>
     <p class="klein">
       Alle Verbindungen der App ins Internet seit dem Start um <strong>{uhrzeit(sitzungsStart)}</strong>.

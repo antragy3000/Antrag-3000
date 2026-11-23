@@ -249,6 +249,15 @@ bzw. unter „Fristen") öffnet seine Seite.
 - **★ Entfernen** fragt nach. Selbst eingetragene Förderungen werden dabei ganz
   gelöscht, andere behalten ihre Angaben für ein späteres erneutes Merken.
 
+## Tastatur
+
+Mit **Tab** von Feld zu Feld, mit **Enter** den markierten Knopf auslösen.
+Öffnet sich ein Fenster (z. B. „Neues Projekt" oder eine Rückfrage), springt
+die Markierung hinein und bleibt dort. **Escape** schließt das Fenster wie
+„Abbrechen" – außer in einer Auswahlliste oder einem Datumsfeld. Danach steht
+die Markierung wieder dort, wo du das Fenster geöffnet hast (bei einem Menü
+auf dem Menü-Knopf).
+
 ## Ordner und Dateien
 Pro Projekt verwaltet die App Ordner unter
 `Dokumente\Antrag 3000\[Projektname]\[Förderungsname]\`.

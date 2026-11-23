@@ -39,6 +39,7 @@
     <input
       type="search"
       placeholder="Suchen (Name, Geber, Land, Sparte) …"
+      aria-label="Förderungen durchsuchen"
       bind:value={suche}
     />
   </div>

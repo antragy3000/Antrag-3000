@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   import { onMount, tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open as dateiWaehlen, save as dateiSpeichern } from "@tauri-apps/plugin-dialog";
@@ -3513,8 +3514,8 @@
     {/if}
 
     {#if wasIstNeu}
-      <div class="schleier-neu" role="presentation" onclick={() => (wasIstNeu = null)}>
-        <div class="dialog-neu" role="presentation" onclick={(e) => e.stopPropagation()}>
+      <div class="schleier-neu">
+        <div use:alsDialog={{ schliessen: () => (wasIstNeu = null) }} class="dialog-neu">
           <h2>Was ist neu in {wasIstNeu.version}?</h2>
           {#if wasIstNeu.notes}
             <div class="neu-notizen">{wasIstNeu.notes}</div>
@@ -3529,8 +3530,8 @@
     {/if}
 
     {#if macUpdate}
-      <div class="schleier-neu" role="presentation" onclick={() => (macUpdate = null)}>
-        <div class="dialog-neu" role="presentation" onclick={(e) => e.stopPropagation()}>
+      <div class="schleier-neu">
+        <div use:alsDialog={{ schliessen: () => (macUpdate = null) }} class="dialog-neu">
           <h2>Neue Version verfügbar: {macUpdate.version}</h2>
           <p style="color:var(--text-muted); line-height:1.55;">
             Auf dem Mac wird von Hand aktualisiert: Lade die neue Version
@@ -3646,8 +3647,8 @@
     {/snippet}
 
     {#if neuesProjektOffen}
-      <div class="schleier" onclick={() => (neuesProjektOffen = false)} role="presentation">
-        <form class="karte" onsubmit={projektAnlegen} onclick={(e) => e.stopPropagation()}>
+      <div class="schleier">
+        <form use:alsDialog={{ schliessen: () => (neuesProjektOffen = false) }} class="karte" onsubmit={projektAnlegen}>
           <h1>Neues Projekt</h1>
           <label for="projektname">Name des Projekts</label>
           <input id="projektname" type="text" bind:value={neuerProjektName} />
@@ -3664,8 +3665,8 @@
     {/if}
 
     {#if umbenennenOffen}
-      <div class="schleier" onclick={() => (umbenennenOffen = false)} role="presentation">
-        <form class="karte" onsubmit={projektUmbenennen} onclick={(e) => e.stopPropagation()}>
+      <div class="schleier">
+        <form use:alsDialog={{ schliessen: () => (umbenennenOffen = false) }} class="karte" onsubmit={projektUmbenennen}>
           <h1>Projekt bearbeiten</h1>
           <label for="umbenennen">Name</label>
           <input id="umbenennen" type="text" bind:value={umbenennenName} oninput={() => (umbenennenFehler = "")} />
@@ -3682,8 +3683,8 @@
     {/if}
 
     {#if gruppeUmbOffen}
-      <div class="schleier" onclick={() => (gruppeUmbOffen = false)} role="presentation">
-        <form class="karte" onsubmit={gruppeUmbenennenSpeichern} onclick={(e) => e.stopPropagation()}>
+      <div class="schleier">
+        <form use:alsDialog={{ schliessen: () => (gruppeUmbOffen = false) }} class="karte" onsubmit={gruppeUmbenennenSpeichern}>
           <h1>Projektgruppe umbenennen</h1>
           <label for="gruppe-umb">Name</label>
           <input id="gruppe-umb" type="text" bind:value={gruppeUmbName} />
@@ -3695,8 +3696,8 @@
     {/if}
 
     {#if loeschDialogOffen}
-      <div class="schleier" onclick={() => (loeschDialogOffen = false)} role="presentation">
-        <div class="karte" onclick={(e) => e.stopPropagation()} role="presentation">
+      <div class="schleier">
+        <div use:alsDialog={{ schliessen: () => (loeschDialogOffen = false) }} class="karte">
           <h1>Projekt löschen?</h1>
           <p class="untertitel">
             Das Projekt <strong>„{aktivesProjekt?.name}"</strong> wird endgültig
@@ -3714,8 +3715,8 @@
     {/if}
 
     {#if orgNeuOffen}
-      <div class="schleier" onclick={() => (orgNeuOffen = false)} role="presentation">
-        <form class="karte" onsubmit={orgAnlegen} onclick={(e) => e.stopPropagation()}>
+      <div class="schleier">
+        <form use:alsDialog={{ schliessen: () => (orgNeuOffen = false) }} class="karte" onsubmit={orgAnlegen}>
           <h1>Neue Organisation</h1>
           <p class="untertitel">
             Eine Organisation hat eigene Stammdaten, eigene Projekte und ein
@@ -3779,8 +3780,8 @@
     {/if}
 
     {#if orgOeffnenZiel}
-      <div class="schleier" onclick={() => (orgOeffnenZiel = null)} role="presentation">
-        <form class="karte" onsubmit={orgOeffnen} onclick={(e) => e.stopPropagation()}>
+      <div class="schleier">
+        <form use:alsDialog={{ schliessen: () => (orgOeffnenZiel = null) }} class="karte" onsubmit={orgOeffnen}>
           {#if !orgNeuAufsetzen}
             <h1>„{orgOeffnenZiel.name}“ öffnen</h1>
             <p class="untertitel">Diese Organisation ist noch gesperrt. Gib ihr Passwort ein.</p>
@@ -3818,8 +3819,8 @@
     {/if}
 
     {#if orgUmbId}
-      <div class="schleier" onclick={() => (orgUmbId = null)} role="presentation">
-        <form class="karte" onsubmit={orgUmbenennen} onclick={(e) => e.stopPropagation()}>
+      <div class="schleier">
+        <form use:alsDialog={{ schliessen: () => (orgUmbId = null) }} class="karte" onsubmit={orgUmbenennen}>
           <h1>Organisation umbenennen</h1>
           <label for="org-umb">Name</label>
           <input id="org-umb" type="text" bind:value={orgUmbName} />
@@ -3833,8 +3834,8 @@
     {/if}
 
     {#if orgEntfernenZiel}
-      <div class="schleier" onclick={() => (orgEntfernenZiel = null)} role="presentation">
-        <div class="karte" onclick={(e) => e.stopPropagation()} role="presentation">
+      <div class="schleier">
+        <div use:alsDialog={{ schliessen: () => (orgEntfernenZiel = null) }} class="karte">
           <h1>Organisation entfernen?</h1>
           <p class="untertitel">
             <strong>„{orgEntfernenZiel.name}“</strong> verschwindet von diesem Gerät:

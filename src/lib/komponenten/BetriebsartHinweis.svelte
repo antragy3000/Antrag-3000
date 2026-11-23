@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Hinweis vor dem Umstellen der Betriebsart (Einzelplatz ↔ Team): erklärt,
   // was die gewählte Betriebsart bedeutet. Mit „nicht mehr anzeigen" stellt die
   // App künftig ohne Rückfrage um (Merker im Tresor, siehe +page.svelte).
@@ -8,8 +9,8 @@
   let nichtMehrZeigen = $state(false);
 </script>
 
-<div class="schleier" onclick={abbrechen} role="presentation">
-  <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+<div class="schleier">
+  <div use:alsDialog={{ schliessen: abbrechen }} class="dialog">
     {#if ziel === "einzel"}
       <h2>Auf „Einzelplatz" umstellen?</h2>
       <p>Du arbeitest allein mit Antrag 3000.</p>

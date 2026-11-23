@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Phase 3 / Etappe 5: signiertes App-Selbstupdate (Bedienoberfläche).
   //
   // Prüft über das Tauri-Updater-Plugin, ob auf dem Team-Server eine neuere,
@@ -85,8 +86,8 @@
   });
 </script>
 
-<div class="schleier" onclick={zustand === "laedt" ? null : schliessen} role="presentation">
-  <div class="dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+<div class="schleier">
+  <div use:alsDialog={{ schliessen: zustand === "laedt" ? null : schliessen }} class="dialog">
     <h2>App-Update</h2>
 
     {#if laufendeVersion}
