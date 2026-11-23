@@ -572,7 +572,7 @@
     white-space: nowrap;
   }
   .roh-nr {
-    color: var(--grau-4);
+    color: var(--text-leise);
   }
   .betrag {
     text-align: right;

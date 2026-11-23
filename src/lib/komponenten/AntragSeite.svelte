@@ -494,7 +494,7 @@
     font-weight: 600;
     color: var(--gefahr-text);
     background: var(--gefahr-bg);
-    border-left: 4px solid var(--gefahr);
+    border: 1px solid var(--gefahr-rand);
     border-radius: 8px;
   }
 

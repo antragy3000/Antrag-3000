@@ -51,8 +51,9 @@ sein. `npm run barrierefrei` prüft die Punkte 1–4 automatisch.
    umschließendes `<label>` oder `aria-label`. Platzhalter allein reicht nicht.
 3. Knöpfe nur mit Symbol (✕ ▲ ▼ …) bekommen ein `aria-label` (`title` allein
    reicht nicht).
-4. Schrift mit mindestens 4,5 : 1 Kontrast: für Text `--text` oder `--text-2`,
-   nie `--text-leise` oder `--grau-3/4/5` (die sind für Linien/Flächen).
+4. Schrift mit mindestens 4,5 : 1 Kontrast: für Text `--text`, `--text-2`,
+   `--text-muted` oder `--text-leise`; nie `--grau-3/4/5` (die sind für
+   Linien/Flächen). Neue Farbtöne für Schrift vorher nachrechnen.
 5. `svelte-check` darf keine neuen Barrierefreiheits-Warnungen (a11y_…)
    bekommen.
 

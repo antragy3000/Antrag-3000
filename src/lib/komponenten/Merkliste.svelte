@@ -513,7 +513,7 @@
 
   .konflikt {
     background: var(--gefahr-bg);
-    border-left: 4px solid var(--gefahr);
+    border: 1px solid var(--gefahr-rand);
     border-radius: 8px;
     padding: 14px 16px;
     margin-bottom: 16px;
@@ -549,13 +549,21 @@
     outline: 2px solid var(--akzent);
     outline-offset: 2px;
   }
+  /* Hervorgehobene Zeilen: getönte Fläche + feiner Rahmen rundum
+     (als Schatten-Ring, damit sich nichts verschiebt). */
   .zeile.weg {
-    border-left: 5px solid var(--gefahr);
     background: var(--gefahr-bg4);
+    box-shadow: 0 0 0 1px var(--gefahr-rand), 0 1px 3px var(--schatten-sm);
+  }
+  .zeile.weg:hover {
+    box-shadow: 0 0 0 1px var(--gefahr-rand), 0 4px 14px var(--schatten-md);
   }
   .zeile.akt {
-    border-left: 5px solid var(--akzent);
     background: var(--flaeche-blau);
+    box-shadow: 0 0 0 1px var(--akzent-rand), 0 1px 3px var(--schatten-sm);
+  }
+  .zeile.akt:hover {
+    box-shadow: 0 0 0 1px var(--akzent-rand), 0 4px 14px var(--schatten-md);
   }
 
   .katalog-hinweis {
@@ -624,7 +632,7 @@
     background: var(--akzent-bg);
   }
   .mail.aus {
-    color: var(--grau-3);
+    color: var(--text-leise);
     cursor: not-allowed;
   }
   .mail.aus:hover {
@@ -708,7 +716,7 @@
     color: var(--text-2);
   }
   .kontaktperson.leer-kontakt {
-    color: var(--grau-4);
+    color: var(--text-leise);
   }
   .vorige-zeile {
     display: flex;
@@ -850,7 +858,7 @@
     color: var(--gefahr-text);
     border: 1px solid var(--gefahr-rand);
   }
-  .stand { color: var(--grau-5); font-size: 0.82rem; white-space: nowrap; }
+  .stand { color: var(--text-leise); font-size: 0.82rem; white-space: nowrap; }
   .neu-feld {
     display: inline-block;
     margin-left: 6px;

@@ -71,7 +71,7 @@
     border: 2px solid var(--rand); border-radius: 8px; background: var(--flaeche);
   }
   input:focus { outline: none; border-color: var(--akzent); background: var(--weiss); }
-  input:disabled { background: var(--flaeche-2); color: var(--grau-4); }
+  input:disabled { background: var(--flaeche-2); color: var(--text-leise); }
   .x {
     position: absolute; right: 8px; border: none; background: none;
     color: var(--text-leise); cursor: pointer; font-size: 0.85rem; padding: 4px;

@@ -1619,7 +1619,7 @@
     text-decoration: underline;
   }
   button.zweit:disabled {
-    color: var(--grau-4);
+    color: var(--text-leise);
     border-color: var(--flaeche-3);
     cursor: default;
   }

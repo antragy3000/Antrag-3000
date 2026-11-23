@@ -168,7 +168,7 @@
   .stand {
     margin: 4px 0 0;
     font-size: 0.78rem;
-    color: var(--grau-5);
+    color: var(--text-leise);
   }
   .foerder-logo {
     display: flex;

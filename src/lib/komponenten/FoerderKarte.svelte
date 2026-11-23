@@ -164,7 +164,7 @@
     border: none;
     font-size: 1.15rem;
     line-height: 1;
-    color: var(--grau-4);
+    color: var(--text-leise);
     cursor: pointer;
     padding: 2px 4px;
     border-radius: 6px;
@@ -230,7 +230,7 @@
   .stand {
     margin: 2px 0 0;
     font-size: 0.72rem;
-    color: var(--grau-5);
+    color: var(--text-leise);
     text-align: right;
   }
   .treffer {

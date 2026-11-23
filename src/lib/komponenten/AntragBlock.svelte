@@ -1092,7 +1092,7 @@
     border-color: var(--akzent);
   }
   .pdf-aktionen .zweit:disabled {
-    color: var(--grau-4);
+    color: var(--text-leise);
     background: var(--flaeche-2);
     border-color: var(--flaeche-3b);
     cursor: not-allowed;

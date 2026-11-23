@@ -4712,11 +4712,10 @@
     padding: 0;
     background: none;
     border: none;
-    color: var(--grau, #5e6c84);
+    color: var(--text-muted);
     font: inherit;
     font-size: 0.8rem;
     cursor: pointer;
-    opacity: 0.8;
   }
   .self-host-toggle:hover {
     opacity: 1;
@@ -5096,11 +5095,11 @@
   .leiste .eintrag[aria-current="page"],
   .leiste .eintrag[aria-current="page"]:hover:not(:disabled) {
     background: var(--akzent-bg);
-    color: var(--akzent-text);
+    color: var(--akzent-d4); /* dunkler als --akzent: 5,7 : 1 auf der Tönung */
     font-weight: 600;
   }
   .leiste .eintrag[aria-current="page"] .ic {
-    color: var(--akzent-text);
+    color: var(--akzent-d4);
   }
   /* Projektgruppe gewählt: Bereiche einer einzelnen Ausgabe sind gesperrt. */
   .leiste .eintrag:disabled {
@@ -5248,20 +5247,6 @@
     display: flex;
     align-items: center;
     gap: 4px;
-  }
-  .projektwahl select {
-    padding: 7px 10px;
-    font-size: 0.9rem;
-    font-family: inherit;
-    color: var(--text);
-    background: var(--flaeche-c);
-    border: 2px solid var(--rand);
-    border-radius: 8px;
-    max-width: 220px;
-  }
-  .projektwahl select:focus {
-    outline: none;
-    border-color: var(--akzent);
   }
   .projektwahl button.leise {
     width: auto;

@@ -328,7 +328,7 @@
     color: var(--text); background: var(--weiss); border: 2px solid var(--rand); border-radius: 8px; cursor: pointer;
   }
   .zweit:hover:not(:disabled) { border-color: var(--akzent); }
-  .zweit:disabled { color: var(--grau-4); background: var(--flaeche-2); cursor: default; }
+  .zweit:disabled { color: var(--text-leise); background: var(--flaeche-2); cursor: default; }
   .gefahr {
     padding: 8px 14px; font-size: 0.9rem; font-weight: 600; font-family: inherit;
     color: var(--auf-farbe); background: var(--gefahr); border: none; border-radius: 8px; cursor: pointer;

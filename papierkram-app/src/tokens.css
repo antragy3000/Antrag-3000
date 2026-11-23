@@ -30,8 +30,8 @@
   --n-weiss: #ffffff;
   --n-text: #123a5e;                /* = Navy: Haupttext */
   --n-text-2: #35536b;              /* Fliesstext weicher */
-  --n-muted: #5f7480;               /* Meta, Hinweise */
-  --n-leise: #869aa2;               /* sehr leise */
+  --n-muted: #586c78;               /* Meta, Hinweise (4.5:1 auch auf flaeche-3) */
+  --n-leise: #5d717d;               /* leise Nebeninfo (4.5:1 auf weiss/flaeche/flaeche-2) */
   --n-flaeche: #f6faf9;             /* helle Flaeche */
   --n-flaeche-2: #eef4f3;           /* App-Hintergrund */
   --n-flaeche-3: #e1ebe9;           /* Trenn-Flaeche */

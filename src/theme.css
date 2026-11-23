@@ -47,8 +47,8 @@
   --n-weiss: #ffffff;
   --n-text: #123a5e;                /* = Navy: Haupttext */
   --n-text-2: #35536b;              /* Fliesstext weicher */
-  --n-muted: #5f7480;               /* Meta, Hinweise */
-  --n-leise: #869aa2;               /* sehr leise */
+  --n-muted: #586c78;               /* Meta, Hinweise (4.5:1 auch auf flaeche-3) */
+  --n-leise: #5d717d;               /* leise Nebeninfo (4.5:1 auf weiss/flaeche/flaeche-2) */
   --n-flaeche: #f6faf9;             /* helle Flaeche */
   --n-flaeche-2: #eef4f3;           /* App-Hintergrund */
   --n-flaeche-3: #e1ebe9;           /* Trenn-Flaeche */
@@ -117,8 +117,9 @@
   --link-d3: #06564c;
   --akzent-bg: var(--marke-tuerkis-tint);
   /* Tuerkis als TEXT (getrennt von der Knopf-Fuellung --akzent, weil es im
-     Dunkelmodus HELLER werden muss). Hellmodus = wie --akzent. */
-  --akzent-text: var(--akzent);
+     Dunkelmodus HELLER werden muss). Hellmodus = Link-Tuerkis: 5,6 : 1 auf
+     Weiss und 5 : 1 auf der hellen Toenung (--akzent wuerde dort 4,2 : 1). */
+  --akzent-text: var(--marke-tuerkis-link);
   /* App-eigene Feintoene (aus dem Tuerkis abgeleitet) */
   --akzent-bg2: #ddf2ee;
   --akzent-bg3: #def3ef;
@@ -259,7 +260,7 @@
     --text-2: #c6d4da;
     --text-muted: #9fb1ba;
     --text-muted2: #93a6af;
-    --text-leise: #7e929c;
+    --text-leise: #90a3ad;   /* 4.5:1 auch auf flaeche-3 */
     --grau-5: #6a7d87;
     --grau-4: #5c6f79;
     --grau-3: #4e626c;
@@ -276,7 +277,7 @@
     --akzent-d: #0e9a8b;
     --akzent-d2: #0b8175;
     --akzent-d3: #45ddcd; /* nur Schrift auf --akzent-bg/-bg2 (Status-Etiketten) */
-    --akzent-d4: #0e9a8b;
+    --akzent-d4: #14b7a8;    /* Chip-Schrift auf akzent-bg: 5:1 */
     --link: #2dcfbe;
     --link-2: #45ddcd;
     --link-3: #3dd6c6;
@@ -362,5 +363,19 @@
     --schatten-schwach: rgba(0, 0, 0, 0.25);
     --erfolg-glow: rgba(46, 184, 127, 0.3);
     --warnung-glow: rgba(255, 171, 0, 0.22);
+  }
+}
+
+/* Wer im Betriebssystem „Animationen reduzieren" eingestellt hat
+   (Windows: Einstellungen › Barrierefreiheit › Visuelle Effekte), bekommt
+   keine Übergänge und Animationen – Zustände wechseln sofort. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -344,7 +344,7 @@
     border-color: var(--akzent);
   }
   .dok-knopf:disabled {
-    color: var(--grau-4);
+    color: var(--text-leise);
     cursor: default;
   }
   .entfernen {

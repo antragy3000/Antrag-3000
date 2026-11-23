@@ -555,8 +555,7 @@
     font-style: normal;
   }
   .feld input,
-  .feld select,
-  .feld textarea {
+  .feld select {
     padding: 8px 10px;
     border: 2px solid var(--rand);
     border-radius: 8px;
@@ -566,8 +565,7 @@
     background: var(--weiss);
   }
   .feld input:focus,
-  .feld select:focus,
-  .feld textarea:focus {
+  .feld select:focus {
     outline: none;
     border-color: var(--akzent);
   }

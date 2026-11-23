@@ -483,7 +483,7 @@
     color: var(--text); background: var(--weiss); border: 2px solid var(--rand); border-radius: 8px; cursor: pointer;
   }
   button.zweit:hover:not(:disabled) { border-color: var(--akzent); }
-  button.zweit:disabled { color: var(--grau-4); border-color: var(--flaeche-3); cursor: default; }
+  button.zweit:disabled { color: var(--text-leise); border-color: var(--flaeche-3); cursor: default; }
   button.zweit.schmal { padding: 6px 11px; font-size: 0.82rem; }
   button.leise { background: none; border: none; color: var(--text-muted); font-size: 0.84rem; cursor: pointer; padding: 4px 6px; font-family: inherit; }
   button.leise:hover { color: var(--text); text-decoration: underline; }

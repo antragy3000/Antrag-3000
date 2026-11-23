@@ -12,18 +12,15 @@
 //      <label for=…>, ein umschließendes <label> oder aria-label.
 //      Ein Platzhalter allein zählt NICHT (er verschwindet beim Tippen).
 //   3. Knöpfe, die nur ein Symbol zeigen (✕ ▲ ▼ …), haben ein aria-label.
-//   4. Blasse Grautöne (--text-leise, --grau-3/4/5) als Schriftfarbe sind
-//      zu kontrastarm. Altbestand ist erlaubt, aber es darf nicht MEHR
-//      werden (Höchststand unten). Sinkt die Zahl, Höchststand nachziehen.
+//   4. Die Grautöne für Linien und Flächen (--grau-3/4/5) sind als
+//      Schriftfarbe zu blass (unter 2 : 1). Für leise Schrift gibt es
+//      --text-leise (4,5 : 1, siehe design/tokens.css).
 //
 // Ausführen:  npm run barrierefrei   (oder: node tools/barrierefrei-test.mjs)
 // ============================================================
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-
-// Altbestand blasser Schrift (Stand 24.11.2026). Nur senken, nie erhöhen.
-const BLASS_HOECHSTSTAND = 65;
 
 // ---- Hilfen ------------------------------------------------------------
 
@@ -130,9 +127,12 @@ export function pruefeDatei(quelltext) {
   return funde;
 }
 
-/** Anzahl blasser Grautöne als Schriftfarbe (nicht Hintergrund/Rahmen). */
+/** Zeilen, in denen ein Linien-Grauton als Schriftfarbe dient (nicht Hintergrund/Rahmen). */
 export const blasseSchrift = (quelltext) =>
-  (quelltext.match(/(^|[^-\w])color\s*:\s*var\(--(text-leise|grau-[345])\)/gm) ?? []).length;
+  quelltext
+    .split(/\r?\n/)
+    .map((z, i) => (/(^|[^-\w])color\s*:\s*var\(--grau-[345]\)/.test(z) ? i + 1 : 0))
+    .filter(Boolean);
 
 // ---- Ablauf ------------------------------------------------------------
 
@@ -160,7 +160,8 @@ pruefe(fund('<select aria-label="Stand"><option>a</option></select>') === 0, "Au
 pruefe(fund('<button title="Entfernen" onclick={() => weg()}>✕</button>') === 1, "Symbol-Knopf nur mit title erkannt");
 pruefe(fund('<button aria-label="Entfernen">✕</button>') === 0, "Symbol-Knopf mit aria-label ok");
 pruefe(fund("<button>+ Frist</button>") === 0, "Knopf mit Text ok");
-pruefe(blasseSchrift(".a { color: var(--text-leise); background-color: var(--grau-3); }") === 1, "blasse Schrift gezählt, Hintergrund nicht");
+pruefe(blasseSchrift(".a { color: var(--grau-4); }").length === 1, "Linien-Grau als Schrift erkannt");
+pruefe(blasseSchrift(".a { color: var(--text-leise); background-color: var(--grau-3); border-color: var(--grau-4); }").length === 0, "leise Schrift, Hintergrund und Rahmen ok");
 
 const dateien = [];
 (function lauf(d) {
@@ -172,22 +173,16 @@ const dateien = [];
 })("src");
 
 console.log("\nAlle Svelte-Dateien unter src/:");
-let blass = 0;
 for (const p of dateien) {
   const text = readFileSync(p, "utf8");
-  blass += blasseSchrift(text);
-  if (!p.endsWith(".svelte")) continue;
-  const funde = pruefeDatei(text);
+  const funde = [
+    ...(p.endsWith(".svelte") ? pruefeDatei(text) : []),
+    ...blasseSchrift(text).map((z) => `${z}: Linien-Grau (--grau-3/4/5) als Schriftfarbe – bitte --text-leise`),
+  ];
+  if (!p.endsWith(".svelte") && funde.length === 0) continue;
   pruefe(funde.length === 0, p.replace(/\\/g, "/"));
   for (const f of funde) console.error(`         Zeile ${f}`);
 }
-
-console.log("\nBlasse Grautöne als Schriftfarbe (Kontrast unter 4,5 : 1):");
-pruefe(blass <= BLASS_HOECHSTSTAND, `${blass} Stellen, Höchststand ${BLASS_HOECHSTSTAND}`);
-if (blass > BLASS_HOECHSTSTAND)
-  console.error("         Neue Schrift bitte mit --text-2 oder --text statt --text-leise/--grau-3/4/5.");
-else if (blass < BLASS_HOECHSTSTAND)
-  console.log(`         Weniger als vorher – bitte BLASS_HOECHSTSTAND in diesem Test auf ${blass} senken.`);
 
 console.log(fehler ? `\n${fehler} Fehler.` : "\nAlles barrierefrei nach den Regeln aus CLAUDE.md.");
 process.exit(fehler ? 1 : 0);
