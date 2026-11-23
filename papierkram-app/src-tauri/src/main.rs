@@ -31,6 +31,9 @@ fn main() {
             tresor::tresor_speichern,
             tresor::tresor_sperren,
             tresor::tresor_liste,
+            // Prueft beim Anlegen einer weiteren Buchhaltung mit "demselben
+            // Passwort", dass man sich nicht vertippt hat.
+            tresor::tresor_passwort_pruefen,
         ])
         .run(tauri::generate_context!())
         .expect("Papierkram 3000 konnte nicht gestartet werden");

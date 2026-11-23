@@ -1,0 +1,35 @@
+<script>
+  // Fenster "Weitere Buchhaltung öffnen": für Buchhaltungen mit eigenem
+  // Passwort. Die schon offenen bleiben dabei offen.
+  import * as tresor from "./tresor.js";
+
+  let { anzahl, fertig, abbrechen } = $props();
+  let pw = $state("");
+  let fehler = $state("");
+  let arbeitet = $state(false);
+
+  async function oeffnen(e) {
+    e.preventDefault();
+    fehler = ""; arbeitet = true;
+    // fertig() meldet, ob wirklich eine noch verschlossene dazukam.
+    try {
+      if (!fertig(await tresor.entsperren(pw)))
+        fehler = "Mit diesem Passwort ist keine weitere Buchhaltung verschlossen.";
+    }
+    catch (e) { fehler = String(e); }
+    finally { pw = ""; arbeitet = false; }
+  }
+</script>
+
+<div class="schleier" role="presentation" onclick={(e) => e.target === e.currentTarget && abbrechen()}>
+  <form class="fenster" onsubmit={oeffnen}>
+    <h2>Weitere Buchhaltung öffnen</h2>
+    <p class="leise">{anzahl === 1 ? "Eine Buchhaltung ist" : `${anzahl} Buchhaltungen sind`} noch verschlossen, weil sie ein eigenes Passwort {anzahl === 1 ? "hat" : "haben"}. Gib das Passwort ein – die offenen bleiben offen.</p>
+    <div class="feld"><label for="go-pw">Passwort</label><input id="go-pw" type="password" bind:value={pw} /></div>
+    {#if fehler}<div class="fehler">{fehler}</div>{/if}
+    <div class="knoepfe">
+      <button type="button" class="knopf-2" onclick={abbrechen}>Abbrechen</button>
+      <button class="knopf" disabled={arbeitet}>{arbeitet ? "Bitte warten …" : "Öffnen"}</button>
+    </div>
+  </form>
+</div>

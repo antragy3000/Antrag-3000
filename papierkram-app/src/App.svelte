@@ -1,40 +1,104 @@
 <script>
   import * as tresor from "./lib/tresor.js";
+  import { pruefen, kurzbeschreibung } from "./lib/buchhaltung.js";
+  import { version as appVersion } from "../package.json";
+  import RechtsformWahl from "./lib/RechtsformWahl.svelte";
+  import NeueBuchhaltung from "./lib/NeueBuchhaltung.svelte";
+  import GesperrteOeffnen from "./lib/GesperrteOeffnen.svelte";
+  import Einstellungen from "./lib/Einstellungen.svelte";
 
-  // Ablauf: laden -> einrichten (kein Tresor) | sperre (Tresor da) -> offen
+  // Ablauf: laden -> einrichten (noch keine Buchhaltung) | sperre -> offen
   let phase = $state("laden");
   let fehler = $state("");
   let arbeitet = $state(false);
   let name = $state("");
+  let rechtsform = $state("person");
   let pw = $state("");
   let pw2 = $state("");
-  let buchhaltungen = $state([]);
-  let aktiv = $state(null);
+
+  let offen = $state([]); // [{id, daten}] – alle gerade entsperrten Buchhaltungen
+  let alleIds = $state([]); // auch die gesperrten (nur IDs, keine Inhalte)
+  let aktivId = $state(null);
+  let seite = $state("uebersicht");
+  let dialog = $state(null); // null | "neu" | "oeffnen"
+  let menueOffen = $state(false);
+
+  let aktiv = $derived(offen.find((o) => o.id === aktivId) ?? offen[0] ?? null);
+  let andere = $derived(offen.filter((o) => o.id !== aktiv?.id).sort((a, b) => a.daten.name.localeCompare(b.daten.name, "de")));
+  let gesperrt = $derived(alleIds.filter((id) => !offen.some((o) => o.id === id)).length);
+  let offenePunkte = $derived(aktiv ? pruefen(aktiv.daten).fehlt : []);
+
+  // Zuletzt benutzte Buchhaltung merken (nur die zufällige ID, kein Inhalt).
+  const MERK = "papierkram.zuletzt";
+  function zuletzt() { try { return localStorage.getItem(MERK); } catch { return null; } }
+  function waehlen(id) {
+    aktivId = id; menueOffen = false; seite = "uebersicht";
+    try { localStorage.setItem(MERK, id); } catch {}
+  }
 
   tresor.status()
     .then((s) => (phase = s === "fehlt" ? "einrichten" : "sperre"))
     .catch((e) => { fehler = String(e); phase = "sperre"; });
 
+  /** Neu geöffnete Buchhaltungen zu den offenen dazunehmen (ohne Doppelte). */
+  function dazunehmen(liste) {
+    offen = [...offen.filter((o) => !liste.some((n) => n.id === o.id)), ...liste];
+  }
+  async function idsLaden() { try { alleIds = await tresor.liste(); } catch { alleIds = offen.map((o) => o.id); } }
+
   async function los(fn) {
     fehler = ""; arbeitet = true;
     try {
-      buchhaltungen = await fn();
-      aktiv = buchhaltungen[0] ?? null;
-      pw = pw2 = "";
+      const liste = await fn();
+      dazunehmen(liste);
+      const merk = zuletzt();
+      aktivId = liste.some((o) => o.id === merk) ? merk : liste[0]?.id;
+      await idsLaden();
       phase = "offen";
-    } catch (e) { fehler = String(e); } finally { arbeitet = false; }
+    } catch (e) { fehler = String(e); } finally { pw = pw2 = ""; arbeitet = false; }
   }
   function einrichten(e) {
     e.preventDefault();
     if (!name.trim()) return (fehler = "Bitte gib der Buchhaltung einen Namen.");
     if (pw !== pw2) return (fehler = "Die beiden Passwörter sind nicht gleich.");
-    los(() => tresor.erstellen(pw, name));
+    los(async () => [await tresor.erstellen(pw, { name, rechtsform }, appVersion)]);
   }
   function entsperren(e) { e.preventDefault(); los(() => tresor.entsperren(pw)); }
-  async function sperren() { await tresor.sperren(); buchhaltungen = []; aktiv = null; phase = "sperre"; }
+  async function sperren() {
+    await tresor.sperren();
+    offen = []; aktivId = null; dialog = null; menueOffen = false; seite = "uebersicht";
+    phase = "sperre";
+  }
 
-  const NAV = ["Übersicht", "Buchungen", "Bank", "Rechnungen", "Projekte & Förderungen", "Übergaben", "Umsatzsteuer", "Auswertungen", "KSK", "Archiv"];
+  async function neuAngelegt(bh) {
+    dazunehmen([bh]); dialog = null; await idsLaden(); waehlen(bh.id);
+  }
+  function geoeffnet(liste) {
+    const neu = liste.filter((n) => !offen.some((o) => o.id === n.id));
+    if (!neu.length) return false;
+    dazunehmen(liste); dialog = null; waehlen(neu[0].id);
+    return true;
+  }
+  async function speichern(daten) {
+    await tresor.speichern(aktiv.id, daten);
+    offen = offen.map((o) => (o.id === aktiv.id ? { id: o.id, daten } : o));
+  }
+
+  function taste(e) {
+    if (e.key !== "Escape") return;
+    if (dialog) dialog = null; else menueOffen = false;
+  }
+
+  // Bereiche der Seitenleiste. Was noch nicht gebaut ist, bleibt grau.
+  const NAV = [
+    { id: "uebersicht", titel: "Übersicht", da: true },
+    { titel: "Buchungen" }, { titel: "Bank" }, { titel: "Rechnungen" },
+    { titel: "Projekte & Förderungen" }, { titel: "Übergaben" }, { titel: "Umsatzsteuer" },
+    { titel: "Auswertungen" }, { titel: "KSK" }, { titel: "Archiv" },
+  ];
 </script>
+
+<svelte:window onkeydown={taste} />
 
 {#if phase === "laden"}
   <div class="mitte">Einen Moment …</div>
@@ -46,6 +110,8 @@
         <h1>Willkommen!</h1>
         <div class="hinweis">Deine Buchhaltung wird mit deinem Passwort verschlüsselt und bleibt auf diesem Computer. <b>Vergisst du das Passwort, kann sie niemand wiederherstellen.</b> Deine Sicherung ist später das Archiv (ohne Passwort lesbar).</div>
         <div class="feld"><label for="n">Name der Buchhaltung</label><input id="n" bind:value={name} placeholder="z. B. Meine Selbständigkeit" /></div>
+        <div class="feld"><span class="titel">Wer bucht hier?</span></div>
+        <RechtsformWahl bind:wert={rechtsform} />
         <div class="feld"><label for="p1">Passwort (mind. 8 Zeichen)</label><input id="p1" type="password" bind:value={pw} /></div>
         <div class="feld"><label for="p2">Passwort wiederholen</label><input id="p2" type="password" bind:value={pw2} /></div>
       {:else}
@@ -58,31 +124,102 @@
   </div>
 {:else}
   <div class="rahmen">
-    <aside class="seite">
+    <aside class="leiste">
       <div class="logo"><span class="marke">P</span><div>Papierkram 3000<small>Buchhaltung</small></div></div>
-      <div class="umschalter"><div class="art">Buchhaltung</div><b>{aktiv?.daten.name}</b></div>
-      <nav>{#each NAV as n, i}<span class:an={i === 0}>{n}</span>{/each}</nav>
-      <button class="sperr" onclick={sperren}>🔒 Sperren</button>
+
+      <div class="umschalter-box">
+        <button class="umschalter" aria-expanded={menueOffen} onclick={() => (menueOffen = !menueOffen)}>
+          <span class="art">Buchhaltung</span>
+          <b>{aktiv?.daten.name}</b>
+          <small>{kurzbeschreibung(aktiv.daten)}</small>
+          <span class="pfeil">{menueOffen ? "▴" : "▾"}</span>
+        </button>
+        {#if menueOffen}
+          <div class="menue">
+            {#each andere as o}
+              <button onclick={() => waehlen(o.id)}><b>{o.daten.name}</b><small>{kurzbeschreibung(o.daten)}</small></button>
+            {/each}
+            {#if gesperrt > 0}
+              <button onclick={() => { menueOffen = false; dialog = "oeffnen"; }}>🔒 {gesperrt === 1 ? "1 weitere öffnen …" : `${gesperrt} weitere öffnen …`}</button>
+            {/if}
+            <button class="plus" onclick={() => { menueOffen = false; dialog = "neu"; }}>+ Neue Buchhaltung</button>
+          </div>
+        {/if}
+      </div>
+
+      <nav>
+        {#each NAV as n}
+          {#if n.da}<button class:an={seite === n.id} onclick={() => (seite = n.id)}>{n.titel}</button>
+          {:else}<span title="Kommt in einer späteren Etappe">{n.titel}</span>{/if}
+        {/each}
+      </nav>
+      <div class="unten">
+        <button class="nav-knopf" class:an={seite === "einstellungen"} onclick={() => (seite = "einstellungen")}>⚙ Einstellungen</button>
+        <button class="sperr" onclick={sperren}>🔒 Sperren</button>
+      </div>
     </aside>
-    <main><h1>Übersicht</h1><p class="leise">Hier entsteht in den nächsten Etappen deine Buchhaltung. (Etappe P0: Grundgerüst)</p></main>
+
+    <main>
+      {#if seite === "einstellungen"}
+        {#key aktiv.id}<Einstellungen bh={aktiv.daten} {appVersion} {speichern} />{/key}
+      {:else}
+        <h1>Übersicht</h1>
+        <p class="leise">{aktiv.daten.name} · {kurzbeschreibung(aktiv.daten)}</p>
+        <section class="aufgaben">
+          <h2>Was ist zu tun?</h2>
+          {#if offenePunkte.length}
+            {#each offenePunkte as punkt}
+              <div class="aufgabe">
+                <span>{punkt} fehlt noch</span>
+                <button class="knopf-2" onclick={() => (seite = "einstellungen")}>Ergänzen</button>
+              </div>
+            {/each}
+            <p class="leise klein">Diese Angaben brauchst du für Rechnungen und das Finanzamt. Du kannst sie jederzeit nachtragen.</p>
+          {:else}
+            <p>✓ Alles erledigt. Buchungen kommen in der nächsten Etappe.</p>
+          {/if}
+        </section>
+      {/if}
+    </main>
   </div>
+
+  {#if dialog === "neu"}
+    <NeueBuchhaltung {aktiv} {appVersion} fertig={neuAngelegt} abbrechen={() => (dialog = null)} />
+  {:else if dialog === "oeffnen"}
+    <GesperrteOeffnen anzahl={gesperrt} fertig={geoeffnet} abbrechen={() => (dialog = null)} />
+  {/if}
 {/if}
 
 <style>
   .mitte{min-height:100vh;display:grid;place-items:center;padding:20px}
-  .karte{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);padding:24px;width:100%;max-width:420px;box-shadow:var(--schatten-2)}
+  .karte{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);padding:24px;width:100%;max-width:460px;box-shadow:var(--schatten-2)}
   h1{font-size:var(--fs-xl);margin:6px 0 14px}
   .logo{display:flex;align-items:center;gap:8px;font-weight:700}
   .logo small{display:block;font-weight:400;color:var(--n-muted);font-size:var(--fs-xs)}
   .marke{width:28px;height:28px;border-radius:7px;background:var(--marke-violett);color:#fff;display:grid;place-items:center}
   .rahmen{display:flex;min-height:100vh}
-  .seite{width:236px;background:#fff;border-right:1px solid var(--n-rand);padding:12px 10px;display:flex;flex-direction:column;gap:12px}
-  .umschalter{background:var(--marke-violett-tint);border:1px solid var(--n-rand);border-radius:var(--radius);padding:8px 10px}
-  .umschalter .art{font-size:var(--fs-xs);color:var(--marke-violett-dunkel);text-transform:uppercase;font-weight:600}
+  .leiste{width:236px;flex:none;position:sticky;top:0;height:100vh;overflow-y:auto;background:#fff;border-right:1px solid var(--n-rand);padding:12px 10px;display:flex;flex-direction:column;gap:12px}
+  .umschalter-box{position:relative}
+  .umschalter{position:relative;display:block;width:100%;text-align:left;background:var(--marke-violett-tint);border:1px solid var(--n-rand);border-radius:var(--radius);padding:8px 26px 8px 10px;font:inherit;color:var(--n-text);cursor:pointer}
+  .umschalter .art{display:block;font-size:var(--fs-xs);color:var(--marke-violett-dunkel);text-transform:uppercase;font-weight:600}
+  .umschalter b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .umschalter small,.menue small{display:block;color:var(--n-muted);font-size:var(--fs-xs)}
+  .pfeil{position:absolute;right:9px;top:50%;transform:translateY(-50%);color:var(--marke-violett-dunkel)}
+  .menue{position:absolute;left:0;right:0;top:calc(100% + 4px);background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius);box-shadow:var(--schatten-2);padding:4px;z-index:5}
+  .menue button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:var(--radius);padding:8px 10px;font:inherit;color:var(--n-text);cursor:pointer}
+  .menue button:hover{background:var(--n-flaeche-2)}
+  .menue .plus{color:var(--marke-violett-dunkel);font-weight:600;border-top:1px solid var(--n-rand);border-radius:0 0 var(--radius) var(--radius)}
   nav{display:flex;flex-direction:column;gap:2px}
-  nav span{padding:8px 10px;border-radius:var(--radius);color:var(--n-leise)}
-  nav span.an{background:var(--marke-violett-tint);color:var(--marke-violett-dunkel);font-weight:600}
-  .sperr{margin-top:auto;background:none;border:1px solid var(--n-rand);border-radius:var(--radius);padding:8px;cursor:pointer;font:inherit;color:var(--n-text-2)}
-  main{flex:1;padding:24px 28px}
-  .leise{color:var(--n-muted)}
+  nav span,nav button,.nav-knopf{display:block;text-align:left;padding:8px 10px;border-radius:var(--radius);color:var(--n-leise);background:none;border:0;font:inherit}
+  nav button,.nav-knopf{color:var(--n-text-2);cursor:pointer}
+  nav button:hover,.nav-knopf:hover{background:var(--n-flaeche-2)}
+  nav button.an,.nav-knopf.an{background:var(--marke-violett-tint);color:var(--marke-violett-dunkel);font-weight:600}
+  .unten{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+  .sperr{background:none;border:1px solid var(--n-rand);border-radius:var(--radius);padding:8px;cursor:pointer;font:inherit;color:var(--n-text-2)}
+  main{flex:1;padding:24px 28px;min-width:0}
+  .aufgaben{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);padding:16px 18px;max-width:680px}
+  .aufgaben h2{font-size:var(--fs-lg);margin:0 0 10px}
+  .aufgabe{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--n-rand)}
+  .aufgabe .knopf-2{padding:5px 12px}
+  .klein{font-size:var(--fs-sm)}
 </style>
