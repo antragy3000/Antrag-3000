@@ -217,8 +217,8 @@
 
   {#if interneOffen}
     <form class="interne-form" onsubmit={interneSpeichern}>
-      <input type="date" bind:value={neuDatum} />
-      <input type="text" placeholder="Titel (z. B. Teamabgabe Entwurf)" bind:value={neuTitel} />
+      <input type="date" bind:value={neuDatum} aria-label="Datum der internen Frist" />
+      <input type="text" placeholder="Titel (z. B. Teamabgabe Entwurf)" aria-label="Titel der internen Frist" bind:value={neuTitel} />
       <button type="submit" class="primaer" disabled={!neuDatum}>Hinzufügen</button>
       <button type="button" class="leise" onclick={() => (interneOffen = false)}>Abbrechen</button>
     </form>
@@ -312,7 +312,7 @@
             </div>
             <div class="countdown farbe-{dringlichkeit(t.tage)}">{countdownText(t.tage)}</div>
             {#if interneEntfernen}
-              <button class="entfernen" title="Interne Frist entfernen" onclick={() => interneEntfernen(t.id)}>✕</button>
+              <button class="entfernen" title="Interne Frist entfernen" aria-label="Interne Frist entfernen" onclick={() => interneEntfernen(t.id)}>✕</button>
             {/if}
           </div>
         {/if}
@@ -395,7 +395,7 @@
               <p class="meta">vor {Math.abs(t.tage)} Tagen</p>
             </div>
             {#if interneEntfernen}
-              <button class="entfernen" title="Interne Frist entfernen" onclick={() => interneEntfernen(t.id)}>✕</button>
+              <button class="entfernen" title="Interne Frist entfernen" aria-label="Interne Frist entfernen" onclick={() => interneEntfernen(t.id)}>✕</button>
             {/if}
           </div>
         {/if}

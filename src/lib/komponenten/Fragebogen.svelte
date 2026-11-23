@@ -167,6 +167,7 @@
         <div class="ort-felder">
           <label for="ort-region">Bundesland / Kanton <span class="opt">(optional)</span></label>
           <SuchAuswahl
+            id="ort-region"
             platzhalter="z. B. Bayern, Zürich, Tirol …"
             label={regionName(antworten[frage.key], antworten[frage.regionKey])}
             suche={(t) =>
@@ -175,6 +176,7 @@
           />
           <label for="ort-stadt">Stadt <span class="opt">(optional)</span></label>
           <SuchAuswahl
+            id="ort-stadt"
             platzhalter="Stadt suchen …"
             label={antworten[frage.stadtKey] ?? ""}
             suche={(t) =>

@@ -202,7 +202,14 @@ export function alsDialog(node, optionen = {}) {
       // Fokus zurück zum Auslöser – oder zum Menü-Knopf, wenn der Auslöser
       // mit seinem Menü verschwunden ist.
       const ziel = vorher?.isConnected ? vorher : ersatz?.isConnected ? ersatz : null;
-      if (ziel && typeof ziel.focus === "function") ziel.focus({ preventScroll: true });
+      if (!ziel || typeof ziel.focus !== "function") return;
+      // Als „zuletzt benutzt" merken, auch wenn der Fokus gerade nicht
+      // ankommt (z. B. Knopf kurz gesperrt): Öffnet der Knopf im Fenster
+      // gleich ein Folgefenster („Trotzdem erstellen" → Vorschau), kehrt der
+      // Fokus nach dessen Schließen hierher zurück statt ins Leere.
+      zuletzt = ziel;
+      zuletztMenueKnopf = null;
+      ziel.focus({ preventScroll: true });
     },
   };
 }

@@ -253,7 +253,7 @@
               {#if perMail && !m.gesendet}
                 <button class="zweit klein-knopf" onclick={() => altePerMail(m)} title="Diese Meldung per E-Mail melden">✉ Per Mail</button>
               {/if}
-              <button class="loeschen" onclick={() => meldungEntfernen(m.id)} title="Meldung entfernen">✕</button>
+              <button class="loeschen" onclick={() => meldungEntfernen(m.id)} title="Meldung entfernen" aria-label="Meldung entfernen">✕</button>
             </div>
           {/each}
         </div>

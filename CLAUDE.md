@@ -42,6 +42,20 @@ nutzbare internationale Förderungen).
 - Nach jedem funktionierenden Zwischenstand: Git-Commit vorschlagen.
 - Keine zusätzlichen Abhängigkeiten ohne kurze Begründung einführen.
 
+## Barrierefreiheit (gilt für jede neue Oberfläche)
+Die App muss auch mit Tastatur und Vorleseprogramm (Screenreader) bedienbar
+sein. `npm run barrierefrei` prüft die Punkte 1–4 automatisch.
+1. Jedes Dialog-Fenster nutzt `use:alsDialog` (src/lib/dialog.js) auf dem
+   Fenster-Element im Schleier – nie eigenes Escape/Fokus/Schleier-Klick.
+2. Jedes Eingabefeld hat eine Beschriftung: sichtbares `<label for=…>`,
+   umschließendes `<label>` oder `aria-label`. Platzhalter allein reicht nicht.
+3. Knöpfe nur mit Symbol (✕ ▲ ▼ …) bekommen ein `aria-label` (`title` allein
+   reicht nicht).
+4. Schrift mit mindestens 4,5 : 1 Kontrast: für Text `--text` oder `--text-2`,
+   nie `--text-leise` oder `--grau-3/4/5` (die sind für Linien/Flächen).
+5. `svelte-check` darf keine neuen Barrierefreiheits-Warnungen (a11y_…)
+   bekommen.
+
 ## Ordnerstruktur der Nutzdaten (vom Programm verwaltet)
 [Programmordner]/[Organisation]/[Projektname]/[Förderungsname]/
 - Pro Projekt: maschinenlesbare Antworten-Datei (Quelle der Wahrheit,

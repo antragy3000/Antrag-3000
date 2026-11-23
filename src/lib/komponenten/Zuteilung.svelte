@@ -302,6 +302,7 @@
                 <input
                   type="text"
                   inputmode="decimal"
+                  aria-label="Zugeordneter Betrag in Euro"
                   value={zuordnungBetrag(b, ausgewaehltId)}
                   onchange={(e) => setzeZuordnung(b, ausgewaehltId, e.currentTarget.value, e.currentTarget)}
                 />

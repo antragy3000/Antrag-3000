@@ -3854,6 +3854,7 @@
         <input
           type="text"
           class="gruppe-neu-feld"
+          aria-label="Neue Projektgruppe anlegen"
           bind:value={neueGruppeName}
           placeholder="… oder neue Projektgruppe anlegen"
         />

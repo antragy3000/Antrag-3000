@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Abrechnungs-Modus, Phase A4a: Geldquellen verwalten (Förderer +
   // Eigenmittel/Einnahmen) mit ihrem Soll-Betrag. Tresor-Inhalt.
   import { fade } from "svelte/transition";
@@ -283,7 +284,7 @@
 
 {#if formOffen && form}
   <div class="overlay" transition:fade={{ duration: 120 }}>
-    <div class="dialog">
+    <div class="dialog" use:alsDialog={{ schliessen: beschaeftigt ? null : abbrechen }}>
       <h2>{bearbeiteId ? "Geldquelle bearbeiten" : "Neue Geldquelle"}</h2>
       <div class="gitter">
         <label class="feld breit">

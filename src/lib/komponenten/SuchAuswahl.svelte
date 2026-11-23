@@ -8,6 +8,7 @@
     suche,                 // (text) => [{ wert, label }]
     onwaehlen,             // ({wert,label} | null) => void
     deaktiviert = false,
+    id = undefined,        // passt zu <label for=…> beim Aufrufer
   } = $props();
 
   let eingabe = $state(label ?? "");
@@ -36,6 +37,8 @@
 <div class="combo" class:aus={deaktiviert}>
   <div class="feldzeile">
     <input
+      {id}
+      aria-label={id ? undefined : platzhalter}
       type="text"
       placeholder={platzhalter}
       bind:value={eingabe}

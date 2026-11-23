@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Die bearbeitbaren Teile eines Antrags (eine Förderoption): Abdeckung,
   // Kontakt, Fristen, Unterlagen-Checkliste und Einreichen. Die Antrags-Seite
   // setzt jeden Teil einzeln an seine Stelle (Prop `teil`); der Status steht
@@ -335,10 +336,11 @@
       <span class="off-frist">
         <input
           type="date"
+          aria-label="Offizielle Einreichfrist"
           value={d}
           onchange={(e) => offFristAendern(i, e.currentTarget.value)}
         />
-        <button class="entfernen" title="Frist entfernen" onclick={() => offFristEntfernen(i)}>✕</button>
+        <button class="entfernen" title="Frist entfernen" aria-label="Frist entfernen" onclick={() => offFristEntfernen(i)}>✕</button>
       </span>
     {/each}
     <button type="button" class="off-add" onclick={offFristNeuSlot}>+ Frist</button>
@@ -357,13 +359,13 @@
         <span class="frist-datum">
           📅 {fristAnzeige(f.datum)}{#if f.titel}{" "}– {f.titel}{/if}
         </span>
-        <button class="entfernen" title="Frist entfernen" onclick={() => fristEntfernen(i)}>✕</button>
+        <button class="entfernen" title="Frist entfernen" aria-label="Frist entfernen" onclick={() => fristEntfernen(i)}>✕</button>
       </li>
     {/each}
   </ul>
   <form class="hinzufuegen eigene-frist" onsubmit={fristHinzufuegen}>
-    <input type="date" bind:value={neueFrist} />
-    <input type="text" placeholder="Bezeichnung (z. B. Teamabgabe)" bind:value={neuerFristTitel} />
+    <input type="date" bind:value={neueFrist} aria-label="Datum der eigenen Frist" />
+    <input type="text" placeholder="Bezeichnung (z. B. Teamabgabe)" aria-label="Bezeichnung der Frist" bind:value={neuerFristTitel} />
     <button type="submit" disabled={!neueFrist}>+ Frist</button>
   </form>
   {/if}
@@ -381,7 +383,7 @@
             {punkt.text}
           </span>
           <div class="punkt-status">
-            <select bind:value={punkt.status} onchange={aendern}>
+            <select bind:value={punkt.status} onchange={aendern} aria-label="Stand dieser Unterlage">
               {#each CHECK_STATUS as s (s.key)}
                 <option value={s.key}>{s.label}</option>
               {/each}
@@ -391,6 +393,7 @@
                 class="frei"
                 type="text"
                 placeholder="frei beschriften …"
+                aria-label="Eigener Stand"
                 bind:value={punkt.statusFrei}
                 onchange={aendern}
               />
@@ -403,7 +406,7 @@
                 <button class="datei-knopf" disabled={laedtIdx === i} onclick={() => dateiHochladen(i)}>
                   {laedtIdx === i ? "lädt …" : "ersetzen"}
                 </button>
-                <button class="datei-entfernen" title="Verknüpfung entfernen" onclick={() => dateiEntfernen(i)}>✕</button>
+                <button class="datei-entfernen" title="Verknüpfung entfernen" aria-label="Verknüpfung entfernen" onclick={() => dateiEntfernen(i)}>✕</button>
               {:else}
                 <button class="datei-knopf hochladen" disabled={laedtIdx === i} onclick={() => dateiHochladen(i)}>
                   {laedtIdx === i ? "lädt …" : "⬆ Datei hochladen"}
@@ -412,7 +415,7 @@
             </div>
           {/if}
         </div>
-        <button class="entfernen" title="Punkt entfernen" onclick={() => punktEntfernen(i)}>
+        <button class="entfernen" title="Punkt entfernen" aria-label="Punkt entfernen" onclick={() => punktEntfernen(i)}>
           ✕
         </button>
       </li>
@@ -420,7 +423,7 @@
   </ul>
 
   <form class="hinzufuegen" onsubmit={punktHinzufuegen}>
-    <input type="text" placeholder="Weitere Unterlage …" bind:value={neuerPunkt} />
+    <input type="text" placeholder="Weitere Unterlage …" aria-label="Weitere Unterlage" bind:value={neuerPunkt} />
     <button type="submit" disabled={!neuerPunkt.trim()}>+ Hinzufügen</button>
   </form>
   {/if}
@@ -468,8 +471,8 @@
 </div>
 
 {#if kfpWarnungOffen}
-  <div class="pdf-schleier" onclick={() => (kfpWarnungOffen = false)} role="presentation">
-    <div class="pdf-dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+  <div class="pdf-schleier">
+    <div class="pdf-dialog" use:alsDialog={{ schliessen: () => (kfpWarnungOffen = false) }}>
       <h3>Kostenplan nicht ausgeglichen</h3>
       {#if kfpDifferenz < 0}
         <p>Es fehlen noch <strong>{betragFormat(-kfpDifferenz)}</strong>: Dieser Teil der
@@ -492,8 +495,8 @@
 {/if}
 
 {#if pdfModalOffen}
-  <div class="pdf-schleier" onclick={() => (pdfModalOffen = false)} role="presentation">
-    <div class="pdf-dialog" onclick={(e) => e.stopPropagation()} role="presentation">
+  <div class="pdf-schleier">
+    <div class="pdf-dialog" use:alsDialog={{ schliessen: pdfBeschaeftigt ? null : () => (pdfModalOffen = false) }}>
       <h3>Antrags-PDF – Vorschau</h3>
       <p>
         Die Vorschau wurde in deinem PDF-Programm geöffnet – prüfe sie dort.

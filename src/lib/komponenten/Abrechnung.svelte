@@ -1,4 +1,5 @@
 <script>
+  import { alsDialog } from "$lib/dialog.js";
   // Abrechnungs-Modus, Phase A1: Belege laufend erfassen.
   // Tresor-Inhalt (Betraege, Lieferanten sind sensibel) – bleibt lokal.
   // Kostenstellen-Verknuepfung, Dateien und Foerderer-Zuordnung folgen in
@@ -374,7 +375,7 @@
 
 {#if formOffen && form}
   <div class="overlay" transition:fade={{ duration: 120 }}>
-    <div class="dialog">
+    <div class="dialog" use:alsDialog={{ schliessen: beschaeftigt ? null : abbrechen }}>
       <h2>{bearbeiteId ? "Beleg bearbeiten" : "Neuer Beleg"} <span class="nr">{anzeigeNr(form)}</span></h2>
 
       <div class="gitter">
@@ -409,7 +410,7 @@
         </label>
         <div class="feld breit">
           <span>Kostenstelle <em>(optional)</em></span>
-          <select bind:value={form.kostenstelle}>
+          <select bind:value={form.kostenstelle} aria-label="Kostenstelle">
             <option value={null}>— keine —</option>
             {#each kategorien as kat}
               {#if kat.posten.length}
@@ -443,6 +444,7 @@
               <input
                 type="text"
                 bind:value={neuKsBezeichnung}
+                aria-label="Bezeichnung der neuen Kostenstelle"
                 placeholder="Bezeichnung, z. B. Honorar Regie"
               />
               {#if bausteine.length}

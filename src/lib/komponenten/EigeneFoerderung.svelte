@@ -184,7 +184,7 @@
         {#each dokumente as d, i (d + i)}
           <li>
             <span>{d}</span>
-            <button type="button" class="entfernen" title="Entfernen" onclick={() => dokEntfernen(i)}>✕</button>
+            <button type="button" class="entfernen" title="Entfernen" aria-label="Entfernen" onclick={() => dokEntfernen(i)}>✕</button>
           </li>
         {/each}
       </ul>
@@ -193,6 +193,7 @@
       <input
         type="text"
         placeholder="z. B. Projektbeschreibung"
+        aria-label="Weitere Unterlage"
         bind:value={neuesDok}
         onkeydown={(e) => {
           if (e.key === "Enter") {

@@ -550,9 +550,9 @@
             <span class="nummer">{eintrag.nummer}</span>
             {#if filter === ALLE}
               <span class="verschieben">
-                <button class="pfeil" title="Kategorie nach oben" disabled={ki === 0}
+                <button class="pfeil" title="Kategorie nach oben" aria-label="Kategorie nach oben" disabled={ki === 0}
                   onclick={() => verschieben(kopie.kosten, ki, -1)}>▲</button>
-                <button class="pfeil" title="Kategorie nach unten" disabled={ki === kopie.kosten.length - 1}
+                <button class="pfeil" title="Kategorie nach unten" aria-label="Kategorie nach unten" disabled={ki === kopie.kosten.length - 1}
                   onclick={() => verschieben(kopie.kosten, ki, 1)}>▼</button>
               </span>
             {/if}
@@ -567,7 +567,7 @@
             {#if filter === ALLE}
               <button
                 class="entfernen"
-                title="Kategorie entfernen"
+                title="Kategorie entfernen" aria-label="Kategorie entfernen"
                 onclick={() => kategorieEntfernen("kosten", ki)}
               >
                 ✕
@@ -583,9 +583,9 @@
               <span class="nummer klein">{e.nummer}</span>
               {#if filter === ALLE}
                 <span class="verschieben">
-                  <button class="pfeil" title="Position nach oben" disabled={pi === 0}
+                  <button class="pfeil" title="Position nach oben" aria-label="Position nach oben" disabled={pi === 0}
                     onclick={() => verschieben(kategorie.posten, pi, -1)}>▲</button>
-                  <button class="pfeil" title="Position nach unten" disabled={pi === kategorie.posten.length - 1}
+                  <button class="pfeil" title="Position nach unten" aria-label="Position nach unten" disabled={pi === kategorie.posten.length - 1}
                     onclick={() => verschieben(kategorie.posten, pi, 1)}>▼</button>
                 </span>
               {/if}
@@ -646,7 +646,7 @@
               </div>
               <button
                 class="entfernen"
-                title="Position entfernen"
+                title="Position entfernen" aria-label="Position entfernen"
                 onclick={() => postenEntfernen(kategorie, pi)}
               >
                 ✕
@@ -757,9 +757,9 @@
           <div class="posten">
             <span class="nummer klein">{pi + 1}</span>
             <span class="verschieben">
-              <button class="pfeil" title="nach oben" disabled={pi === 0}
+              <button class="pfeil" title="Geldquelle nach oben" aria-label="Geldquelle nach oben" disabled={pi === 0}
                 onclick={() => verschieben(finanzPosten, pi, -1)}>▲</button>
-              <button class="pfeil" title="nach unten" disabled={pi === finanzPosten.length - 1}
+              <button class="pfeil" title="Geldquelle nach unten" aria-label="Geldquelle nach unten" disabled={pi === finanzPosten.length - 1}
                 onclick={() => verschieben(finanzPosten, pi, 1)}>▼</button>
             </span>
             <select
@@ -801,7 +801,7 @@
             </div>
             <button
               class="entfernen"
-              title="Förderer entfernen"
+              title="Förderer entfernen" aria-label="Förderer entfernen"
               onclick={() => foerdererEntfernen(pi)}
             >
               ✕

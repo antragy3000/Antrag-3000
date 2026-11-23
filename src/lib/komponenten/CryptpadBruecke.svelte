@@ -146,7 +146,7 @@
           <p class="warn">Die Zwischenablage war nicht erreichbar. Klick in das Feld unten,
             dann Strg+A und Strg+C – und in CryptPad Strg+V.</p>
         {/if}
-        <textarea class="ersatz" readonly rows="5" value={ersatzText} onfocus={(e) => e.currentTarget.select()}></textarea>
+        <textarea class="ersatz" readonly rows="5" aria-label="Text zum Kopieren" value={ersatzText} onfocus={(e) => e.currentTarget.select()}></textarea>
         <div class="nochmal"><button class="leise" onclick={nochmalKopieren}>📋 Nochmal kopieren</button>
           {#if nochmalOk}<span class="ok">✓ kopiert</span>{/if}</div>
         <ol>
@@ -184,7 +184,7 @@
         <p>In CryptPad den ganzen Text markieren (<strong>Strg+A</strong>) und kopieren
           (<strong>Strg+C</strong>), dann hier einfügen (<strong>Strg+V</strong>).</p>
         <!-- svelte-ignore a11y_autofocus -->
-        <textarea rows="8" placeholder="=== Projekttitel ===&#10;…" bind:value={eingefuegt} oninput={() => (einleseFehler = "")} autofocus></textarea>
+        <textarea rows="8" aria-label="Text aus CryptPad" placeholder="=== Projekttitel ===&#10;…" bind:value={eingefuegt} oninput={() => (einleseFehler = "")} autofocus></textarea>
         {#if einleseFehler}<p class="fehler">{einleseFehler}</p>{/if}
         <p class="klein">Übernommen werden nur Abschnitte mit den Markern <code>=== … ===</code>.
           Du siehst vorher genau, was sich ändert.</p>

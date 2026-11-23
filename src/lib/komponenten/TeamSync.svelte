@@ -227,6 +227,7 @@
           <input
             type="text"
             placeholder="Name dieses Geräts, z. B. Laptop-Anna"
+            aria-label="Name dieses Geräts"
             bind:value={annehmenName}
             onkeydown={(e) => { if (e.key === 'Enter' && annehmenName.trim()) einladungAnnehmenKlick(); }}
           />
@@ -408,7 +409,7 @@
           <span class="block-titel">Neues Gerät</span>
           <p class="dezent">Optionaler Name, damit du die Einladung zuordnen kannst.</p>
           <div class="reihe">
-            <input type="text" placeholder="z. B. Tablet-Ben" bind:value={einladenName} />
+            <input type="text" placeholder="z. B. Tablet-Ben" aria-label="Name des neuen Geräts" bind:value={einladenName} />
             <button class="zweit" disabled={!enrollUrl.trim() || beschaeftigt} onclick={mitgliedEinladenKlick}>
               {beschaeftigt ? "Erstellt …" : "Einladung erstellen …"}
             </button>
@@ -499,7 +500,7 @@
             jedes Byte, das die App schicken würde (ohne NAS).
           </p>
           <div class="reihe">
-            <input type="text" bind:value={mitschnittUrl} />
+            <input type="text" bind:value={mitschnittUrl} aria-label="Adresse des Mitschnitt-Servers" />
             <button class="zweit" disabled={beschaeftigt} onclick={mitschnittSenden}>
               {beschaeftigt ? "Sendet …" : "An lokalen Mitschnitt senden"}
             </button>
