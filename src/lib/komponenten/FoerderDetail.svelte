@@ -1,14 +1,10 @@
 <script>
-  // Detailansicht einer Förderung: als Überlagerung (Katalog, Matching) oder
-  // – für gemerkte Förderungen mit Antrag – als eigene Seite im Bereich
-  // „Anträge" (`seite`). Der Inhalt ist in beiden Fällen derselbe.
+  // Katalog-Pop-up einer Förderung („Förderungen finden", Matching). Ein
+  // gemerkter Antrag hat stattdessen seine eigene Seite (AntragSeite.svelte).
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { LAENDER, SPARTEN, PROJEKTARTEN, TRAEGERSCHAFT, fristText, anteilText } from "$lib/begriffe";
-  import { regionName } from "$lib/daten/orte.js";
-  import { sichereWebUrl, sichereMailUrl, foerdererKontakt } from "$lib/sicherheit";
-  import AntragBlock from "./AntragBlock.svelte";
-  import Arbeitsdokumente from "./Arbeitsdokumente.svelte";
-  import { differenz, seitenSumme } from "$lib/kfp";
+  import { LAENDER } from "$lib/begriffe";
+  import { sichereWebUrl } from "$lib/sicherheit";
+  import FoerderFakten from "./FoerderFakten.svelte";
 
   let {
     foerderung: f,
@@ -17,36 +13,15 @@
     schliessen,
     gemerkt = null,
     umschalten = null,
-    ordnerOeffnen = null,
-    hochladen = null,
-    pdfVorschau = null,
-    pdfSpeichern = null,
     logoHerunterladen = null,
-    antrag = null,
-    antragAendern = null,
     stand = null,
     geaenderteFelder = [],
-    // Projekt für die Arbeitsdokumente dieses Antrags (nur aus Merkliste/Fristen).
-    projekt = null,
-    teamModus = false,
-    zumKostenplan = null,
-    // Als Seite statt als Überlagerung: oben „← Alle Anträge" statt ✕.
-    seite = false,
   } = $props();
 
-  // Kostenplan-Bilanz für die Warnung vor dem Antrags-PDF (null = kein Plan).
-  let kfpDifferenz = $derived.by(() => {
-    const k = projekt?.kfp;
-    if (!k || (seitenSumme(k.kosten ?? []) === 0 && seitenSumme(k.finanzierung ?? []) === 0)) return null;
-    return differenz(k);
-  });
-
-  function nameVon(id) {
-    const x = alle.find((e) => e.id === id);
-    return x ? `${x.name} (${x.foerdergeber})` : id;
-  }
+  const LAND = /** @type {Record<string, string>} */ (LAENDER);
 
   // Wurde eines der angegebenen Felder durch ein Update geändert?
+  /** @param {string[]} keys */
   function neu(...keys) {
     return keys.some((k) => geaenderteFelder.includes(k));
   }
@@ -56,32 +31,13 @@
   // wird ans Betriebssystem zum Öffnen gegeben (sonst null).
   let webseiteSicher = $derived(sichereWebUrl(f.webseite));
 
-  // Kontaktperson laut Förderer (aus der Förderer-App, über den Katalog) –
-  // ebenfalls Fremddaten, daher gekappt und mit geprüfter E-Mail.
-  let kontakt = $derived(foerdererKontakt(f));
-  function mailAnKontakt() {
-    const mailto = sichereMailUrl(kontakt?.email);
-    if (mailto) openUrl(mailto);
-  }
 </script>
 
-{#if seite}
-  <article class="detail seite" aria-label="Antrag: {f.name}">
-    <button class="zurueck" onclick={schliessen}>← Alle Anträge</button>
-    {@render inhalt()}
-  </article>
-{:else}
-  <div class="schleier" onclick={schliessen} role="presentation">
-    <article class="detail" onclick={(e) => e.stopPropagation()}>
-      {@render inhalt()}
-    </article>
-  </div>
-{/if}
-
-{#snippet inhalt()}
+<div class="schleier" onclick={schliessen} role="presentation">
+  <article class="detail" onclick={(e) => e.stopPropagation()}>
     <header>
       <div>
-        <span class="land land-{f.land}">{LAENDER[f.land] ?? f.land}</span>
+        <span class="land land-{f.land}">{LAND[f.land] ?? f.land}</span>
         {#if neu("land")}<span class="neu-feld">NEU</span>{/if}
         <h3>{f.name}{#if neu("name")}<span class="neu-feld">NEU</span>{/if}</h3>
         {#if f.nichtMehrImKatalog}
@@ -105,107 +61,13 @@
           </div>
         {/if}
       </div>
-      {#if !seite}
-        <button class="schliessen" onclick={schliessen} aria-label="Schließen">✕</button>
-      {/if}
+      <button class="schliessen" onclick={schliessen} aria-label="Schließen">✕</button>
     </header>
 
-    <p>{f.beschreibung}{#if neu("beschreibung")}<span class="neu-feld">NEU</span>{/if}</p>
-
-    <dl>
-      <dt>Förderhöhe</dt>
-      <dd>{f.foerderhoehe_text}{#if neu("foerderhoehe_text")}<span class="neu-feld">NEU</span>{/if}</dd>
-
-      {#if anteilText(f)}
-        <dt>Max. Anteil</dt>
-        <dd>{anteilText(f)}{#if neu("max_anteil_prozent", "anteil_ausnahme")}<span class="neu-feld">NEU</span>{/if}</dd>
-      {/if}
-
-      <dt>Einreichung</dt>
-      <dd>{fristText(f)}{#if neu("fristen", "weiche_kriterien.zeitpunkt")}<span class="neu-feld">NEU</span>{/if}</dd>
-
-      {#if kontakt}
-        <dt>Kontakt laut Förderer</dt>
-        <dd class="kontakt">
-          {#if kontakt.name}<span>{kontakt.name}</span>{/if}
-          {#if kontakt.email}
-            <button class="mail-link" onclick={mailAnKontakt} title="E-Mail schreiben">✉ {kontakt.email}</button>
-          {/if}
-          {#if kontakt.telefon}<span>☎ {kontakt.telefon}</span>{/if}
-          {#if neu("kontakt")}<span class="neu-feld">NEU</span>{/if}
-        </dd>
-      {/if}
-
-      <dt>Wohnsitz-Anforderung</dt>
-      <dd>
-        {f.harte_kriterien.wohnsitz.length
-          ? f.harte_kriterien.wohnsitz.map((l) => LAENDER[l] ?? l).join(", ")
-          : "keine Anforderung"}{#if f.harte_kriterien.wohnsitz_regionen?.length}
-          {" · "}{f.harte_kriterien.wohnsitz_regionen.map((c) => regionName(f.harte_kriterien.wohnsitz[0] ?? f.land, c)).join(", ")}{/if}{#if f.harte_kriterien.wohnsitz_staedte?.length}
-          {" · "}{f.harte_kriterien.wohnsitz_staedte.join(", ")}{/if}{#if neu("harte_kriterien.wohnsitz")}<span class="neu-feld">NEU</span>{/if}
-      </dd>
-
-      <dt>Durchführungsort</dt>
-      <dd>
-        {f.harte_kriterien.durchfuehrungsort.length
-          ? f.harte_kriterien.durchfuehrungsort.map((l) => LAENDER[l] ?? l).join(", ")
-          : "frei"}{#if f.harte_kriterien.durchfuehrungsort_regionen?.length}
-          {" · "}{f.harte_kriterien.durchfuehrungsort_regionen.map((c) => regionName(f.harte_kriterien.durchfuehrungsort[0] ?? f.land, c)).join(", ")}{/if}{#if f.harte_kriterien.durchfuehrungsort_staedte?.length}
-          {" · "}{f.harte_kriterien.durchfuehrungsort_staedte.join(", ")}{/if}{#if neu("harte_kriterien.durchfuehrungsort")}<span class="neu-feld">NEU</span>{/if}
-      </dd>
-
-      <dt>Wer kann beantragen?</dt>
-      <dd>
-        {f.harte_kriterien.traegerschaft.map((t) => TRAEGERSCHAFT[t] ?? t).join(", ")}
-        · studentisch: {f.harte_kriterien.studentisch_erlaubt ? "ja" : "nein"}{#if neu("harte_kriterien.traegerschaft", "harte_kriterien.studentisch_erlaubt")}<span class="neu-feld">NEU</span>{/if}
-      </dd>
-
-      <dt>Sparten</dt>
-      <dd>{f.weiche_kriterien.sparten.map((s) => SPARTEN[s] ?? s).join(", ") || "spartenoffen"}{#if neu("weiche_kriterien.sparten")}<span class="neu-feld">NEU</span>{/if}</dd>
-
-      <dt>Projektarten</dt>
-      <dd>{f.weiche_kriterien.projektarten.map((p) => PROJEKTARTEN[p] ?? p).join(", ")}{#if neu("weiche_kriterien.projektarten")}<span class="neu-feld">NEU</span>{/if}</dd>
-
-      <dt>Budget-Rahmen</dt>
-      <dd>
-        {f.weiche_kriterien.budget_min ?? "—"} – {f.weiche_kriterien.budget_max ?? "—"}
-        {f.weiche_kriterien.waehrung ?? ""}{#if neu("weiche_kriterien.budget_min", "weiche_kriterien.budget_max", "weiche_kriterien.waehrung")}<span class="neu-feld">NEU</span>{/if}
-      </dd>
-
-      {#if f.unvertraeglich_mit.length}
-        <dt class="warn">Unverträglich mit</dt>
-        <dd class="warn">{f.unvertraeglich_mit.map(nameVon).join("; ")}{#if neu("unvertraeglich_mit")}<span class="neu-feld">NEU</span>{/if}</dd>
-      {/if}
-
-      {#if !antrag}
-        <dt>Übliche Unterlagen {#if neu("checkliste_vorschlag")}<span class="neu-feld">NEU</span>{/if}</dt>
-        <dd>
-          <ul>
-            {#each f.checkliste_vorschlag as punkt}
-              <li>{punkt}</li>
-            {/each}
-          </ul>
-        </dd>
-      {/if}
-    </dl>
-
-    {#if antrag}
-      <AntragBlock {antrag} aendern={antragAendern} {hochladen} {pdfVorschau} {pdfSpeichern}
-        einreichOnline={f.einreichung_online} einreichUrl={f.einreich_url}
-        {kfpDifferenz} {zumKostenplan}
-        bausteine={projekt?.bausteine ?? []} kfp={projekt?.kfp ?? null} />
-      {#if projekt && antragAendern}
-        <Arbeitsdokumente {projekt} speichern={antragAendern} {teamModus} foerderungId={f.id} />
-      {/if}
-    {/if}
+    <FoerderFakten foerderung={f} {alle} {geaenderteFelder} />
 
     <p class="datenstand">{hinweis}</p>
 
-    {#if ordnerOeffnen}
-      <button class="zweit" onclick={ordnerOeffnen}>
-        📁 Ordner zu dieser Förderung öffnen
-      </button>
-    {/if}
     {#if umschalten}
       <button class="zweit" onclick={() => umschalten(f.id)}>
         {gemerkt ? "★ Aus meinen Anträgen entfernen" : "☆ Zu meinen Anträgen"}
@@ -222,7 +84,8 @@
       </p>
     {/if}
     {#if neu("webseite")}<span class="neu-feld">Webseite NEU</span>{/if}
-{/snippet}
+  </article>
+</div>
 
 <style>
   .unsichere-url {
@@ -256,34 +119,6 @@
     max-height: 85vh;
     overflow-y: auto;
     box-shadow: 0 12px 40px var(--schatten-lg);
-  }
-  /* Als Seite: im Fluss des Bereichs, volle Breite des Inhalts, ohne
-     eigene Scrollbox (die ganze Seite scrollt). */
-  .detail.seite {
-    box-sizing: border-box;
-    max-width: 820px;
-    max-height: none;
-    overflow: visible;
-    margin: 0 auto;
-    padding: 20px 28px 28px;
-    border: 1px solid var(--rand);
-    box-shadow: var(--schatten-1);
-  }
-  .zurueck {
-    width: auto;
-    margin: 0 0 12px -6px;
-    padding: 4px 8px;
-    font-size: 0.9rem;
-    font-weight: 500;
-    color: var(--text-muted);
-    background: none;
-    border: 0;
-    border-radius: 6px;
-    cursor: pointer;
-  }
-  .zurueck:hover {
-    color: var(--text);
-    background: var(--flaeche-2b);
   }
   .detail header {
     display: flex;
@@ -388,47 +223,6 @@
   .schliessen:hover {
     background: var(--flaeche-2b);
     color: var(--text);
-  }
-
-  dl {
-    display: grid;
-    grid-template-columns: 160px 1fr;
-    gap: 10px 16px;
-    margin: 20px 0;
-    font-size: 0.9rem;
-  }
-  dt {
-    color: var(--text-muted);
-    font-weight: 600;
-  }
-  dd {
-    margin: 0;
-  }
-  dd ul {
-    margin: 0;
-    padding-left: 18px;
-  }
-  .warn {
-    color: var(--gefahr-text);
-  }
-  .kontakt {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-  }
-  .mail-link {
-    padding: 0;
-    font: inherit;
-    color: var(--link);
-    background: none;
-    border: none;
-    cursor: pointer;
-    text-align: left;
-    overflow-wrap: anywhere;
-  }
-  .mail-link:hover {
-    text-decoration: underline;
   }
 
   .datenstand {

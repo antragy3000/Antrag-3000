@@ -1,14 +1,16 @@
 <script>
-  // Antrag-Status (eine Förderoption) + Checkliste der benötigten
-  // Dokumente, je mit eigenem Status. Wird in der Detailansicht einer
-  // gemerkten Förderung gezeigt. Mutiert das antrag-Objekt (Tresor)
-  // und ruft danach aendern() zum verschlüsselten Speichern.
+  // Die bearbeitbaren Teile eines Antrags (eine Förderoption): Abdeckung,
+  // Kontakt, Fristen, Unterlagen-Checkliste und Einreichen. Die Antrags-Seite
+  // setzt jeden Teil einzeln an seine Stelle (Prop `teil`); der Status steht
+  // in der Status-Leiste (StatusWeg.svelte). Mutiert das antrag-Objekt
+  // (Tresor) und ruft danach aendern() zum verschlüsselten Speichern.
   import { openUrl } from "@tauri-apps/plugin-opener";
-  import { ANTRAG_STATUS, CHECK_STATUS, statusFarbe } from "$lib/status";
+  import { CHECK_STATUS, statusFarbe } from "$lib/status";
+  import { IN_ARBEIT } from "$lib/antragStand";
   import { sichereWebUrl, sichereMailUrl } from "$lib/sicherheit";
-  import { betragFormat, finanzBezeichnung, seitenSumme } from "$lib/kfp";
+  import { betragFormat, finanzBezeichnung } from "$lib/kfp";
   import { GEMEINSAM } from "$lib/bausteine";
-  import { abdeckungVon, teilKostenSumme, teilAntragHinweise } from "$lib/teilantrag";
+  import { abdeckungVon, teilAntragHinweise } from "$lib/teilantrag";
 
   let {
     antrag,
@@ -28,16 +30,15 @@
     // Teile er abdeckt (siehe teilantrag.js). Ohne Bausteine wie bisher.
     bausteine = [],
     kfp = null,
+    // Welcher Teil gezeigt wird: "abdeckung" | "kontakt" | "fristen" |
+    // "unterlagen" | "einreichen".
+    teil = "unterlagen",
   } = $props();
 
   // --- Abdeckung: ganzes Projekt (null) oder einzelne Teile -------------
   // Eigener Name je Antrag, damit die beiden Optionen eine Gruppe bilden.
   const abdeckungId = $props.id();
   let abdeckung = $derived(abdeckungVon(antrag, bausteine));
-  let kostenGesamt = $derived(seitenSumme(kfp?.kosten ?? []));
-  let kostenAntrag = $derived(
-    abdeckung === null ? kostenGesamt : teilKostenSumme(kfp?.kosten ?? [], abdeckung, bausteine)
-  );
   let teilHinweise = $derived(teilAntragHinweise(kfp, abdeckung, bausteine));
   // Der Normalfall „ganzes Projekt" steht als eine Zeile da; die Auswahl
   // klappt erst mit „ändern" auf. Wer einmal wählt, behält die Auswahl offen,
@@ -132,6 +133,14 @@
     } finally {
       pdfBeschaeftigt = false;
     }
+  }
+
+  // Nach dem Speichern: Ist der Antrag damit eingereicht? Ein Klick setzt den
+  // Status – die App rät es nicht selbst (Speichern heißt noch nicht Senden).
+  let abgeschicktFragen = $derived(!!pdfGespeichert && IN_ARBEIT.includes(antrag.status ?? "in_bearbeitung"));
+  function alsAbgeschickt() {
+    antrag.status = "abgeschickt";
+    aendern();
   }
 
   // E-Mail-Versand: Kontaktdaten des Förderers (aus dem Antrag-Eintrag).
@@ -247,29 +256,11 @@
   }
 </script>
 
-<section class="antrag">
-  <div class="status-zeile">
-    <h4>Antrag-Status</h4>
-    <span class="punkt farbe-{statusFarbe(ANTRAG_STATUS, antrag.status)}"></span>
-    <select bind:value={antrag.status} onchange={aendern}>
-      {#each ANTRAG_STATUS as s (s.key)}
-        <option value={s.key}>{s.label}</option>
-      {/each}
-    </select>
-  </div>
-  {#if antrag.status === "anderer"}
-    <input
-      class="frei"
-      type="text"
-      placeholder="Status frei beschriften …"
-      bind:value={antrag.statusFrei}
-      onchange={aendern}
-    />
-  {/if}
-
+<div class="antrag">
+  {#if teil === "abdeckung"}
   {#if bausteine.length && abdeckung === null && !umfangOffen}
     <p class="umfang-zeile">
-      Dieser Antrag deckt <strong>das ganze Projekt</strong> ab (Kosten {betragFormat(kostenAntrag)}) ·
+      Dieser Antrag deckt <strong>das ganze Projekt</strong> ab ·
       <button type="button" class="link" onclick={() => (umfangOffen = true)}>nur einzelne Teile?</button>
     </p>
   {:else if bausteine.length}
@@ -299,10 +290,6 @@
           </label>
         </div>
       {/if}
-      <p class="abdeckung-summe">
-        Kosten dieses Antrags: <strong>{betragFormat(kostenAntrag)}</strong>
-        {#if abdeckung !== null}von {betragFormat(kostenGesamt)}{/if}
-      </p>
       {#if teilHinweise.nichtsAbgedeckt}
         <p class="abdeckung-warn">Wähle mindestens einen Teil, sonst enthält das PDF keine Kosten.</p>
       {:else if teilHinweise.nichtAufgeteilt.length}
@@ -317,8 +304,9 @@
       {/if}
     </div>
   {/if}
+  {/if}
 
-  <h4 class="check-titel">Kontakt zum Förderer</h4>
+  {#if teil === "kontakt"}
   <div class="kontakt">
     <div class="zwei">
       <div>
@@ -338,8 +326,10 @@
     </label>
     <textarea id="kt-notiz" rows="2" bind:value={antrag.kontakt.notiz} onchange={aendern}></textarea>
   </div>
+  {/if}
 
-  <h4 class="check-titel">Offizielle Einreichfrist</h4>
+  {#if teil === "fristen"}
+  <h4 class="unter-titel">Offizielle Einreichfrist</h4>
   <div class="off-fristen">
     {#each antrag.offizielleFristen ?? [] as d, i (i)}
       <span class="off-frist">
@@ -357,7 +347,7 @@
     Aus der Datenbank vorbefüllt – falls falsch übernommen, hier korrigieren.
   </p>
 
-  <h4 class="check-titel">Eigene Fristen</h4>
+  <h4 class="unter-titel">Eigene Fristen</h4>
   {#if (antrag.eigeneFristen ?? []).length === 0}
     <p class="leer">Keine eigenen Fristen. Trage unten z. B. interne Abgabetermine ein.</p>
   {/if}
@@ -376,8 +366,9 @@
     <input type="text" placeholder="Bezeichnung (z. B. Teamabgabe)" bind:value={neuerFristTitel} />
     <button type="submit" disabled={!neueFrist}>+ Frist</button>
   </form>
+  {/if}
 
-  <h4 class="check-titel">Benötigte Dokumente</h4>
+  {#if teil === "unterlagen"}
   {#if antrag.checkliste.length === 0}
     <p class="leer">Noch keine Punkte. Füge unten die nötigen Dokumente hinzu.</p>
   {/if}
@@ -432,7 +423,9 @@
     <input type="text" placeholder="Weiteres Dokument …" bind:value={neuerPunkt} />
     <button type="submit" disabled={!neuerPunkt.trim()}>+ Hinzufügen</button>
   </form>
+  {/if}
 
+  {#if teil === "einreichen"}
   {#if einreichOnline}
     <div class="online-bereich">
       <p class="online-hinweis">
@@ -463,9 +456,16 @@
       {#if pdfGespeichert}
         <p class="pdf-ok">✓ Gespeichert: {pdfGespeichert}</p>
       {/if}
+      {#if abgeschicktFragen}
+        <div class="abgeschickt-frage" role="status">
+          <span>Hast du den Antrag damit eingereicht?</span>
+          <button type="button" class="abgeschickt-knopf" onclick={alsAbgeschickt}>Als abgeschickt markieren</button>
+        </div>
+      {/if}
     </div>
   {/if}
-</section>
+  {/if}
+</div>
 
 {#if kfpWarnungOffen}
   <div class="pdf-schleier" onclick={() => (kfpWarnungOffen = false)} role="presentation">
@@ -542,21 +542,42 @@
 {/if}
 
 <style>
-  .antrag {
-    border-top: 1px solid var(--rand);
-    margin-top: 20px;
-    padding-top: 20px;
+  .unter-titel {
+    margin: 14px 0 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .unter-titel:first-child {
+    margin-top: 0;
+  }
+  .abgeschickt-frage {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    font-size: 0.9rem;
+    background: var(--akzent-bg);
+    border-radius: 8px;
+  }
+  .abgeschickt-knopf {
+    width: auto;
+    margin: 0;
+    padding: 6px 12px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--auf-farbe, #fff);
+    background: var(--akzent);
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
   }
   h4 {
     margin: 0;
     font-size: 0.95rem;
     font-weight: 600;
-  }
-  .status-zeile {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
   }
   .check-titel {
     margin: 24px 0 10px;
@@ -699,8 +720,16 @@
   .hinzufuegen input[type="date"] {
     flex: 1;
   }
+  /* Schmale Spalte (Antrags-Seite): Datum + Knopf, Bezeichnung darunter. */
+  .eigene-frist {
+    flex-wrap: wrap;
+  }
   .eigene-frist input[type="date"] {
-    flex: 0 0 auto;
+    flex: 1 0 auto;
+  }
+  .eigene-frist input[type="text"] {
+    flex: 999 1 180px;
+    min-width: 0;
   }
   .abdeckung {
     display: flex;
@@ -743,14 +772,6 @@
   }
   .umfang-zeile .link:hover {
     text-decoration: underline;
-  }
-  .abdeckung-summe {
-    margin: 6px 0 0;
-    font-size: 0.9rem;
-    color: var(--text-muted);
-  }
-  .abdeckung-summe strong {
-    color: var(--text);
   }
   .abdeckung-warn {
     margin: 4px 0 0;
@@ -939,7 +960,7 @@
 
   /* Einreichung nur über Online-Formular */
   .online-bereich {
-    margin-top: 22px;
+    margin: 0 0 14px;
     padding: 14px 16px;
     border: 1px solid var(--akzent-rand4);
     background: var(--akzent-bg4);
@@ -974,9 +995,7 @@
 
   /* Antrags-PDF erstellen */
   .pdf-bereich {
-    margin-top: 22px;
-    padding-top: 18px;
-    border-top: 1px solid var(--rand);
+    margin: 0;
   }
   .pdf-knopf {
     width: 100%;

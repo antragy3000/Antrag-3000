@@ -13,7 +13,7 @@ import { ANTRAG_STATUS, ANTRAG_STANDARD } from "./status.js";
 
 // Nur bei diesen Status ist eine Förder-Frist noch eine Aufgabe. Wer schon
 // abgeschickt hat, wird nicht mehr daran erinnert.
-const FRIST_NOCH_OFFEN = ["in_bearbeitung", "nachbessern"];
+export const FRIST_NOCH_OFFEN = ["in_bearbeitung", "nachbessern"];
 
 // Ab so vielen Tagen Restzeit gilt eine Frist als dringend (wie im Fristen-Bereich).
 const DRINGEND_TAGE = 14;

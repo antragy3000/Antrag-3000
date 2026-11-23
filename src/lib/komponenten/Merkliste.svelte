@@ -8,7 +8,7 @@
   import { fuerFoerderung } from "$lib/arbeitsdokumente";
   import { vorigesErgebnis } from "$lib/ausgaben";
   import { tick } from "svelte";
-  import FoerderDetail from "./FoerderDetail.svelte";
+  import AntragSeite from "./AntragSeite.svelte";
   import EigeneFoerderung from "./EigeneFoerderung.svelte";
   import TeilBand from "./TeilBand.svelte";
   import { merklisteFuerTeil } from "$lib/teilwahl";
@@ -54,6 +54,9 @@
     offenId = null,
     antragOeffnen = null,
     antragSchliessen = null,
+    // Wechsel in einen anderen Bereich (von der Antrags-Seite aus, z. B.
+    // nach einer Zusage zur Abrechnung).
+    zuBereich = null,
   } = $props();
 
   // Wie viele Arbeitsdokumente sind dieser Förderung zugeordnet?
@@ -219,26 +222,26 @@
         : ""}
     />
   {/if}
-  {#if ausgewaehlt}
-    <FoerderDetail
-      seite
+  {#if ausgewaehlt && aktuellerAntrag}
+    <AntragSeite
       foerderung={ausgewaehlt}
+      antrag={aktuellerAntrag}
+      aendern={antragSpeichern}
       alle={foerderungen}
-      hinweis={hinweis}
-      gemerkt={merkliste.includes(ausgewaehlt.id)}
-      umschalten={umschalten}
+      {hinweis}
+      {projekt}
+      {teamModus}
+      {umschalten}
       ordnerOeffnen={ordnerOeffnen ? () => ordnerOeffnen(ausgewaehlt.name) : null}
       hochladen={dokumentHochladen ? (art) => dokumentHochladen(ausgewaehlt.name, art) : null}
       pdfVorschau={antragsPdfVorschau ? () => antragsPdfVorschau(ausgewaehlt) : null}
       pdfSpeichern={antragsPdfSpeichern ? () => antragsPdfSpeichern(ausgewaehlt) : null}
-      antrag={aktuellerAntrag}
-      antragAendern={antragSpeichern}
-      {projekt}
-      {teamModus}
       {zumKostenplan}
+      {zuBereich}
       stand={standFuer ? standFuer(ausgewaehlt.id) : null}
       geaenderteFelder={neuFelderFuer ? neuFelderFuer(ausgewaehlt.id) : []}
       {logoHerunterladen}
+      unvertraeglich={konfliktNamen(ausgewaehlt)}
       schliessen={() => antragSchliessen?.()}
     />
   {:else}
@@ -299,7 +302,7 @@
   {#if teil && gemerkte.length === 0 && alleGemerkten.length}
     <p class="leer">
       Keine gemerkte Förderung deckt „{teil.name}“ ab. Ob ein Antrag einzelne Teile
-      oder das ganze Projekt abdeckt, legst du in seiner Detailansicht fest.
+      oder das ganze Projekt abdeckt, legst du auf seiner Seite unter „Geld“ fest.
     </p>
   {:else if gemerkte.length === 0}
     <p class="leer">

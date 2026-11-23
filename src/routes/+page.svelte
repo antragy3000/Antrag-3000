@@ -3508,6 +3508,7 @@
           offenId={offeneAntragId}
           {antragOeffnen}
           antragSchliessen={() => (antragOffen = null)}
+          zuBereich={zu}
         />
       {/if}
     </main>

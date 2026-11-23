@@ -94,7 +94,7 @@
   {#if projektAnsicht}
     <p class="leise">
       Links zu Texten, die ihr gemeinsam schreibt, z. B. in CryptPad. Die Texte selbst
-      laufen nie durch Antrag 3000. In der Detailansicht einer gemerkten Förderung
+      laufen nie durch Antrag 3000. Auf der Seite eines Antrags
       kannst du Dokumente dem jeweiligen Antrag zuordnen.
     </p>
   {/if}

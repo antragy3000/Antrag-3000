@@ -24,6 +24,7 @@
     "gruppenuebersicht": "node tools/gruppenuebersicht-test.mjs",
     "organisationen": "node tools/organisationen-test.mjs",
     "sicherungsalter": "node tools/sicherungsalter-test.mjs",
+    "antragstand": "node tools/antragstand-test.mjs",
     "ksk": "node tools/ksk-test.mjs",
     "pruefsummen": "node tools/pruefsummen-test.mjs",
     "tokens": "node tools/tokens-sync.mjs",
