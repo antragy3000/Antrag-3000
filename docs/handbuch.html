@@ -20,6 +20,9 @@
   strong { color: #172b4d; }
   code { background: #f1f2f4; border-radius: 4px; padding: 1px 5px; font-size: 9.5pt; }
   a { color: #3d5bf0; text-decoration: none; }
+  /* Kapitel-Verweise: im PDF anklickbar, im Text unaufdringlich */
+  a.kv { color: inherit; text-decoration: underline; text-decoration-color: #9fb0f9; text-underline-offset: 2px; }
+  .toc li a { display: flex; gap: 10px; align-items: baseline; flex: 1; color: inherit; }
 
   /* ---------- Deckblatt ---------- */
   .cover {
@@ -37,7 +40,8 @@
     text-transform: uppercase;
     color: #4f6df5;
   }
-  .cover h1 {
+  .cover .titel {
+    font-weight: 700;
     font-size: 40pt;
     line-height: 1.05;
     margin: 10px 0 6px;
@@ -71,7 +75,7 @@
   .toc h2 { font-size: 19pt; margin: 0 0 8px; }
   .toc ol { list-style: none; padding: 0; margin: 0; columns: 1; }
   .toc li {
-    display: flex; gap: 10px; align-items: baseline;
+    display: flex;
     padding: 2px 0; border-bottom: 1px solid #f1f2f4; font-size: 9.8pt;
   }
   .toc .nr { color: #4f6df5; font-weight: 700; width: 22px; flex: 0 0 22px; }
@@ -84,7 +88,7 @@
     font-size: 17pt; margin: 0 0 4px; letter-spacing: -0.01em;
     padding-bottom: 8px; border-bottom: 3px solid #eef1ff;
   }
-  .chapter > h2 .kn { color: #4f6df5; margin-right: 8px; }
+  .chapter > h2 .kn { color: #4f6df5; margin-right: 4px; }
   h3 { font-size: 12pt; margin: 18px 0 6px; }
   h4 { font-size: 11pt; margin: 14px 0 4px; }
   .lead { color: #44546f; font-size: 11pt; margin-bottom: 12px; }
@@ -210,7 +214,7 @@
   .faq dt { font-weight: 700; margin-top: 12px; }
   .faq dd { margin: 2px 0 0; color: #44546f; }
 
-  /* Seitenleiste (Kap. 7) */
+  /* Seitenleiste (<a class="kv" href="#kap-7">Kap. 7</a>) */
   .leiste-m { display: flex; gap: 10px; }
   .leiste-m .nav { flex: 0 0 158px; background: #f7f8f9; border-radius: 9px; padding: 8px 6px; font-size: 8.5pt; }
   .leiste-m .nav .gr { font-size: 7pt; font-weight: 700; color: #8590a2; letter-spacing: .04em; text-transform: uppercase; margin: 8px 6px 2px; }
@@ -218,7 +222,7 @@
   .leiste-m .nav .it.akt { background: #d6f0ee; color: #1f6f69; font-weight: 600; }
   .leiste-m .nav .sich { margin-top: 10px; padding: 5px 7px; border-radius: 6px; background: #fff7d6; color: #7f5f01; }
   .leiste-m .inhalt { flex: 1; }
-  /* Antrags-Seite (Kap. 11) */
+  /* Antrags-Seite (<a class="kv" href="#kap-11">Kap. 11</a>) */
   .weg-m { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #e4e7ec; border-radius: 9px; padding: 6px 10px; font-size: 8.5pt; margin-bottom: 8px; }
   .weg-m .s { color: #8590a2; }
   .weg-m .s.f { color: #44546f; }
@@ -236,7 +240,8 @@
 <!-- ================= DECKBLATT ================= -->
 <section class="cover">
   <div class="marke">Benutzerhandbuch</div>
-  <h1>Antrag 3000</h1>
+  <!-- kein <h1>: so stehen die Kapitel in der PDF-Lesezeichenleiste ganz oben -->
+  <div class="titel">Antrag 3000</div>
   <div class="sub">Fördermittel-Anträge für Kunst &amp; Kultur – sicher auf deinem Gerät</div>
   <div class="balken"></div>
   <div class="meta">
@@ -247,7 +252,7 @@
     (Name, Adresse, IBAN, Budget, Projektbeschreibungen) werden ausschließlich
     <strong>verschlüsselt auf deinem Computer</strong> gespeichert. Die App selbst
     sendet sie <strong>nie</strong> über das Internet. Was gilt, wenn <em>du</em> Dateien
-    erzeugst, per Mail versendest oder mit anderen teilst, steht in Kap. 2.
+    erzeugst, per Mail versendest oder mit anderen teilst, steht in <a class="kv" href="#kap-2">Kap. 2</a>.
   </div>
 </section>
 
@@ -256,52 +261,52 @@
   <h2>Inhalt</h2>
   <ol>
     <li class="teil">Teil A · Allein arbeiten (Einzelplatz)</li>
-    <li><span class="nr">0</span><span class="t">Installation &amp; Systemvoraussetzungen</span><span class="pg" data-ch="0">4</span></li>
-    <li><span class="nr">1</span><span class="t">Einführung – was Antrag 3000 ist</span><span class="pg" data-ch="1">5</span></li>
-    <li><span class="nr">2</span><span class="t">Datensouveränität: deine Daten bleiben bei dir</span><span class="pg" data-ch="2">6</span></li>
-    <li><span class="nr">3</span><span class="t">Erster Start: Tresor anlegen</span><span class="pg" data-ch="3">8</span></li>
-    <li><span class="nr">4</span><span class="t">Entsperren, Sperren, Passwort</span><span class="pg" data-ch="4">9</span></li>
-    <li><span class="nr">5</span><span class="t">Projekte verwalten</span><span class="pg" data-ch="5">11</span></li>
-    <li><span class="nr">6</span><span class="t">Organisationen</span><span class="pg" data-ch="6">14</span></li>
-    <li><span class="nr">7</span><span class="t">Die Bereiche im Überblick</span><span class="pg" data-ch="7">17</span></li>
-    <li><span class="nr">8</span><span class="t">Alle Förderungen</span><span class="pg" data-ch="8">19</span></li>
-    <li><span class="nr">9</span><span class="t">Passende für mich (Matching)</span><span class="pg" data-ch="9">20</span></li>
-    <li><span class="nr">10</span><span class="t">Anträge (deine gemerkten Förderungen)</span><span class="pg" data-ch="10">21</span></li>
-    <li><span class="nr">11</span><span class="t">Die Antrags-Seite</span><span class="pg" data-ch="11">22</span></li>
-    <li><span class="nr">12</span><span class="t">Unterlagen &amp; Hochladen</span><span class="pg" data-ch="12">25</span></li>
-    <li><span class="nr">13</span><span class="t">Antrags-PDF erstellen</span><span class="pg" data-ch="13">26</span></li>
-    <li><span class="nr">14</span><span class="t">Per Mail senden</span><span class="pg" data-ch="14">28</span></li>
-    <li><span class="nr">15</span><span class="t">Fristen (Kalender)</span><span class="pg" data-ch="15">29</span></li>
-    <li><span class="nr">16</span><span class="t">Projekttext, Word &amp; Zusammenarbeit</span><span class="pg" data-ch="16">30</span></li>
-    <li><span class="nr">17</span><span class="t">Kostenplan (Kosten- und Finanzierungsplan)</span><span class="pg" data-ch="17">35</span></li>
-    <li><span class="nr">18</span><span class="t">Stammdaten</span><span class="pg" data-ch="18">38</span></li>
-    <li><span class="nr">19</span><span class="t">Ordner und Dateien auf dem Computer</span><span class="pg" data-ch="19">39</span></li>
-    <li><span class="nr">20</span><span class="t">Sicherung &amp; Umzug auf einen neuen Computer</span><span class="pg" data-ch="20">40</span></li>
-    <li><span class="nr">21</span><span class="t">Förder-Datenbank aktuell halten</span><span class="pg" data-ch="21">43</span></li>
-    <li><span class="nr">22</span><span class="t">App-Updates</span><span class="pg" data-ch="22">44</span></li>
-    <li><span class="nr">23</span><span class="t">Abrechnung (Verwendungsnachweis)</span><span class="pg" data-ch="23">45</span></li>
-    <li><span class="nr">24</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="24">49</span></li>
+    <li><a href="#kap-0"><span class="nr">0</span><span class="t">Installation &amp; Systemvoraussetzungen</span><span class="pg" data-ch="0">4</span></a></li>
+    <li><a href="#kap-1"><span class="nr">1</span><span class="t">Einführung – was Antrag 3000 ist</span><span class="pg" data-ch="1">5</span></a></li>
+    <li><a href="#kap-2"><span class="nr">2</span><span class="t">Datensouveränität: deine Daten bleiben bei dir</span><span class="pg" data-ch="2">6</span></a></li>
+    <li><a href="#kap-3"><span class="nr">3</span><span class="t">Erster Start: Tresor anlegen</span><span class="pg" data-ch="3">8</span></a></li>
+    <li><a href="#kap-4"><span class="nr">4</span><span class="t">Entsperren, Sperren, Passwort</span><span class="pg" data-ch="4">9</span></a></li>
+    <li><a href="#kap-5"><span class="nr">5</span><span class="t">Projekte verwalten</span><span class="pg" data-ch="5">11</span></a></li>
+    <li><a href="#kap-6"><span class="nr">6</span><span class="t">Organisationen</span><span class="pg" data-ch="6">14</span></a></li>
+    <li><a href="#kap-7"><span class="nr">7</span><span class="t">Die Bereiche im Überblick</span><span class="pg" data-ch="7">17</span></a></li>
+    <li><a href="#kap-8"><span class="nr">8</span><span class="t">Alle Förderungen</span><span class="pg" data-ch="8">19</span></a></li>
+    <li><a href="#kap-9"><span class="nr">9</span><span class="t">Passende für mich (Matching)</span><span class="pg" data-ch="9">20</span></a></li>
+    <li><a href="#kap-10"><span class="nr">10</span><span class="t">Anträge (deine gemerkten Förderungen)</span><span class="pg" data-ch="10">21</span></a></li>
+    <li><a href="#kap-11"><span class="nr">11</span><span class="t">Die Antrags-Seite</span><span class="pg" data-ch="11">22</span></a></li>
+    <li><a href="#kap-12"><span class="nr">12</span><span class="t">Unterlagen &amp; Hochladen</span><span class="pg" data-ch="12">25</span></a></li>
+    <li><a href="#kap-13"><span class="nr">13</span><span class="t">Antrags-PDF erstellen</span><span class="pg" data-ch="13">26</span></a></li>
+    <li><a href="#kap-14"><span class="nr">14</span><span class="t">Per Mail senden</span><span class="pg" data-ch="14">28</span></a></li>
+    <li><a href="#kap-15"><span class="nr">15</span><span class="t">Fristen (Kalender)</span><span class="pg" data-ch="15">29</span></a></li>
+    <li><a href="#kap-16"><span class="nr">16</span><span class="t">Projekttext, Word &amp; Zusammenarbeit</span><span class="pg" data-ch="16">30</span></a></li>
+    <li><a href="#kap-17"><span class="nr">17</span><span class="t">Kostenplan (Kosten- und Finanzierungsplan)</span><span class="pg" data-ch="17">35</span></a></li>
+    <li><a href="#kap-18"><span class="nr">18</span><span class="t">Stammdaten</span><span class="pg" data-ch="18">38</span></a></li>
+    <li><a href="#kap-19"><span class="nr">19</span><span class="t">Ordner und Dateien auf dem Computer</span><span class="pg" data-ch="19">39</span></a></li>
+    <li><a href="#kap-20"><span class="nr">20</span><span class="t">Sicherung &amp; Umzug auf einen neuen Computer</span><span class="pg" data-ch="20">40</span></a></li>
+    <li><a href="#kap-21"><span class="nr">21</span><span class="t">Förder-Datenbank aktuell halten</span><span class="pg" data-ch="21">43</span></a></li>
+    <li><a href="#kap-22"><span class="nr">22</span><span class="t">App-Updates</span><span class="pg" data-ch="22">44</span></a></li>
+    <li><a href="#kap-23"><span class="nr">23</span><span class="t">Abrechnung (Verwendungsnachweis)</span><span class="pg" data-ch="23">45</span></a></li>
+    <li><a href="#kap-24"><span class="nr">24</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="24">49</span></a></li>
     <li class="teil">Teil B · Im Team arbeiten</li>
-    <li><span class="nr">25</span><span class="t">Team &amp; Server (Einzelplatz oder Team)</span><span class="pg" data-ch="25">52</span></li>
-    <li><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">58</span></li>
-    <li><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">59</span></li>
+    <li><a href="#kap-25"><span class="nr">25</span><span class="t">Team &amp; Server (Einzelplatz oder Team)</span><span class="pg" data-ch="25">52</span></a></li>
+    <li><a href="#kap-26"><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">58</span></a></li>
+    <li><a href="#kap-27"><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">59</span></a></li>
     <li class="teil">Anhang</li>
-    <li><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">61</span></li>
+    <li><a href="#kap-28"><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">61</span></a></li>
   </ol>
 </section>
 
 <!-- ================= TEIL A ================= -->
-<section class="teil-seite">
+<section class="teil-seite" id="teil-a">
   <div class="teil-nr">Teil A</div>
   <h2 class="teil-titel">Allein arbeiten (Einzelplatz)</h2>
   <p>Alles, was du brauchst, wenn du Antrag 3000 <strong>für dich allein</strong> nutzt –
   von der Installation bis zur Abrechnung. Das ist die Voreinstellung der App.</p>
-  <p class="dezent">Arbeitest du mit anderen zusammen, lies zusätzlich Teil B ab Kapitel 25.</p>
+  <p class="dezent">Arbeitest du mit anderen zusammen, lies zusätzlich Teil B ab <a class="kv" href="#kap-25">Kapitel 25</a>.</p>
 </section>
 
 <!-- ===== 0 ===== -->
-<section class="chapter">
-  <h2><span class="kn">0</span>Installation &amp; Systemvoraussetzungen</h2>
+<section class="chapter" id="kap-0">
+  <h2><span class="kn">0</span> Installation &amp; Systemvoraussetzungen</h2>
   <p class="lead">Bevor es losgeht: woher die App kommt, wie du sie installierst
   und was dein Computer mitbringen sollte.</p>
 
@@ -310,7 +315,7 @@
     <li><strong>Windows 10 oder 11</strong> (64-Bit).</li>
     <li>Rund <strong>150 MB</strong> freier Speicherplatz.</li>
     <li><strong>Kein Internet nötig</strong> für die tägliche Arbeit – eine
-    Verbindung braucht es nur für App- und Datenbank-Updates (Kap. 21 und 22).</li>
+    Verbindung braucht es nur für App- und Datenbank-Updates (<a class="kv" href="#kap-21">Kap. 21</a> und <a class="kv" href="#kap-22">22</a>).</li>
   </ul>
 
   <h3>Installieren</h3>
@@ -318,21 +323,21 @@
     <li>Du erhältst die Installationsdatei <code>Antrag 3000_…_x64-setup.exe</code>
     vom <strong>Anbieter</strong> (Antrag 3000) – meist als Download-Link per E-Mail.</li>
     <li>Datei doppelklicken und den Schritten folgen.</li>
-    <li>Zeigt Windows eine Warnung („Der Computer wurde durch Windows geschützt"),
+    <li>Zeigt Windows eine Warnung („Der Computer wurde durch Windows geschützt“),
     liegt das daran, dass der Installer noch nicht von Microsoft zertifiziert ist.
-    Wie du vorher die <strong>Echtheit prüfst</strong>, steht in Kap. 24.</li>
+    Wie du vorher die <strong>Echtheit prüfst</strong>, steht in <a class="kv" href="#kap-24">Kap. 24</a>.</li>
   </ol>
 
   <div class="merke">Nach der Installation liegt <strong>dieses Handbuch</strong> als
   PDF unter <code>Dokumente\Antrag 3000\</code> und öffnet sich einmalig automatisch.
   Danach öffnest du es jederzeit in der App: unten in der Seitenleiste mit <strong>Handbuch</strong>.
-  Künftige Aktualisierungen kommen bequem über die App selbst (Kap. 22) – du musst
+  Künftige Aktualisierungen kommen bequem über die App selbst (<a class="kv" href="#kap-22">Kap. 22</a>) – du musst
   nicht jedes Mal neu installieren.</div>
 </section>
 
 <!-- ===== 1 ===== -->
-<section class="chapter">
-  <h2><span class="kn">1</span>Einführung – was Antrag 3000 ist</h2>
+<section class="chapter" id="kap-1">
+  <h2><span class="kn">1</span> Einführung – was Antrag 3000 ist</h2>
   <p class="lead">Antrag 3000 hilft freischaffenden Künstler:innen und kleinen
   Teams, Fördermittel-Anträge für Kunst- und Kulturprojekte zu
   <strong>recherchieren, zu verwalten und vorzubereiten</strong>.</p>
@@ -342,15 +347,15 @@
   zum fertigen, einreichfertigen <strong>Antrags-PDF</strong>. Deine
   <strong>sensiblen Daten bleiben dabei offline</strong> auf deinem Windows-Computer
   – ohne Konto, ohne Cloud-Zwang. Für App- und Datenbank-Updates kontaktiert die App
-  einen Server (Kap. 21/22); deine vertraulichen Inhalte werden dabei nie übertragen.
+  einen Server (<a class="kv" href="#kap-21">Kap. 21</a>/<a class="kv" href="#kap-22">22</a>); deine vertraulichen Inhalte werden dabei nie übertragen.
   Arbeitest du mit anderen zusammen, steht alles zum Team-Modus in
-  <strong>Teil B</strong> (ab Kap. 25).</p>
+  <a class="kv" href="#teil-b"><strong>Teil B</strong></a> (ab <a class="kv" href="#kap-25">Kap. 25</a>).</p>
 
   <h3>Der typische Ablauf</h3>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>Förderung finden</b> – in „Alle Förderungen" stöbern oder den Fragebogen „Passende für mich" ausfüllen.</div></div>
-    <div class="stp"><span class="num">2</span><div><b>Merken</b> – interessante Förderungen mit dem Stern merken – sie stehen dann unter „Anträge".</div></div>
-    <div class="stp"><span class="num">3</span><div><b>Vorbereiten</b> – Formular, Kostenplan und Stammdaten ausfüllen; Status und Fristen pflegen.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>Förderung finden</b> – in „Alle Förderungen“ stöbern oder den Fragebogen „Passende für mich“ ausfüllen.</div></div>
+    <div class="stp"><span class="num">2</span><div><b>Merken</b> – interessante Förderungen mit dem Stern merken – sie stehen dann unter „Anträge“.</div></div>
+    <div class="stp"><span class="num">3</span><div><b>Vorbereiten</b> – Projekttext, Kostenplan und Stammdaten ausfüllen; Status und Fristen pflegen.</div></div>
     <div class="stp"><span class="num">4</span><div><b>Unterlagen sammeln</b> – benötigte Dokumente abhaken und hochladen.</div></div>
     <div class="stp"><span class="num">5</span><div><b>Einreichen</b> – das fertige Antrags-PDF erzeugen und per Mail versenden.</div></div>
   </div>
@@ -361,8 +366,8 @@
 </section>
 
 <!-- ===== 2 ===== -->
-<section class="chapter">
-  <h2><span class="kn">2</span>Datensouveränität: deine Daten bleiben bei dir</h2>
+<section class="chapter" id="kap-2">
+  <h2><span class="kn">2</span> Datensouveränität: deine Daten bleiben bei dir</h2>
   <p class="lead">Das wichtigste Grundprinzip: Deine sensiblen Daten gehören dir
   und bleiben auf deinem Gerät.</p>
 
@@ -397,24 +402,24 @@
   <p>Alles in den ersten beiden Spalten liegt in einem <strong>verschlüsselten Tresor</strong>
   auf deinem Computer, geschützt durch dein Passwort. Arbeitest du allein, verlässt
   <strong>nichts davon</strong> dein Gerät: Die App spricht nur mit dem Server, um
-  App-Updates und die öffentliche Förder-Datenbank zu holen (Kap. 21/22). Erst wer
-  im Team arbeitet, teilt den <strong>Arbeitsstand</strong> mit seinem Team (Teil B, Kap. 25) –
+  App-Updates und die öffentliche Förder-Datenbank zu holen (<a class="kv" href="#kap-21">Kap. 21</a>/<a class="kv" href="#kap-22">22</a>). Erst wer
+  im Team arbeitet, teilt den <strong>Arbeitsstand</strong> mit seinem Team (Teil B, <a class="kv" href="#kap-25">Kap. 25</a>) –
   die sensiblen Daten nie.</p>
 
   <div class="merke"><strong>Wann Inhalte dein Gerät doch verlassen – immer nur durch dich:</strong>
-  wenn du ein Antrags-PDF per Mail versendest (Kap. 14), eine Meldung per Mail abschickst
-  (Kap. 21), Formular-Texte nach CryptPad bringst (Kap. 16) oder erzeugte Dateien in einem
-  Cloud-Ordner liegen (Kap. 19).
+  wenn du ein Antrags-PDF per Mail versendest (<a class="kv" href="#kap-14">Kap. 14</a>), eine Meldung per Mail abschickst
+  (<a class="kv" href="#kap-21">Kap. 21</a>), Formular-Texte nach CryptPad bringst (<a class="kv" href="#kap-16">Kap. 16</a>) oder erzeugte Dateien in einem
+  Cloud-Ordner liegen (<a class="kv" href="#kap-19">Kap. 19</a>).
   Die App selbst lädt nichts davon hoch.</div>
 
   <div class="warn"><strong>Wichtig, sobald du Dateien erzeugst.</strong> Wenn du
   ein Word, eine Excel-Tabelle oder ein Antrags-PDF erstellst, legt die App diese
-  Datei <strong>unverschlüsselt</strong> im Projektordner ab (Kap. 13) – damit du sie
-  einreichen kannst. Genauso liegen hochgeladene Dokumente (Kap. 12) und Beleg-Dateien
-  (Kap. 23) als normale Dateien dort. Damit verlässt der Tresor-Schutz diese Datei. Liegt dein
+  Datei <strong>unverschlüsselt</strong> im Projektordner ab (<a class="kv" href="#kap-13">Kap. 13</a>) – damit du sie
+  einreichen kannst. Genauso liegen hochgeladene Dokumente (<a class="kv" href="#kap-12">Kap. 12</a>) und Beleg-Dateien
+  (<a class="kv" href="#kap-23">Kap. 23</a>) als normale Dateien dort. Damit verlässt der Tresor-Schutz diese Datei. Liegt dein
   Projektordner in einem <strong>Cloud-Ordner</strong> (z. B. OneDrive, Dropbox,
   iCloud), wird die Datei – samt enthaltener Stamm- und Finanzdaten – automatisch
-  <strong>in die Cloud synchronisiert</strong> (Kap. 19). Wenn du das nicht willst,
+  <strong>in die Cloud synchronisiert</strong> (<a class="kv" href="#kap-19">Kap. 19</a>). Wenn du das nicht willst,
   lege den Programm-/Projektordner <strong>außerhalb</strong> solcher Cloud-Ordner ab.</div>
 
   <h3>Wann geht die App ins Internet?</h3>
@@ -435,19 +440,19 @@
         </div>
         <div style="border:1px solid #dfe1e6;border-radius:7px;padding:7px 10px;margin-top:6px">
           <b>○ Nur auf Knopfdruck</b>
-          <div class="geber" style="font-size:8.5pt">Die App verbindet sich nur, wenn du „Update suchen" oder „Förder-Datenbank aktualisieren" drückst. Schau dann ab und zu selbst nach Updates.</div>
+          <div class="geber" style="font-size:8.5pt">Die App verbindet sich nur, wenn du „Update suchen“ oder „Förder-Datenbank aktualisieren“ drückst. Schau dann ab und zu selbst nach Updates.</div>
         </div>
       </div>
     </div>
     <figcaption><b>Abb. 2.2</b> – Du wählst, wann die App nachsehen darf.</figcaption>
   </figure>
 
-  <p>Bei „Nur auf Knopfdruck" funktioniert alles wie gewohnt, du bekommst Neues aber erst, wenn
+  <p>Bei „Nur auf Knopfdruck“ funktioniert alles wie gewohnt, du bekommst Neues aber erst, wenn
   du selbst nachsiehst. Schau dann ab und zu nach, denn Updates können Sicherheitslücken
   schließen. Ändern kannst du deine Wahl jederzeit unter <strong>Stammdaten &amp; Team →
-  Internet-Verbindungen</strong> mit <em>„🌐 Ändern · Was wird übertragen?"</em>. Dort führt
+  Internet-Verbindungen</strong> mit <em>„🌐 Ändern · Was wird übertragen?“</em>. Dort führt
   auch ein Link zur ausführlichen Datenschutz-Erklärung. Im Team kommt der Team-Abgleich dazu,
-  aber erst, wenn du die Synchronisation startest (Kap. 25).</p>
+  aber erst, wenn du die Synchronisation startest (<a class="kv" href="#kap-25">Kap. 25</a>).</p>
 
   <h3>Selbst nachsehen: das Verbindungsprotokoll</h3>
   <p>Das kannst du jederzeit nachprüfen. Unter <strong>Stammdaten &amp; Team →
@@ -475,14 +480,14 @@
   </figure>
 
   <p>Die Liste gilt nur für die laufende Sitzung und wird nicht gespeichert. Inhalte deiner
-  Daten stehen nie darin. Auch „Förderer-Logo geholt" kann dort stehen: Das Logo gehört zu den
+  Daten stehen nie darin. Auch „Förderer-Logo geholt“ kann dort stehen: Das Logo gehört zu den
   öffentlichen Programm-Infos. Links, die du im Browser öffnest (z. B. Förderer-Webseiten oder
   CryptPad), fehlen in der Liste, weil sie dein Browser lädt und nicht Antrag 3000.</p>
 </section>
 
 <!-- ===== 3 ===== -->
-<section class="chapter">
-  <h2><span class="kn">3</span>Erster Start: Tresor anlegen</h2>
+<section class="chapter" id="kap-3">
+  <h2><span class="kn">3</span> Erster Start: Tresor anlegen</h2>
   <p class="lead">Beim allerersten Start legst du ein Tresor-Passwort fest. Damit
   werden alle deine Daten verschlüsselt.</p>
 
@@ -519,44 +524,44 @@
 
   <div class="merke"><strong>Direkt nach dem Anlegen fragt die App einmal nach dem
   Internet.</strong> Du wählst, ob sie beim Start automatisch nachsehen darf oder nur auf
-  Knopfdruck (Kap. 2). Bei „Automatisch" lädt sie gleich die aktuelle Förder-Datenbank – du musst
-  nichts einrichten und keine Adresse eintippen. Bei „Nur auf Knopfdruck" oder ohne Internet
+  Knopfdruck (<a class="kv" href="#kap-2">Kap. 2</a>). Bei „Automatisch“ lädt sie gleich die aktuelle Förder-Datenbank – du musst
+  nichts einrichten und keine Adresse eintippen. Bei „Nur auf Knopfdruck“ oder ohne Internet
   arbeitest du mit der mitgelieferten Fassung offline weiter.</div>
 
   <div class="tipp"><strong>Neuer Computer?</strong> Hast du Antrag 3000 schon auf einem anderen
   Computer benutzt, lege hier <strong>kein neues Passwort</strong> fest. Klick stattdessen auf
-  <em>„Ich habe eine Sicherung"</em> (Kap. 20).</div>
+  <em>„Ich habe eine Sicherung“</em> (<a class="kv" href="#kap-20">Kap. 20</a>).</div>
 </section>
 
 <!-- ===== 4 ===== -->
-<section class="chapter">
-  <h2><span class="kn">4</span>Entsperren, Sperren, Passwort</h2>
+<section class="chapter" id="kap-4">
+  <h2><span class="kn">4</span> Entsperren, Sperren, Passwort</h2>
 
   <h3>Entsperren</h3>
   <p>Bei jedem Start gibst du dein Passwort ein, um den Tresor zu entsperren.
   Erst danach sind deine Daten sichtbar.</p>
 
-  <h3>Ohne Passwort starten („Auf diesem Gerät merken")</h3>
+  <h3>Ohne Passwort starten („Auf diesem Gerät merken“)</h3>
   <p>Wenn dir die Passworteingabe bei jedem Start zu umständlich ist, setze beim
-  Entsperren das Häkchen <em>„Auf diesem Gerät merken"</em>. Dann startet die App
+  Entsperren das Häkchen <em>„Auf diesem Gerät merken“</em>. Dann startet die App
   künftig <strong>ohne Passwort</strong>; nach <em>Sperren</em> genügt ein Klick auf
-  <em>„🔓 Mit Windows-Konto entsperren"</em>.</p>
+  <em>„🔓 Mit Windows-Konto entsperren“</em>.</p>
   <ul>
     <li><strong>So funktioniert es:</strong> Dein Tresor bleibt vollständig
     verschlüsselt. Der Schlüssel wird nur zusätzlich durch dein
     <strong>Windows-Konto</strong> geschützt auf diesem Gerät hinterlegt – über die
     Windows-eigene Schutzfunktion <strong>DPAPI</strong> (kurz erklärt im Glossar,
-    Kap. 28). Auf einem anderen Konto oder Gerät ist diese Datei nutzlos.</li>
+    <a class="kv" href="#kap-28">Kap. 28</a>). Auf einem anderen Konto oder Gerät ist diese Datei nutzlos.</li>
     <li><strong>Was das bedeutet:</strong> Wer Zugriff auf dein
     <strong>angemeldetes Windows-Konto</strong> hat, kann die App dann ohne Passwort
     öffnen und dort sogar ein neues Passwort festlegen. Nutze die Funktion also nur auf einem
     Gerät, das nur du benutzt, und sichere deinen Windows-Login.</li>
     <li><strong>Wieder abschalten:</strong> Auf dem Entsperr-Bildschirm
-    <em>„Gerät vergessen (künftig wieder Passwort verlangen)"</em> klicken.</li>
+    <em>„Gerät vergessen (künftig wieder Passwort verlangen)“</em> klicken.</li>
   </ul>
   <div class="tipp"><strong>Dein Passwort bleibt wichtig.</strong> Es ist weiterhin
   der eigentliche Schlüssel und der Rückfall – z. B. auf einem neuen Gerät oder nach
-  „Gerät vergessen".</div>
+  „Gerät vergessen“.</div>
 
   <h3>Sperren</h3>
   <p>Oben rechts kannst du jederzeit auf <strong>Sperren</strong> klicken – dann
@@ -571,7 +576,7 @@
   <h3>Passwort ändern</h3>
   <p>Unter <strong>Stammdaten &amp; Team → Tresor-Passwort</strong> klickst du auf
   <strong>🔑 Passwort ändern</strong>. Die App prüft dein aktuelles Passwort und verschlüsselt
-  den Tresor dann mit dem neuen. Hattest du „Auf diesem Gerät merken" eingeschaltet, bleibt es
+  den Tresor dann mit dem neuen. Hattest du „Auf diesem Gerät merken“ eingeschaltet, bleibt es
   eingeschaltet.</p>
 
   <figure>
@@ -588,33 +593,33 @@
         <div style="text-align:right;margin-top:12px"><span class="leise">Abbrechen</span> <span class="btn pri">Passwort ändern</span></div>
       </div>
     </div>
-    <figcaption><b>Abb. 4.1</b> – Passwort ändern. Der unterstrichene Link erscheint nur, wenn du die App über „Auf diesem Gerät merken" geöffnet hast.</figcaption>
+    <figcaption><b>Abb. 4.1</b> – Passwort ändern. Der unterstrichene Link erscheint nur, wenn du die App über „Auf diesem Gerät merken“ geöffnet hast.</figcaption>
   </figure>
 
   <div class="warn"><strong>Ältere Sicherungen behalten das alte Passwort.</strong> Eine
   Sicherung lässt sich immer nur mit dem Passwort öffnen, das galt, als du sie erstellt hast.
-  Mach deshalb gleich nach dem Ändern eine neue Sicherung (Kap. 20).</div>
+  Mach deshalb gleich nach dem Ändern eine neue Sicherung (<a class="kv" href="#kap-20">Kap. 20</a>).</div>
 
   <h3>Passwort vergessen?</h3>
   <p>Was du tun kannst, hängt davon ab, wie sich die App gerade öffnen lässt:</p>
   <ul>
-    <li><strong>Die App öffnet sich ohne Passwort</strong> (über „Auf diesem Gerät merken" oder
-    <em>„🔓 Mit Windows-Konto entsperren"</em>): Dann ist nichts verloren. Geh zu
+    <li><strong>Die App öffnet sich ohne Passwort</strong> (über „Auf diesem Gerät merken“ oder
+    <em>„🔓 Mit Windows-Konto entsperren“</em>): Dann ist nichts verloren. Geh zu
     <strong>Stammdaten &amp; Team → Tresor-Passwort → 🔑 Passwort ändern</strong>, klick auf
-    <em>„Ich kenne mein aktuelles Passwort nicht mehr"</em> und lege ein neues fest. Mach danach
+    <em>„Ich kenne mein aktuelles Passwort nicht mehr“</em> und lege ein neues fest. Mach danach
     gleich eine neue Sicherung.</li>
     <li><strong>Die App verlangt das Passwort und du kennst es nicht:</strong> Dann lässt es sich
-    nicht wiederherstellen, das ist so gewollt. Es bleibt nur „Neu aufsetzen". Hast du eine
-    Sicherung, deren Passwort du noch kennst, kannst du sie danach einspielen (Kap. 20).</li>
+    nicht wiederherstellen, das ist so gewollt. Es bleibt nur „Neu aufsetzen“. Hast du eine
+    Sicherung, deren Passwort du noch kennst, kannst du sie danach einspielen (<a class="kv" href="#kap-20">Kap. 20</a>).</li>
   </ul>
 
   <h3>Neu aufsetzen</h3>
   <p>Auf der Entsperren-Seite gibt es den Link
-  <em>„Passwort vergessen? Neu aufsetzen …"</em>. Damit beginnst du mit einem
+  <em>„Passwort vergessen? Neu aufsetzen …“</em>. Damit beginnst du mit einem
   <strong>leeren</strong> Tresor und neuem Passwort. Zur Bestätigung tippst du
   <code>NEU AUFSETZEN</code>. Das betrifft <strong>alle</strong> Organisationen auf diesem
   Gerät. Hast du nur das Passwort einer einzelnen, gesperrten Organisation vergessen, setz
-  nur diese neu auf (Kap. 6).</p>
+  nur diese neu auf (<a class="kv" href="#kap-6">Kap. 6</a>).</p>
 
   <div class="tipp"><strong>Dein alter Tresor wird nicht gelöscht</strong>,
   sondern mit Datum beiseitegelegt – falls dir das alte Passwort doch wieder
@@ -622,8 +627,8 @@
 </section>
 
 <!-- ===== 5 ===== -->
-<section class="chapter">
-  <h2><span class="kn">5</span>Projekte verwalten</h2>
+<section class="chapter" id="kap-5">
+  <h2><span class="kn">5</span> Projekte verwalten</h2>
   <p class="lead">Alles in der App gehört immer zu einem <strong>Projekt</strong>
   – so kannst du an mehreren Vorhaben gleichzeitig arbeiten.</p>
 
@@ -634,13 +639,13 @@
           <span class="logo">Antrag 3000</span>
           <span class="pill">Ich privat&nbsp;▾</span>
           <span style="color:#8590a2">›</span>
-          <span class="pill sel">Klangraum Festival&nbsp;▾</span>
+          <span class="pill sel">Klangraum Festival</span>
         </div>
         <div class="grp"><span class="leise">● Online</span><span class="pill">Sperren</span></div>
       </div>
     </div>
     <figcaption><b>Abb. 5.1</b> – Oben links der Projekt-Knopf (davor der Organisations-Knopf,
-    Kap. 6); ein Klick öffnet das Projekt-Menü.</figcaption>
+    <a class="kv" href="#kap-6">Kap. 6</a>); ein Klick öffnet das Projekt-Menü.</figcaption>
   </figure>
 
   <p>Klick oben links auf den <strong>Projekt-Knopf</strong> (mit ▾) – es öffnet sich
@@ -685,14 +690,14 @@
 
   <h3>Projektgruppen und Ausgaben (wiederkehrende Projekte)</h3>
   <p>Machst du ein Projekt immer wieder – etwa jedes Jahr ein Festival –, legst du
-  für jedes Mal eine eigene <strong>Ausgabe</strong> an: „Klangraum 2026",
-  „Klangraum 2027" … Jede Ausgabe ist ein vollständiges Projekt mit eigener
+  für jedes Mal eine eigene <strong>Ausgabe</strong> an: „Klangraum 2026“,
+  „Klangraum 2027“ … Jede Ausgabe ist ein vollständiges Projekt mit eigener
   eigenen Anträgen, eigenem Kostenplan, eigenen Belegen und eigenem Ordner. Im Menü stehen
   die Ausgaben gemeinsam unter einer <strong>Projektgruppe</strong>
   (<strong>📚 Klangraum Festival</strong>).</p>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>„+ nächste Ausgabe"</b> im Menü öffnet einen Dialog. Der Name wird vorgeschlagen (z.&nbsp;B. aus 2026 wird 2027); Vorlage ist die aktive bzw. die letzte Ausgabe der Gruppe.</div></div>
-    <div class="stp"><span class="num">2</span><div><b>Wählen, was mitkommt:</b> den Projekttext (ohne Zeitraum), die Kostenplan-Struktur (wahlweise mit Beträgen) und die gemerkten Förderungen („Anträge") mit Kontakten und Checklisten – deren Status beginnen neu.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>„+ nächste Ausgabe“</b> im Menü öffnet einen Dialog. Der Name wird vorgeschlagen (z.&nbsp;B. aus 2026 wird 2027); Vorlage ist die aktive bzw. die letzte Ausgabe der Gruppe.</div></div>
+    <div class="stp"><span class="num">2</span><div><b>Wählen, was mitkommt:</b> den Projekttext (ohne Zeitraum), die Kostenplan-Struktur (wahlweise mit Beträgen) und die gemerkten Förderungen („Anträge“) mit Kontakten und Checklisten – deren Status beginnen neu.</div></div>
     <div class="stp"><span class="num">3</span><div><b>Nie übernommen</b> werden Belege, Geldquellen, Sachbericht, hochgeladene Dateien, eigene und interne Fristen sowie Links zu Arbeitsdokumenten. Die vorige Ausgabe bleibt unverändert; auf Wunsch wird sie gleich archiviert.</div></div>
   </div>
   <p>Hat das Projekt noch keine Gruppe, fragt der Dialog nach einem Namen für eine
@@ -700,8 +705,8 @@
   im Bearbeiten-Dialog (✏️) unter <strong>Projektgruppe</strong> ein. Am Gruppenkopf
   im Menü kannst du die Gruppe umbenennen (✏️) oder auflösen (✕) – die Projekte
   bleiben dann erhalten, nur ohne Gruppe.</p>
-  <div class="tipp">Unter „Anträge" einer neuen Ausgabe steht bei jeder Förderung, wie
-  es beim letzten Mal lief – z.&nbsp;B. <em>„↩ Klangraum 2026: Zusage erhalten"</em>.</div>
+  <div class="tipp">Unter „Anträge“ einer neuen Ausgabe steht bei jeder Förderung, wie
+  es beim letzten Mal lief – z.&nbsp;B. <em>„↩ Klangraum 2026: Zusage erhalten“</em>.</div>
 
   <h3>Teile eines Projekts</h3>
   <p>Besteht ein Projekt aus mehreren <strong>Teilen</strong>, die verschiedene
@@ -710,21 +715,21 @@
   Teilen gehören (etwa Plakate für die ganze Reihe), und gemeinsame Belege lassen sich
   so sauber verteilen.</p>
   <ul>
-    <li><strong>Anlegen:</strong> im Menü <strong>„+ Teil"</strong> unter dem aktiven
-    Projekt – oder im Kostenplan (Kap. 17).</li>
+    <li><strong>Anlegen:</strong> im Menü <strong>„+ Teil“</strong> unter dem aktiven
+    Projekt – oder im Kostenplan (<a class="kv" href="#kap-17">Kap. 17</a>).</li>
     <li><strong>Kosten zuordnen:</strong> Im Kostenplan gehört jede Position zu einem
-    Teil oder bleibt <strong>gemeinsam</strong> (Kap. 17).</li>
+    Teil oder bleibt <strong>gemeinsam</strong> (<a class="kv" href="#kap-17">Kap. 17</a>).</li>
     <li><strong>Anträge:</strong> Ein Antrag deckt das ganze Projekt oder nur einzelne
-    Teile ab (Kap. 11). Das Antrags-PDF rechnet dann nur mit diesen Teilen.</li>
+    Teile ab (<a class="kv" href="#kap-11">Kap. 11</a>). Das Antrags-PDF rechnet dann nur mit diesen Teilen.</li>
     <li><strong>Texte:</strong> Jeder Teil kann im Projekttext eine eigene
-    Beschreibung, einen Zeitraum und einen Ort bekommen (Kap. 16).</li>
+    Beschreibung, einen Zeitraum und einen Ort bekommen (<a class="kv" href="#kap-16">Kap. 16</a>).</li>
   </ul>
   <p>Ein Projekt ohne Teile funktioniert genau wie bisher – Teile sind freiwillig.</p>
 
   <h3>Einen Teil in den Blick nehmen</h3>
   <p>Klickst du im Menü auf einen Teil, steht auf dem Projekt-Knopf der ganze Pfad,
-  z.&nbsp;B. <strong>„Klangraum 2027 › Konzert März"</strong>, und ein Band über dem
-  Bereich sagt <em>„Blick auf den Teil …"</em>. Die Bereiche zeigen dann nur, was zu
+  z.&nbsp;B. <strong>„Klangraum 2027 › Konzert März“</strong>, und ein Band über dem
+  Bereich sagt <em>„Blick auf den Teil …“</em>. Die Bereiche zeigen dann nur, was zu
   diesem Teil gehört:</p>
   <table class="kfp">
     <tr><th>Bereich</th><th>Bei gewähltem Teil</th></tr>
@@ -736,7 +741,7 @@
   </table>
   <div class="merke">Die Auswahl ist <strong>nur ein Blickwinkel</strong>. Gespeichert wird
   immer in der Ausgabe, und die Auswahl selbst wird nicht gespeichert. Der Knopf
-  <strong>„Ganze Ausgabe zeigen"</strong> im Band (oder ein Klick auf den Projektnamen
+  <strong>„Ganze Ausgabe zeigen“</strong> im Band (oder ein Klick auf den Projektnamen
   im Menü) führt zurück zur ganzen Ausgabe.</div>
 
   <h3>Die Gruppen-Übersicht</h3>
@@ -745,12 +750,12 @@
   <ul>
     <li><strong>Zahlen je Ausgabe:</strong> <em>Kosten</em> (Summe des Kostenplans),
     <em>Beantragt</em> (alle gemerkten Anträge, auch noch offene; bei einem
-    Teil-Antrag nur sein Anteil), <em>Bewilligt</em> (nur Anträge mit „Zusage erhalten";
+    Teil-Antrag nur sein Anteil), <em>Bewilligt</em> (nur Anträge mit „Zusage erhalten“;
     steht der Förderer schon als Geldquelle in der Abrechnung, gilt deren Soll),
     <em>Abgerechnet</em> (in der Zuteilung Belegen zugeordnet, nur bei Förderern) und
     <em>Nachweis bis</em> (die nächste Frist für einen Verwendungsnachweis).</li>
     <li><strong>Förderer im Vergleich:</strong> je Förderer Status und Betrag in jeder
-    Ausgabe – oder „nicht beantragt".</li>
+    Ausgabe – oder „nicht beantragt“.</li>
   </ul>
   <p>Die Gruppen-Übersicht ist <strong>nur zum Ansehen</strong>: Solange eine Gruppe
   gewählt ist, sind die Bereiche einer einzelnen Ausgabe in der Seitenleiste ausgegraut. Ein Klick auf den
@@ -760,20 +765,20 @@
   <h3>Archiv (abgeschlossene Projekte)</h3>
   <p>Ein fertiges Projekt schiebst du mit <strong>📥</strong> ins <strong>Archiv</strong>.
   Es verschwindet aus der Hauptliste und steht im Projekt-Menü unten unter
-  <strong>„Archiv"</strong>. Ein archiviertes Projekt kannst du weiterhin öffnen und
+  <strong>„Archiv“</strong>. Ein archiviertes Projekt kannst du weiterhin öffnen und
   ansehen, aber <strong>nicht mehr ändern</strong> (ein Banner weist darauf hin). Willst
-  du es wieder bearbeiten, holst du es mit <strong>„Aus dem Archiv holen"</strong>
+  du es wieder bearbeiten, holst du es mit <strong>„Aus dem Archiv holen“</strong>
   (↩︎ bzw. der Knopf im Banner) zurück in die Hauptliste.</p>
 
   <div class="merke">Die <strong>Stammdaten</strong> (dein Name, Adresse, Bank …)
-  gelten für alle Projekte einer Organisation (Kap. 6) – die musst du nur einmal eingeben. Anträge,
-  Status, Formular, Kostenplan und Fristen gehören dagegen je zum Projekt.</div>
+  gelten für alle Projekte einer Organisation (<a class="kv" href="#kap-6">Kap. 6</a>) – die musst du nur einmal eingeben. Anträge,
+  Status, Projekttext, Kostenplan und Fristen gehören dagegen je zum Projekt.</div>
   <p>Ist noch kein Projekt vorhanden, fordert die App dich auf, eines zu erstellen.</p>
 </section>
 
 <!-- ===== 6 ===== -->
-<section class="chapter">
-  <h2><span class="kn">6</span>Organisationen</h2>
+<section class="chapter" id="kap-6">
+  <h2><span class="kn">6</span> Organisationen</h2>
   <p class="lead">Schreibst du Anträge für mehrere Absender – etwa für dich selbst und für
   einen Verein –, legst du für jeden eine <strong>Organisation</strong> an. Jede hat ihre
   eigenen Stammdaten, Projekte, Dateien und ihr eigenes Team.</p>
@@ -783,7 +788,7 @@
       <div class="appbar">
         <div class="grp">
           <span class="logo">Antrag 3000</span>
-          <span class="pill sel">Ich privat&nbsp;▾</span>
+          <span class="pill sel">Ich privat</span>
           <span style="color:#8590a2">›</span>
           <span class="pill">Klangraum Festival&nbsp;▾</span>
         </div>
@@ -814,7 +819,7 @@
     <li><strong>Klick auf einen Namen</strong>: zu dieser Organisation wechseln (die aktive
     ist farbig hinterlegt). Danach siehst du nur noch ihre Projekte und Stammdaten.</li>
     <li><strong>✏️</strong>: umbenennen. Der Name ist nur für dich zum Unterscheiden; was im
-    Antrag als Absender steht, kommt aus den Stammdaten (Kap. 18).</li>
+    Antrag als Absender steht, kommt aus den Stammdaten (<a class="kv" href="#kap-18">Kap. 18</a>).</li>
     <li><strong>🗑</strong>: eine Organisation von diesem Gerät entfernen (siehe unten). Die
     aktive lässt sich nicht entfernen – wechsle vorher zu einer anderen.</li>
     <li><strong>🔒 vor dem Namen</strong>: Diese Organisation hat ein eigenes Passwort und ist
@@ -837,9 +842,9 @@
   <ul>
     <li><strong>Beim Anmelden</strong> öffnen sich alle Organisationen, die das eingegebene
     Passwort haben. Die anderen stehen mit 🔒 im Menü.</li>
-    <li><strong>„Auf diesem Gerät merken“</strong> (Kap. 4) gilt für die Organisationen, die
+    <li><strong>„Auf diesem Gerät merken“</strong> (<a class="kv" href="#kap-4">Kap. 4</a>) gilt für die Organisationen, die
     beim Anmelden geöffnet wurden.</li>
-    <li><strong>Passwort ändern</strong> (Kap. 4) ändert das Passwort der aktiven Organisation.
+    <li><strong>Passwort ändern</strong> (<a class="kv" href="#kap-4">Kap. 4</a>) ändert das Passwort der aktiven Organisation.
     Mit dem Häkchen <em>„Auch bei den anderen Organisationen ändern, die dasselbe Passwort
     haben“</em> bleiben alle mit demselben Passwort zusammen.</li>
     <li><strong>Passwort einer gesperrten Organisation vergessen?</strong> Im Öffnen-Dialog gibt
@@ -869,7 +874,7 @@
 
   <h3>Team</h3>
   <p>Jede Organisation hat ihr <strong>eigenes Team</strong> und ihre eigene Team-Verbindung
-  (Kap. 25). Beim Umschalten hört der Abgleich der bisherigen Organisation auf; für die neue
+  (<a class="kv" href="#kap-25">Kap. 25</a>). Beim Umschalten hört der Abgleich der bisherigen Organisation auf; für die neue
   richtest du das Team bei Bedarf eigens ein.</p>
 
   <h3>Eine Organisation weitergeben</h3>
@@ -906,9 +911,9 @@
   </div>
   <p>Die Organisation kommt <strong>neu dazu</strong>; deine bisherigen bleiben unverändert.
   Ihre Dateien landen in einem eigenen, neuen Ordner. Ein Team bringt sie nicht mit: Lass dich
-  bei Bedarf in das Team einladen (Kap. 25).</p>
+  bei Bedarf in das Team einladen (<a class="kv" href="#kap-25">Kap. 25</a>).</p>
   <div class="tipp"><strong>Antrag 3000 ganz neu installiert?</strong> Richte die App zuerst
-  ein (Passwort festlegen, Kap. 3). Danach fügst du die Datei über das Organisations-Menü
+  ein (Passwort festlegen, <a class="kv" href="#kap-3">Kap. 3</a>). Danach fügst du die Datei über das Organisations-Menü
   hinzu. Nicht verwechseln: Eine <strong>Sicherung</strong> (<code>.a3ksicherung</code>) spielst
   du über <strong>Sicherung</strong> (unten in der Seitenleiste) ein, eine <strong>weitergegebene Organisation</strong>
   (<code>.a3korganisation</code>) über das Organisations-Menü. Erwischst du den falschen Weg,
@@ -920,13 +925,13 @@
   beiseitegelegt, nicht sofort gelöscht – zurückholen lässt sie sich aber nur mit Hilfe. Ihr
   Ordner mit den Dateien bleibt stehen.</p>
   <div class="merke"><strong>Vorher sichern.</strong> Wechsle vor dem Entfernen zu dieser
-  Organisation und mach eine Sicherung (Kap. 20). Dort wählst du auch, ob die Sicherung nur
+  Organisation und mach eine Sicherung (<a class="kv" href="#kap-20">Kap. 20</a>). Dort wählst du auch, ob die Sicherung nur
   die aktive oder alle Organisationen enthalten soll.</div>
 </section>
 
 <!-- ===== 7 ===== -->
-<section class="chapter">
-  <h2><span class="kn">7</span>Die Bereiche im Überblick</h2>
+<section class="chapter" id="kap-7">
+  <h2><span class="kn">7</span> Die Bereiche im Überblick</h2>
   <p class="lead">Links steht die <strong>Seitenleiste</strong> mit allen Bereichen,
   oben die <strong>Kopfleiste</strong> mit Organisation und Projekt.</p>
 
@@ -960,6 +965,7 @@
           <div style="border-top:1px solid #e4e7ec;margin:8px 4px"></div>
           <div class="it">Stammdaten &amp; Team</div>
           <div class="sich"><b>Sicherung</b><br><span style="font-size:7.5pt">zuletzt vor 42 Tagen</span></div>
+          <div class="it">Handbuch</div>
           <div style="font-size:7.5pt;color:#8590a2;margin:6px 7px 0">Version 0.6.0 · <u>Update suchen</u></div>
         </div>
         <div class="inhalt karte" style="font-size:8.5pt;color:#8590a2">Hier erscheint der gewählte Bereich.</div>
@@ -975,35 +981,35 @@
     als Monat. Dazu kommen <em>Meine Anträge</em> und, sobald es Belege oder Geldquellen gibt,
     <em>Abrechnung</em>. Klick auf einen Tag: seine Termine sehen oder eine interne Frist anlegen.</li>
     <li><strong>Beantragen:</strong> <em>Förderungen finden</em> (oben umschaltbar zwischen
-    <em>Alle Förderungen</em> und <em>Passende für mich</em>, Kap. 8 und 9), <em>Anträge</em> –
-    die Förderungen, die du gemerkt hast (Kap. 10 und 11) – und <em>Fristen</em> (Kap. 15).
-    Die Zahl hinter „Anträge" zeigt, wie viele Förderungen du im aktuellen Projekt gemerkt hast.</li>
+    <em>Alle Förderungen</em> und <em>Passende für mich</em>, <a class="kv" href="#kap-8">Kap. 8</a> und <a class="kv" href="#kap-9">9</a>), <em>Anträge</em> –
+    die Förderungen, die du gemerkt hast (<a class="kv" href="#kap-10">Kap. 10</a> und <a class="kv" href="#kap-11">11</a>) – und <em>Fristen</em> (<a class="kv" href="#kap-15">Kap. 15</a>).
+    Die Zahl hinter „Anträge“ zeigt, wie viele Förderungen du im aktuellen Projekt gemerkt hast.</li>
     <li><strong>Projekt:</strong> <em>Projekttext &amp; Dateien</em> (Projekttext und
-    Zusammenarbeit, Kap. 16) und <em>Kostenplan</em> (Kap. 17).</li>
+    Zusammenarbeit, <a class="kv" href="#kap-16">Kap. 16</a>) und <em>Kostenplan</em> (<a class="kv" href="#kap-17">Kap. 17</a>).</li>
     <li><strong>Abrechnung:</strong> Belege, Kostenstellen, Geldquellen, Zuteilung und Sachbericht
-    (Kap. 23). Diese Bereiche sind immer sichtbar – ein Projekt steckt oft gleichzeitig in
+    (<a class="kv" href="#kap-23">Kap. 23</a>). Diese Bereiche sind immer sichtbar – ein Projekt steckt oft gleichzeitig in
     neuen Anträgen und in der Abrechnung eines bewilligten Antrags.</li>
     <li><strong>Unten:</strong> <em>Stammdaten &amp; Team</em> (projektübergreifend; links deine
     Stammdaten, rechts die Betriebsart – Voreinstellung <em>Einzelplatz</em>, Team-Modus in
-    Teil B, Kap. 25), darunter <em>Sicherung</em> (Kap. 20) und <em>Update suchen</em> (Kap. 22).</li>
+    Teil B, <a class="kv" href="#kap-25">Kap. 25</a>), darunter <em>Sicherung</em> (<a class="kv" href="#kap-20">Kap. 20</a>), <em>Handbuch</em> (öffnet dieses PDF) und <em>Update suchen</em> (<a class="kv" href="#kap-22">Kap. 22</a>).</li>
   </ul>
-  <p>In der <strong>Kopfleiste</strong> wählst du links Organisation (Kap. 6) und Projekt
-  (Kap. 5). Rechts stehen der Verbindungspunkt (Kap. 2) und <strong>Sperren</strong> (Kap. 4).</p>
-  <div class="merke"><strong>Sicherungs-Erinnerung:</strong> Unter „Sicherung" steht immer,
+  <p>In der <strong>Kopfleiste</strong> wählst du links Organisation (<a class="kv" href="#kap-6">Kap. 6</a>) und Projekt
+  (<a class="kv" href="#kap-5">Kap. 5</a>). Rechts stehen der Verbindungspunkt (<a class="kv" href="#kap-2">Kap. 2</a>) und <strong>Sperren</strong> (<a class="kv" href="#kap-4">Kap. 4</a>).</p>
+  <div class="merke"><strong>Sicherungs-Erinnerung:</strong> Unter „Sicherung“ steht immer,
   wann du zuletzt gesichert hast. Ist das <strong>30 Tage oder länger</strong> her (oder hast
   du noch nie gesichert), wird der Eintrag gelb, und die Übersicht zeigt einen Hinweis mit dem
-  Knopf <strong>„Jetzt sichern"</strong>.</div>
-  <div class="tipp">Aus älteren Versionen bekannt: Die frühere <em>„Merkliste"</em> heißt
-  jetzt <strong>„Anträge"</strong>, und der Umschalter „Antrag | Abrechnung" ist weggefallen.</div>
+  Knopf <strong>„Jetzt sichern“</strong>.</div>
+  <div class="tipp">Aus älteren Versionen bekannt: Die frühere <em>„Merkliste“</em> heißt
+  jetzt <strong>„Anträge“</strong>, und der Umschalter „Antrag | Abrechnung“ ist weggefallen.</div>
 </section>
 
 <!-- ===== 8 ===== -->
-<section class="chapter">
-  <h2><span class="kn">8</span>Alle Förderungen</h2>
+<section class="chapter" id="kap-8">
+  <h2><span class="kn">8</span> Alle Förderungen</h2>
   <p class="lead">Die Übersicht aller Förderungen aus der Datenbank – als Karten,
   durchsuchbar nach Name, Geber, Land oder Sparte.</p>
-  <p class="dezent">Erreichbar über <strong>„Förderungen finden"</strong> in der Seitenleiste →
-  oben <em>„Alle Förderungen"</em>.</p>
+  <p class="dezent">Erreichbar über <strong>„Förderungen finden“</strong> in der Seitenleiste →
+  oben <em>„Alle Förderungen“</em>.</p>
 
   <figure>
     <div class="screen">
@@ -1030,26 +1036,26 @@
         </div>
       </div>
     </div>
-    <figcaption><b>Abb. 8.1</b> – Förderkarten. Mit dem ☆/★-Stern merkst du eine Förderung – sie steht dann unter „Anträge".</figcaption>
+    <figcaption><b>Abb. 8.1</b> – Förderkarten. Mit dem ☆/★-Stern merkst du eine Förderung – sie steht dann unter „Anträge“.</figcaption>
   </figure>
 
   <p>Ein Klick auf eine Karte öffnet die <strong>Details</strong>
   (Voraussetzungen, Sparten, Frist, übliche Unterlagen) und einen Knopf, um die
   <strong>Webseite des Förderers</strong> im Browser zu öffnen.</p>
   <p>Hat der Förderer selbst eine Ansprechperson für das Programm angegeben, steht
-  sie in den Details als <strong>„Kontakt laut Förderer"</strong> – mit Name,
+  sie in den Details als <strong>„Kontakt laut Förderer“</strong> – mit Name,
   Telefon und E-Mail. Ein Klick auf die E-Mail öffnet dein Mailprogramm.</p>
   <div class="merke">Der <strong>Stern</strong> ist überall gleich: ☆ = nicht
-  gemerkt, ★ = gemerkt (steht unter „Anträge").</div>
+  gemerkt, ★ = gemerkt (steht unter „Anträge“).</div>
 </section>
 
 <!-- ===== 9 ===== -->
-<section class="chapter">
-  <h2><span class="kn">9</span>Passende für mich (Matching)</h2>
+<section class="chapter" id="kap-9">
+  <h2><span class="kn">9</span> Passende für mich (Matching)</h2>
   <p class="lead">Ein kurzer Fragebogen filtert die Datenbank und schlägt dir die
   am besten passenden Förderungen vor.</p>
-  <p class="dezent">Erreichbar über <strong>„Förderungen finden"</strong> in der Seitenleiste →
-  oben <em>„Passende für mich"</em>.</p>
+  <p class="dezent">Erreichbar über <strong>„Förderungen finden“</strong> in der Seitenleiste →
+  oben <em>„Passende für mich“</em>.</p>
 
   <p>Du beantwortest acht Multiple-Choice-Fragen: Wohnsitz, Projektort, wer
   beantragt, ob studentisch, Sparten, Projektart, Budgetgröße und Zeitpunkt.</p>
@@ -1071,17 +1077,17 @@
       </div>
       <div class="karte" style="border-left:4px solid #ca3521">
         <div style="font-weight:700;color:#ae2e24;margin-bottom:3px">Weitere Vorschläge</div>
-        <div style="font-size:9pt">Erfüllen ein „hartes" Kriterium nicht –
+        <div style="font-size:9pt">Erfüllen ein „hartes“ Kriterium nicht –
         z. B. <span style="color:#ae2e24">Wohnsitz nicht im geforderten Land</span> – mit Begründung.</div>
       </div>
     </div>
-    <figcaption><b>Abb. 9.1</b> – Passende Förderungen nach Passung sortiert, plus „Weitere Vorschläge".</figcaption>
+    <figcaption><b>Abb. 9.1</b> – Passende Förderungen nach Passung sortiert, plus „Weitere Vorschläge“.</figcaption>
   </figure>
 
   <p><strong>Grundvoraussetzungen</strong> (Wohnsitz, Durchführungsort, wer beantragen darf)
-  führen bei Nichterfüllung in den Abschnitt „Weitere Vorschläge".
+  führen bei Nichterfüllung in den Abschnitt „Weitere Vorschläge“.
   Die übrigen Angaben (Sparte, Projektart, Budget, Zeitpunkt)
-  beeinflussen nur die Rangfolge. Mit „Fragebogen ändern" passt du die Antworten an;
+  beeinflussen nur die Rangfolge. Mit „Fragebogen ändern“ passt du die Antworten an;
   sie liegen verschlüsselt im Tresor.</p>
 
   <div class="merke">Die <strong>Prozentzahl</strong> drückt aus, wie gut eine
@@ -1090,9 +1096,9 @@
 </section>
 
 <!-- ===== 10 ===== -->
-<section class="chapter">
-  <h2><span class="kn">10</span>Anträge (deine gemerkten Förderungen)</h2>
-  <p class="lead">Unter <strong>„Anträge"</strong> stehen die Förderungen, die du gemerkt hast –
+<section class="chapter" id="kap-10">
+  <h2><span class="kn">10</span> Anträge (deine gemerkten Förderungen)</h2>
+  <p class="lead">Unter <strong>„Anträge“</strong> stehen die Förderungen, die du gemerkt hast –
   als übersichtliche Liste, je Projekt. Jede gemerkte Förderung ist ein Antrag, an dem du
   arbeitest. Jede Zeile zeigt alle wichtigen Infos auf einen Blick.</p>
 
@@ -1123,23 +1129,23 @@
         </div>
       </div>
     </div>
-    <figcaption><b>Abb. 10.1</b> – Eine Zeile unter „Anträge" mit Status, Frist, Kontakt und Dokumenten-Status.</figcaption>
+    <figcaption><b>Abb. 10.1</b> – Eine Zeile unter „Anträge“ mit Status, Frist, Kontakt und Dokumenten-Status.</figcaption>
   </figure>
 
   <ul>
     <li><strong>★ Stern</strong>: aus deinen Anträgen entfernen (nicht mehr merken).</li>
     <li><strong>✉ Brief</strong> (unter dem Stern): E-Mail an die Kontaktperson. Ausgegraut, solange keine Adresse bekannt ist.</li>
     <li><strong>👤 Kontaktperson:</strong> die Person, die du auf der Antrags-Seite
-    eingetragen hast (Kapitel 11). Hast du noch niemanden eingetragen, steht hier die
+    eingetragen hast (<a class="kv" href="#kap-11">Kapitel 11</a>). Hast du noch niemanden eingetragen, steht hier die
     Kontaktperson, die der Förderer angegeben hat – erkennbar am Zusatz
-    <em>„· laut Förderer"</em>; der ✉-Brief schreibt dann an sie. Sobald du eigene
+    <em>„· laut Förderer“</em>; der ✉-Brief schreibt dann an sie. Sobald du eigene
     Angaben machst, gelten diese.</li>
     <li><strong>📄 Arbeitsdokumente:</strong> zeigt, wie viele gemeinsam geschriebene
-    Texte dieser Förderung zugeordnet sind (Kapitel 16).</li>
+    Texte dieser Förderung zugeordnet sind (<a class="kv" href="#kap-16">Kapitel 16</a>).</li>
     <li><strong>Fristen</strong> stehen rechts auf Höhe der Sparten-Tags und sind je
-    nach Dringlichkeit farbig (grün/gelb/rot) – die genaue Bedeutung steht in Kap. 15.</li>
-    <li><strong>Klick auf die Zeile</strong>: öffnet den Antrag als eigene Seite (Kapitel 11).
-    Mit <strong>„← Alle Anträge"</strong> kommst du zurück an dieselbe Stelle der Liste.</li>
+    nach Dringlichkeit farbig (grün/gelb/rot) – die genaue Bedeutung steht in <a class="kv" href="#kap-15">Kap. 15</a>.</li>
+    <li><strong>Klick auf die Zeile</strong>: öffnet den Antrag als eigene Seite (<a class="kv" href="#kap-11">Kapitel 11</a>).
+    Mit <strong>„← Alle Anträge“</strong> kommst du zurück an dieselbe Stelle der Liste.</li>
   </ul>
   <p>Über der Liste: <strong>🗂 Förder-Datenbank</strong>, <strong>📁 Projektordner öffnen</strong> und
   <strong>+ Eigene Förderung</strong> (selbst recherchierte Förderung erfassen,
@@ -1148,8 +1154,8 @@
 </section>
 
 <!-- ===== 11 ===== -->
-<section class="chapter">
-  <h2><span class="kn">11</span>Die Antrags-Seite</h2>
+<section class="chapter" id="kap-11">
+  <h2><span class="kn">11</span> Die Antrags-Seite</h2>
   <p class="lead">Ein Klick auf einen Antrag öffnet seine eigene Seite. Oben steht, wo der
   Antrag gerade steht, darunter, was noch zu tun ist – und alles, was du dafür brauchst.</p>
 
@@ -1175,7 +1181,7 @@
             <div>• 2 Unterlagen noch nicht fertig: Projektbeschreibung, Referenzen <span class="lnk">zu den Unterlagen</span></div>
             <div>• Kostenplan nicht ausgeglichen: 1.500 € Fehlbedarf <span class="lnk">zum Kostenplan</span></div>
           </div>
-          <div class="karte" style="margin-bottom:8px"><b>Unterlagen</b><div class="geber" style="margin-top:3px">Checkliste mit Status und Dateien (Kap. 12)</div></div>
+          <div class="karte" style="margin-bottom:8px"><b>Unterlagen</b><div class="geber" style="margin-top:3px">Checkliste mit Status und Dateien (<a class="kv" href="#kap-12">Kap. 12</a>)</div></div>
           <div class="karte" style="margin-bottom:8px"><b>Geld</b> <span class="lnk" style="float:right;font-size:8pt">Im Kostenplan ändern</span>
             <div style="display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin-top:5px;font-size:8.5pt">
               <span class="geber">Beantragt</span><b>7.000,00 €</b>
@@ -1184,7 +1190,7 @@
               <span class="geber">Kostenplan</span><span style="color:#ae2e24;font-weight:600">1.500,00 € Fehlbedarf</span>
             </div></div>
           <div class="karte" style="margin-bottom:8px"><b>Arbeitsdokumente für diesen Antrag</b></div>
-          <div class="karte"><b>Einreichen</b><div class="geber" style="margin-top:3px">Antrags-PDF erstellen (Kap. 13), per Mail senden (Kap. 14)</div></div>
+          <div class="karte"><b>Einreichen</b><div class="geber" style="margin-top:3px">Antrags-PDF erstellen (<a class="kv" href="#kap-13">Kap. 13</a>), per Mail senden (<a class="kv" href="#kap-14">Kap. 14</a>)</div></div>
         </div>
         <div style="flex:0 0 150px">
           <div class="karte" style="margin-bottom:8px"><b>Fristen</b><div class="geber" style="margin-top:3px">offizielle + eigene</div></div>
@@ -1194,25 +1200,25 @@
       </div>
     </div>
     <figcaption><b>Abb. 11.1</b> – Die Antrags-Seite. Im breiten Fenster stehen Fristen, Kontakt und
-    „Über die Förderung" rechts daneben, im schmalen Fenster darunter.</figcaption>
+    „Über die Förderung“ rechts daneben, im schmalen Fenster darunter.</figcaption>
   </figure>
 
-  <h3>Status-Leiste und „Status ändern"</h3>
+  <h3>Status-Leiste und „Status ändern“</h3>
   <p>Die Leiste oben zeigt den Weg eines Antrags: <em>in Bearbeitung → abgeschickt →
   Entscheidung</em>. Bei der Entscheidung steht dann <em>Zusage erhalten</em>, <em>Absage
   erhalten</em> (rot) oder <em>muss nachgebessert werden</em> (gelb). Ändern kannst du den
-  Status über den Knopf <strong>„Status ändern ▾"</strong>. Er bietet alle Stufen an, auch
-  <strong>„anderer Status (frei beschriften)"</strong> – dann erscheint statt des Wegs ein
+  Status über den Knopf <strong>„Status ändern ▾“</strong>. Er bietet alle Stufen an, auch
+  <strong>„anderer Status (frei beschriften)“</strong> – dann erscheint statt des Wegs ein
   Textfeld für deinen eigenen Status.</p>
   <div class="merke">Es wird immer nur der aktuelle Stand gespeichert – keine
   Verlaufshistorie. Die Leiste ist nur eine Anzeige dieses einen Status.</div>
 
   <h3>Was fehlt noch?</h3>
   <p>Die gelbe Karte sammelt, was an diesem Antrag noch offen ist: Unterlagen, die noch nicht
-  fertig sind, fertige Unterlagen ohne Datei, „muss angefragt werden", die nächste Frist,
+  fertig sind, fertige Unterlagen ohne Datei, „muss angefragt werden“, die nächste Frist,
   ein fehlender oder nicht ausgeglichener Kostenplan. Ein Klick auf den Link daneben führt an
   die Stelle, wo du es erledigst. Ist nichts mehr offen, steht dort grün
-  <strong>„Alles beisammen"</strong> mit einem Link zum Einreichen.</p>
+  <strong>„Alles beisammen“</strong> mit einem Link zum Einreichen.</p>
   <div class="tipp">Die Karte rechnet nichts Eigenes aus. Sie liest dieselben Angaben wie
   <em>Als Nächstes</em> auf der Übersicht – beide sagen also immer dasselbe.</div>
 
@@ -1221,36 +1227,36 @@
   und ob der Kostenplan aufgeht. Hat der Förderer einen <strong>Höchstanteil</strong>
   angegeben, steht er daneben – rot, wenn dein Anteil darüber liegt. Hier wird nur
   <strong>angezeigt</strong>: Geändert werden Beträge im Kostenplan
-  (<strong>„Im Kostenplan ändern"</strong>). So stehen die Zahlen nur an einer Stelle und
+  (<strong>„Im Kostenplan ändern“</strong>). So stehen die Zahlen nur an einer Stelle und
   können sich nie widersprechen.</p>
 
-  <h3>Fristen, Kontakt und „Über die Förderung"</h3>
+  <h3>Fristen, Kontakt und „Über die Förderung“</h3>
   <ul>
     <li><strong>Fristen:</strong> Die <em>offizielle Einreichfrist</em> ist aus der Datenbank
     vorbefüllt, aber korrigierbar. <em>Eigene Fristen</em> sind zusätzliche, frei
-    <strong>benannte</strong> Termine (z. B. interne Abgaben); sie erscheinen auch unter „Fristen".</li>
+    <strong>benannte</strong> Termine (z. B. interne Abgaben); sie erscheinen auch unter „Fristen“.</li>
     <li><strong>Kontakt:</strong> Ansprechpartner:in, E-Mail, Telefon und Notiz – die Notiz
-    bleibt nur auf deinem Gerät. Deine Angaben haben in der Liste „Anträge" Vorrang vor der
+    bleibt nur auf deinem Gerät. Deine Angaben haben in der Liste „Anträge“ Vorrang vor der
     Kontaktperson laut Förderer.</li>
     <li><strong>Über die Förderung</strong> (zum Aufklappen): Beschreibung, Förderhöhe,
-    Voraussetzungen, „Kontakt laut Förderer" und das Logo. Nach einem Update der
+    Voraussetzungen, „Kontakt laut Förderer“ und das Logo. Nach einem Update der
     Förder-Datenbank ist der Abschnitt aufgeklappt, und geänderte Angaben tragen die Marke
-    <strong>NEU</strong> (Kap. 21).</li>
+    <strong>NEU</strong> (<a class="kv" href="#kap-21">Kap. 21</a>).</li>
     <li><strong>Arbeitsdokumente für diesen Antrag:</strong> Links zu gemeinsam geschriebenen
-    Texten (Kapitel 16). <em>„Aus dem Projekt übernehmen"</em> ordnet ein vorhandenes Dokument
-    zu, <em>„Neues Dokument"</em> legt eines an; ✕ löst nur die Zuordnung.</li>
+    Texten (<a class="kv" href="#kap-16">Kapitel 16</a>). <em>„Aus dem Projekt übernehmen“</em> ordnet ein vorhandenes Dokument
+    zu, <em>„Neues Dokument“</em> legt eines an; ✕ löst nur die Zuordnung.</li>
   </ul>
 
   <h3>Nach dem Abschicken und nach der Entscheidung</h3>
   <ul>
     <li>Hast du das Antrags-PDF gespeichert, fragt die App: <em>„Hast du den Antrag damit
-    eingereicht?"</em> Ein Klick auf <strong>„Als abgeschickt markieren"</strong> setzt den
+    eingereicht?“</em> Ein Klick auf <strong>„Als abgeschickt markieren“</strong> setzt den
     Status. Von selbst tut sie das nicht – Speichern heißt ja noch nicht Senden.</li>
     <li><strong>Abgeschickt:</strong> Eine ruhige Karte erinnert, dass du die Antwort des
-    Förderers später über „Status ändern" einträgst.</li>
+    Förderers später über „Status ändern“ einträgst.</li>
     <li><strong>Zusage erhalten:</strong> Eine grüne Karte zeigt den bewilligten Betrag, die schon
     zugeordneten Belege und die Frist für den Verwendungsnachweis – mit den Knöpfen
-    <strong>„Zur Abrechnung"</strong> und <strong>„Sachbericht schreiben"</strong> (Kap. 23).
+    <strong>„Zur Abrechnung“</strong> und <strong>„Sachbericht schreiben“</strong> (<a class="kv" href="#kap-23">Kap. 23</a>).
     Gibt es für den Förderer noch keine Geldquelle, führt der Knopf zu den Geldquellen.
     In der Status-Leiste kommt der Schritt <em>Abrechnung</em> dazu.</li>
     <li>Nach Zusage oder Absage ist der Abschnitt <em>Einreichen</em> ausgeblendet.</li>
@@ -1278,30 +1284,30 @@
   Fristen und Kontakt noch da. Eine <strong>selbst eingetragene</strong> Förderung wird dabei
   ganz gelöscht.</p>
   <div class="warn">Schließen sich zwei gemerkte Förderungen gegenseitig aus, steht oben auf der
-  Seite ein roter Hinweis <em>„Unverträglich mit …"</em> – für die Antragstellung musst du dich
+  Seite ein roter Hinweis <em>„Unverträglich mit …“</em> – für die Antragstellung musst du dich
   dann für eine entscheiden.</div>
 
   <h3>Antrag nur für einzelne Teile</h3>
-  <p>Hat dein Projekt Teile (Kap. 5), steht im Abschnitt <strong>Geld</strong>:
-  <em>„Dieser Antrag deckt das ganze Projekt ab · nur einzelne Teile?"</em>. Ein Klick
-  auf <strong>„nur einzelne Teile?"</strong> zeigt die Teile zum Ankreuzen, dazu
-  <strong>„gemeinsame Kosten"</strong>. Oben im Abschnitt steht dann unter
-  <em>„Kosten dieses Antrags"</em>, welche Kosten er damit umfasst.</p>
+  <p>Hat dein Projekt Teile (<a class="kv" href="#kap-5">Kap. 5</a>), steht im Abschnitt <strong>Geld</strong>:
+  <em>„Dieser Antrag deckt das ganze Projekt ab · nur einzelne Teile?“</em>. Ein Klick
+  auf <strong>„nur einzelne Teile?“</strong> zeigt die Teile zum Ankreuzen, dazu
+  <strong>„gemeinsame Kosten“</strong>. Oben im Abschnitt steht dann unter
+  <em>„Kosten dieses Antrags“</em>, welche Kosten er damit umfasst.</p>
   <ul>
-    <li>Das <strong>Antrags-PDF</strong> (Kap. 13) enthält dann nur die Kosten dieser
-    Teile und deren Texte (Abschnitte „Projektteil: …"). Die beantragte Summe ist der
+    <li>Das <strong>Antrags-PDF</strong> (<a class="kv" href="#kap-13">Kap. 13</a>) enthält dann nur die Kosten dieser
+    Teile und deren Texte (Abschnitte „Projektteil: …“). Die beantragte Summe ist der
     Anteil dieses Förderers an diesen Teilen.</li>
     <li>Gemeinsame Kosten werden <strong>nie automatisch</strong> umgelegt. Gehören sie in
-    den Antrag, kreuzt du „gemeinsame Kosten" mit an.</li>
+    den Antrag, kreuzt du „gemeinsame Kosten“ mit an.</li>
     <li>Sind andere Geldquellen im Kostenplan noch nicht auf die Teile aufgeteilt,
-    erscheint ein Hinweis mit dem Link <strong>„Im Kostenplan aufteilen"</strong>. Das PDF
+    erscheint ein Hinweis mit dem Link <strong>„Im Kostenplan aufteilen“</strong>. Das PDF
     nennt diese Mittel dann für das ganze Projekt – es ist eine Warnung, keine Sperre.</li>
   </ul>
 </section>
 
 <!-- ===== 12 ===== -->
-<section class="chapter">
-  <h2><span class="kn">12</span>Unterlagen &amp; Hochladen</h2>
+<section class="chapter" id="kap-12">
+  <h2><span class="kn">12</span> Unterlagen &amp; Hochladen</h2>
   <p class="lead">Im Abschnitt <strong>Unterlagen</strong> der Antrags-Seite führst du die benötigten Unterlagen als Checkliste –
   jedes mit eigenem Status und der Möglichkeit, die Datei hochzuladen.</p>
 
@@ -1338,20 +1344,20 @@
     <li><strong>ersetzen</strong>: eine neue Datei laden (überschreibt die alte). <strong>✕</strong>: nur die Verknüpfung lösen (die Datei bleibt im Ordner).</li>
   </ul>
   <div class="tipp">Diese hochgeladenen Dokumente landen später automatisch im
-  Antrags-PDF (Kapitel 13).</div>
+  Antrags-PDF (<a class="kv" href="#kap-13">Kapitel 13</a>).</div>
 </section>
 
 <!-- ===== 13 ===== -->
-<section class="chapter">
-  <h2><span class="kn">13</span>Antrags-PDF erstellen</h2>
+<section class="chapter" id="kap-13">
+  <h2><span class="kn">13</span> Antrags-PDF erstellen</h2>
   <p class="lead">Der Höhepunkt: Aus allem zusammen entsteht <strong>eine</strong>
   fertige, einreichfertige PDF.</p>
 
   <h3>Was hineinkommt</h3>
   <div class="struktur">
     <div class="stp"><span class="num">1</span><div><b>Stammblatt</b> – deine Stammdaten.</div></div>
-    <div class="stp"><span class="num">2</span><div><b>Daten aus dem Formular</b> – Projekttitel, Beschreibung, Ziele …</div></div>
-    <div class="stp"><span class="num">3</span><div><b>Kostenfinanzplan</b> – auf diese Förderung zugeschnitten: alle Kosten, die anderen Mittel und die bei <em>dieser</em> Förderung beantragte Summe (Kap. 17).</div></div>
+    <div class="stp"><span class="num">2</span><div><b>Daten aus dem Projekttext</b> – Projekttitel, Beschreibung, Ziele …</div></div>
+    <div class="stp"><span class="num">3</span><div><b>Kostenplan</b> – auf diese Förderung zugeschnitten: alle Kosten, die anderen Mittel und die bei <em>dieser</em> Förderung beantragte Summe (<a class="kv" href="#kap-17">Kap. 17</a>).</div></div>
     <div class="stp"><span class="num">4</span><div><b>Anhang</b> – eine Liste der benötigten Dokumente.</div></div>
     <div class="stp"><span class="num">5</span><div><b>Die hochgeladenen Dokumente</b> selbst, in der Reihenfolge der Liste.</div></div>
   </div>
@@ -1372,14 +1378,14 @@
   </figure>
 
   <p>Solange der Knopf grau ist, nennt der Hinweis beim Darüberfahren den Grund:
-  <em>„nicht alle erforderlichen Dateien haben den Status abgeschlossen"</em>
-  bzw. <em>„es wurden noch nicht alle Dateien hochgeladen"</em>.</p>
+  <em>„nicht alle erforderlichen Dateien haben den Status abgeschlossen“</em>
+  bzw. <em>„es wurden noch nicht alle Dateien hochgeladen“</em>.</p>
 
   <div class="merke"><strong>Kostenplan nicht ausgeglichen?</strong> Ist der Knopf aktiv, aber
   Kosten und Finanzierung passen nicht zusammen, fragt die App vor dem Erstellen nach. Sie nennt
-  den Fehlbetrag (<em>„Es fehlen noch …"</em>) oder die <em>Überdeckung</em>, wenn die Finanzierung
-  die Kosten übersteigt. Du wählst dann <em>„Zum Kostenplan"</em>, <em>„Trotzdem erstellen"</em>
-  (z. B. für einen Entwurf) oder <em>„Abbrechen"</em>. Die App warnt nur, sie blockiert nicht.</div>
+  den Fehlbetrag (<em>„Es fehlen noch …“</em>) oder die <em>Überdeckung</em>, wenn die Finanzierung
+  die Kosten übersteigt. Du wählst dann <em>„Zum Kostenplan“</em>, <em>„Trotzdem erstellen“</em>
+  (z. B. für einen Entwurf) oder <em>„Abbrechen“</em>. Die App warnt nur, sie blockiert nicht.</div>
 
   <h3>Vorschau und Speichern</h3>
   <figure>
@@ -1404,17 +1410,17 @@
   <span class="pfad">Antrag_[Projekt]_[Förderer].pdf</span> im Förderer-Ordner
   abgelegt und der Ordner geöffnet.</p>
 
-  <div class="warn">Diese PDF enthält Stammdaten und Kostenfinanzplan und liegt
+  <div class="warn">Diese PDF enthält Stammdaten und Kostenplan und liegt
   <strong>unverschlüsselt</strong> im Ordner – sie ist die bewusste Ausgabe zum
   Einreichen. <strong>Achtung:</strong> Liegt dein Projektordner in einem
   Cloud-Ordner (OneDrive o. Ä.), wird auch diese PDF samt Stamm-/Finanzdaten in die
-  Cloud synchronisiert – siehe die ausführliche Warnung in Kap. 2 und 19.</div>
+  Cloud synchronisiert – siehe die ausführliche Warnung in <a class="kv" href="#kap-2">Kap. 2</a> und <a class="kv" href="#kap-19">19</a>.</div>
 </section>
 
 <!-- ===== 14 ===== -->
-<section class="chapter">
-  <h2><span class="kn">14</span>Per Mail senden</h2>
-  <p class="lead">Im Vorschau-Fenster gibt es neben „Speichern" den Knopf
+<section class="chapter" id="kap-14">
+  <h2><span class="kn">14</span> Per Mail senden</h2>
+  <p class="lead">Im Vorschau-Fenster gibt es neben „Speichern“ den Knopf
   <strong>✉ und per Mail senden</strong>.</p>
 
   <p>Dieser Knopf</p>
@@ -1432,27 +1438,27 @@
 
   <p>Ist <strong>keine E-Mail-Adresse</strong> der Kontaktperson hinterlegt, ist
   der Knopf ausgegraut; beim Darüberfahren erscheint ein entsprechender Hinweis.
-  Die Kontaktperson pflegst du auf der Antrags-Seite unter „Kontakt" (Kapitel 11).</p>
+  Die Kontaktperson pflegst du auf der Antrags-Seite unter „Kontakt“ (<a class="kv" href="#kap-11">Kapitel 11</a>).</p>
 
   <h3>Einreichung nur über das Online-Formular</h3>
   <p>Manche Förderer nehmen Anträge <strong>ausschließlich über ihr eigenes
   Online-Formular</strong> entgegen, nicht per E-Mail. Bei solchen Förderungen
-  zeigt der Abschnitt „Einreichen" einen blau hinterlegten Hinweis und – statt „per Mail
-  senden" – den Knopf <strong>🌐 Zum Online-Formular</strong>, der die Seite des
+  zeigt der Abschnitt „Einreichen“ einen blau hinterlegten Hinweis und – statt „per Mail
+  senden“ – den Knopf <strong>🌐 Zum Online-Formular</strong>, der die Seite des
   Förderers im Browser öffnet.</p>
   <div class="merke">Das <strong>Antrags-PDF</strong> erstellst du auch hier wie
   gewohnt – du brauchst die Unterlagen ja, um sie im Online-Formular
   <strong>hochzuladen</strong>. Im Vorschau-Fenster heißt der Knopf dann
-  „🌐 und zum Online-Formular": Er speichert das PDF in den Förderer-Ordner und
+  „🌐 und zum Online-Formular“: Er speichert das PDF in den Förderer-Ordner und
   öffnet das Formular, damit du die gespeicherten Dateien dort hochladen kannst.</div>
   <p>Ob eine Förderung so eingereicht wird, steht in der Förder-Datenbank; bei
-  selbst erfassten Förderungen kannst du es im Formular „Eigene Förderung" selbst
+  selbst erfassten Förderungen kannst du es im Formular „Eigene Förderung“ selbst
   ankreuzen und die Adresse des Online-Formulars hinterlegen.</p>
 </section>
 
 <!-- ===== 15 ===== -->
-<section class="chapter">
-  <h2><span class="kn">15</span>Fristen (Kalender)</h2>
+<section class="chapter" id="kap-15">
+  <h2><span class="kn">15</span> Fristen (Kalender)</h2>
   <p class="lead">Alle Einreichfristen deiner gemerkten Förderungen, nach Datum
   sortiert, mit Countdown und Ampelfarben.</p>
 
@@ -1478,9 +1484,9 @@
   <p>Ampelfarben: <span style="color:#ae2e24;font-weight:700">rot</span> ≤ 14 Tage,
   <span style="color:#7f5f01;font-weight:700">gelb</span> ≤ 30 Tage, sonst
   <span style="color:#216e4e;font-weight:700">grün</span>. Gruppen: anstehend,
-  „laufend / ohne feste Frist", bereits vergangen.</p>
+  „laufend / ohne feste Frist“, bereits vergangen.</p>
   <p><strong>+ Interne Frist</strong>: ein eigener Termin ohne Förderung
-  (z. B. „Entwurf fertig") mit Datum und Titel.</p>
+  (z. B. „Entwurf fertig“) mit Datum und Titel.</p>
 
   <h3>Drei Arten von Einreichfristen</h3>
   <p>Eine Förderung hat eine von drei Frist-Arten:</p>
@@ -1490,29 +1496,29 @@
     <li><strong>Wiederkehrend</strong> – regelmäßig wiederkehrende Fristen
     (z. B. <em>halbjährlich</em>, wie beim Hessischen Ministerium für
     Wissenschaft und Kunst, das je eine Frist fürs erste und zweite Halbjahr
-    hat). Die App zeigt „wiederkehrend – nächste Frist: …" und behandelt die
+    hat). Die App zeigt „wiederkehrend – nächste Frist: …“ und behandelt die
     Förderung immer als offen: Es kommt ja stets eine neue Runde, auch wenn ein
     hinterlegtes Datum schon vorbei ist.</li>
     <li><strong>Laufend einreichbar</strong> – jederzeit, keine feste Frist.</li>
   </ul>
   <p>Wiederkehrende und laufende Förderungen ohne ein konkretes nächstes Datum
-  stehen im Kalender unter „laufend / ohne feste Frist". Bei selbst erfassten
-  Förderungen wählst du die Frist-Art im Formular „Eigene Förderung".</p>
+  stehen im Kalender unter „laufend / ohne feste Frist“. Bei selbst erfassten
+  Förderungen wählst du die Frist-Art im Formular „Eigene Förderung“.</p>
 
   <h3>Frist-Hinweise</h3>
   <p>Zu einer Frist kann ein <strong>Hinweis</strong> stehen – etwa
-  „für das erste Halbjahr" bei wiederkehrenden Fristen oder, allgemein,
-  „mind. 3 Monate vor Projektstart" (auch bei laufender Einreichung). Solche
+  „für das erste Halbjahr“ bei wiederkehrenden Fristen oder, allgemein,
+  „mind. 3 Monate vor Projektstart“ (auch bei laufender Einreichung). Solche
   Hinweise zeigt die App direkt bei der Frist-Angabe an. Wiederkehrende Termine
-  ohne Jahr erscheinen als „15.09. (jährlich)"; die App rechnet selbst die
-  nächste anstehende Runde aus. Im Formular „Eigene Förderung" kannst du einen
+  ohne Jahr erscheinen als „15.09. (jährlich)“; die App rechnet selbst die
+  nächste anstehende Runde aus. Im Formular „Eigene Förderung“ kannst du einen
   eigenen Frist-Hinweis hinterlegen.</p>
 </section>
 
 <!-- ===== 16 ===== -->
-<section class="chapter">
-  <h2><span class="kn">16</span>Projekttext, Word &amp; Zusammenarbeit</h2>
-  <p class="lead">Im Bereich <strong>„Projekttext &amp; Dateien"</strong> beantwortest du im Projekttext
+<section class="chapter" id="kap-16">
+  <h2><span class="kn">16</span> Projekttext, Word &amp; Zusammenarbeit</h2>
+  <p class="lead">Im Bereich <strong>„Projekttext &amp; Dateien“</strong> beantwortest du im Projekttext
   die typischen Antragsfragen <strong>einmal pro Projekt</strong> – und findest die
   Werkzeuge, um gemeinsam zu schreiben und Dateien zu teilen.</p>
 
@@ -1528,7 +1534,7 @@
         <div class="label">Beteiligte / Mitwirkende / Partner*innen</div><div class="feld" style="height:34px">…</div>
       </div>
     </div>
-    <figcaption><b>Abb. 16.1</b> – Der Projekttext mit „Speichern" und „Word erstellen".</figcaption>
+    <figcaption><b>Abb. 16.1</b> – Der Projekttext mit „Speichern“ und „Word erstellen“.</figcaption>
   </figure>
 
   <ul>
@@ -1540,16 +1546,16 @@
   </ul>
   <div class="merke">Felder: Projekttitel, Kurz- und ausführliche Beschreibung,
   Ziele/Zielgruppe, Zeitraum, Durchführungsort, Beteiligte. Kosten und
-  Finanzierung haben einen eigenen Bereich – den Kostenplan (Kapitel 17).</div>
-  <p>Hat das Projekt Teile (Kap. 5), steht unter dem Formular der Abschnitt
-  <strong>„Teile des Projekts"</strong>: Je Teil gibt es eine eigene
+  Finanzierung haben einen eigenen Bereich – den Kostenplan (<a class="kv" href="#kap-17">Kapitel 17</a>).</div>
+  <p>Hat das Projekt Teile (<a class="kv" href="#kap-5">Kap. 5</a>), steht unter dem Formular der Abschnitt
+  <strong>„Teile des Projekts“</strong>: Je Teil gibt es eine eigene
   <strong>Beschreibung</strong>, einen <strong>Zeitraum</strong> und einen
   <strong>Ort</strong>, alle freiwillig. Das Antrags-PDF zeigt sie als
-  „Projektteil: …" – bei einem Antrag über einzelne Teile nur diese. Leere Felder
+  „Projektteil: …“ – bei einem Antrag über einzelne Teile nur diese. Leere Felder
   erscheinen nirgends.</p>
 
   <h3>Gemeinsam schreiben &amp; Dateien teilen</h3>
-  <p>Ganz oben im Bereich „Projekttext &amp; Dateien" findest du zwei Werkzeuge für die Zusammenarbeit.
+  <p>Ganz oben im Bereich „Projekttext &amp; Dateien“ findest du zwei Werkzeuge für die Zusammenarbeit.
   Die Inhalte selbst laufen dabei <strong>nie durch Antrag 3000</strong> – die App merkt
   sich nur Links.</p>
 
@@ -1569,26 +1575,26 @@
         <div style="margin-top:6px"><span class="btn sec">📁 Projektordner öffnen</span></div>
       </div>
     </div>
-    <figcaption><b>Abb. 16.2</b> – Arbeitsdokumente und geteilter Ablageort im Bereich „Projekttext &amp; Dateien".</figcaption>
+    <figcaption><b>Abb. 16.2</b> – Arbeitsdokumente und geteilter Ablageort im Bereich „Projekttext &amp; Dateien“.</figcaption>
   </figure>
 
   <ul>
     <li><strong>Arbeitsdokumente:</strong> Links zu Texten, die ihr gemeinsam schreibt –
     zum Beispiel in <strong>CryptPad</strong> (Ende-zu-Ende-verschlüsselt). So geht's:
-    In CryptPad ein Dokument anlegen → „Teilen" → Link kopieren → hier mit
-    <em>„+ Arbeitsdokument hinzufügen"</em> einfügen. „Öffnen" zeigt es im Browser.
-    Den fertigen Text holst du mit <em>„↙ Aus CryptPad übernehmen"</em> in den
+    In CryptPad ein Dokument anlegen → „Teilen“ → Link kopieren → hier mit
+    <em>„+ Arbeitsdokument hinzufügen“</em> einfügen. „Öffnen“ zeigt es im Browser.
+    Den fertigen Text holst du mit <em>„↙ Aus CryptPad übernehmen“</em> in den
     Projekttext (siehe unten).</li>
     <li><strong>Einem Antrag zuordnen:</strong> Auf der Seite eines Antrags
-    (Kapitel 11) ordnest du Dokumente aus dieser Liste zu oder legst dort neue
+    (<a class="kv" href="#kap-11">Kapitel 11</a>) ordnest du Dokumente aus dieser Liste zu oder legst dort neue
     an. Jedes Dokument gibt es nur einmal – ändern oder löschen wirkt überall.</li>
     <li><strong>Dateien teilen:</strong> Trag den Link zu einem geteilten Ordner ein
     (z. B. CryptPad-Drive oder Nextcloud; für Dateien in CryptPad brauchst du ein kostenloses
-    Konto, siehe unten). Mit <em>„📁 Projektordner öffnen"</em> ziehst
+    Konto, siehe unten). Mit <em>„📁 Projektordner öffnen“</em> ziehst
     du Dateien von Hand hinüber – Antrag 3000 lädt selbst nichts hoch.</li>
   </ul>
   <h3>Schritt für Schritt: Formular-Texte in CryptPad bearbeiten</h3>
-  <p>Neben „Word erstellen" bringen zwei Knöpfe die Projekttexte in ein
+  <p>Neben „Word erstellen“ bringen zwei Knöpfe die Projekttexte in ein
   CryptPad-Dokument und wieder zurück. Das läuft über die <strong>Zwischenablage</strong>:
   Antrag 3000 selbst sendet nichts, das Einfügen machst du. Wer mitschreibt, braucht kein
   Antrag 3000, nur den Link.</p>
@@ -1597,7 +1603,7 @@
   seine Fenster zeigen den Stand von November 2026 und können sich ändern.</p>
 
   <div class="struktur"><div class="stp"><span class="num">1</span><div><span class="badge b-blau"><span class="dot"></span>In Antrag 3000</span><div style="margin-top:4px">Klick auf <strong>↗ In CryptPad öffnen</strong> und, wenn der Hinweis erscheint, auf
-  <strong>„Text kopieren und CryptPad öffnen"</strong>. Alle Formular-Texte, auch noch nicht
+  <strong>„Text kopieren und CryptPad öffnen“</strong>. Alle Formular-Texte, auch noch nicht
   gespeicherte, liegen jetzt in der Zwischenablage, und dein Browser öffnet ein neues Dokument.
   <strong>Lass das Fenster der App offen</strong>, du brauchst es in Schritt 4.</div></div></div></div>
 
@@ -1615,7 +1621,7 @@
 
   <div class="struktur"><div class="stp"><span class="num">2</span><div><span class="badge b-gruen"><span class="dot"></span>Im Browser: CryptPad</span><div style="margin-top:4px">Klick in das leere Dokument und drück <strong>Strg+V</strong>. Fragt CryptPad unten rechts, ob
   es das Dokument in deinem CryptDrive speichern soll, klick auf <strong>Speichern</strong>, dann
-  findest du es dort wieder. Oben links steht ein Titel wie „Rich Text" mit Datum, mit dem Stift
+  findest du es dort wieder. Oben links steht ein Titel wie „Rich Text“ mit Datum, mit dem Stift
   daneben kannst du ihn ändern. Die Zeilen mit <code>=== … ===</code> bitte <strong>stehen
   lassen</strong>: An ihnen erkennt die App später, welcher Text in welches Feld gehört.</div></div></div></div>
 
@@ -1648,7 +1654,7 @@
   <div class="struktur"><div class="stp"><span class="num">3</span><div><span class="badge b-gruen"><span class="dot"></span>Im Browser: CryptPad</span><div style="margin-top:4px"><strong>Erst jetzt</strong> den Link holen: Klick auf <strong>Teilen</strong>, dann auf den Reiter
   <strong>Link</strong>. Lass die Zugriffsrechte auf <strong>Bearbeiten</strong> und klick auf
   <strong>Link kopieren</strong>. Warum erst jetzt? Der kopierte Link ersetzt den Text in der
-  Zwischenablage. Ist das zu früh passiert, klick in der App auf <em>„📋 Nochmal kopieren"</em>.</div></div></div></div>
+  Zwischenablage. Ist das zu früh passiert, klick in der App auf <em>„📋 Nochmal kopieren“</em>.</div></div></div></div>
 
   <figure>
     <div class="screen" style="display:flex;justify-content:center">
@@ -1663,13 +1669,13 @@
         <div style="text-align:right;margin-top:10px"><span class="leise">ABBRECHEN</span> <span class="btn sec">LINK ÖFFNEN</span> <span class="btn pri">LINK KOPIEREN</span></div>
       </div>
     </div>
-    <figcaption><b>Abb. 16.5</b> – Das Fenster „Teilen" in CryptPad, Reiter „Link".</figcaption>
+    <figcaption><b>Abb. 16.5</b> – Das Fenster „Teilen“ in CryptPad, Reiter „Link“.</figcaption>
   </figure>
 
-  <div class="struktur"><div class="stp"><span class="num">4</span><div><span class="badge b-blau"><span class="dot"></span>In Antrag 3000</span><div style="margin-top:4px">Im offenen Fenster <em>„Jetzt in CryptPad einfügen"</em> klickst du ins Feld <strong>Link aus
+  <div class="struktur"><div class="stp"><span class="num">4</span><div><span class="badge b-blau"><span class="dot"></span>In Antrag 3000</span><div style="margin-top:4px">Im offenen Fenster <em>„Jetzt in CryptPad einfügen“</em> klickst du ins Feld <strong>Link aus
   CryptPad</strong>, drückst <strong>Strg+V</strong> und dann <strong>„Als Arbeitsdokument
-  speichern"</strong>. Das Dokument steht jetzt oben im Bereich „Projekttext &amp; Dateien" unter den
-  Arbeitsdokumenten. Mit <em>„Öffnen ↗"</em> kommst du jederzeit wieder hin.</div></div></div></div>
+  speichern“</strong>. Das Dokument steht jetzt oben im Bereich „Projekttext &amp; Dateien“ unter den
+  Arbeitsdokumenten. Mit <em>„Öffnen ↗“</em> kommst du jederzeit wieder hin.</div></div></div></div>
 
   <figure>
     <div class="screen" style="display:flex;justify-content:center">
@@ -1694,10 +1700,10 @@
   <div class="struktur"><div class="stp"><span class="num">6</span><div><span class="badge b-gruen"><span class="dot"></span>Im Browser: CryptPad</span> dann <span class="badge b-blau"><span class="dot"></span>In Antrag 3000</span><div style="margin-top:4px">Ist der Text fertig, klick in CryptPad in den Text und drück <strong>Strg+A</strong> (alles
   markieren) und <strong>Strg+C</strong> (kopieren). In der App klickst du auf <strong>↙ Aus
   CryptPad übernehmen</strong>, fügst mit <strong>Strg+V</strong> ein und klickst auf
-  <strong>„Prüfen"</strong>.</div></div></div></div>
+  <strong>„Prüfen“</strong>.</div></div></div></div>
   <div class="struktur"><div class="stp"><span class="num">7</span><div><span class="badge b-blau"><span class="dot"></span>In Antrag 3000</span><div style="margin-top:4px">Die App zeigt dir, welche Felder sich ändern. Fehlt ein Marker, nennt sie das Feld, und es bleibt
-  wie bisher. Klick auf <strong>„… Feld übernehmen"</strong> und danach im Formular wie gewohnt auf
-  <strong>„Speichern"</strong>. Erst dann liegt der neue Text im Tresor.</div></div></div></div>
+  wie bisher. Klick auf <strong>„… Feld übernehmen“</strong> und danach im Formular wie gewohnt auf
+  <strong>„Speichern“</strong>. Erst dann liegt der neue Text im Tresor.</div></div></div></div>
 
   <figure>
     <div class="screen" style="display:flex;justify-content:center">
@@ -1721,24 +1727,24 @@
   Konto braucht nur Nutzernamen und Passwort, keine E-Mail-Adresse. Deine Dokumente bleiben dann
   erhalten, solange du das Konto nutzt. Dieses Passwort kann CryptPad aber nicht zurücksetzen, und
   es hat nichts mit deinem Tresor-Passwort zu tun. So oder so gilt: Hol fertige Texte rechtzeitig
-  mit „Aus CryptPad übernehmen" in die App zurück.</div>
+  mit „Aus CryptPad übernehmen“ in die App zurück.</div>
 
   <div class="merke">Es gibt <strong>keinen automatischen Abgleich</strong>: Wer in CryptPad
-  weiterschreibt, holt den Stand mit „Aus CryptPad übernehmen" zurück. Abschnitte, deren
+  weiterschreibt, holt den Stand mit „Aus CryptPad übernehmen“ zurück. Abschnitte, deren
   Marker gelöscht wurden, werden nicht übernommen – die Vorschau sagt dir, welche.</div>
 
   <div class="merke"><strong>Wer bekommt die Links?</strong> Nur du: Antrag 3000 speichert
   sie verschlüsselt auf deinem Gerät. Wer mitschreiben soll, bekommt den Link direkt von
-  dir – in CryptPad über den Knopf „Teilen". So bestimmst du selbst, wer Zugriff hat.</div>
+  dir – in CryptPad über den Knopf „Teilen“. So bestimmst du selbst, wer Zugriff hat.</div>
 </section>
 
 <!-- ===== 17 ===== -->
-<section class="chapter">
-  <h2><span class="kn">17</span>Kostenplan (Kosten- und Finanzierungsplan)</h2>
+<section class="chapter" id="kap-17">
+  <h2><span class="kn">17</span> Kostenplan (Kosten- und Finanzierungsplan)</h2>
   <p class="lead">Die <strong>Ausgaben</strong> in Kategorien und Positionen, die
   <strong>Finanzierung</strong> als einfache Förderer-Liste – mit automatischen
   Summen und Bilanz.</p>
-  <p class="dezent">In der App heißt der Bereich <strong>„Kostenplan"</strong>;
+  <p class="dezent">In der App heißt der Bereich <strong>„Kostenplan“</strong>;
   gemeint ist der <strong>Kosten- und Finanzierungsplan</strong> (kurz <strong>KFP</strong>) – die
   Gegenüberstellung aller Kosten und ihrer Finanzierung.</p>
 
@@ -1775,17 +1781,17 @@
   Der Fehlbetrag zeigt dann, was danach <strong>noch fehlt</strong> (hier 2.000 €). Ein
   eingereichter Kostenplan muss in der Regel <strong>ausgeglichen</strong> sein, der
   Fehlbetrag also 0 €: Deck ihn durch weitere Förderer, mehr Eigenmittel oder einen höheren
-  Antrag. Im Antrags-PDF (Kap. 13) stehen für jede Förderung die <em>anderen</em> Mittel und
-  als „beantragte Summe" genau der Betrag, den du bei diesem Förderer eingetragen hast.</div>
+  Antrag. Im Antrags-PDF (<a class="kv" href="#kap-13">Kap. 13</a>) stehen für jede Förderung die <em>anderen</em> Mittel und
+  als „beantragte Summe“ genau der Betrag, den du bei diesem Förderer eingetragen hast.</div>
 
   <ul>
     <li><strong>Rechnen im Betragsfeld:</strong> statt einer Zahl darfst du eine
     Rechnung eintippen, z. B. <code>50 × 4 × 5 × 3</code> (50 € Stundensatz × 4 Personen
     × 5 Tage × 3 Stunden) – daneben steht das Ergebnis. Zeichen <code>× · x à</code> = mal,
     <code>:</code> = geteilt, dazu <code>+ −</code> und Klammern.</li>
-    <li><strong>Finanzierung – flache Liste:</strong> mit <strong>„+ Förderer"</strong>
+    <li><strong>Finanzierung – flache Liste:</strong> mit <strong>„+ Förderer“</strong>
     fügst du je eine Zeile hinzu und wählst dort einen <strong>Förderer aus deinen
-    Anträgen</strong> (oder trägst „Eigenmittel / Einnahmen" ein) plus den
+    Anträgen</strong> (oder trägst „Eigenmittel / Einnahmen“ ein) plus den
     <strong>beantragten Betrag</strong>. Keine Kategorien auf der Finanzierungsseite –
     so verknüpfst du Geldquellen direkt mit deinen Anträgen (und der Abrechnung).</li>
     <li><strong>Reihenfolge ändern</strong> mit den ▲▼-Pfeilen.</li>
@@ -1796,9 +1802,9 @@
   </ul>
 
   <h3>Teile im Kostenplan</h3>
-  <p>Mit <strong>„+ Teil"</strong> gliederst du das Projekt in Teile (Kap. 5). Dann
-  erscheint oben der Abschnitt <strong>„Teile"</strong> mit der Summe je Teil und der
-  Zeile <strong>„gemeinsam"</strong>.</p>
+  <p>Mit <strong>„+ Teil“</strong> gliederst du das Projekt in Teile (<a class="kv" href="#kap-5">Kap. 5</a>). Dann
+  erscheint oben der Abschnitt <strong>„Teile“</strong> mit der Summe je Teil und der
+  Zeile <strong>„gemeinsam“</strong>.</p>
   <ul>
     <li>Jede Position bekommt rechts eine Auswahl: einen Teil oder
     <strong>gemeinsam</strong> – für Kosten, die zu allen gehören (z.&nbsp;B. Plakate).</li>
@@ -1806,9 +1812,9 @@
     bleiben dabei gleich, weil Belege daran hängen.</li>
     <li><strong>✕</strong> neben einem Teil entfernt ihn; seine Positionen bleiben und
     werden gemeinsam.</li>
-    <li>Die Excel-Datei bekommt eine zusätzliche Spalte <strong>„Teil"</strong>.</li>
+    <li>Die Excel-Datei bekommt eine zusätzliche Spalte <strong>„Teil“</strong>.</li>
     <li><strong>Finanzierung aufteilen:</strong> Deckt ein Antrag nur einzelne Teile ab
-    (Kap. 11), erscheint bei jeder Geldquelle <strong>„Auf Teile aufteilen"</strong>.
+    (<a class="kv" href="#kap-11">Kap. 11</a>), erscheint bei jeder Geldquelle <strong>„Auf Teile aufteilen“</strong>.
     Dort trägst du ein, wie viel davon auf welchen Teil und auf die gemeinsamen Kosten
     fällt. Das ist freiwillig; ohne Aufteilung nennt das PDF die Mittel für das ganze
     Projekt.</li>
@@ -1820,8 +1826,8 @@
   Künstlersozialkasse (KSK) zahlen – ein fester Prozentsatz der Honorare. Sie gehört als
   eigene Ausgabe in den Kostenplan. Der Kostenplan rechnet sie für dich aus.</p>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>„+ KSK-Abgabe"</b> (oben bei den Ausgaben) legt die Position „Künstlersozialabgabe (KSK)" an – in einer Kategorie mit „Abgabe" oder „KSK" im Namen, sonst in einer neuen Kategorie „Abgaben".</div></div>
-    <div class="stp"><span class="num">2</span><div><b>Honorare markieren:</b> Jede Ausgaben-Zeile hat jetzt eine kleine Pille <b>„KSK"</b>. Ein Klick markiert die Zeile als Honorar, ein zweiter Klick nimmt das zurück.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>„+ KSK-Abgabe“</b> (oben bei den Ausgaben) legt die Position „Künstlersozialabgabe (KSK)“ an – in einer Kategorie mit „Abgabe“ oder „KSK“ im Namen, sonst in einer neuen Kategorie „Abgaben“.</div></div>
+    <div class="stp"><span class="num">2</span><div><b>Honorare markieren:</b> Jede Ausgaben-Zeile hat jetzt eine kleine Pille <b>„KSK“</b>. Ein Klick markiert die Zeile als Honorar, ein zweiter Klick nimmt das zurück.</div></div>
     <div class="stp"><span class="num">3</span><div><b>Jahr wählen:</b> unter der Abgabe-Position das Jahr, in dem die Honorare <em>gezahlt</em> werden. Nennt der Projekt-Zeitraum genau ein Jahr, ist es schon vorgewählt.</div></div>
   </div>
 
@@ -1854,15 +1860,15 @@
     <em>Nicht</em> dazu zählen: gesondert ausgewiesene Umsatzsteuer, Zahlungen an GmbH,
     e.&nbsp;V. und andere juristische Personen, an die GEMA und andere Verwertungsgesellschaften, Löhne von
     Angestellten sowie steuerfreie Reisekosten und Aufwandspauschalen. Dieselbe Liste
-    steht in der App unter „Welche Honorare zählen?".</li>
+    steht in der App unter „Welche Honorare zählen?“.</li>
     <li><strong>Steht in einem markierten Honorar eine Rechnung, die nicht aufgeht</strong>
     (z.&nbsp;B. eine fehlende Klammer), bleibt der Betrag der Abgabe stehen, und ein Hinweis
     nennt die Zeile.</li>
-    <li><strong>„Von Hand weiterführen"</strong>: Die Position bleibt mit ihrem Betrag
+    <li><strong>„Von Hand weiterführen“</strong>: Die Position bleibt mit ihrem Betrag
     stehen, rechnet aber nicht mehr automatisch. Belege, die schon an ihr hängen, bleiben
     erhalten.</li>
     <li><strong>Teile:</strong> Die Abgabe gehört zu den <em>gemeinsamen</em> Kosten. In
-    einem Antrag nur für einzelne Teile (Kap. 11) erscheint sie deshalb nur, wenn dort die
+    einem Antrag nur für einzelne Teile (<a class="kv" href="#kap-11">Kap. 11</a>) erscheint sie deshalb nur, wenn dort die
     gemeinsamen Kosten mit dabei sind.</li>
   </ul>
 
@@ -1881,8 +1887,8 @@
 </section>
 
 <!-- ===== 18 ===== -->
-<section class="chapter">
-  <h2><span class="kn">18</span>Stammdaten</h2>
+<section class="chapter" id="kap-18">
+  <h2><span class="kn">18</span> Stammdaten</h2>
   <p class="lead">Deine wiederverwendbaren Angaben – einmal eingeben, überall
   nutzen. Projektübergreifend und verschlüsselt.</p>
 
@@ -1907,20 +1913,20 @@
   (z. B. UID-Nummer / Steuerverwaltung) – die Felder sind freie Textfelder.</div>
   <div class="merke">Stammdaten gelten für <strong>alle</strong> Projekte – dein
   Name ändert sich ja nicht pro Vorhaben.</div>
-  <div class="merke">Im selben Bereich <strong>„Stammdaten &amp; Team"</strong> findest du auch die
-  Karten <strong>Internet-Verbindungen</strong> (Kap. 2) und <strong>Tresor-Passwort</strong>
-  (Kap. 4).</div>
+  <div class="merke">Im selben Bereich <strong>„Stammdaten &amp; Team“</strong> findest du auch die
+  Karten <strong>Internet-Verbindungen</strong> (<a class="kv" href="#kap-2">Kap. 2</a>) und <strong>Tresor-Passwort</strong>
+  (<a class="kv" href="#kap-4">Kap. 4</a>).</div>
 </section>
 
 <!-- ===== 19 ===== -->
-<section class="chapter">
-  <h2><span class="kn">19</span>Ordner und Dateien auf dem Computer</h2>
+<section class="chapter" id="kap-19">
+  <h2><span class="kn">19</span> Ordner und Dateien auf dem Computer</h2>
   <p class="lead">Die App verwaltet pro Organisation und Projekt eine klare
   Ordnerstruktur in deinem Dokumente-Ordner.</p>
 
   <div class="tree">
 📁 Dokumente\<b>Antrag 3000</b>\<br>
-&nbsp;&nbsp;└─ 📁 <b>Ich privat</b>\ &nbsp;<span style="color:#8590a2">(Organisation, Kap. 6)</span><br>
+&nbsp;&nbsp;└─ 📁 <b>Ich privat</b>\ &nbsp;<span style="color:#8590a2">(Organisation, <a class="kv" href="#kap-6">Kap. 6</a>)</span><br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└─ 📁 <b>Klangraum Festival</b>\ &nbsp;<span style="color:#8590a2">(Projektordner)</span><br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ 📄 Projektbeschreibung - Klangraum Festival.docx<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ 📊 Kostenfinanzplan.xlsx<br>
@@ -1942,13 +1948,13 @@
   Ausgabe-Dateien inklusive <strong>Stammdaten, IBAN und Kostenplan</strong>
   automatisch in die Cloud hochgeladen. Der verschlüsselte Tresor selbst ist davon
   <strong>nicht</strong> betroffen. Wenn du das nicht möchtest, lege den
-  „Antrag 3000"-Ordner an einen Ort <strong>außerhalb</strong> der
-  Cloud-Synchronisation (vgl. Kap. 2 und 13).</div>
+  „Antrag 3000“-Ordner an einen Ort <strong>außerhalb</strong> der
+  Cloud-Synchronisation (vgl. <a class="kv" href="#kap-2">Kap. 2</a> und <a class="kv" href="#kap-13">13</a>).</div>
 </section>
 
 <!-- ===== 20 ===== -->
-<section class="chapter">
-  <h2><span class="kn">20</span>Sicherung &amp; Umzug auf einen neuen Computer</h2>
+<section class="chapter" id="kap-20">
+  <h2><span class="kn">20</span> Sicherung &amp; Umzug auf einen neuen Computer</h2>
   <p class="lead">Mach regelmäßig eine Sicherung – über <strong>Sicherung</strong> unten in
   der Seitenleiste. Sie schützt dich, wenn dein Computer kaputtgeht, und bringt alles
   auf einen neuen Computer.</p>
@@ -1974,20 +1980,20 @@
   </figure>
 
   <div class="merke"><strong>Die App erinnert dich.</strong> In der Seitenleiste steht unter
-  „Sicherung", wann du zuletzt gesichert hast (z. B. <em>„zuletzt vor 12 Tagen"</em>). Ab
+  „Sicherung“, wann du zuletzt gesichert hast (z. B. <em>„zuletzt vor 12 Tagen“</em>). Ab
   <strong>30 Tagen</strong> wird der Eintrag gelb, und die Übersicht zeigt einen Hinweis mit
-  <strong>„Jetzt sichern"</strong>. Das Datum merkt sich jede Organisation selbst; sicherst du
-  „alle Organisationen" auf einmal, wird es bei der gerade geöffneten eingetragen.</div>
+  <strong>„Jetzt sichern“</strong>. Das Datum merkt sich jede Organisation selbst; sicherst du
+  „alle Organisationen“ auf einmal, wird es bei der gerade geöffneten eingetragen.</div>
 
   <ul>
     <li><strong>Sicherung erstellen:</strong> Speicher die Datei dort, wo sie auch einen kaputten
     Computer übersteht, z. B. auf einem USB-Stick. Sie ist nur mit deinem Passwort lesbar, auch für
     den Cloud-Anbieter oder jemanden, der den USB-Stick findet.</li>
-    <li><strong>Mehrere Organisationen</strong> (Kap. 6): Du wählst <em>„Nur …“</em> (die aktive)
+    <li><strong>Mehrere Organisationen</strong> (<a class="kv" href="#kap-6">Kap. 6</a>): Du wählst <em>„Nur …“</em> (die aktive)
     oder <em>„Alle Organisationen auf diesem Gerät“</em>. Bei „Alle“ kommen auch gesperrte und
     solche mit eigenem Passwort mit – jede bleibt mit ihrem eigenen Passwort verschlüsselt. Die
     Sicherung selbst öffnest du mit dem Passwort der aktiven Organisation.</li>
-    <li><strong>Mit Häkchen „Auch die Dateien sichern"</strong> (Datei endet auf
+    <li><strong>Mit Häkchen „Auch die Dateien sichern“</strong> (Datei endet auf
     <code>.a3ksicherung</code>): der Tresor und die Dateien – bei „Nur …“ aus dem Ordner dieser
     Organisation, bei „Alle“ aus ganz <code>Dokumente\Antrag 3000</code> –, als Ganzes
     verschlüsselt. Bei vielen Dateien dauert das ein paar Minuten. Die App prüft die Sicherung
@@ -2000,26 +2006,26 @@
     die es schon gibt, werden nicht überschrieben. Danach meldest du dich mit dem Passwort an, das
     galt, als die Sicherung erstellt wurde.</li>
   </ul>
-  <div class="warn"><strong>Ohne Häkchen fehlen deine Dateien.</strong> Belege (Kap. 23),
-  hochgeladene Dokumente (Kap. 12), Antrags-PDFs, Word- und Excel-Dateien liegen als normale,
-  <strong>unverschlüsselte</strong> Dateien im Ordner <code>Dokumente\Antrag 3000</code> (Kap. 19).
+  <div class="warn"><strong>Ohne Häkchen fehlen deine Dateien.</strong> Belege (<a class="kv" href="#kap-23">Kap. 23</a>),
+  hochgeladene Dokumente (<a class="kv" href="#kap-12">Kap. 12</a>), Antrags-PDFs, Word- und Excel-Dateien liegen als normale,
+  <strong>unverschlüsselte</strong> Dateien im Ordner <code>Dokumente\Antrag 3000</code> (<a class="kv" href="#kap-19">Kap. 19</a>).
   Lässt du das Häkchen weg, sichere den Ordner anders. Besonders wichtig sind die
   <strong>Belege</strong>: Sie musst du für den Verwendungsnachweis aufbewahren – wie lange, steht in
   deinem Zuwendungsbescheid bzw. dessen Nebenbestimmungen; steuerliche Aufbewahrungspflichten können
   länger sein.</div>
   <div class="merke"><strong>Zum Wiederherstellen brauchst du immer das Passwort</strong>, auch wenn
-  du die App über „Auf diesem Gerät merken" sonst ohne Passwort öffnest. Weißt du es nicht mehr, lege
-  zuerst ein neues fest (Kap. 4) und mach dann eine neue Sicherung.</div>
+  du die App über „Auf diesem Gerät merken“ sonst ohne Passwort öffnest. Weißt du es nicht mehr, lege
+  zuerst ein neues fest (<a class="kv" href="#kap-4">Kap. 4</a>) und mach dann eine neue Sicherung.</div>
   <div class="tipp">Mach eine Sicherung besonders vor wichtigen Schritten und
   bewahre eine Kopie an einem zweiten Ort auf.</div>
 
   <h3>Auf einen neuen Computer umziehen</h3>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div>Auf dem <b>alten</b> Computer eine Sicherung <b>mit dem Häkchen „Auch die Dateien sichern"</b> speichern, am besten auf einem USB-Stick. Hast du mehrere Organisationen, wähle <b>„Alle Organisationen“</b>.</div></div>
+    <div class="stp"><span class="num">1</span><div>Auf dem <b>alten</b> Computer eine Sicherung <b>mit dem Häkchen „Auch die Dateien sichern“</b> speichern, am besten auf einem USB-Stick. Hast du mehrere Organisationen, wähle <b>„Alle Organisationen“</b>.</div></div>
     <div class="stp"><span class="num">2</span><div>Auf dem <b>neuen</b> Computer Antrag 3000 installieren und starten.</div></div>
-    <div class="stp"><span class="num">3</span><div>Beim Willkommens-Bildschirm <b>kein neues Passwort</b> festlegen, sondern auf <b>„Ich habe eine Sicherung"</b> klicken.</div></div>
+    <div class="stp"><span class="num">3</span><div>Beim Willkommens-Bildschirm <b>kein neues Passwort</b> festlegen, sondern auf <b>„Ich habe eine Sicherung“</b> klicken.</div></div>
     <div class="stp"><span class="num">4</span><div>Die Sicherungsdatei auswählen und dein Passwort eingeben.</div></div>
-    <div class="stp"><span class="num">5</span><div>Mit demselben Passwort entsperren. „Auf diesem Gerät merken" gilt nur für ein Gerät, das musst du dort neu ankreuzen.</div></div>
+    <div class="stp"><span class="num">5</span><div>Mit demselben Passwort entsperren. „Auf diesem Gerät merken“ gilt nur für ein Gerät, das musst du dort neu ankreuzen.</div></div>
   </div>
 
   <figure>
@@ -2039,15 +2045,15 @@
   <div class="merke"><strong>Was kommt mit?</strong> Der Tresor enthält je Organisation Projekte,
   Stammdaten, Anträge und den Team-Zugang, die Sicherung mit Häkchen zusätzlich die Dateien.
   Eine Organisation an <strong>jemand anderen</strong> weitergeben ist etwas anderes – das geht
-  über das Organisations-Menü (Kap. 6). Prüfe auf dem
+  über das Organisations-Menü (<a class="kv" href="#kap-6">Kap. 6</a>). Prüfe auf dem
   neuen Computer kurz, ob alles da ist, <strong>bevor du den alten abgibst</strong>.</div>
 </section>
 
 <!-- ===== 21 ===== -->
-<section class="chapter">
-  <h2><span class="kn">21</span>Förder-Datenbank aktuell halten</h2>
+<section class="chapter" id="kap-21">
+  <h2><span class="kn">21</span> Förder-Datenbank aktuell halten</h2>
   <p class="lead">Die <strong>Förder-Datenbank</strong> (in der App stellenweise
-  auch kurz <strong>„Katalog"</strong> genannt) ist die Liste aller Förderungen mit
+  auch kurz <strong>„Katalog“</strong> genannt) ist die Liste aller Förderungen mit
   ihren öffentlichen Programm-Infos. Sie ist <strong>unkritisch</strong> (keine
   Tresor-Daten) und lässt sich aktuell halten – über einen Server oder eine Datei.
   Hier erfährst du auch, wie du <strong>Fehler meldest</strong>.</p>
@@ -2062,8 +2068,8 @@
   <ul>
     <li><strong>🔄 Vom Server holen</strong> – die zentral gepflegte Fassung vom
     Antrag-3000-Server. Gleichwertig: der Knopf <strong>„Förder-Datenbank
-    aktualisieren"</strong> unter „Stammdaten &amp; Team". Hast du „Automatisch beim Start"
-    gewählt (Kap. 2), holt die App die neueste Fassung außerdem bei jedem Start still im
+    aktualisieren“</strong> unter „Stammdaten &amp; Team“. Hast du „Automatisch beim Start“
+    gewählt (<a class="kv" href="#kap-2">Kap. 2</a>), holt die App die neueste Fassung außerdem bei jedem Start still im
     Hintergrund.</li>
     <li><strong>Update aus Datei laden</strong> – eine Katalog-Datei, die du
     z. B. per USB bekommen hast.</li>
@@ -2073,27 +2079,27 @@
   <p>Nach dem Übernehmen zeigt ein Hinweis, was <strong>neu</strong>,
   <strong>geändert</strong> oder <strong>entfernt</strong> wurde. Das konkret
   geänderte Feld (z. B. die Förderhöhe) trägt eine kleine Marke
-  <strong>NEU</strong>; sie verschwindet, sobald du unter „Anträge" auf
-  <strong>„OK, verstanden"</strong> klickst.</p>
+  <strong>NEU</strong>; sie verschwindet, sobald du unter „Anträge“ auf
+  <strong>„OK, verstanden“</strong> klickst.</p>
 
   <div class="warn"><strong>Deine Daten bleiben erhalten.</strong> Entfernt ein
   Update eine Förderung, die du noch verfolgst, verschwindet sie nicht einfach:
-  Sie bleibt mit der Kennzeichnung <strong>„⚠ nicht mehr in der Datenbank"</strong>
+  Sie bleibt mit der Kennzeichnung <strong>„⚠ nicht mehr in der Datenbank“</strong>
   sichtbar, und deine Status-/Checklisten-Angaben dazu bleiben unangetastet –
   falls die Förderung zurückkommt, ist alles wieder da.</div>
 
   <h3>Ein Problem melden</h3>
   <p>Stimmt etwas nicht (veraltete Frist, falscher Geber, Förderung gibt es
   nicht mehr)? Melde es im Fenster <strong>Förder-Datenbank</strong> unter
-  <strong>„Problem melden"</strong>: Förderung wählen, Art angeben, optional eine
+  <strong>„Problem melden“</strong>: Förderung wählen, Art angeben, optional eine
   kurze Anmerkung.</p>
   <ul>
-    <li><strong>Wenn du allein arbeitest:</strong> Klick auf <strong>„✉ Per Mail melden"</strong>. Die
+    <li><strong>Wenn du allein arbeitest:</strong> Klick auf <strong>„✉ Per Mail melden“</strong>. Die
     App öffnet in deinem Mailprogramm eine vorbereitete Nachricht an <strong>pilot@antrag3000.de</strong>.
     Du siehst sie vor dem Absenden und schickst sie selbst ab. Ohne Mailprogramm schreibst du einfach
     direkt an diese Adresse.</li>
-    <li><strong>Im Team:</strong> Klick auf <strong>„Melden"</strong>. Die Meldung geht beim laufenden
-    Synchronisieren automatisch raus (Kap. 25).</li>
+    <li><strong>Im Team:</strong> Klick auf <strong>„Melden“</strong>. Die Meldung geht beim laufenden
+    Synchronisieren automatisch raus (<a class="kv" href="#kap-25">Kap. 25</a>).</li>
   </ul>
   <div class="merke">Die Meldung enthält <strong>nur</strong> Förderungs-Name,
   Art und deine Anmerkung – keine Tresor-Daten. Schreib bitte auch in die Anmerkung <strong>keine
@@ -2103,29 +2109,29 @@
 </section>
 
 <!-- ===== 22 ===== -->
-<section class="chapter">
-  <h2><span class="kn">22</span>App-Updates</h2>
+<section class="chapter" id="kap-22">
+  <h2><span class="kn">22</span> App-Updates</h2>
   <p>Neben der Förder-Datenbank kann sich auch das <strong>Programm selbst</strong>
   aktualisieren – sicher und automatisch geprüft.</p>
 
   <h3>Wie es funktioniert</h3>
-  <p>Hast du „Automatisch beim Start" gewählt (Kap. 2), schaut die App beim Entsperren einmal
+  <p>Hast du „Automatisch beim Start“ gewählt (<a class="kv" href="#kap-2">Kap. 2</a>), schaut die App beim Entsperren einmal
   kurz nach, ob auf dem Server eine neuere Version liegt. Ist das der Fall, öffnet sich ein Hinweis
   mit der neuen Versionsnummer und einer kurzen Beschreibung, was neu ist. Du kannst auch
-  jederzeit selbst suchen: unten in der Seitenleiste auf <strong>„Update suchen"</strong>. Bei „Nur auf Knopfdruck"
+  jederzeit selbst suchen: unten in der Seitenleiste auf <strong>„Update suchen“</strong>. Bei „Nur auf Knopfdruck“
   ist das der einzige Weg, schau dann also ab und zu nach.</p>
   <p class="dezent">Im <strong>Einzelplatz-Modus</strong> ist das – neben der Förder-Datenbank –
   der einzige Moment, in dem die App im Alltag kurz online geht. (Im Team-Modus kommt der
-  Team-Abgleich hinzu, Kap. 25.) Deine <strong>sensiblen Tresor-Daten sind dabei
+  Team-Abgleich hinzu, <a class="kv" href="#kap-25">Kap. 25</a>.) Deine <strong>sensiblen Tresor-Daten sind dabei
   nie im Spiel</strong>. Ohne Server-Verbindung läuft die App normal weiter.</p>
 
   <h3>Aktualisieren</h3>
   <ul>
-    <li>Im Update-Fenster auf <strong>„Jetzt aktualisieren &amp; neu starten"</strong>
+    <li>Im Update-Fenster auf <strong>„Jetzt aktualisieren &amp; neu starten“</strong>
     klicken.</li>
     <li>Die neue Version wird geladen (Fortschrittsbalken), installiert, und die
     App startet automatisch neu.</li>
-    <li>Nichts passiert ohne dein Zutun – klickst du „Später", bleibt alles beim
+    <li>Nichts passiert ohne dein Zutun – klickst du „Später“, bleibt alles beim
     Alten.</li>
   </ul>
   <p>Deine Daten bleiben dabei vollständig erhalten – ein Update tauscht nur das
@@ -2138,8 +2144,8 @@
   nur der Anbieter von Antrag 3000 (bei Self-Hosting: wer den eigenen Server betreibt).</div>
 
   <h3>Wenn nichts gefunden wird</h3>
-  <p>„Alles aktuell" heißt: Du hast bereits die neueste Version. Eine Meldung
-  „Update nicht möglich" bedeutet meist nur, dass der Server gerade nicht
+  <p>„Alles aktuell“ heißt: Du hast bereits die neueste Version. Eine Meldung
+  „Update nicht möglich“ bedeutet meist nur, dass der Server gerade nicht
   erreichbar ist – prüfe die Verbindung (Status-Punkt) und versuche es später erneut.</p>
 
   <div class="merke"><strong>Virenschutz mit HTTPS-Scan (z. B. Norton).</strong> App-Updates und die
@@ -2147,12 +2153,12 @@
   Updates bleiben dabei geschützt, denn das Siegel prüft die App in jedem Fall selbst. Erscheint
   trotzdem eine Meldung zum Zertifikat, trag im Virenschutz eine Ausnahme ein für
   <span class="pfad">sync.antrag3000.de</span> und <span class="pfad">team.antrag3000.de</span>
-  (Kap. 25).</div>
+  (<a class="kv" href="#kap-25">Kap. 25</a>).</div>
 </section>
 
 <!-- ===== 23 ===== -->
-<section class="chapter">
-  <h2><span class="kn">23</span>Abrechnung (Verwendungsnachweis)</h2>
+<section class="chapter" id="kap-23">
+  <h2><span class="kn">23</span> Abrechnung (Verwendungsnachweis)</h2>
   <p>Wenn ein Projekt durchgeführt ist, willst du den Förderern nachweisen,
   wofür das Geld ausgegeben wurde. Dafür gibt es eigene
   Bereiche: Belege laufend erfassen und am Ende jedem Förderer die
@@ -2160,32 +2166,32 @@
 
   <div class="merke">Die Abrechnung hat in der Seitenleiste eine eigene Gruppe:
   <strong>Belege · Kostenstellen · Geldquellen · Zuteilung · Sachbericht</strong>.
-  Nach einer Zusage führt auch die Antrags-Seite dorthin (Kap. 11).
+  Nach einer Zusage führt auch die Antrags-Seite dorthin (<a class="kv" href="#kap-11">Kap. 11</a>).
   Alle Angaben bleiben <strong>lokal verschlüsselt</strong> und verlassen dein Gerät nie.</div>
 
   <h3>1. Belege erfassen</h3>
   <p>Im Bereich <strong>Belege</strong> trägst du jeden Beleg ein – schon während
   des Projekts, bevor feststeht, welcher Förderer ihn bekommt.</p>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>„+ Neuer Beleg"</b> – Datum, Betrag (brutto), optional den MwSt-Satz (Netto wird berechnet), Empfänger, Zweck und Zahlungsart eintragen.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>„+ Neuer Beleg“</b> – Datum, Betrag (brutto), optional den MwSt-Satz (Netto wird berechnet), Empfänger, Zweck und Zahlungsart eintragen.</div></div>
     <div class="stp"><span class="num">2</span><div><b>Dateien anhängen.</b> Über das <strong>📎</strong> in der Belegzeile fügst du Fotos/Scans/PDF hinzu (nur PDF, JPG oder PNG, max.&nbsp;30&nbsp;MB). Die Datei wird <strong>lesbar benannt</strong> – <span class="pfad">Empfänger-Zweck_Datum_Kostenstelle</span> – in den <strong>Belegordner</strong> deines Projekts kopiert (<span class="pfad">…\[Projekt]\Belege\</span>). Mit <strong>📂 Belegordner öffnen</strong> siehst du alle Belege im Explorer; einzelne kannst du <em>ansehen</em> oder <em>löschen</em>.</div></div>
     <div class="stp"><span class="num">3</span><div><b>Kostenstelle wählen</b> (optional, siehe unten). Sobald ein Beleg eine Kostenstelle hat, bekommt er automatisch eine <strong>Belegnummer</strong> wie <code>3.1.1</code> (zweiter Beleg der Kostenstelle 3.1 = <code>3.1.2</code>).</div></div>
   </div>
 
   <h3>2. Kostenstellen (Plan / Ist)</h3>
   <p>Eine <strong>Kostenstelle</strong> ist ein Kosten-Posten aus deinem
-  <strong>Kostenplan</strong> (z.&nbsp;B. „1.2 Honorar Regie"). Beim Beleg wählst du
+  <strong>Kostenplan</strong> (z.&nbsp;B. „1.2 Honorar Regie“). Beim Beleg wählst du
   die passende Kostenstelle – oder legst direkt aus der Beleg-Maske eine neue an.
   Der Bereich <strong>Kostenstellen</strong> zeigt je Posten
   <strong>Plan</strong> (geplant laut Kostenplan), <strong>Ist</strong> (Summe der
   erfassten Belege) und <strong>Rest</strong>. Überzogene Posten (Ist über Plan)
   erscheinen <strong>rot</strong>; Belege ohne Kostenstelle stehen unter
-  „Nicht zugeordnet".</p>
+  „Nicht zugeordnet“.</p>
 
-  <div class="tipp"><strong>Mit Teilen</strong> (Kap. 5): Jede Kostenstelle gehört zu
+  <div class="tipp"><strong>Mit Teilen</strong> (<a class="kv" href="#kap-5">Kap. 5</a>): Jede Kostenstelle gehört zu
   einem Teil oder ist gemeinsam – der Teil steht beim Beleg unter der Kostenstelle. Eine
   neue Kostenstelle kannst du gleich einem Teil zuordnen. Der Bereich Kostenstellen zeigt
-  zusätzlich die Tabelle <strong>„Je Teil"</strong> (Plan / Ist / Rest).</div>
+  zusätzlich die Tabelle <strong>„Je Teil“</strong> (Plan / Ist / Rest).</div>
 
   <h3>3. Geldquellen</h3>
   <p>Im Bereich <strong>Geldquellen</strong> legst du an, von wem das Geld kommt:
@@ -2194,7 +2200,7 @@
   erwarteten Betrag. Optional trägst du ein, bis wann der <strong>Verwendungsnachweis</strong>
   fällig ist: Das Datum erscheint im Kalender der Übersicht, bleibt aber nur auf deinem
   Gerät und wird nicht mit dem Team geteilt.</p>
-  <div class="tipp"><strong>Schnellstart:</strong> „aus Kostenplan übernehmen"
+  <div class="tipp"><strong>Schnellstart:</strong> „aus Kostenplan übernehmen“
   erstellt die Geldquellen automatisch aus deinem Finanzierungsplan (Name und
   Betrag). Das Soll kannst du danach jederzeit auf den real bewilligten Betrag
   anpassen.</div>
@@ -2208,19 +2214,19 @@
   Liste deiner Geldquellen mit Fortschrittsbalken (Soll · zugeordnet · Rest).
   Ein Klick öffnet die Abrechnung dieser Quelle:</p>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>„+ Beleg zuordnen"</b> zeigt alle Belege mit noch freiem Betrag. Ein Klick auf <em>„zuordnen"</em> schlägt einen sinnvollen Betrag vor (freier Betrag des Belegs, höchstens der offene Rest der Quelle).</div></div>
-    <div class="stp"><span class="num">2</span><div><b>Betrag anpassen oder entfernen.</b> Den zugeordneten Betrag kannst du direkt ändern; <em>„entfernen"</em> nimmt den Beleg wieder aus dieser Quelle. Das <strong>„+"</strong> gibt den freien Rest eines Belegs ganz dieser Quelle.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>„+ Beleg zuordnen“</b> zeigt alle Belege mit noch freiem Betrag. Ein Klick auf <em>„zuordnen“</em> schlägt einen sinnvollen Betrag vor (freier Betrag des Belegs, höchstens der offene Rest der Quelle).</div></div>
+    <div class="stp"><span class="num">2</span><div><b>Betrag anpassen oder entfernen.</b> Den zugeordneten Betrag kannst du direkt ändern; <em>„entfernen“</em> nimmt den Beleg wieder aus dieser Quelle. Das <strong>„+“</strong> gibt den freien Rest eines Belegs ganz dieser Quelle.</div></div>
     <div class="stp"><span class="num">3</span><div><b>Anteilig teilen.</b> Ein Beleg kann auf mehrere Quellen aufgeteilt werden (z.&nbsp;B. 1.000&nbsp;€ → 500&nbsp;€ Förderer A, 500&nbsp;€ Eigenmittel).</div></div>
   </div>
   <div class="warn"><strong>Damit es aufgeht.</strong> Eine Statusleiste warnt, wenn
   von einem Beleg <strong>mehr</strong> zugeordnet ist als sein Betrag
   (Doppelförderung), wenn ein <strong>Förderer überschritten</strong> ist oder
   Belege noch <strong>ohne Zuordnung</strong> sind. Steht dort <strong>„✓ Geht
-  auf"</strong>, ist alles sauber verteilt.</div>
+  auf“</strong>, ist alles sauber verteilt.</div>
   <p><strong>Mit Teilen:</strong> Deckt der Antrag einer Geldquelle nur einzelne Teile
   ab, nennt die Zuteilung diesen Umfang. Ordnest du einen Beleg aus einem anderen Teil
   zu, erscheint am Beleg eine Warnung, und die Statusleiste zählt
-  „Zuordnung(en) außerhalb des Antrags" – gesperrt wird nichts. Der
+  „Zuordnung(en) außerhalb des Antrags“ – gesperrt wird nichts. Der
   Verwendungsnachweis nennt unter dem Titel ebenfalls, was der Antrag umfasst.</p>
 
   <h3>5. Sachbericht</h3>
@@ -2247,26 +2253,26 @@
 
   <ul>
     <li><strong>Für einen Förderer anpassen:</strong> Reiter der Geldquelle wählen und auf
-    <em>„Für diesen Förderer anpassen"</em> klicken. Die App kopiert die Vorlage, und du änderst den
+    <em>„Für diesen Förderer anpassen“</em> klicken. Die App kopiert die Vorlage, und du änderst den
     Text. Spätere Änderungen an der Vorlage ändern ihn nicht mehr.</li>
     <li><strong>Zurück zur Vorlage:</strong> <em>„Eigenen Text löschen und wieder die Vorlage
-    nutzen"</em>.</li>
+    nutzen“</em>.</li>
     <li><strong>Speichern</strong> passiert automatisch beim Verlassen des Feldes.</li>
     <li><strong>Kontrolle:</strong> In der Zuteilung steht beim Verwendungsnachweis, welcher Text
-    hineinkommt: <em>„mit dem eigenen Sachbericht für diese Geldquelle"</em>, <em>„mit der gemeinsamen
-    Sachbericht-Vorlage"</em> oder <em>„noch ohne Sachbericht"</em>.</li>
+    hineinkommt: <em>„mit dem eigenen Sachbericht für diese Geldquelle“</em>, <em>„mit der gemeinsamen
+    Sachbericht-Vorlage“</em> oder <em>„noch ohne Sachbericht“</em>.</li>
     <li><strong>Geldquelle löschen:</strong> Ihr eigener Sachbericht wird mitgelöscht. Die App sagt es
     dir vorher.</li>
   </ul>
 
   <h3>6. Verwendungsnachweis erstellen</h3>
   <p>Öffne in der <strong>Zuteilung</strong> einen Förderer und klicke bei
-  „Verwendungsnachweis" auf <strong>PDF</strong> oder <strong>Word</strong>. Das
+  „Verwendungsnachweis“ auf <strong>PDF</strong> oder <strong>Word</strong>. Das
   PDF ist wie ein Brief aufgebaut:</p>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>Kopf.</b> Dein Absender (aus den Stammdaten) und – falls hinterlegt – dein Logo, darunter der Titel „Verwendungsnachweis – [Förderer]", die Zeile „für das Projekt …" sowie Bewilligt/Abgerechnet/Stand.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>Kopf.</b> Dein Absender (aus den Stammdaten) und – falls hinterlegt – dein Logo, darunter der Titel „Verwendungsnachweis – [Förderer]“, die Zeile „für das Projekt …“ sowie Bewilligt/Abgerechnet/Stand.</div></div>
     <div class="stp"><span class="num">2</span><div><b>Sachbericht dieser Geldquelle</b> und die <b>Belegliste</b>: eine Tabelle, in der die Belege <strong>nach Kostenstelle gruppiert</strong> sind (Kostenstelle als Überschriftszeile, je Gruppe eine Zwischensumme, am Ende die Gesamtsumme).</div></div>
-    <div class="stp"><span class="num">3</span><div><b>Anhänge.</b> Eine Liste der beigefügten Dateien, danach die Dateien selbst: <strong>zuerst der Bankauszug</strong>, dann die Belege. Auf jede Anhangseite wird oben links <strong>rot</strong> gestempelt, wozu sie gehört (z.&nbsp;B. „Beleg&nbsp;1.2.1&nbsp;·&nbsp;1.2&nbsp;Technik" bzw. „Bankauszug&nbsp;·&nbsp;[Förderer]") – so bleibt alles zuordenbar.</div></div>
+    <div class="stp"><span class="num">3</span><div><b>Anhänge.</b> Eine Liste der beigefügten Dateien, danach die Dateien selbst: <strong>zuerst der Bankauszug</strong>, dann die Belege. Auf jede Anhangseite wird oben links <strong>rot</strong> gestempelt, wozu sie gehört (z.&nbsp;B. „Beleg&nbsp;1.2.1&nbsp;·&nbsp;1.2&nbsp;Technik“ bzw. „Bankauszug&nbsp;·&nbsp;[Förderer]“) – so bleibt alles zuordenbar.</div></div>
   </div>
   <p>Das fertige PDF liegt unter
   <span class="pfad">Dokumente\Antrag 3000\[Projekt]\_Abrechnung\</span>
@@ -2280,8 +2286,8 @@
   (Beträge, Lieferanten, Kostenstellen) bleiben verschlüsselt im Tresor.</div>
   <div class="warn"><strong>Zwei Dinge zu den Beleg-Dateien:</strong> Liegt dein
   Dokumente-Ordner in einer <strong>Cloud</strong> (z. B. OneDrive), werden auch die Belege
-  dorthin synchronisiert (Kap. 19). Und die <strong>Sicherung</strong> (Kap. 20) enthält
-  sie nur mit dem Häkchen <strong>„Auch meine Dateien sichern"</strong> (es ist voreingestellt).
+  dorthin synchronisiert (<a class="kv" href="#kap-19">Kap. 19</a>). Und die <strong>Sicherung</strong> (<a class="kv" href="#kap-20">Kap. 20</a>) enthält
+  sie nur mit dem Häkchen <strong>„Auch meine Dateien sichern“</strong> (es ist voreingestellt).
   Belege musst du für den
   Verwendungsnachweis aufbewahren – wie lange, steht in deinem Zuwendungsbescheid bzw.
   dessen Nebenbestimmungen; steuerliche Aufbewahrungspflichten können länger sein.</div>
@@ -2291,13 +2297,13 @@
   die Belege dort nicht noch einmal abtippen. Antrag 3000 packt sie dir in
   <strong>eine verschlüsselte Datei</strong>, die du in Papierkram öffnest.</p>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>„📤 An Papierkram übergeben"</b> oben im Bereich <strong>Belege</strong> anklicken und einen Speicherort wählen. Die Datei heißt z.&nbsp;B. <span class="pfad">Mein-Projekt_Uebergabe_2026-11-23.a3kuebergabe</span>.</div></div>
-    <div class="stp"><span class="num">2</span><div><b>Den Code notieren.</b> Danach zeigt die App einen <strong>Code</strong> wie <code>7KQ2-M9XA-4TRB</code> – er wird <strong>nur dieses eine Mal</strong> angezeigt. Mit <strong>„Code kopieren"</strong> landet er in der Zwischenablage. Ohne den Code lässt sich die Datei nicht öffnen – ist er verloren, übergibst du einfach noch einmal (neue Datei, neuer Code).</div></div>
+    <div class="stp"><span class="num">1</span><div><b>„📤 An Papierkram übergeben“</b> oben im Bereich <strong>Belege</strong> anklicken und einen Speicherort wählen. Die Datei heißt z.&nbsp;B. <span class="pfad">Mein-Projekt_Uebergabe_2026-11-23.a3kuebergabe</span>.</div></div>
+    <div class="stp"><span class="num">2</span><div><b>Den Code notieren.</b> Danach zeigt die App einen <strong>Code</strong> wie <code>7KQ2-M9XA-4TRB</code> – er wird <strong>nur dieses eine Mal</strong> angezeigt. Mit <strong>„Code kopieren“</strong> landet er in der Zwischenablage. Ohne den Code lässt sich die Datei nicht öffnen – ist er verloren, übergibst du einfach noch einmal (neue Datei, neuer Code).</div></div>
     <div class="stp"><span class="num">3</span><div><b>In Papierkram öffnen:</b> Seite <strong>Übergaben</strong> → Datei hineinziehen → Code eingeben → Vorschau prüfen → <strong>Übernehmen</strong>. Papierkram <strong>bucht nichts von selbst</strong>: Du bestätigst dort jeden Beleg einzeln (oder verknüpfst ihn mit einer Buchung aus dem Kontoauszug).</div></div>
   </div>
   <p><strong>Was drin ist:</strong> das Projekt (Name, Organisation, Zeitraum), alle
   Belege mit Dateien, Belegnummern, Notizen und ihrer Zuteilung, die Kostenstellen und
-  die Geldquellen. Als <strong>„Geld, das noch kommt"</strong> zeigt Papierkram nur
+  die Geldquellen. Als <strong>„Geld, das noch kommt“</strong> zeigt Papierkram nur
   <strong>bewilligte</strong> Förderungen (Antrag mit Zusage oder Soll-Betrag bei einer von
   Hand angelegten Geldquelle). <strong>Nicht drin:</strong> Sachbericht, Bankauszüge,
   Projekttexte, deine Stammdaten.</p>
@@ -2310,15 +2316,15 @@
   Nach einmaligem <strong>Koppeln</strong> gehen die Belege <strong>von selbst</strong> hinüber –
   ohne Speicherort, ohne Datei, ohne Code.</p>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>In Papierkram:</b> Seite <strong>Übergaben</strong> → <strong>„Mit Antrag 3000 koppeln"</strong>. Papierkram zeigt einen Code.</div></div>
-    <div class="stp"><span class="num">2</span><div><b>In Antrag 3000:</b> <strong>„📤 An Papierkram übergeben"</strong> – es öffnet sich ein Fenster. Den Code eintippen → <strong>„Koppeln"</strong>.</div></div>
-    <div class="stp"><span class="num">3</span><div><b>Ab jetzt automatisch:</b> Sobald du die <strong>Abrechnung verlässt</strong> (andere Seite oder anderes Projekt), schickt Antrag 3000 alles Geänderte an Papierkram. Papierkram übernimmt es selbst und meldet in der Übersicht <em>„Von Antrag 3000 übernommen: … – 2 neu, 1 geändert"</em> → <strong>Zu buchen</strong>. Gebucht wird weiterhin erst, wenn du bestätigst.</div></div>
-    <div class="stp"><span class="num">4</span><div><b>Sofort statt später:</b> Ein Klick auf <strong>„📤 An Papierkram übergeben"</strong> schickt das Projekt gleich – am Knopf steht kurz <em>„✓ Liegt in Papierkram"</em>.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>In Papierkram:</b> Seite <strong>Übergaben</strong> → <strong>„Mit Antrag 3000 koppeln“</strong>. Papierkram zeigt einen Code.</div></div>
+    <div class="stp"><span class="num">2</span><div><b>In Antrag 3000:</b> <strong>„📤 An Papierkram übergeben“</strong> – es öffnet sich ein Fenster. Den Code eintippen → <strong>„Koppeln“</strong>.</div></div>
+    <div class="stp"><span class="num">3</span><div><b>Ab jetzt automatisch:</b> Sobald du die <strong>Abrechnung verlässt</strong> (andere Seite oder anderes Projekt), schickt Antrag 3000 alles Geänderte an Papierkram. Papierkram übernimmt es selbst und meldet in der Übersicht <em>„Von Antrag 3000 übernommen: … – 2 neu, 1 geändert“</em> → <strong>Zu buchen</strong>. Gebucht wird weiterhin erst, wenn du bestätigst.</div></div>
+    <div class="stp"><span class="num">4</span><div><b>Sofort statt später:</b> Ein Klick auf <strong>„📤 An Papierkram übergeben“</strong> schickt das Projekt gleich – am Knopf steht kurz <em>„✓ Liegt in Papierkram“</em>.</div></div>
   </div>
   <p>Gekoppelt wird <strong>je Organisation</strong>. Für Papierkram auf einem
   <em>anderen</em> Computer: auf den kleinen Pfeil <strong>▾</strong> neben dem Knopf
-  klicken → <strong>„Als Datei mit Code speichern …"</strong>. Dort kannst du die Kopplung
-  auch mit <strong>„Kopplung lösen"</strong> beenden – bitte dann auch in Papierkram lösen.
+  klicken → <strong>„Als Datei mit Code speichern …“</strong>. Dort kannst du die Kopplung
+  auch mit <strong>„Kopplung lösen“</strong> beenden – bitte dann auch in Papierkram lösen.
   Ist Papierkram gerade geschlossen, wartet die Übergabe und wird beim nächsten Öffnen übernommen.</p>
   <div class="merke">Die App selbst schickt <strong>nichts übers Netz</strong> – du
   entscheidest, wie die Datei hinüberkommt (gleicher Computer, USB-Stick, Mail …).
@@ -2330,28 +2336,28 @@
 </section>
 
 <!-- ===== 24 ===== -->
-<section class="chapter">
-  <h2><span class="kn">24</span>Tipps &amp; häufige Fragen</h2>
+<section class="chapter" id="kap-24">
+  <h2><span class="kn">24</span> Tipps &amp; häufige Fragen</h2>
 
   <dl class="faq">
     <dt>Ich habe mein Passwort vergessen – was nun?</dt>
-    <dd>Öffnet sich die App über „Auf diesem Gerät merken" noch ohne Passwort, kannst du ein
+    <dd>Öffnet sich die App über „Auf diesem Gerät merken“ noch ohne Passwort, kannst du ein
     neues festlegen: <strong>Stammdaten &amp; Team → Tresor-Passwort → 🔑 Passwort ändern →
-    „Ich kenne mein aktuelles Passwort nicht mehr"</strong>. Verlangt die App das Passwort, kann es
-    nicht wiederhergestellt werden. Dann bleibt nur „Neu aufsetzen", danach kannst du eine Sicherung
-    einspielen, deren Passwort du noch kennst (Kapitel 4 und 20). Bewahre dein Passwort sicher auf
+    „Ich kenne mein aktuelles Passwort nicht mehr“</strong>. Verlangt die App das Passwort, kann es
+    nicht wiederhergestellt werden. Dann bleibt nur „Neu aufsetzen“, danach kannst du eine Sicherung
+    einspielen, deren Passwort du noch kennst (<a class="kv" href="#kap-4">Kapitel 4</a> und <a class="kv" href="#kap-20">20</a>). Bewahre dein Passwort sicher auf
     und mach regelmäßig Sicherungen.</dd>
 
-    <dt>Warum ist „Antrags-PDF erstellen" grau?</dt>
+    <dt>Warum ist „Antrags-PDF erstellen“ grau?</dt>
     <dd>Es müssen <strong>alle</strong> Unterlagen den Status
     <i>abgeschlossen</i> haben <strong>und</strong> hochgeladen sein. Der Hinweis
     beim Darüberfahren nennt den genauen Grund.</dd>
 
     <dt>Kann ich die App mit der Tastatur bedienen?</dt>
     <dd>Ja. Mit <strong>Tab</strong> springst du von Feld zu Feld, mit <strong>Enter</strong>
-    löst du den markierten Knopf aus. Öffnet sich ein Fenster (z. B. „Neues Projekt" oder eine
+    löst du den markierten Knopf aus. Öffnet sich ein Fenster (z. B. „Neues Projekt“ oder eine
     Rückfrage), springt die Markierung direkt hinein und bleibt dort, bis du es schließt.
-    <strong>Escape</strong> schließt das Fenster wie „Abbrechen" – außer in einer Auswahlliste
+    <strong>Escape</strong> schließt das Fenster wie „Abbrechen“ – außer in einer Auswahlliste
     oder einem Datumsfeld, dort klappt Escape nur die Liste zu. Danach steht die Markierung
     wieder dort, wo du das Fenster geöffnet hast (bei einem Menü auf dem Menü-Knopf).</dd>
 
@@ -2375,7 +2381,7 @@
     <ol>
       <li>Die Seite <span class="pfad" style="white-space:nowrap;word-break:normal">github.com/antragy3000/Antrag-3000/releases</span> öffnen und deine Version
         suchen. Dort steht die Prüfsumme, eine lange Folge aus Zahlen und Buchstaben.</li>
-      <li>In Windows die <strong>PowerShell</strong> öffnen (Startmenü → „PowerShell").</li>
+      <li>In Windows die <strong>PowerShell</strong> öffnen (Startmenü → „PowerShell“).</li>
       <li>Diesen Befehl eingeben (die Versionsnummer anstelle von … einsetzen und den Ordner anpassen,
         falls die Datei nicht unter Downloads liegt):
         <br><code>Get-FileHash "$HOME\Downloads\Antrag 3000_…_x64-setup.exe" -Algorithm SHA256</code></li>
@@ -2383,9 +2389,9 @@
         Rolle.</li>
     </ol>
     Stimmen die Werte überein, ist die Datei echt – erst dann über
-    „Weitere Informationen" → „Trotzdem ausführen" fortfahren. <strong>Stimmen sie nicht überein,
+    „Weitere Informationen“ → „Trotzdem ausführen“ fortfahren. <strong>Stimmen sie nicht überein,
     installiere die Datei nicht</strong> und melde dich unter pilot@antrag3000.de.
-    <em>Hinweis: Spätere App-Updates sind digital signiert (Kap. 22) und werden
+    <em>Hinweis: Spätere App-Updates sind digital signiert (<a class="kv" href="#kap-22">Kap. 22</a>) und werden
     automatisch geprüft – diese Warnung betrifft nur die erste Installation.</em></dd>
 
     <dt>Mein Virenschutz (z. B. Norton) meldet ein Problem mit dem Zertifikat.</dt>
@@ -2393,12 +2399,12 @@
     Zertifikat aus. App-Updates und die Förder-Datenbank funktionieren trotzdem, betroffen ist nur der
     Team-Abgleich. Trag im Virenschutz eine Ausnahme ein für
     <span class="pfad">sync.antrag3000.de</span> und <span class="pfad">team.antrag3000.de</span>
-    (meist unter „HTTPS-Scan" oder „SSL-Scan", Kap. 25).</dd>
+    (meist unter „HTTPS-Scan“ oder „SSL-Scan“, <a class="kv" href="#kap-25">Kap. 25</a>).</dd>
 
     <dt>Ich habe einen neuen Computer. Wie nehme ich alles mit?</dt>
-    <dd>Auf dem alten Computer eine Sicherung mit dem Häkchen „Auch meine Dateien sichern" speichern.
+    <dd>Auf dem alten Computer eine Sicherung mit dem Häkchen „Auch meine Dateien sichern“ speichern.
     Auf dem neuen beim Willkommens-Bildschirm <strong>kein neues Passwort</strong> festlegen, sondern
-    „Ich habe eine Sicherung" wählen (Kap. 20).</dd>
+    „Ich habe eine Sicherung“ wählen (<a class="kv" href="#kap-20">Kap. 20</a>).</dd>
 
     <dt>Was bleibt beim Deinstallieren?</dt>
     <dd>Die App selbst wird entfernt. <strong>Bestehen bleiben</strong> deine Dateien unter
@@ -2406,24 +2412,24 @@
     ausdrücklich das Löschen der App-Daten wählst – dein verschlüsselter Tresor im
     App-Datenordner (<span class="pfad">%APPDATA%\com.antrag3000.app</span>). So kannst du
     nach einer Neuinstallation einfach weiterarbeiten. Willst du wirklich alles entfernen,
-    lösch beide Ordner – vorher eine Sicherung machen (Kap. 20).</dd>
+    lösch beide Ordner – vorher eine Sicherung machen (<a class="kv" href="#kap-20">Kap. 20</a>).</dd>
 
     <dt>Wo liegen meine Dateien?</dt>
     <dd>Unter <span class="pfad">Dokumente\Antrag 3000\[Projekt]\…</span>
-    (siehe Kapitel 19). Der verschlüsselte Tresor liegt separat im
+    (siehe <a class="kv" href="#kap-19">Kapitel 19</a>). Der verschlüsselte Tresor liegt separat im
     App-Datenordner.</dd>
 
     <dt>Wie prüfe ich, dass keine sensiblen Daten ins Netz gehen?</dt>
     <dd>Wenn du allein arbeitest, spricht die App nur mit dem Server, um App-Updates
-    (Kap. 22) und die öffentliche Förder-Datenbank (Kap. 21) zu holen – deine
+    (<a class="kv" href="#kap-22">Kap. 22</a>) und die öffentliche Förder-Datenbank (<a class="kv" href="#kap-21">Kap. 21</a>) zu holen – deine
     Tresor-Daten sind dabei nie im Spiel. Jede einzelne Verbindung siehst du im
-    <strong>Verbindungsprotokoll</strong> (Kap. 2). Im Team-Modus kannst du jeden gesendeten
-    Datensatz selbst nachprüfen (Kap. 27).</dd>
+    <strong>Verbindungsprotokoll</strong> (<a class="kv" href="#kap-2">Kap. 2</a>). Im Team-Modus kannst du jeden gesendeten
+    Datensatz selbst nachprüfen (<a class="kv" href="#kap-27">Kap. 27</a>).</dd>
   </dl>
 </section>
 
 <!-- ================= TEIL B ================= -->
-<section class="teil-seite">
+<section class="teil-seite" id="teil-b">
   <div class="teil-nr">Teil B</div>
   <h2 class="teil-titel">Im Team arbeiten</h2>
   <p>Dieser Teil ist nur wichtig, wenn ihr <strong>zu mehreren</strong> an Anträgen arbeitet
@@ -2434,21 +2440,21 @@
 </section>
 
 <!-- ===== 25 ===== -->
-<section class="chapter">
-  <h2><span class="kn">25</span>Team &amp; Server (Einzelplatz oder Team)</h2>
+<section class="chapter" id="kap-25">
+  <h2><span class="kn">25</span> Team &amp; Server (Einzelplatz oder Team)</h2>
   <p class="lead">Damit ein kleines Team gemeinsam den Überblick behält, werden
   ausgewählte <strong>unkritische</strong> Daten über den Antrag-3000-Server
   geteilt. Diese Funktion ist völlig <strong>optional</strong>.</p>
 
   <h3>Zwei Betriebsarten: Einzelplatz oder Team</h3>
-  <p>Im Bereich <strong>„Stammdaten &amp; Team"</strong> wählst du oben die Betriebsart:</p>
+  <p>Im Bereich <strong>„Stammdaten &amp; Team“</strong> wählst du oben die Betriebsart:</p>
   <ul>
     <li><strong>Einzelplatz</strong> (Voreinstellung): Du nutzt Antrag 3000 allein.
     Du bekommst trotzdem <strong>App-Updates</strong> und Aktualisierungen der
     <strong>Förder-Datenbank</strong> vom Server. Es wird <strong>nichts
     synchronisiert</strong>; Status, Fristen und eigene Förderer bleiben rein auf
     deinem Gerät. Die <strong>Server-Adresse ist fest in der App eingebaut</strong> –
-    du musst nichts eintragen. Mit <em>„Förder-Datenbank aktualisieren"</em> holst
+    du musst nichts eintragen. Mit <em>„Förder-Datenbank aktualisieren“</em> holst
     du jederzeit von Hand die neueste Fassung.</li>
     <li><strong>Team</strong>: Zusätzlich werden im Team die unkritischen Daten
     <strong>synchronisiert</strong> (Projektname, verfolgte Förderungen, Status,
@@ -2456,32 +2462,32 @@
     – am einfachsten mit einer <strong>Einladung</strong> (siehe unten).</li>
   </ul>
   <p>Beim <strong>Umstellen</strong> erklärt dir ein kurzer Hinweis, was die gewählte
-  Betriebsart bedeutet. Mit <em>„Diesen Hinweis nicht mehr anzeigen"</em> stellst du
-  künftig ohne Rückfrage um; über <em>„Erklärung beim Umstellen wieder zeigen"</em>
+  Betriebsart bedeutet. Mit <em>„Diesen Hinweis nicht mehr anzeigen“</em> stellst du
+  künftig ohne Rückfrage um; über <em>„Erklärung beim Umstellen wieder zeigen“</em>
   neben den Knöpfen holst du ihn zurück.</p>
   <div class="warn"><strong>Falle: Team-Modus ohne Team.</strong> Steht die App auf
   <em>Team</em>, ohne dass ein Team eingerichtet ist, holt sie <strong>keine
   Aktualisierungen der Förder-Datenbank</strong> mehr. Arbeitest du allein, stell sie unter
-  „Stammdaten &amp; Team" auf <strong>Einzelplatz</strong>.</div>
+  „Stammdaten &amp; Team“ auf <strong>Einzelplatz</strong>.</div>
   <div class="merke">Sensible Daten (Tresor) bleiben in <strong>beiden</strong>
   Betriebsarten ausschließlich lokal. Der Unterschied ist nur, ob die unkritischen
   Status-/Fristen-Daten mit einem Team geteilt werden.</div>
 
   <div class="merke"><strong>Die Verbindung entsteht von selbst, wenn du es so gewählt
-  hast.</strong> Hast du beim ersten Start „Automatisch" gewählt (Kap. 2), stellt die App die
+  hast.</strong> Hast du beim ersten Start „Automatisch“ gewählt (<a class="kv" href="#kap-2">Kap. 2</a>), stellt die App die
   Verbindung zum Server selbst her und lädt die Förder-Datenbank – ganz ohne Knopfdruck. Bei
-  „Nur auf Knopfdruck" passiert das erst, wenn du es auslöst. Ohne
+  „Nur auf Knopfdruck“ passiert das erst, wenn du es auslöst. Ohne
   Internet arbeitet die App <strong>vollständig offline</strong> weiter; du erhältst
   dann nur keine automatischen Aktualisierungen. Ein Datenverlust droht dabei nie.</div>
 
   <div class="merke"><strong>Welcher Server ist das?</strong> Standardmäßig der von
   Antrag 3000 betriebene Dienst – seine Adresse steckt fest in der App. Wer einen
   <strong>eigenen Server</strong> betreiben will (Self-Hosting), kann die Adresse
-  unter <strong>„Erweitert (Self-Hosting)"</strong> ändern. Das ist ein Sonderfall
+  unter <strong>„Erweitert (Self-Hosting)“</strong> ändern. Das ist ein Sonderfall
   für technisch Versierte und für den normalen Gebrauch nicht nötig.</div>
 
   <div class="merke"><strong>Mehrere Organisationen?</strong> Betriebsart und Team-Verbindung
-  gelten immer nur für die <strong>gerade geöffnete Organisation</strong> (Kap. 6). Eine
+  gelten immer nur für die <strong>gerade geöffnete Organisation</strong> (<a class="kv" href="#kap-6">Kap. 6</a>). Eine
   Organisation kann im Team arbeiten, eine andere auf demselben Gerät allein. Gehörst du zu
   zwei Teams, nimmst du in jeder Organisation die passende Einladung an.</div>
 
@@ -2510,7 +2516,7 @@
   <div class="merke">Zusätzlich zum Board werden die <strong>öffentlichen
   Felder selbst recherchierter Förderer</strong> mit dem Team geteilt (deren
   freie Beschreibung bleibt lokal). Auch Katalog-<strong>Meldungen</strong>
-  gehen über diesen Weg an die Pflege – Einzelheiten in Kapitel 21.</div>
+  gehen über diesen Weg an die Pflege – Einzelheiten in <a class="kv" href="#kap-21">Kapitel 21</a>.</div>
 
   <h3>Dein Gerät einrichten – Schritt für Schritt</h3>
   <p>Das machst du <strong>einmalig</strong> pro Gerät. Danach läuft alles von allein.
@@ -2531,9 +2537,9 @@
   </figure>
 
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>Einladung bekommen.</b> Du bekommst von der „Verwalter:in" deines Teams <b>eine Datei</b> (endet auf <span class="pfad">.a3keinladung</span>). Sie ist <b>einmal</b> nutzbar. Du bekommst sie <b>persönlich/offline</b> – z. B. auf einem USB-Stick.</div></div>
-    <div class="stp"><span class="num">2</span><div><b>Einladung annehmen.</b> Im Bereich <b>Team-Sync</b> unter <b>„Mit einer Einladung verbinden"</b> deinem Gerät einen Namen geben, auf <b>„Einladung annehmen"</b> klicken und die <span class="pfad">.a3keinladung</span>-Datei wählen. <b>Dein Geräteschlüssel entsteht dabei nur auf diesem Gerät und verlässt es nie</b> – nach außen geht nur der öffentliche Teil, zurück kommt dein fertiger Ausweis. Alles landet <b>verschlüsselt in deinem Tresor</b>.</div></div>
-    <div class="stp"><span class="num">3</span><div><b>Verbinden &amp; fertig.</b> Die App meldet <b>„verbunden"</b>. Ab jetzt brauchst du nichts mehr zu tun – kein zweites Passwort, kein erneutes Einrichten.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>Einladung bekommen.</b> Du bekommst von der „Verwalter:in“ deines Teams <b>eine Datei</b> (endet auf <span class="pfad">.a3keinladung</span>). Sie ist <b>einmal</b> nutzbar. Du bekommst sie <b>persönlich/offline</b> – z. B. auf einem USB-Stick.</div></div>
+    <div class="stp"><span class="num">2</span><div><b>Einladung annehmen.</b> Im Bereich <b>Team-Sync</b> unter <b>„Mit einer Einladung verbinden“</b> deinem Gerät einen Namen geben, auf <b>„Einladung annehmen“</b> klicken und die <span class="pfad">.a3keinladung</span>-Datei wählen. <b>Dein Geräteschlüssel entsteht dabei nur auf diesem Gerät und verlässt es nie</b> – nach außen geht nur der öffentliche Teil, zurück kommt dein fertiger Ausweis. Alles landet <b>verschlüsselt in deinem Tresor</b>.</div></div>
+    <div class="stp"><span class="num">3</span><div><b>Verbinden &amp; fertig.</b> Die App meldet <b>„verbunden“</b>. Ab jetzt brauchst du nichts mehr zu tun – kein zweites Passwort, kein erneutes Einrichten.</div></div>
   </div>
 
   <div class="warn"><strong>Wichtig:</strong> Die Einladung wirkt wie ein Schlüssel. Sie ist
@@ -2543,13 +2549,13 @@
   Messenger wie <strong>Signal</strong> vertretbar – eine <strong>normale E-Mail nicht</strong>,
   weil sie unterwegs mitgelesen werden kann. Wurde eine Einladung abgefangen, merkst du
   es daran, dass sie beim Einlösen schon verbraucht ist: dann sofort eine neue erstellen
-  und das fremde Gerät unter „Mitglieder verwalten" sperren.</div>
+  und das fremde Gerät unter „Mitglieder verwalten“ sperren.</div>
 
   <div class="merke"><strong>Alternative: Zugangs-Paket.</strong> Betreibt dein Team
   einen <strong>eigenen</strong> Server (Self-Hosting), bekommst du statt einer
   Einladung evtl. ein fertiges <strong>Zugangs-Paket</strong> (Datei
   <span class="pfad">.a3kpaket</span>). Das lädst du im selben Bereich unter
-  <em>„Zugangs-Paket wählen"</em> – der Rest ist identisch.</div>
+  <em>„Zugangs-Paket wählen“</em> – der Rest ist identisch.</div>
 
   <h3>Synchronisieren starten und stoppen</h3>
   <p>Das Abgleichen läuft nicht ständig im Hintergrund, sondern <strong>nur,
@@ -2567,7 +2573,7 @@
         <div style="font-size:8pt;color:#8590a2;margin-top:8px">Letzte Änderung übernommen: 15.06.2026, 14:02 · zuletzt geprüft: 14:03</div>
       </div>
     </div>
-    <figcaption><b>Abb. 25.3</b> – Ein Schalter: „Synchronisieren starten" wird zu „… stoppen". Das Lämpchen zeigt den Zustand.</figcaption>
+    <figcaption><b>Abb. 25.3</b> – Ein Schalter: „Synchronisieren starten“ wird zu „… stoppen“. Das Lämpchen zeigt den Zustand.</figcaption>
   </figure>
 
   <ul>
@@ -2587,7 +2593,7 @@
   <h3>Die Team-Übersicht</h3>
   <p>Darunter zeigt die App eine <strong>schreibgeschützte</strong> Liste aller
   Team-Projekte mit ihren verfolgten Förderungen und dem jeweiligen
-  Antrag-Status. Deine eigenen Projekte sind mit „dieses Team-Gerät" markiert.
+  Antrag-Status. Deine eigenen Projekte sind mit „dieses Team-Gerät“ markiert.
   Auch hier erscheinen <strong>nur unkritische</strong> Board-Felder.</p>
 
   <div class="warn"><strong>Ab hier nur für die <em>eine</em> Person, die das Team
@@ -2598,17 +2604,17 @@
   <p>Eine Person im Team richtet das Team <strong>einmalig</strong> ein – komplett
   in der App, ohne Kommandozeile und ohne eigenen Server. Im Bereich Team-Sync:</p>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>Eigenes Team erstellen.</b> Unter <b>„▸ Oder: eigenes Team erstellen"</b> einen Team-Namen und einen Namen für dieses Gerät eingeben und auf <b>„Team erstellen"</b> klicken. Der Dienst legt das Team an, dieses Gerät wird <b>Eigentümer</b>. Dein Schlüssel entsteht nur auf deinem Gerät. Kein Konto, keine E-Mail nötig.</div></div>
-    <div class="stp"><span class="num">2</span><div><b>Mitglieder einladen.</b> Unter <b>„▸ Mitglied einladen"</b> für jedes weitere Gerät eine <span class="pfad">.a3keinladung</span>-Datei erzeugen und offline (USB) weitergeben. Jede Einladung ist <b>einmal</b> nutzbar.</div></div>
-    <div class="stp"><span class="num">3</span><div><b>Mitglieder verwalten.</b> Unter <b>„▸ Mitglieder verwalten"</b> siehst du alle Geräte des Teams und kannst einzelne bei Bedarf <b>sperren</b> oder wieder freigeben.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>Eigenes Team erstellen.</b> Unter <b>„▸ Oder: eigenes Team erstellen“</b> einen Team-Namen und einen Namen für dieses Gerät eingeben und auf <b>„Team erstellen“</b> klicken. Der Dienst legt das Team an, dieses Gerät wird <b>Eigentümer</b>. Dein Schlüssel entsteht nur auf deinem Gerät. Kein Konto, keine E-Mail nötig.</div></div>
+    <div class="stp"><span class="num">2</span><div><b>Mitglieder einladen.</b> Unter <b>„▸ Mitglied einladen“</b> für jedes weitere Gerät eine <span class="pfad">.a3keinladung</span>-Datei erzeugen und offline (USB) weitergeben. Jede Einladung ist <b>einmal</b> nutzbar.</div></div>
+    <div class="stp"><span class="num">3</span><div><b>Mitglieder verwalten.</b> Unter <b>„▸ Mitglieder verwalten“</b> siehst du alle Geräte des Teams und kannst einzelne bei Bedarf <b>sperren</b> oder wieder freigeben.</div></div>
   </div>
   <div class="merke">Nur der/die Eigentümer:in kann einladen und verwalten. Alle
   anderen bekommen eine fertige Einladung und folgen den drei Schritten oben.</div>
 
-  <h3>Wenn „nicht erreichbar" erscheint – Virenscanner (HTTPS-Scan)</h3>
+  <h3>Wenn „nicht erreichbar“ erscheint – Virenscanner (HTTPS-Scan)</h3>
   <p>Die häufigste Stolperfalle ist <strong>nicht</strong> der Server, sondern ein
   <strong>Virenscanner auf deinem PC</strong>. Viele Schutzprogramme (z. B.
-  <strong>Norton</strong>, aber auch andere mit „SSL-Scan" / „Web-Schutz")
+  <strong>Norton</strong>, aber auch andere mit „SSL-Scan“ / „Web-Schutz“)
   klinken sich heimlich in jede verschlüsselte Verbindung ein, um sie zu
   durchleuchten. Dabei <strong>tauschen sie das Server-Zertifikat aus</strong> –
   und genau das verträgt sich nicht mit der gegenseitigen Ausweis-Prüfung (mTLS)
@@ -2616,20 +2622,20 @@
 
   <div class="warn"><strong>Typisches Fehlerbild:</strong> Die App meldet
   „⚠&nbsp;Die App hat die Verbindung abgelehnt, weil das Zertifikat des Servers nicht echt
-  aussah …" (technisch: <span class="pfad">invalid peer certificate: UnknownIssuer</span>), obwohl der Server läuft und deine Internet-Verbindung
+  aussah …“ (technisch: <span class="pfad">invalid peer certificate: UnknownIssuer</span>), obwohl der Server läuft und deine Internet-Verbindung
   steht. Das bedeutet: Das Zertifikat, das bei der App ankommt, stammt
   <strong>nicht</strong> vom echten Server, sondern wurde vom Virenscanner
-  ersetzt (z.&nbsp;B. Aussteller „Norton Web/Mail Shield").</div>
+  ersetzt (z.&nbsp;B. Aussteller „Norton Web/Mail Shield“).</div>
 
   <p><strong>So behebst du es</strong> – am besten gezielt, ohne den Virenscanner
   ganz abzuschalten:</p>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div>Im Virenscanner die Funktion zum <b>Scannen verschlüsselter Verbindungen</b> suchen (bei Norton z.&nbsp;B. unter <i>Einstellungen → Firewall</i> bzw. <i>„Sicheres Surfen"</i>, Stichworte „HTTPS-Scan", „Verschlüsselte Verbindungen scannen", „Web/Mail-Shield").</div></div>
+    <div class="stp"><span class="num">1</span><div>Im Virenscanner die Funktion zum <b>Scannen verschlüsselter Verbindungen</b> suchen (bei Norton z.&nbsp;B. unter <i>Einstellungen → Firewall</i> bzw. <i>„Sicheres Surfen“</i>, Stichworte „HTTPS-Scan“, „Verschlüsselte Verbindungen scannen“, „Web/Mail-Shield“).</div></div>
     <div class="stp"><span class="num">2</span><div>Dort eine <b>Ausnahme</b> für die Team-Adresse eintragen (z.&nbsp;B. <span class="pfad">team.antrag3000.de</span>). <b>Besser als alles abschalten</b>, weil der übrige Schutz erhalten bleibt.</div></div>
-    <div class="stp"><span class="num">3</span><div>In der App erneut <b>„Verbindung testen"</b> – jetzt sollte <b>✓ Verbunden</b> erscheinen.</div></div>
+    <div class="stp"><span class="num">3</span><div>In der App erneut <b>„Verbindung testen“</b> – jetzt sollte <b>✓ Verbunden</b> erscheinen.</div></div>
   </div>
   <div class="merke">Wer keinen solchen HTTPS-Scan aktiv hat, ist davon nicht
-  betroffen. Bei anderen Schutzprogrammen mit „SSL-Scan" gilt dasselbe Vorgehen:
+  betroffen. Bei anderen Schutzprogrammen mit „SSL-Scan“ gilt dasselbe Vorgehen:
   eine Ausnahme für die Team-Adresse setzen. Seit Version&nbsp;0.5.0 betrifft das nur den
   Team-Abgleich: App-Updates und die Förder-Datenbank kommen auch mit aktivem HTTPS-Scan durch.</div>
 
@@ -2648,9 +2654,9 @@
 
   <h3 style="font-size:14pt;margin-top:26px">Was im Team in den anderen Bereichen dazukommt</h3>
 
-  <h3>Eigene Förderer mit dem Team teilen (Kap. 10, 21)</h3>
+  <h3>Eigene Förderer mit dem Team teilen (<a class="kv" href="#kap-10">Kap. 10</a>, <a class="kv" href="#kap-21">21</a>)</h3>
   <p>Legst du eine <strong>selbst recherchierte Förderung</strong> an (unter
-  „Anträge" über „+ Eigene Förderung"), teilt die App beim
+  „Anträge“ über „+ Eigene Förderung“), teilt die App beim
   Synchronisieren automatisch deren <strong>öffentliche Programm-Infos</strong>
   mit dem Team. Bei den anderen erscheint sie dann in der Liste mit dem Abzeichen
   <strong>👥 vom Team geteilt</strong>.</p>
@@ -2675,7 +2681,7 @@
 
   <p>Entfernst du eine eigene Förderung wieder, wird sie beim nächsten Abgleich
   auch beim Team zurückgezogen. Was tatsächlich gesendet wird, kannst du jederzeit
-  über die <strong>Sende-Vorschau</strong> nachprüfen (Kapitel 27) – die
+  über die <strong>Sende-Vorschau</strong> nachprüfen (<a class="kv" href="#kap-27">Kapitel 27</a>) – die
   Beschreibung taucht dort nicht auf.</p>
 
   <div class="tipp"><strong>Schutz vor Überlastung.</strong> Damit niemand den
@@ -2684,18 +2690,18 @@
   Alltag merkst du davon nichts.</div>
 
   <h3>Problem-Meldungen im Team</h3>
-  <p>Meldungen aus dem Fenster <strong>Förder-Datenbank</strong> (Kap. 21) werden im
+  <p>Meldungen aus dem Fenster <strong>Förder-Datenbank</strong> (<a class="kv" href="#kap-21">Kap. 21</a>) werden im
   Team-Modus beim laufenden Synchronisieren automatisch an die Pflege gesendet –
-  vorher steht eine Meldung auf <em>„noch nicht gesendet"</em>, danach auf
-  <em>„gesendet"</em>.</p>
+  vorher steht eine Meldung auf <em>„noch nicht gesendet“</em>, danach auf
+  <em>„gesendet“</em>.</p>
 
-  <h3>Arbeitsdokumente im Team (Kap. 16)</h3>
+  <h3>Arbeitsdokumente im Team (<a class="kv" href="#kap-16">Kap. 16</a>)</h3>
   <div class="merke"><strong>Warum werden die Links nicht mit dem Team geteilt?</strong>
   Ein CryptPad-Link enthält den <strong>Schlüssel zum Dokument</strong> – wer ihn hat,
   kann mitlesen. Läge er im Team-Abgleich, wäre er auch auf dem Antrag-3000-Server
   gespeichert. Darum bleiben die Links verschlüsselt <strong>nur auf deinem Gerät</strong>,
   auch im Team-Modus. Gib Dokumente und Ordner stattdessen direkt in CryptPad frei
-  (Knopf „Teilen") – so bestimmst du selbst, wer Zugriff hat. Jede Person im Team trägt
+  (Knopf „Teilen“) – so bestimmst du selbst, wer Zugriff hat. Jede Person im Team trägt
   den Link danach bei sich ein.</div>
 
   <h3>Häufige Fragen im Team</h3>
@@ -2704,15 +2710,15 @@
     <dd>Das <strong>Tresor-Passwort</strong> schützt deine Daten auf dem Gerät
     und verlässt es nie. Der <strong>Geräte-Ausweis</strong> ist ein Zertifikat,
     mit dem sich dein Gerät beim Team-Server ausweist (nur für die
-    Synchronisation unkritischer Daten). Zwei getrennte Dinge – siehe Kapitel 26.</dd>
+    Synchronisation unkritischer Daten). Zwei getrennte Dinge – siehe <a class="kv" href="#kap-26">Kapitel 26</a>.</dd>
 
     <dt>Ich habe das Gerät mit dem Team-Ausweis verloren – was tun?</dt>
     <dd>Kein Drama: Der/die Team-Eigentümer:in <strong>sperrt</strong> das verlorene
-    Gerät unter „Mitglieder verwalten"; die anderen laufen weiter. Für ein Ersatzgerät
+    Gerät unter „Mitglieder verwalten“; die anderen laufen weiter. Für ein Ersatzgerät
     erstellt er/sie einfach eine <strong>neue Einladung</strong> (siehe oben in diesem Kapitel).
     Deine sensiblen Daten waren auf dem Server ohnehin nie.</dd>
 
-    <dt>Die App meldet „nicht erreichbar / UnknownIssuer", obwohl der Server läuft.</dt>
+    <dt>Die App meldet „nicht erreichbar / UnknownIssuer“, obwohl der Server läuft.</dt>
     <dd>Meist ist ein <strong>Virenscanner</strong> (z.&nbsp;B. Norton) schuld, der
     verschlüsselte Verbindungen durchleuchtet und dabei das Server-Zertifikat
     austauscht. Trage in dessen HTTPS-/SSL-Scan eine <strong>Ausnahme für deine
@@ -2720,17 +2726,17 @@
     diesem Kapitel.</dd>
 
     <dt>Wie prüfe ich, dass keine sensiblen Daten ins Netz gehen?</dt>
-    <dd>Im Bereich Team-Sync unter „Prüfen &amp; Protokoll" zeigt dir die
+    <dd>Im Bereich Team-Sync unter „Prüfen &amp; Protokoll“ zeigt dir die
     <strong>Sende-Vorschau</strong> die exakten Daten, und mit dem
     <strong>lokalen Mitschnitt</strong> siehst du sie unabhängig im Terminal –
-    siehe Kapitel 27.</dd>
+    siehe <a class="kv" href="#kap-27">Kapitel 27</a>.</dd>
   </dl>
 </section>
 
 <!-- ===== 26 ===== -->
-<section class="chapter">
-  <h2><span class="kn">26</span>Anmelden &amp; Schlüssel im Überblick</h2>
-  <p class="lead">Es gibt zwei ganz verschiedene „Schlösser" – verwechsle sie nicht.
+<section class="chapter" id="kap-26">
+  <h2><span class="kn">26</span> Anmelden &amp; Schlüssel im Überblick</h2>
+  <p class="lead">Es gibt zwei ganz verschiedene „Schlösser“ – verwechsle sie nicht.
   Das eine schützt deine Daten auf dem Gerät, das andere regelt den Zugang zum Team.</p>
 
   <figure>
@@ -2757,7 +2763,7 @@
 
   <h3>Die Schlüssel dahinter – einfach erklärt</h3>
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>Tresor-Passwort → Schlüssel:</b> Aus deinem Passwort wird ein Schlüssel berechnet, der deinen lokalen Tresor verschlüsselt. <b>Passwort weg = Daten weg</b> (so gewollt) – siehe Kapitel 3.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>Tresor-Passwort → Schlüssel:</b> Aus deinem Passwort wird ein Schlüssel berechnet, der deinen lokalen Tresor verschlüsselt. <b>Passwort weg = Daten weg</b> (so gewollt) – siehe <a class="kv" href="#kap-3">Kapitel 3</a>.</div></div>
     <div class="stp"><span class="num">2</span><div><b>Einladung → Geräte-Ausweis:</b> Beim Verbinden erzeugt dein Gerät <b>lokal</b> ein Schlüsselpaar. Nur der <b>öffentliche</b> Teil geht mit der Einladung an den Server; dieser stellt daraus deinen <b>Ausweis</b> aus. Dein privater Schlüssel <b>verlässt das Gerät nie</b>. Nur Geräte mit gültigem Ausweis dürfen mit dem Server reden.</div></div>
   </div>
   <div class="merke">Wichtig: Diese beiden Dinge sind <strong>komplett getrennt</strong>.
@@ -2766,15 +2772,15 @@
 </section>
 
 <!-- ===== 27 ===== -->
-<section class="chapter">
-  <h2><span class="kn">27</span>Selbst prüfen: Was verlässt das Gerät?</h2>
-  <p class="lead">Du musst dem Versprechen „nur unkritische Daten" nicht blind
+<section class="chapter" id="kap-27">
+  <h2><span class="kn">27</span> Selbst prüfen: Was verlässt das Gerät?</h2>
+  <p class="lead">Du musst dem Versprechen „nur unkritische Daten“ nicht blind
   glauben – du kannst es <strong>selbst nachprüfen</strong>. Dafür gibt es im
-  Bereich Team-Sync den Abschnitt <strong>„▸ Prüfen &amp; Protokoll"</strong>. In jeder Betriebsart zeigt dir außerdem das
-  <strong>Verbindungsprotokoll</strong> (Kap. 2), wann sich die App womit verbunden hat.</p>
+  Bereich Team-Sync den Abschnitt <strong>„▸ Prüfen &amp; Protokoll“</strong>. In jeder Betriebsart zeigt dir außerdem das
+  <strong>Verbindungsprotokoll</strong> (<a class="kv" href="#kap-2">Kap. 2</a>), wann sich die App womit verbunden hat.</p>
 
   <h3>1 · Sende-Vorschau (Trockenlauf)</h3>
-  <p>Ein Klick auf <strong>„Sende-Vorschau anzeigen"</strong> zeigt dir die
+  <p>Ein Klick auf <strong>„Sende-Vorschau anzeigen“</strong> zeigt dir die
   <strong>exakten</strong> Daten, die der Sync hochladen würde – <strong>ohne
   etwas zu senden</strong>. Du siehst nur Board-Felder: Projektname,
   Förderungs-Kürzel, Status, Fristen, öffentlicher Kontakt.</p>
@@ -2802,7 +2808,7 @@
   App und ohne echten Server:</p>
   <div class="struktur">
     <div class="stp"><span class="num">1</span><div>Das Mithör-Programm gehört zum <strong>Quellcode</strong> von Antrag 3000 (öffentlich auf GitHub, <span class="pfad" style="white-space:nowrap;word-break:normal">github.com/antragy3000/Antrag-3000</span>) – nicht zu deinem Projektordner. Im heruntergeladenen Quellcode-Ordner ein Terminal öffnen und <code>node tools/echo-server.mjs</code> starten.</div></div>
-    <div class="stp"><span class="num">2</span><div>In der App unter „Prüfen &amp; Protokoll" auf <b>„An lokalen Mitschnitt senden"</b> klicken (Adresse <span class="pfad">http://127.0.0.1:8099</span>).</div></div>
+    <div class="stp"><span class="num">2</span><div>In der App unter „Prüfen &amp; Protokoll“ auf <b>„An lokalen Mitschnitt senden“</b> klicken (Adresse <span class="pfad">http://127.0.0.1:8099</span>).</div></div>
     <div class="stp"><span class="num">3</span><div>Im Terminal erscheint jeder gesendete Datensatz vollständig – Zeile für Zeile prüfbar.</div></div>
   </div>
 
@@ -2818,43 +2824,43 @@
 </section>
 
 <!-- ===== 28 ===== -->
-<section class="chapter">
-  <h2><span class="kn">28</span>Glossar (Fachbegriffe erklärt)</h2>
+<section class="chapter" id="kap-28">
+  <h2><span class="kn">28</span> Glossar (Fachbegriffe erklärt)</h2>
   <p class="lead">Kurze, alltagstaugliche Erklärungen der Fachbegriffe aus diesem
   Handbuch – vor allem rund um Team &amp; Server. Das meiste davon brauchst du nur,
   wenn du den Server selbst einrichtest.</p>
 
   <dl class="faq">
     <dt>Tresor</dt><dd>Der verschlüsselte Speicher deiner sensiblen Daten auf dem
-    Gerät. Mit deinem Passwort auf- und zugesperrt (Kap. 2/3).</dd>
+    Gerät. Mit deinem Passwort auf- und zugesperrt (<a class="kv" href="#kap-2">Kap. 2</a>/<a class="kv" href="#kap-3">3</a>).</dd>
 
     <dt>Förder-Datenbank / Katalog</dt><dd>Dieselbe Sache: die Liste aller
-    Förderprogramme mit öffentlichen Infos. „Katalog" ist nur die kürzere
-    Bezeichnung (Kap. 21).</dd>
+    Förderprogramme mit öffentlichen Infos. „Katalog“ ist nur die kürzere
+    Bezeichnung (<a class="kv" href="#kap-21">Kap. 21</a>).</dd>
 
     <dt>KFP – Kosten- und Finanzierungsplan</dt><dd>Die Gegenüberstellung aller Kosten und ihrer
-    Finanzierung (Kap. 17).</dd>
+    Finanzierung (<a class="kv" href="#kap-17">Kap. 17</a>).</dd>
 
     <dt>KSK – Künstlersozialkasse</dt><dd>Die Stelle, über die selbstständige
     Künstler:innen und Publizist:innen sozialversichert sind. Wer ihnen Honorare zahlt,
     zahlt darauf die <strong>Künstlersozialabgabe</strong> – der Kostenplan rechnet sie
-    selbst aus (Kap. 17).</dd>
+    selbst aus (<a class="kv" href="#kap-17">Kap. 17</a>).</dd>
 
     <dt>Einladung (<code>.a3keinladung</code>)</dt><dd>Die Datei, mit der du ein Gerät
     mit dem Team verbindest. Sie ist <strong>einmal</strong> gültig; dein
-    Geräteschlüssel entsteht beim Annehmen lokal und verlässt das Gerät nie (Kap. 25).</dd>
+    Geräteschlüssel entsteht beim Annehmen lokal und verlässt das Gerät nie (<a class="kv" href="#kap-25">Kap. 25</a>).</dd>
 
     <dt>Zugangs-Paket (<code>.a3kpaket</code>)</dt><dd>Ältere Alternative zur Einladung,
     vor allem für <strong>Self-Hosting</strong>: enthält den fertigen Geräte-Ausweis und
-    die Server-Adresse – einmal laden, fertig (Kap. 25).</dd>
+    die Server-Adresse – einmal laden, fertig (<a class="kv" href="#kap-25">Kap. 25</a>).</dd>
 
     <dt>Geräte-Ausweis (Zertifikat)</dt><dd>Der digitale Ausweis deines Geräts, mit
     dem es sich beim Team-Server anmeldet. Entsteht beim Annehmen einer Einladung –
-    der private Teil bleibt auf dem Gerät (Kap. 26).</dd>
+    der private Teil bleibt auf dem Gerät (<a class="kv" href="#kap-26">Kap. 26</a>).</dd>
 
-    <dt>CA / Team-CA (Zertifizierungsstelle)</dt><dd>Der „Aussteller-Stempel", mit dem
+    <dt>CA / Team-CA (Zertifizierungsstelle)</dt><dd>Der „Aussteller-Stempel“, mit dem
     der <strong>Server</strong> die Geräte-Ausweise ausstellt; nur so ausgestellte
-    Ausweise gelten (Kap. 25/26).</dd>
+    Ausweise gelten (<a class="kv" href="#kap-25">Kap. 25</a>/<a class="kv" href="#kap-26">26</a>).</dd>
 
     <dt>NAS</dt><dd>Ein kleiner, immer laufender Server-Computer im Netzwerk (z. B. von
     Synology). Nur relevant, wenn du den Server <strong>selbst</strong> betreibst
@@ -2880,7 +2886,7 @@
 
     <dt>DPAPI</dt><dd>Eine eingebaute Windows-Schutzfunktion, die Geheimnisse an dein
     angemeldetes Windows-Konto bindet. Antrag 3000 nutzt sie für „Auf diesem Gerät
-    merken" (Kap. 4).</dd>
+    merken“ (<a class="kv" href="#kap-4">Kap. 4</a>).</dd>
 
     <dt>2FA / TOTP</dt><dd>Zwei-Faktor-Anmeldung: zusätzlich ein laufend wechselnder
     6-stelliger Code aus einer Authenticator-App. In Antrag 3000 nur für die
@@ -2890,44 +2896,44 @@
 
     <dt>CryptPad</dt><dd>Ein eigener Online-Dienst zum gemeinsamen Schreiben. Die Texte sind
     Ende-zu-Ende-verschlüsselt, der Anbieter kann sie nicht lesen. Antrag 3000 ist damit nicht
-    verbunden: Du bringst Texte selbst über die Zwischenablage hin und zurück (Kap. 16).</dd>
+    verbunden: Du bringst Texte selbst über die Zwischenablage hin und zurück (<a class="kv" href="#kap-16">Kap. 16</a>).</dd>
 
     <dt>Prüfsumme (SHA-256)</dt><dd>Eine Art Fingerabdruck einer Datei: eine lange Zeichenfolge, die
     sich komplett ändert, sobald sich die Datei auch nur minimal ändert. Stimmt sie mit der
-    veröffentlichten überein, ist die Datei unverändert (Kap. 24).</dd>
+    veröffentlichten überein, ist die Datei unverändert (<a class="kv" href="#kap-24">Kap. 24</a>).</dd>
 
     <dt>Verbindungsprotokoll</dt><dd>Eine Liste in der App, die jede Verbindung ins Internet seit dem
-    Start zeigt: wann, wozu und was mitgeschickt wurde (Kap. 2).</dd>
+    Start zeigt: wann, wozu und was mitgeschickt wurde (<a class="kv" href="#kap-2">Kap. 2</a>).</dd>
 
     <dt>Organisation</dt><dd>Ein eigener, abgetrennter Arbeitsbereich in der App, etwa für deinen
     Verein und für deine Solo-Arbeit. Jede Organisation hat eigene Stammdaten, Projekte, Ordner,
-    ein eigenes Passwort und ein eigenes Team (Kap. 6).</dd>
+    ein eigenes Passwort und ein eigenes Team (<a class="kv" href="#kap-6">Kap. 6</a>).</dd>
 
     <dt>Weitergabe-Datei (<code>.a3korganisation</code>)</dt><dd>Eine mit einem Passwort
     verschlüsselte Datei, mit der du eine Organisation an eine andere Person oder auf ein anderes
     Gerät gibst. Du gibst sie selbst weiter, etwa per USB-Stick oder Mail; die App selbst
-    schickt sie nirgendwohin (Kap. 6).</dd>
+    schickt sie nirgendwohin (<a class="kv" href="#kap-6">Kap. 6</a>).</dd>
 
     <dt>Projektgruppe</dt><dd>Fasst die Ausgaben eines wiederkehrenden Projekts zusammen
-    (z.&nbsp;B. „Klangraum Festival"). Ihr Name bleibt auf deinem Gerät (Kap. 5).</dd>
+    (z.&nbsp;B. „Klangraum Festival“). Ihr Name bleibt auf deinem Gerät (<a class="kv" href="#kap-5">Kap. 5</a>).</dd>
     <dt>Ausgabe</dt><dd>Ein Durchgang eines wiederkehrenden Projekts, z.&nbsp;B.
-    „Klangraum 2027". Technisch ein ganz normales Projekt (Kap. 5).</dd>
+    „Klangraum 2027“. Technisch ein ganz normales Projekt (<a class="kv" href="#kap-5">Kap. 5</a>).</dd>
     <dt>Teil</dt><dd>Ein Abschnitt eines Projekts, den Förderer einzeln bezahlen können,
     z.&nbsp;B. ein einzelnes Konzert. Kosten gehören zu einem Teil oder sind gemeinsam
-    (Kap. 5, 17).</dd>
+    (<a class="kv" href="#kap-5">Kap. 5</a>, <a class="kv" href="#kap-17">17</a>).</dd>
     <dt>Seitenleiste</dt><dd>Die Liste der Bereiche links in der App, zwischen denen du wechselst
-    (z. B. „Anträge", „Projekttext &amp; Dateien", „Kostenplan") – Kap. 7.</dd>
+    (z. B. „Anträge“, „Projekttext &amp; Dateien“, „Kostenplan“) – <a class="kv" href="#kap-7">Kap. 7</a>.</dd>
 
     <dt>Sync (Synchronisieren / Team-Abgleich)</dt><dd>Das automatische Abgleichen des
-    Arbeitsstands mit deinem Team über den Server – nur im Team-Modus (Kap. 25).
+    Arbeitsstands mit deinem Team über den Server – nur im Team-Modus (<a class="kv" href="#kap-25">Kap. 25</a>).
     Im Einzelplatz-Modus wird nichts synchronisiert.</dd>
 
     <dt>Board (Team-Übersicht)</dt><dd>Der gemeinsame Arbeitsstand eines Teams auf dem
     Server: Projektnamen, gemerkte Förderungen, Status und Fristen. Was genau darin steht,
-    zeigt die Sende-Vorschau (Kap. 27). Sensible Tresor-Daten sind nie im Board.</dd>
+    zeigt die Sende-Vorschau (<a class="kv" href="#kap-27">Kap. 27</a>). Sensible Tresor-Daten sind nie im Board.</dd>
 
     <dt>Signatur / signiertes Update</dt><dd>Ein digitales Echtheits-Siegel. Die App
-    installiert nur Updates mit gültigem Siegel des Anbieters (Kap. 22).</dd>
+    installiert nur Updates mit gültigem Siegel des Anbieters (<a class="kv" href="#kap-22">Kap. 22</a>).</dd>
   </dl>
 
   <div class="ende">— Ende des Handbuchs · Antrag 3000, Version 0.6.0 —</div>

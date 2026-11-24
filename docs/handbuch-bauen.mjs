@@ -135,7 +135,12 @@ async function druckePDF(edge, htmlPfad, pdfPfad) {
   const fuss =
     '<div style="width:100%;text-align:center;font-size:8px;color:#8590a2;' +
     'font-family:Segoe UI,Arial,sans-serif;"><span class="pageNumber"></span></div>';
+  // generateTaggedPDF + generateDocumentOutline: Das PDF bekommt eine
+  // Lesezeichen-Leiste (aus den Überschriften) – zum Springen im PDF-Programm
+  // und für Vorleseprogramme. Links (<a href="#kap-N">) bleiben anklickbar.
   const { data } = await send("Page.printToPDF", {
+    generateTaggedPDF: true,
+    generateDocumentOutline: true,
     printBackground: true,
     preferCSSPageSize: true,
     displayHeaderFooter: true,
@@ -173,10 +178,11 @@ const norm = (s) => s.toLowerCase().replace(/&amp;/g, "&").replace(/[^a-z0-9]/g,
 
 // Kapitel (Nummer + Titel) aus dem Inhaltsverzeichnis lesen.
 function liesKapitel(html) {
-  const re = /<li><span class="nr">(\d+)<\/span><span class="t">(.*?)<\/span><span class="pg" data-ch="\1">/g;
+  // Eintrag: <li><a href="#kap-N"><span class="nr">N</span><span class="t">Titel</span><span class="pg" …>
+  const re = /<li>(?:<a [^>]*>)?<span class="nr">(\d+)<\/span><span class="t">(.*?)<\/span><span class="pg" data-ch="\1">/g;
   const out = [];
   let m;
-  while ((m = re.exec(html))) out.push({ num: m[1], key: norm(m[1] + m[2]) });
+  while ((m = re.exec(html))) out.push({ num: m[1], key: norm(m[1] + m[2].replace(/<[^>]+>/g, "")) });
   return out;
 }
 
