@@ -72,7 +72,19 @@
   .toc .pg { color: #586c78; font-weight: 600; font-variant-numeric: tabular-nums; padding-left: 8px; }
 
   /* ---------- Kapitel ---------- */
-  .chapter { break-before: page; }
+  /* Kapitel laufen ohne erzwungenen Seitenumbruch weiter (keine halbleeren
+     Seiten). Teil-Seiten beginnen weiterhin neu; am Seitenanfang fällt der
+     Abstand oben automatisch weg. */
+  .chapter { margin-top: 40px; }
+  .teil-seite + .chapter, .toc + .chapter { margin-top: 0; }
+  /* Lesespalte: Fließtext höchstens ~80 Zeichen breit (150 mm). Abbildungen
+     und Tabellen dürfen die volle Seitenbreite nutzen. */
+  .chapter > p, .chapter > ul, .chapter > ol, .chapter > dl, .chapter > .notiz,
+  .chapter > .warn, .chapter > h3, .chapter > h4, .chapter > .struktur { max-width: 150mm; }
+  /* Keine Überschrift allein am Seitenende, keine einzelne Zeile oben/unten. */
+  h2, h3, h4, .lead { break-after: avoid; }
+  p, li, dd, .notiz { orphans: 3; widows: 3; }
+  dt { break-after: avoid; }
   .chapter > h2 {
     font-size: 17pt; margin: 0 0 4px; letter-spacing: -0.01em;
     padding-bottom: 8px; border-bottom: 3px solid #e4f5f2;
@@ -86,7 +98,7 @@
   /* Hinweise: Nur wenige echte Warnungen (Passwort, Cloud-Ordner, Sicherung …)
      stehen im roten Kasten, damit sie herausstechen. Alles andere ist
      normaler Text mit fettem Anfang (.notiz). */
-  .notiz { margin: 0 0 9px; }
+  .notiz { margin: 10px 0 9px; }
   .warn strong { color: inherit; }
   .warn {
     break-inside: avoid;
@@ -261,36 +273,36 @@
   <ol>
     <li class="teil">Teil A · Allein arbeiten (Einzelplatz)</li>
     <li><a href="#kap-0"><span class="nr">0</span><span class="t">Installation &amp; Systemvoraussetzungen</span><span class="pg" data-ch="0">4</span></a></li>
-    <li><a href="#kap-1"><span class="nr">1</span><span class="t">Einführung – was Antrag 3000 ist</span><span class="pg" data-ch="1">5</span></a></li>
-    <li><a href="#kap-2"><span class="nr">2</span><span class="t">Datensouveränität: deine Daten bleiben bei dir</span><span class="pg" data-ch="2">6</span></a></li>
-    <li><a href="#kap-3"><span class="nr">3</span><span class="t">Erster Start: Tresor anlegen</span><span class="pg" data-ch="3">8</span></a></li>
-    <li><a href="#kap-4"><span class="nr">4</span><span class="t">Entsperren, Sperren, Passwort</span><span class="pg" data-ch="4">9</span></a></li>
-    <li><a href="#kap-5"><span class="nr">5</span><span class="t">Projekte verwalten</span><span class="pg" data-ch="5">11</span></a></li>
-    <li><a href="#kap-6"><span class="nr">6</span><span class="t">Organisationen</span><span class="pg" data-ch="6">14</span></a></li>
-    <li><a href="#kap-7"><span class="nr">7</span><span class="t">Die Bereiche im Überblick</span><span class="pg" data-ch="7">17</span></a></li>
-    <li><a href="#kap-8"><span class="nr">8</span><span class="t">Alle Förderungen</span><span class="pg" data-ch="8">19</span></a></li>
-    <li><a href="#kap-9"><span class="nr">9</span><span class="t">Passende für mich (Matching)</span><span class="pg" data-ch="9">20</span></a></li>
-    <li><a href="#kap-10"><span class="nr">10</span><span class="t">Anträge (deine gemerkten Förderungen)</span><span class="pg" data-ch="10">21</span></a></li>
-    <li><a href="#kap-11"><span class="nr">11</span><span class="t">Die Antrags-Seite</span><span class="pg" data-ch="11">22</span></a></li>
-    <li><a href="#kap-12"><span class="nr">12</span><span class="t">Unterlagen &amp; Hochladen</span><span class="pg" data-ch="12">25</span></a></li>
-    <li><a href="#kap-13"><span class="nr">13</span><span class="t">Antrags-PDF erstellen</span><span class="pg" data-ch="13">26</span></a></li>
-    <li><a href="#kap-14"><span class="nr">14</span><span class="t">Per Mail senden</span><span class="pg" data-ch="14">28</span></a></li>
-    <li><a href="#kap-15"><span class="nr">15</span><span class="t">Fristen (Kalender)</span><span class="pg" data-ch="15">29</span></a></li>
-    <li><a href="#kap-16"><span class="nr">16</span><span class="t">Projekttext, Word &amp; Zusammenarbeit</span><span class="pg" data-ch="16">30</span></a></li>
-    <li><a href="#kap-17"><span class="nr">17</span><span class="t">Kostenplan (Kosten- und Finanzierungsplan)</span><span class="pg" data-ch="17">35</span></a></li>
-    <li><a href="#kap-18"><span class="nr">18</span><span class="t">Stammdaten</span><span class="pg" data-ch="18">38</span></a></li>
-    <li><a href="#kap-19"><span class="nr">19</span><span class="t">Ordner und Dateien auf dem Computer</span><span class="pg" data-ch="19">39</span></a></li>
-    <li><a href="#kap-20"><span class="nr">20</span><span class="t">Sicherung &amp; Umzug auf einen neuen Computer</span><span class="pg" data-ch="20">40</span></a></li>
-    <li><a href="#kap-21"><span class="nr">21</span><span class="t">Förder-Datenbank aktuell halten</span><span class="pg" data-ch="21">43</span></a></li>
-    <li><a href="#kap-22"><span class="nr">22</span><span class="t">App-Updates</span><span class="pg" data-ch="22">44</span></a></li>
-    <li><a href="#kap-23"><span class="nr">23</span><span class="t">Abrechnung (Verwendungsnachweis)</span><span class="pg" data-ch="23">45</span></a></li>
-    <li><a href="#kap-24"><span class="nr">24</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="24">49</span></a></li>
+    <li><a href="#kap-1"><span class="nr">1</span><span class="t">Einführung – was Antrag 3000 ist</span><span class="pg" data-ch="1">4</span></a></li>
+    <li><a href="#kap-2"><span class="nr">2</span><span class="t">Datensouveränität: deine Daten bleiben bei dir</span><span class="pg" data-ch="2">5</span></a></li>
+    <li><a href="#kap-3"><span class="nr">3</span><span class="t">Erster Start: Tresor anlegen</span><span class="pg" data-ch="3">7</span></a></li>
+    <li><a href="#kap-4"><span class="nr">4</span><span class="t">Entsperren, Sperren, Passwort</span><span class="pg" data-ch="4">8</span></a></li>
+    <li><a href="#kap-5"><span class="nr">5</span><span class="t">Projekte verwalten</span><span class="pg" data-ch="5">10</span></a></li>
+    <li><a href="#kap-6"><span class="nr">6</span><span class="t">Organisationen</span><span class="pg" data-ch="6">13</span></a></li>
+    <li><a href="#kap-7"><span class="nr">7</span><span class="t">Die Bereiche im Überblick</span><span class="pg" data-ch="7">16</span></a></li>
+    <li><a href="#kap-8"><span class="nr">8</span><span class="t">Alle Förderungen</span><span class="pg" data-ch="8">17</span></a></li>
+    <li><a href="#kap-9"><span class="nr">9</span><span class="t">Passende für mich (Matching)</span><span class="pg" data-ch="9">18</span></a></li>
+    <li><a href="#kap-10"><span class="nr">10</span><span class="t">Anträge (deine gemerkten Förderungen)</span><span class="pg" data-ch="10">18</span></a></li>
+    <li><a href="#kap-11"><span class="nr">11</span><span class="t">Die Antrags-Seite</span><span class="pg" data-ch="11">19</span></a></li>
+    <li><a href="#kap-12"><span class="nr">12</span><span class="t">Unterlagen &amp; Hochladen</span><span class="pg" data-ch="12">22</span></a></li>
+    <li><a href="#kap-13"><span class="nr">13</span><span class="t">Antrags-PDF erstellen</span><span class="pg" data-ch="13">23</span></a></li>
+    <li><a href="#kap-14"><span class="nr">14</span><span class="t">Per Mail senden</span><span class="pg" data-ch="14">25</span></a></li>
+    <li><a href="#kap-15"><span class="nr">15</span><span class="t">Fristen (Kalender)</span><span class="pg" data-ch="15">25</span></a></li>
+    <li><a href="#kap-16"><span class="nr">16</span><span class="t">Projekttext, Word &amp; Zusammenarbeit</span><span class="pg" data-ch="16">27</span></a></li>
+    <li><a href="#kap-17"><span class="nr">17</span><span class="t">Kostenplan (Kosten- und Finanzierungsplan)</span><span class="pg" data-ch="17">31</span></a></li>
+    <li><a href="#kap-18"><span class="nr">18</span><span class="t">Stammdaten</span><span class="pg" data-ch="18">34</span></a></li>
+    <li><a href="#kap-19"><span class="nr">19</span><span class="t">Ordner und Dateien auf dem Computer</span><span class="pg" data-ch="19">35</span></a></li>
+    <li><a href="#kap-20"><span class="nr">20</span><span class="t">Sicherung &amp; Umzug auf einen neuen Computer</span><span class="pg" data-ch="20">35</span></a></li>
+    <li><a href="#kap-21"><span class="nr">21</span><span class="t">Förder-Datenbank aktuell halten</span><span class="pg" data-ch="21">38</span></a></li>
+    <li><a href="#kap-22"><span class="nr">22</span><span class="t">App-Updates</span><span class="pg" data-ch="22">39</span></a></li>
+    <li><a href="#kap-23"><span class="nr">23</span><span class="t">Abrechnung (Verwendungsnachweis)</span><span class="pg" data-ch="23">40</span></a></li>
+    <li><a href="#kap-24"><span class="nr">24</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="24">44</span></a></li>
     <li class="teil">Teil B · Im Team arbeiten</li>
-    <li><a href="#kap-25"><span class="nr">25</span><span class="t">Team &amp; Server (Einzelplatz oder Team)</span><span class="pg" data-ch="25">52</span></a></li>
-    <li><a href="#kap-26"><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">58</span></a></li>
-    <li><a href="#kap-27"><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">59</span></a></li>
+    <li><a href="#kap-25"><span class="nr">25</span><span class="t">Team &amp; Server (Einzelplatz oder Team)</span><span class="pg" data-ch="25">48</span></a></li>
+    <li><a href="#kap-26"><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">53</span></a></li>
+    <li><a href="#kap-27"><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">54</span></a></li>
     <li class="teil">Anhang</li>
-    <li><a href="#kap-28"><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">60</span></a></li>
+    <li><a href="#kap-28"><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">55</span></a></li>
   </ol>
 </section>
 

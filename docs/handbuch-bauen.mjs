@@ -133,7 +133,7 @@ async function druckePDF(edge, htmlPfad, pdfPfad) {
   await sleep(500); // Schriften/Layout setzen lassen
 
   const fuss =
-    '<div style="width:100%;text-align:center;font-size:8px;color:#8590a2;' +
+    '<div style="width:100%;text-align:center;font-size:9px;color:#5d717d;' +
     'font-family:Segoe UI,Arial,sans-serif;"><span class="pageNumber"></span></div>';
   // generateTaggedPDF + generateDocumentOutline: Das PDF bekommt eine
   // Lesezeichen-Leiste (aus den Überschriften) – zum Springen im PDF-Programm
@@ -186,14 +186,25 @@ function liesKapitel(html) {
   return out;
 }
 
-// Sequentiell die Startseite jedes Kapitels finden (Ueberschrift steht
-// jeweils am Seitenanfang).
+// Unsichtbare Marke je Kapitel-Ueberschrift – NUR fuer den Probedruck
+// (Pass 1). So findet das Skript die Startseite sicher, auch wenn ein
+// Kapitel mitten auf einer Seite beginnt (kein erzwungener Seitenumbruch)
+// und der Titel woanders im Text vorkommt. 1px weiss: aendert das Layout nicht.
+const marke = (num) => `kapmarke${num}x`;
+function mitMarken(html) {
+  return html.replace(/(<h2><span class="kn">(\d+)<\/span>)/g,
+    (m, h, num) => `${h}<span style="font-size:1px;color:#fff">${marke(num)}</span>`);
+}
+
+// Sequentiell die Startseite jedes Kapitels finden: zuerst ueber die Marke,
+// sonst (Handbuecher ohne Marken-Aufbau) ueber den Titel am Seitenanfang.
 function ermittleSeiten(kapitel, seiten) {
   const keys = seiten.map(norm);
   const map = {};
   let p = 0;
   for (const { num, key } of kapitel) {
-    let found = -1;
+    let found = keys.findIndex((k) => k.includes(marke(num)));
+    if (found >= 0) { map[num] = found + 1; p = found + 1; continue; }
     for (let i = p; i < keys.length; i++) { if (keys[i].startsWith(key)) { found = i; break; } }
     if (found < 0) for (let i = p; i < keys.length; i++) { if (keys[i].includes(key)) { found = i; break; } }
     if (found < 0) { console.warn(`  ! Kapitel ${num} nicht gefunden`); continue; }
@@ -207,9 +218,14 @@ async function main() {
   const edge = findeEdge();
   console.log("Pass 1 (Seiten erkennen) ...");
   const tmpPdf = path.join(os.tmpdir(), "handbuch-pass1.pdf");
-  await druckePDF(edge, HTML, tmpPdf);
-
   let html = fs.readFileSync(HTML, "utf8");
+  // Probedruck aus einer Kopie MIT Marken (im selben Ordner, falls die
+  // Seite relative Dateien laedt); die Kopie wird gleich wieder geloescht.
+  const tmpHtml = path.join(path.dirname(HTML), ".handbuch-pass1.html");
+  fs.writeFileSync(tmpHtml, mitMarken(html));
+  try { await druckePDF(edge, tmpHtml, tmpPdf); }
+  finally { try { fs.rmSync(tmpHtml, { force: true }); } catch {} }
+
   const kapitel = liesKapitel(html);
   const map = ermittleSeiten(kapitel, seitenTexte(tmpPdf));
   console.log("  Seiten je Kapitel:", map);
