@@ -65,11 +65,31 @@
   .toc ol { list-style: none; padding: 0; margin: 0; columns: 1; }
   .toc li {
     display: flex;
-    padding: 2px 0; border-bottom: 1px solid #eef4f3; font-size: 9.8pt;
+    padding: 1px 0; border-bottom: 1px solid #eef4f3; font-size: 9.8pt; line-height: 1.45;
   }
   .toc .nr { color: #0b8175; font-weight: 700; width: 22px; flex: 0 0 22px; }
   .toc .t { flex: 1; }
   .toc .pg { color: #586c78; font-weight: 600; font-variant-numeric: tabular-nums; padding-left: 8px; }
+
+  /* ---------- Schnellstart & Hilfe ---------- */
+  .schnellstart { break-after: page; }
+  .schnellstart h2, .hilfe h2 { font-size: 19pt; margin: 0 0 6px; }
+  .schnellstart .lead, .schnellstart .dezent, .hilfe > * { max-width: 150mm; }
+  .schritte { list-style: none; counter-reset: s; padding: 0; margin: 14px 0 16px; max-width: 150mm; }
+  .schritte li {
+    counter-increment: s; position: relative; break-inside: avoid;
+    padding: 0 0 11px 40px; margin: 0 0 11px; border-bottom: 1px solid #dee8e6;
+  }
+  .schritte li:last-child { border-bottom: none; }
+  .schritte li::before {
+    content: counter(s); position: absolute; left: 0; top: 1px;
+    width: 26px; height: 26px; border-radius: 50%;
+    background: #0b8175; color: #fff; font-weight: 700; font-size: 10.5pt;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .schritte b { font-size: 11pt; }
+  .hilfe { break-before: page; }
+  .toc li.extra .nr { color: #0b7568; }
 
   /* ---------- Kapitel ---------- */
   /* Kapitel laufen ohne erzwungenen Seitenumbruch weiter (keine halbleeren
@@ -271,39 +291,59 @@
 <section class="toc">
   <h2>Inhalt</h2>
   <ol>
+    <li class="extra"><a href="#schnellstart"><span class="nr"></span><span class="t">Schnellstart: In 10 Minuten zum ersten Antrag</span><span class="pg">3</span></a></li>
     <li class="teil">Teil A · Allein arbeiten (Einzelplatz)</li>
-    <li><a href="#kap-0"><span class="nr">0</span><span class="t">Installation &amp; Systemvoraussetzungen</span><span class="pg" data-ch="0">4</span></a></li>
-    <li><a href="#kap-1"><span class="nr">1</span><span class="t">Einführung – was Antrag 3000 ist</span><span class="pg" data-ch="1">4</span></a></li>
-    <li><a href="#kap-2"><span class="nr">2</span><span class="t">Datensouveränität: deine Daten bleiben bei dir</span><span class="pg" data-ch="2">5</span></a></li>
-    <li><a href="#kap-3"><span class="nr">3</span><span class="t">Erster Start: Tresor anlegen</span><span class="pg" data-ch="3">7</span></a></li>
-    <li><a href="#kap-4"><span class="nr">4</span><span class="t">Entsperren, Sperren, Passwort</span><span class="pg" data-ch="4">8</span></a></li>
-    <li><a href="#kap-5"><span class="nr">5</span><span class="t">Projekte verwalten</span><span class="pg" data-ch="5">10</span></a></li>
-    <li><a href="#kap-6"><span class="nr">6</span><span class="t">Organisationen</span><span class="pg" data-ch="6">13</span></a></li>
-    <li><a href="#kap-7"><span class="nr">7</span><span class="t">Die Bereiche im Überblick</span><span class="pg" data-ch="7">16</span></a></li>
-    <li><a href="#kap-8"><span class="nr">8</span><span class="t">Alle Förderungen</span><span class="pg" data-ch="8">17</span></a></li>
-    <li><a href="#kap-9"><span class="nr">9</span><span class="t">Passende für mich (Matching)</span><span class="pg" data-ch="9">18</span></a></li>
-    <li><a href="#kap-10"><span class="nr">10</span><span class="t">Anträge (deine gemerkten Förderungen)</span><span class="pg" data-ch="10">18</span></a></li>
-    <li><a href="#kap-11"><span class="nr">11</span><span class="t">Die Antrags-Seite</span><span class="pg" data-ch="11">19</span></a></li>
-    <li><a href="#kap-12"><span class="nr">12</span><span class="t">Unterlagen &amp; Hochladen</span><span class="pg" data-ch="12">22</span></a></li>
-    <li><a href="#kap-13"><span class="nr">13</span><span class="t">Antrags-PDF erstellen</span><span class="pg" data-ch="13">23</span></a></li>
-    <li><a href="#kap-14"><span class="nr">14</span><span class="t">Per Mail senden</span><span class="pg" data-ch="14">25</span></a></li>
-    <li><a href="#kap-15"><span class="nr">15</span><span class="t">Fristen (Kalender)</span><span class="pg" data-ch="15">25</span></a></li>
-    <li><a href="#kap-16"><span class="nr">16</span><span class="t">Projekttext, Word &amp; Zusammenarbeit</span><span class="pg" data-ch="16">27</span></a></li>
-    <li><a href="#kap-17"><span class="nr">17</span><span class="t">Kostenplan (Kosten- und Finanzierungsplan)</span><span class="pg" data-ch="17">31</span></a></li>
-    <li><a href="#kap-18"><span class="nr">18</span><span class="t">Stammdaten</span><span class="pg" data-ch="18">34</span></a></li>
-    <li><a href="#kap-19"><span class="nr">19</span><span class="t">Ordner und Dateien auf dem Computer</span><span class="pg" data-ch="19">35</span></a></li>
-    <li><a href="#kap-20"><span class="nr">20</span><span class="t">Sicherung &amp; Umzug auf einen neuen Computer</span><span class="pg" data-ch="20">35</span></a></li>
-    <li><a href="#kap-21"><span class="nr">21</span><span class="t">Förder-Datenbank aktuell halten</span><span class="pg" data-ch="21">38</span></a></li>
-    <li><a href="#kap-22"><span class="nr">22</span><span class="t">App-Updates</span><span class="pg" data-ch="22">39</span></a></li>
-    <li><a href="#kap-23"><span class="nr">23</span><span class="t">Abrechnung (Verwendungsnachweis)</span><span class="pg" data-ch="23">40</span></a></li>
-    <li><a href="#kap-24"><span class="nr">24</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="24">44</span></a></li>
+    <li><a href="#kap-0"><span class="nr">0</span><span class="t">Installation &amp; Systemvoraussetzungen</span><span class="pg" data-ch="0">5</span></a></li>
+    <li><a href="#kap-1"><span class="nr">1</span><span class="t">Einführung – was Antrag 3000 ist</span><span class="pg" data-ch="1">5</span></a></li>
+    <li><a href="#kap-2"><span class="nr">2</span><span class="t">Datensouveränität: deine Daten bleiben bei dir</span><span class="pg" data-ch="2">6</span></a></li>
+    <li><a href="#kap-3"><span class="nr">3</span><span class="t">Erster Start: Tresor anlegen</span><span class="pg" data-ch="3">8</span></a></li>
+    <li><a href="#kap-4"><span class="nr">4</span><span class="t">Entsperren, Sperren, Passwort</span><span class="pg" data-ch="4">9</span></a></li>
+    <li><a href="#kap-5"><span class="nr">5</span><span class="t">Projekte verwalten</span><span class="pg" data-ch="5">11</span></a></li>
+    <li><a href="#kap-6"><span class="nr">6</span><span class="t">Organisationen</span><span class="pg" data-ch="6">14</span></a></li>
+    <li><a href="#kap-7"><span class="nr">7</span><span class="t">Die Bereiche im Überblick</span><span class="pg" data-ch="7">17</span></a></li>
+    <li><a href="#kap-8"><span class="nr">8</span><span class="t">Alle Förderungen</span><span class="pg" data-ch="8">18</span></a></li>
+    <li><a href="#kap-9"><span class="nr">9</span><span class="t">Passende für mich (Matching)</span><span class="pg" data-ch="9">19</span></a></li>
+    <li><a href="#kap-10"><span class="nr">10</span><span class="t">Anträge (deine gemerkten Förderungen)</span><span class="pg" data-ch="10">19</span></a></li>
+    <li><a href="#kap-11"><span class="nr">11</span><span class="t">Die Antrags-Seite</span><span class="pg" data-ch="11">20</span></a></li>
+    <li><a href="#kap-12"><span class="nr">12</span><span class="t">Unterlagen &amp; Hochladen</span><span class="pg" data-ch="12">23</span></a></li>
+    <li><a href="#kap-13"><span class="nr">13</span><span class="t">Antrags-PDF erstellen</span><span class="pg" data-ch="13">24</span></a></li>
+    <li><a href="#kap-14"><span class="nr">14</span><span class="t">Per Mail senden</span><span class="pg" data-ch="14">26</span></a></li>
+    <li><a href="#kap-15"><span class="nr">15</span><span class="t">Fristen (Kalender)</span><span class="pg" data-ch="15">26</span></a></li>
+    <li><a href="#kap-16"><span class="nr">16</span><span class="t">Projekttext, Word &amp; Zusammenarbeit</span><span class="pg" data-ch="16">28</span></a></li>
+    <li><a href="#kap-17"><span class="nr">17</span><span class="t">Kostenplan (Kosten- und Finanzierungsplan)</span><span class="pg" data-ch="17">32</span></a></li>
+    <li><a href="#kap-18"><span class="nr">18</span><span class="t">Stammdaten</span><span class="pg" data-ch="18">35</span></a></li>
+    <li><a href="#kap-19"><span class="nr">19</span><span class="t">Ordner und Dateien auf dem Computer</span><span class="pg" data-ch="19">36</span></a></li>
+    <li><a href="#kap-20"><span class="nr">20</span><span class="t">Sicherung &amp; Umzug auf einen neuen Computer</span><span class="pg" data-ch="20">36</span></a></li>
+    <li><a href="#kap-21"><span class="nr">21</span><span class="t">Förder-Datenbank aktuell halten</span><span class="pg" data-ch="21">39</span></a></li>
+    <li><a href="#kap-22"><span class="nr">22</span><span class="t">App-Updates</span><span class="pg" data-ch="22">40</span></a></li>
+    <li><a href="#kap-23"><span class="nr">23</span><span class="t">Abrechnung (Verwendungsnachweis)</span><span class="pg" data-ch="23">41</span></a></li>
+    <li><a href="#kap-24"><span class="nr">24</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="24">45</span></a></li>
     <li class="teil">Teil B · Im Team arbeiten</li>
-    <li><a href="#kap-25"><span class="nr">25</span><span class="t">Team &amp; Server (Einzelplatz oder Team)</span><span class="pg" data-ch="25">48</span></a></li>
-    <li><a href="#kap-26"><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">53</span></a></li>
-    <li><a href="#kap-27"><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">54</span></a></li>
+    <li><a href="#kap-25"><span class="nr">25</span><span class="t">Team &amp; Server (Einzelplatz oder Team)</span><span class="pg" data-ch="25">49</span></a></li>
+    <li><a href="#kap-26"><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">54</span></a></li>
+    <li><a href="#kap-27"><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">55</span></a></li>
     <li class="teil">Anhang</li>
-    <li><a href="#kap-28"><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">55</span></a></li>
+    <li><a href="#kap-28"><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">56</span></a></li>
+    <li class="extra"><a href="#hilfe"><span class="nr"></span><span class="t">Hilfe &amp; Kontakt</span><span class="pg">letzte Seite</span></a></li>
   </ol>
+</section>
+
+<!-- ================= SCHNELLSTART ================= -->
+<section class="schnellstart" id="schnellstart">
+  <h2>In 10 Minuten zum ersten Antrag</h2>
+  <p class="lead">Die wichtigsten Schritte auf einer Seite. Alles Weitere liest du nach,
+  wenn du es brauchst – ein Klick auf „Kap.“ springt direkt dorthin.</p>
+  <ol class="schritte">
+    <li><b>App installieren und Tresor anlegen</b><br>Beim ersten Start legst du ein <strong>Passwort</strong> fest. Es schützt alle deine Daten – und lässt sich <strong>nicht wiederherstellen</strong>. Schreib es dir an einem sicheren Ort auf (<a class="kv" href="#kap-0">Kap. 0</a>, <a class="kv" href="#kap-3">Kap. 3</a>).</li>
+    <li><b>Erstes Projekt anlegen</b><br>Die App fordert dich direkt dazu auf. Weitere Projekte legst du später über den Projekt-Knopf oben links an: <strong>„+ Neues Projekt“</strong> (<a class="kv" href="#kap-5">Kap. 5</a>).</li>
+    <li><b>Stammdaten eintragen</b><br>Unten in der Seitenleiste: <strong>„Stammdaten &amp; Team“</strong>. Name, Adresse, Bankverbindung – einmal eintragen, gilt für alle Projekte (<a class="kv" href="#kap-18">Kap. 18</a>).</li>
+    <li><b>Passende Förderungen finden und merken</b><br><strong>„Förderungen finden“</strong> → <strong>„Passende für mich“</strong>: Ein kurzer Fragebogen sortiert die Förderungen nach Passung (<a class="kv" href="#kap-9">Kap. 9</a>). Mit dem <strong>Stern ☆</strong> merkst du dir eine Förderung – sie steht dann unter „Anträge“ (<a class="kv" href="#kap-8">Kap. 8</a>).</li>
+    <li><b>Antrag vorbereiten</b><br>Unter <strong>„Anträge“</strong> eine Förderung anklicken. Der Kasten <strong>„Was fehlt noch?“</strong> sagt dir, was zu tun ist: Projekttext (<a class="kv" href="#kap-16">Kap. 16</a>), Kostenplan (<a class="kv" href="#kap-17">Kap. 17</a>) und Unterlagen (<a class="kv" href="#kap-12">Kap. 12</a>). Die ganze Antrags-Seite erklärt <a class="kv" href="#kap-11">Kap. 11</a>.</li>
+    <li><b>Antrags-PDF erstellen und einreichen</b><br>Ist alles bereit, wird der Knopf grün: Die App erzeugt <strong>ein</strong> fertiges PDF (<a class="kv" href="#kap-13">Kap. 13</a>). Verschicken per Mail oder Hochladen beim Förderer: <a class="kv" href="#kap-14">Kap. 14</a>.</li>
+    <li><b>Sichern</b><br>Über <strong>„Sicherung“</strong> unten in der Seitenleiste – am besten auf einen USB-Stick. Die App erinnert dich nach 30 Tagen (<a class="kv" href="#kap-20">Kap. 20</a>).</li>
+  </ol>
+  <p class="dezent">Arbeitest du allein, brauchst du nur Teil A. Teil B (ab <a class="kv" href="#kap-25">Kap. 25</a>) ist für Teams.
+  Fragen und Hilfe: letzte Seite.</p>
 </section>
 
 <!-- ================= TEIL A ================= -->
@@ -2736,11 +2776,11 @@
     Team-Adresse</strong> ein, dann klappt die Verbindung – ausführlich weiter oben in
     diesem Kapitel.</dd>
 
-    <dt>Wie prüfe ich, dass keine sensiblen Daten ins Netz gehen?</dt>
+    <dt>Wie sehe ich, was die App ans Team sendet?</dt>
     <dd>Im Bereich Team-Sync unter „Prüfen &amp; Protokoll“ zeigt dir die
-    <strong>Sende-Vorschau</strong> die exakten Daten, und mit dem
-    <strong>lokalen Mitschnitt</strong> siehst du sie unabhängig im Terminal –
-    siehe <a class="kv" href="#kap-27">Kapitel 27</a>.</dd>
+    <strong>Sende-Vorschau</strong> die exakten Daten, bevor etwas gesendet wird –
+    Schritt für Schritt in <a class="kv" href="#kap-27">Kapitel 27</a>. Für alle Verbindungen der App gilt
+    zusätzlich das Verbindungsprotokoll (<a class="kv" href="#kap-2">Kap. 2</a>).</dd>
   </dl>
 </section>
 
@@ -2838,18 +2878,54 @@
 <section class="chapter" id="kap-28">
   <h2><span class="kn">28</span> Glossar (Fachbegriffe erklärt)</h2>
   <p class="lead">Kurze, alltagstaugliche Erklärungen der Fachbegriffe aus diesem
-  Handbuch – vor allem rund um Team &amp; Server. Das meiste davon brauchst du nur,
+  Handbuch, von A bis Z – vor allem rund um Team &amp; Server. Das meiste davon brauchst du nur,
   wenn du den Server selbst einrichtest.</p>
 
   <dl class="faq">
-    <dt>Tresor</dt><dd>Der verschlüsselte Speicher deiner sensiblen Daten auf dem
-    Gerät. Mit deinem Passwort auf- und zugesperrt (<a class="kv" href="#kap-2">Kap. 2</a>/<a class="kv" href="#kap-3">3</a>).</dd>
+    <dt>2FA / TOTP</dt><dd>Zwei-Faktor-Anmeldung: zusätzlich ein laufend wechselnder
+    6-stelliger Code aus einer Authenticator-App. In Antrag 3000 nur für die
+    Admin-App relevant, mit der der Anbieter die Förder-Datenbank pflegt – nicht für
+    deinen Tresor: Er ist mit deinem Passwort
+    verschlüsselt, und ein 6-stelliger Code kann eine verschlüsselte Datei nicht öffnen.</dd>
+
+    <dt>Ausgabe</dt><dd>Ein Durchgang eines wiederkehrenden Projekts, z.&nbsp;B.
+    „Klangraum 2027“. Technisch ein ganz normales Projekt (<a class="kv" href="#kap-5">Kap. 5</a>).</dd>
+
+    <dt>Board (Team-Übersicht)</dt><dd>Der gemeinsame Arbeitsstand eines Teams auf dem
+    Server: Projektnamen, gemerkte Förderungen, Status und Fristen. Was genau darin steht,
+    zeigt die Sende-Vorschau (<a class="kv" href="#kap-27">Kap. 27</a>). Sensible Tresor-Daten sind nie im Board.</dd>
+
+    <dt>CA / Team-CA (Zertifizierungsstelle)</dt><dd>Der „Aussteller-Stempel“, mit dem
+    der <strong>Server</strong> die Geräte-Ausweise ausstellt; nur so ausgestellte
+    Ausweise gelten (<a class="kv" href="#kap-25">Kap. 25</a>/<a class="kv" href="#kap-26">26</a>).</dd>
+
+    <dt>Caddy</dt><dd>Server-Software, die die verschlüsselte Verbindung und die
+    Update-Auslieferung übernimmt. Nur bei Self-Hosting relevant.</dd>
+
+    <dt>CryptPad</dt><dd>Ein eigener Online-Dienst zum gemeinsamen Schreiben. Die Texte sind
+    Ende-zu-Ende-verschlüsselt, der Anbieter kann sie nicht lesen. Antrag 3000 ist damit nicht
+    verbunden: Du bringst Texte selbst über die Zwischenablage hin und zurück (<a class="kv" href="#kap-16">Kap. 16</a>).</dd>
+
+    <dt>DDNS</dt><dd>Ein gleichbleibender Internet-Name für einen selbst betriebenen
+    Server, auch wenn sich seine technische Adresse ändert. Nur bei Self-Hosting.</dd>
+
+    <dt>DPAPI</dt><dd>Eine eingebaute Windows-Schutzfunktion, die Geheimnisse an dein
+    angemeldetes Windows-Konto bindet. Antrag 3000 nutzt sie für „Auf diesem Gerät
+    merken“ (<a class="kv" href="#kap-4">Kap. 4</a>).</dd>
+
+    <dt>Einladung (<code>.a3keinladung</code>)</dt><dd>Die Datei, mit der du ein Gerät
+    mit dem Team verbindest. Sie ist <strong>einmal</strong> gültig; dein
+    Geräteschlüssel entsteht beim Annehmen lokal und verlässt das Gerät nie (<a class="kv" href="#kap-25">Kap. 25</a>).</dd>
 
     <dt>Förder-Datenbank / Katalog</dt><dd>Dieselbe Sache: die Liste aller
     Förderprogramme mit öffentlichen Infos. „Katalog“ ist nur die kürzere
     Bezeichnung (<a class="kv" href="#kap-21">Kap. 21</a>).</dd>
 
-    <dt>KFP – Kosten- und Finanzierungsplan</dt><dd>Die Gegenüberstellung aller Kosten und ihrer
+    <dt>Geräte-Ausweis (Zertifikat)</dt><dd>Der digitale Ausweis deines Geräts, mit
+    dem es sich beim Team-Server anmeldet. Entsteht beim Annehmen einer Einladung –
+    der private Teil bleibt auf dem Gerät (<a class="kv" href="#kap-26">Kap. 26</a>).</dd>
+
+    <dt>Kostenplan (KFP – Kosten- und Finanzierungsplan)</dt><dd>Die Gegenüberstellung aller Kosten und ihrer
     Finanzierung (<a class="kv" href="#kap-17">Kap. 17</a>).</dd>
 
     <dt>KSK – Künstlersozialkasse</dt><dd>Die Stelle, über die selbstständige
@@ -2857,96 +2933,84 @@
     zahlt darauf die <strong>Künstlersozialabgabe</strong> – der Kostenplan rechnet sie
     selbst aus (<a class="kv" href="#kap-17">Kap. 17</a>).</dd>
 
-    <dt>Einladung (<code>.a3keinladung</code>)</dt><dd>Die Datei, mit der du ein Gerät
-    mit dem Team verbindest. Sie ist <strong>einmal</strong> gültig; dein
-    Geräteschlüssel entsteht beim Annehmen lokal und verlässt das Gerät nie (<a class="kv" href="#kap-25">Kap. 25</a>).</dd>
-
-    <dt>Zugangs-Paket (<code>.a3kpaket</code>)</dt><dd>Ältere Alternative zur Einladung,
-    vor allem für <strong>Self-Hosting</strong>: enthält den fertigen Geräte-Ausweis und
-    die Server-Adresse – einmal laden, fertig (<a class="kv" href="#kap-25">Kap. 25</a>).</dd>
-
-    <dt>Geräte-Ausweis (Zertifikat)</dt><dd>Der digitale Ausweis deines Geräts, mit
-    dem es sich beim Team-Server anmeldet. Entsteht beim Annehmen einer Einladung –
-    der private Teil bleibt auf dem Gerät (<a class="kv" href="#kap-26">Kap. 26</a>).</dd>
-
-    <dt>CA / Team-CA (Zertifizierungsstelle)</dt><dd>Der „Aussteller-Stempel“, mit dem
-    der <strong>Server</strong> die Geräte-Ausweise ausstellt; nur so ausgestellte
-    Ausweise gelten (<a class="kv" href="#kap-25">Kap. 25</a>/<a class="kv" href="#kap-26">26</a>).</dd>
+    <dt>mTLS</dt><dd>Eine besonders strenge, beidseitig geprüfte
+    HTTPS-Verschlüsselung: nicht nur der Server weist sich aus, sondern auch dein
+    Gerät (über den Geräte-Ausweis).</dd>
 
     <dt>NAS</dt><dd>Ein kleiner, immer laufender Server-Computer im Netzwerk (z. B. von
     Synology). Nur relevant, wenn du den Server <strong>selbst</strong> betreibst
     (Self-Hosting).</dd>
 
-    <dt>Server</dt><dd>Der Dienst, der die unkritischen Daten (Katalog, Team-Board)
-    bereitstellt und App-Updates ausliefert. Standardmäßig von Antrag 3000 betrieben;
-    optional selbst betreibbar (Self-Hosting).</dd>
+    <dt>Organisation</dt><dd>Ein eigener, abgetrennter Arbeitsbereich in der App, etwa für deinen
+    Verein und für deine Solo-Arbeit. Jede Organisation hat eigene Stammdaten, Projekte, Ordner,
+    ein eigenes Passwort und ein eigenes Team (<a class="kv" href="#kap-6">Kap. 6</a>).</dd>
 
-    <dt>mTLS</dt><dd>Eine besonders strenge, beidseitig geprüfte
-    HTTPS-Verschlüsselung: nicht nur der Server weist sich aus, sondern auch dein
-    Gerät (über den Geräte-Ausweis).</dd>
-
-    <dt>Caddy</dt><dd>Server-Software, die die verschlüsselte Verbindung und die
-    Update-Auslieferung übernimmt. Nur bei Self-Hosting relevant.</dd>
-
-    <dt>DDNS</dt><dd>Ein gleichbleibender Internet-Name für einen selbst betriebenen
-    Server, auch wenn sich seine technische Adresse ändert. Nur bei Self-Hosting.</dd>
-
-    <dt>Tailscale</dt><dd>Ein privates, verschlüsseltes Netzwerk, mit dem ein
-    <strong>selbst betriebener</strong> Server ohne offenen Router-Port erreichbar
-    wird. Nur bei Self-Hosting relevant.</dd>
-
-    <dt>DPAPI</dt><dd>Eine eingebaute Windows-Schutzfunktion, die Geheimnisse an dein
-    angemeldetes Windows-Konto bindet. Antrag 3000 nutzt sie für „Auf diesem Gerät
-    merken“ (<a class="kv" href="#kap-4">Kap. 4</a>).</dd>
-
-    <dt>2FA / TOTP</dt><dd>Zwei-Faktor-Anmeldung: zusätzlich ein laufend wechselnder
-    6-stelliger Code aus einer Authenticator-App. In Antrag 3000 nur für die
-    Admin-App relevant, mit der der Anbieter die Förder-Datenbank pflegt – nicht für
-    deinen Tresor: Er ist mit deinem Passwort
-    verschlüsselt, und ein 6-stelliger Code kann eine verschlüsselte Datei nicht öffnen.</dd>
-
-    <dt>CryptPad</dt><dd>Ein eigener Online-Dienst zum gemeinsamen Schreiben. Die Texte sind
-    Ende-zu-Ende-verschlüsselt, der Anbieter kann sie nicht lesen. Antrag 3000 ist damit nicht
-    verbunden: Du bringst Texte selbst über die Zwischenablage hin und zurück (<a class="kv" href="#kap-16">Kap. 16</a>).</dd>
+    <dt>Projektgruppe</dt><dd>Fasst die Ausgaben eines wiederkehrenden Projekts zusammen
+    (z.&nbsp;B. „Klangraum Festival“). Ihr Name bleibt auf deinem Gerät (<a class="kv" href="#kap-5">Kap. 5</a>).</dd>
 
     <dt>Prüfsumme (SHA-256)</dt><dd>Eine Art Fingerabdruck einer Datei: eine lange Zeichenfolge, die
     sich komplett ändert, sobald sich die Datei auch nur minimal ändert. Stimmt sie mit der
     veröffentlichten überein, ist die Datei unverändert (<a class="kv" href="#kap-24">Kap. 24</a>).</dd>
 
+    <dt>Seitenleiste</dt><dd>Die Liste der Bereiche links in der App, zwischen denen du wechselst
+    (z. B. „Anträge“, „Projekttext &amp; Dateien“, „Kostenplan“) – <a class="kv" href="#kap-7">Kap. 7</a>.</dd>
+
+    <dt>Server</dt><dd>Der Dienst, der die unkritischen Daten (Katalog, Team-Board)
+    bereitstellt und App-Updates ausliefert. Standardmäßig von Antrag 3000 betrieben;
+    optional selbst betreibbar (Self-Hosting).</dd>
+
+    <dt>Signatur / signiertes Update</dt><dd>Ein digitales Echtheits-Siegel. Die App
+    installiert nur Updates mit gültigem Siegel des Anbieters (<a class="kv" href="#kap-22">Kap. 22</a>).</dd>
+
+    <dt>Sync (Synchronisieren / Team-Abgleich)</dt><dd>Das automatische Abgleichen des
+    Arbeitsstands mit deinem Team über den Server – nur im Team-Modus (<a class="kv" href="#kap-25">Kap. 25</a>).
+    Im Einzelplatz-Modus wird nichts synchronisiert.</dd>
+
+    <dt>Tailscale</dt><dd>Ein privates, verschlüsseltes Netzwerk, mit dem ein
+    <strong>selbst betriebener</strong> Server ohne offenen Router-Port erreichbar
+    wird. Nur bei Self-Hosting relevant.</dd>
+
+    <dt>Teil</dt><dd>Ein Abschnitt eines Projekts, den Förderer einzeln bezahlen können,
+    z.&nbsp;B. ein einzelnes Konzert. Kosten gehören zu einem Teil oder sind gemeinsam
+    (<a class="kv" href="#kap-5">Kap. 5</a>, <a class="kv" href="#kap-17">17</a>).</dd>
+
+    <dt>Tresor</dt><dd>Der verschlüsselte Speicher deiner sensiblen Daten auf dem
+    Gerät. Mit deinem Passwort auf- und zugesperrt (<a class="kv" href="#kap-2">Kap. 2</a>/<a class="kv" href="#kap-3">3</a>).</dd>
+
     <dt>Verbindungsprotokoll</dt><dd>Eine Liste in der App, die jede Verbindung ins Internet seit dem
     Start zeigt: wann, wozu und was mitgeschickt wurde (<a class="kv" href="#kap-2">Kap. 2</a>).</dd>
-
-    <dt>Organisation</dt><dd>Ein eigener, abgetrennter Arbeitsbereich in der App, etwa für deinen
-    Verein und für deine Solo-Arbeit. Jede Organisation hat eigene Stammdaten, Projekte, Ordner,
-    ein eigenes Passwort und ein eigenes Team (<a class="kv" href="#kap-6">Kap. 6</a>).</dd>
 
     <dt>Weitergabe-Datei (<code>.a3korganisation</code>)</dt><dd>Eine mit einem Passwort
     verschlüsselte Datei, mit der du eine Organisation an eine andere Person oder auf ein anderes
     Gerät gibst. Du gibst sie selbst weiter, etwa per USB-Stick oder Mail; die App selbst
     schickt sie nirgendwohin (<a class="kv" href="#kap-6">Kap. 6</a>).</dd>
 
-    <dt>Projektgruppe</dt><dd>Fasst die Ausgaben eines wiederkehrenden Projekts zusammen
-    (z.&nbsp;B. „Klangraum Festival“). Ihr Name bleibt auf deinem Gerät (<a class="kv" href="#kap-5">Kap. 5</a>).</dd>
-    <dt>Ausgabe</dt><dd>Ein Durchgang eines wiederkehrenden Projekts, z.&nbsp;B.
-    „Klangraum 2027“. Technisch ein ganz normales Projekt (<a class="kv" href="#kap-5">Kap. 5</a>).</dd>
-    <dt>Teil</dt><dd>Ein Abschnitt eines Projekts, den Förderer einzeln bezahlen können,
-    z.&nbsp;B. ein einzelnes Konzert. Kosten gehören zu einem Teil oder sind gemeinsam
-    (<a class="kv" href="#kap-5">Kap. 5</a>, <a class="kv" href="#kap-17">17</a>).</dd>
-    <dt>Seitenleiste</dt><dd>Die Liste der Bereiche links in der App, zwischen denen du wechselst
-    (z. B. „Anträge“, „Projekttext &amp; Dateien“, „Kostenplan“) – <a class="kv" href="#kap-7">Kap. 7</a>.</dd>
-
-    <dt>Sync (Synchronisieren / Team-Abgleich)</dt><dd>Das automatische Abgleichen des
-    Arbeitsstands mit deinem Team über den Server – nur im Team-Modus (<a class="kv" href="#kap-25">Kap. 25</a>).
-    Im Einzelplatz-Modus wird nichts synchronisiert.</dd>
-
-    <dt>Board (Team-Übersicht)</dt><dd>Der gemeinsame Arbeitsstand eines Teams auf dem
-    Server: Projektnamen, gemerkte Förderungen, Status und Fristen. Was genau darin steht,
-    zeigt die Sende-Vorschau (<a class="kv" href="#kap-27">Kap. 27</a>). Sensible Tresor-Daten sind nie im Board.</dd>
-
-    <dt>Signatur / signiertes Update</dt><dd>Ein digitales Echtheits-Siegel. Die App
-    installiert nur Updates mit gültigem Siegel des Anbieters (<a class="kv" href="#kap-22">Kap. 22</a>).</dd>
+    <dt>Zugangs-Paket (<code>.a3kpaket</code>)</dt><dd>Ältere Alternative zur Einladung,
+    vor allem für <strong>Self-Hosting</strong>: enthält den fertigen Geräte-Ausweis und
+    die Server-Adresse – einmal laden, fertig (<a class="kv" href="#kap-25">Kap. 25</a>).</dd>
   </dl>
 
+</section>
+
+<!-- ================= HILFE ================= -->
+<section class="hilfe" id="hilfe">
+  <h2>Hilfe &amp; Kontakt</h2>
+  <p class="lead">Nicht weitergekommen? So findest du schnell eine Antwort.</p>
+  <h3>Im Handbuch suchen</h3>
+  <ul>
+    <li><strong>Strg + F</strong> im PDF-Programm sucht ein Wort, z.&nbsp;B. „Sicherung“ oder „Kostenplan“.</li>
+    <li>Die <strong>Lesezeichen-Leiste</strong> deines PDF-Programms zeigt alle Kapitel zum Anklicken.</li>
+    <li>Häufige Fragen: <a class="kv" href="#kap-24">Kap. 24</a> (allein) und am Ende von <a class="kv" href="#kap-25">Kap. 25</a> (Team). Fachbegriffe: <a class="kv" href="#kap-28">Kap. 28</a>.</li>
+  </ul>
+  <h3>Fehler in der Förder-Datenbank</h3>
+  <p>Veraltete Frist, falscher Geber? Melde es direkt in der App unter
+  <strong>„Problem melden“</strong> (<a class="kv" href="#kap-21">Kap. 21</a>).</p>
+  <h3>Schreib uns</h3>
+  <p>Fragen, Fehler oder Wünsche an die App: <strong>pilot@antrag3000.de</strong>.
+  Beschreib, was du gemacht hast und was passiert ist – ein Bildschirmfoto hilft oft.</p>
+  <div class="warn"><strong>Schick nie dein Passwort mit</strong> und auch keine sensiblen
+  Angaben wie IBAN, Budget oder Projekttexte. Niemand von Antrag 3000 fragt jemals
+  danach – wir können deinen Tresor ohnehin nicht öffnen.</div>
   <div class="ende">— Ende des Handbuchs · Antrag 3000, Version 0.6.0 —</div>
 </section>
 
