@@ -22,9 +22,9 @@ test("Jeder Jahreswert sagt, wann, wo und wie man nachsieht", () => {
   }
 });
 
-test("Stand 24.11.2026: Voranmeldung 2026 überfällig, Werte für 2027 bald fällig", () => {
+test("Stand 24.11.2026: alles für 2026 geprüft, Werte für 2027 bald fällig", () => {
   const s = jahreswerteStand("2026-11-24");
-  assert.deepEqual(ids(s.ueberfaellig), ["ustva 2026"]);
+  assert.deepEqual(ids(s.ueberfaellig), []);
   assert.deepEqual(ids(s.bald), ["kleinunternehmer 2027", "ustva 2027", "voranmeldung 2027"]);
 });
 

@@ -41,8 +41,11 @@ export const VORANMELDUNG = {
  */
 export const VORDRUCKE = {
   2026: {
-    quelle: "BMF-Schreiben vom 29.12.2025, Vordruck USt 1 A 2026",
-    geprueft: false, // Original-PDF am 24.11.2026 nicht abrufbar – Nummern aus Sekundärquellen
+    quelle: "BMF-Schreiben vom 29.12.2025, GZ III C 3 - S 7344/00039/007/036, Vordruck USt 1 A 2026 und Anleitung USt 1 E",
+    // Am 24.11.2026 am Original-PDF geprüft: 10 (Z. 10), 81 (Z. 13), 86 (Z. 14),
+    // 48 (Z. 23), 46/47 (Z. 30), 84/85 (Z. 32), 66 (Z. 38), 67 (Z. 41), 83 (Z. 50);
+    // Bemessungsgrundlagen in vollen Euro, Steuer/Vorsteuer mit Cent.
+    geprueft: true,
   },
 };
 
