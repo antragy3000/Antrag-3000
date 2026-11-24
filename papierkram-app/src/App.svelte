@@ -22,6 +22,7 @@
   import { kettePruefen, summen } from "./lib/journal.js";
   import { euro, heute, datumDE } from "./lib/geld.js";
   import { aufgaben as ustAufgabenBerechnen } from "./lib/ust.js";
+  import { waechter, hat13b } from "./lib/ku.js";
 
   // Ablauf: laden -> einrichten (noch keine Buchhaltung) | sperre -> offen
   let phase = $state("laden");
@@ -57,6 +58,20 @@
   let ustAufgaben = $derived(aktiv ? ustAufgabenBerechnen(aktiv.daten, heute()) : []);
   let ustStart = $state(null);
   function zurUst(zrId) { ustStart = zrId; seite = "ust"; }
+  // Kleinunternehmer-Wächter (P7c): nur ohne Umsatzsteuer.
+  let ku = $derived(aktiv && aktiv.daten.ust?.art !== "regel" ? waechter(aktiv.daten, jahr) : null);
+  let kuAufgaben = $derived.by(() => {
+    if (!ku) return [];
+    const a = [];
+    const eu = (c) => euro(c).replace(",00 €", " €");
+    if (ku.stufe === "vorjahr_zu_hoch")
+      a.push(`Dein Umsatz ${jahr - 1} lag über 25.000 € (${eu(ku.vorjahr.cent)}). Damit bist du seit 1. Januar ${jahr} keine Kleinunternehmer:in mehr und musst Umsatzsteuer berechnen. Sprich am besten mit dem Finanzamt oder einer Steuerberatung und stell dann in den Einstellungen um.`);
+    if (ku.stufe === "ueberschritten")
+      a.push(`Dein Umsatz ${jahr} liegt über ${eu(ku.grenze_cent)}${ku.ueber ? ` – seit der Einnahme vom ${datumDE(ku.ueber.datum)} (Nr. ${ku.ueber.lfdnr})` : ""}. Ab dieser Einnahme bist du keine Kleinunternehmer:in mehr – schon in ihr steckt Umsatzsteuer. Sprich am besten mit dem Finanzamt oder einer Steuerberatung und stell dann in den Einstellungen um.`);
+    if (ku.vorjahr.quelle === null && !aktiv.daten.ust?.gruendungsjahr)
+      a.push(`Umsatz ${jahr - 1} fehlt noch – damit Papierkram die Kleinunternehmer-Grenze prüfen kann.`);
+    return a;
+  });
   function ustText(a) {
     const geld = a.zahllast_cent > 0 ? ` und ${euro(a.zahllast_cent)} überweisen` : a.zahllast_cent < 0 ? ` – du bekommst ${euro(-a.zahllast_cent)} zurück` : "";
     if (a.art === "faellig") return `bis ${datumDE(a.frist)} melden${geld}.`;
@@ -334,7 +349,8 @@
     { id: "uebersicht", titel: "Übersicht", da: true },
     { id: "buchungen", titel: "Buchungen", da: true }, { id: "bank", titel: "Bank", da: true }, { titel: "Rechnungen" },
     { id: "projekte", titel: "Projekte & Förderungen", da: true }, { id: "uebergaben", titel: "Übergaben", da: true },
-    ...(aktiv?.daten.ust?.art === "regel" ? [{ id: "ust", titel: "Umsatzsteuer", da: true }] : []),
+    // Kleinunternehmer:innen nur, wenn sie Leistungen aus dem Ausland (§ 13b) gebucht haben.
+    ...(aktiv && (aktiv.daten.ust?.art === "regel" || hat13b(aktiv.daten)) ? [{ id: "ust", titel: "Umsatzsteuer", da: true }] : []),
     { titel: "Auswertungen" }, { titel: "KSK" }, { id: "archiv", titel: "Archiv", da: true },
   ]);
 </script>
@@ -470,6 +486,12 @@
               </span>
             </div>
           {/each}
+          {#each kuAufgaben as text}
+            <div class="aufgabe">
+              <span>⚠ <b>Kleinunternehmer:in:</b> {text}</span>
+              <button class="knopf-2" onclick={() => (seite = "einstellungen")}>Einstellungen</button>
+            </div>
+          {/each}
           {#each ustAufgaben as a (a.zr.id)}
             <div class="aufgabe">
               <span>{a.art === "faellig" ? "🧾" : "⚠"} <b>Umsatzsteuer {a.zr.titel}:</b> {ustText(a)}</span>
@@ -496,10 +518,30 @@
               </div>
             {/each}
             <p class="leise klein">Diese Angaben brauchst du für Rechnungen und das Finanzamt. Du kannst sie jederzeit nachtragen.</p>
-          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen && !postfachZahl && !meineAutoMeldungen.length && !ustAufgaben.length}
+          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen && !postfachZahl && !meineAutoMeldungen.length && !ustAufgaben.length && !kuAufgaben.length}
             <p>✓ Alles erledigt.</p>
           {/if}
         </section>
+        {#if ku}
+          {@const anteil = Math.min(100, Math.max(0, (ku.umsatz_cent / ku.grenze_cent) * 100))}
+          {@const rest25 = 2_500_000 - ku.umsatz_cent}
+          <section class="aufgaben zahlen">
+            <h2>Kleinunternehmer-Grenze {jahr}</h2>
+            <div class="balken" class:voll={ku.stufe === "ueberschritten"} class:nahe={ku.stufe === "nahe"} role="meter"
+              aria-valuemin="0" aria-valuemax={ku.grenze_cent / 100} aria-valuenow={ku.umsatz_cent / 100}
+              aria-label="Umsatz {jahr}: {euro(ku.umsatz_cent)} von {euro(ku.grenze_cent)}">
+              <div class="fuellung" style="width:{anteil}%"></div>
+              {#if !ku.gruendungsjahr}<div class="marke25" style="left:25%"><span>25.000 €</span></div>{/if}
+            </div>
+            <p class="klein">Umsatz {jahr}: <b>{euro(ku.umsatz_cent)}</b> von {euro(ku.grenze_cent)}{ku.gruendungsjahr ? " (im ersten Jahr gilt 25.000 €)" : ""}.
+              {#if ku.stufe === "ueberschritten"}Die Grenze ist überschritten – siehe oben.
+              {:else if ku.gruendungsjahr}Noch {euro(ku.grenze_cent - ku.umsatz_cent)} bis zur Grenze.
+              {:else if ku.naechstes_jahr === "ueber"}Über 25.000 €: Für {jahr} ändert das nichts, aber ab 1. Januar {jahr + 1} musst du Umsatzsteuer berechnen.
+              {:else if ku.naechstes_jahr === "nahe"}Noch {euro(rest25)} bis 25.000 € – darüber musst du ab {jahr + 1} Umsatzsteuer berechnen.
+              {:else}Bis 25.000 € bleibst du auch {jahr + 1} Kleinunternehmer:in.{/if}</p>
+            <p class="klein leise">Gezählt werden Einnahmen für deine Arbeit. Förderungen, Preise, Stipendien und Spenden zählen nicht mit.</p>
+          </section>
+        {/if}
         <section class="aufgaben zahlen">
           <h2>{jahr} bisher</h2>
           <div class="zahlenreihe">
@@ -565,6 +607,12 @@
   .zwei-knoepfe{display:flex;gap:6px;flex-shrink:0}
   .klein{font-size:var(--fs-sm)}
   .zahlen{margin-top:14px}
+  .balken{position:relative;height:14px;background:var(--n-flaeche-2);border:1px solid var(--n-rand);border-radius:7px;margin:10px 0 22px}
+  .fuellung{height:100%;background:var(--marke-violett);border-radius:7px}
+  .balken.nahe .fuellung{background:var(--sig-warnung)}
+  .balken.voll .fuellung{background:var(--sig-gefahr)}
+  .marke25{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--n-text-2)}
+  .marke25 span{position:absolute;top:20px;left:-28px;font-size:var(--fs-xs);color:var(--n-text-2);white-space:nowrap}
   .zahlenreihe{display:flex;gap:24px;margin-bottom:12px}
   .zahlenreihe small{display:block;color:var(--n-muted);font-size:var(--fs-xs)}
   .zahlenreihe b{font-size:var(--fs-lg);font-variant-numeric:tabular-nums}

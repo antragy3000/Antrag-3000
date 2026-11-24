@@ -52,7 +52,9 @@ export const UST_SCHLUESSEL = {
  * Alte Buchungen behalten ihren Schlüssel (sie sind versiegelt).
  */
 export function ustSchluesselFuer(bh, richtung) {
-  if (bh.ust?.art !== "regel") return ["ku"];
+  // Kleinunternehmer:innen: Einnahmen ohne Steuer; bei Ausgaben kann eine
+  // Rechnung aus dem Ausland ohne deutsche Steuer kommen (§ 13b, P7c).
+  if (bh.ust?.art !== "regel") return richtung === "einnahme" ? ["ku"] : ["ku", "13b_eu", "13b"];
   return richtung === "einnahme" ? ["19", "7", "0", "frei", "nicht_steuerbar"] : ["19", "7", "0", "13b_eu", "13b"];
 }
 

@@ -50,6 +50,9 @@ export const FELDNAMEN = {
   "ust.versteuerung": "Steuer fällig",
   "ust.zeitraum": "Meldung",
   "ust.dauerfrist": "Dauerfristverlängerung",
+  "ust.gruendungsjahr": "Selbständig seit",
+  "ust.vorjahr_jahr": "Umsatz im Vorjahr – Jahr",
+  "ust.vorjahr_cent": "Umsatz im Vorjahr",
   "stammdaten.name": "Name auf Rechnungen",
   "stammdaten.strasse": "Straße",
   "stammdaten.plz": "PLZ",
@@ -99,7 +102,7 @@ export function normalisieren(daten) {
   d.waehrung ??= "EUR";
   if (!RECHTSFORMEN[d.rechtsform]) d.rechtsform = "person";
   d.gemeinnuetzig = d.rechtsform === "verein" ? Boolean(d.gemeinnuetzig) : false;
-  d.ust = { art: "ku", versteuerung: "ist", zeitraum: "quartal", dauerfrist: false, ...(d.ust ?? {}) };
+  d.ust = { art: "ku", versteuerung: "ist", zeitraum: "quartal", dauerfrist: false, gruendungsjahr: null, vorjahr_jahr: null, vorjahr_cent: null, ...(d.ust ?? {}) };
   d.stammdaten = { ...LEERE_STAMMDATEN, ...(d.stammdaten ?? {}) };
   d.konten ??= STANDARD_KONTEN.map((k) => ({ ...k }));
   if (d.rechtsform !== "verein" && !d.konten.some((k) => k.id === "privat")) d.konten.push({ ...PRIVAT_KONTO });
@@ -195,6 +198,12 @@ export function pruefen(bh) {
     if (!/^[\d\s/]+$/.test(s.steuernummer) || ziffern < 10 || ziffern > 13)
       fehler["stammdaten.steuernummer"] = "Eine Steuernummer besteht nur aus Ziffern (10 bis 13) und Schrägstrichen, z. B. 12/345/67890.";
   }
+  // Kleinunternehmer-Wächter (P7c): Jahr und Vorjahresumsatz, beides freiwillig.
+  const u = bh.ust ?? {};
+  if (u.gruendungsjahr != null && !(Number.isInteger(u.gruendungsjahr) && u.gruendungsjahr >= 1900 && u.gruendungsjahr <= 2100))
+    fehler["ust.gruendungsjahr"] = "Bitte ein Jahr mit vier Ziffern, z. B. 2019.";
+  if (u.vorjahr_cent != null && !(Number.isFinite(u.vorjahr_cent) && u.vorjahr_cent >= 0))
+    fehler["ust.vorjahr_cent"] = "Das ist kein Betrag. Schreib ihn z. B. so: 18.000 oder 18.000,00";
   if (s.iban && !ibanGueltig(s.iban)) fehler["stammdaten.iban"] = "Diese IBAN stimmt nicht – bitte noch einmal prüfen.";
   if (s.plz && !/^\d{5}$/.test(s.plz.trim())) fehler["stammdaten.plz"] = "Eine deutsche Postleitzahl hat 5 Ziffern.";
   if (s.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.email.trim())) fehler["stammdaten.email"] = "Das sieht nicht wie eine E-Mail-Adresse aus.";

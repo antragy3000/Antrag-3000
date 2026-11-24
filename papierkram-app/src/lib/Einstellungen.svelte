@@ -9,6 +9,8 @@
     KONTO_ARTEN, stammdatenAendern, pruefen, normalisieren, kontoAnlegen, kontoUmbenennen,
   } from "./buchhaltung.js";
   import RechtsformWahl from "./RechtsformWahl.svelte";
+  import { centLesen, eingabeText, euro, heute } from "./geld.js";
+  import { vorjahr as vorjahrBerechnen } from "./ku.js";
   import { untrack } from "svelte";
 
   // Protokoll-Einträge der Bank-Seite (bank.js).
@@ -28,6 +30,26 @@
   let allgemeinFehler = $state("");
   let arbeitet = $state(false);
   let verlaufOffen = $state(false);
+
+  // ---- Kleinunternehmer-Wächter (P7c): Gründungsjahr und Vorjahresumsatz ----
+  // Eingabe als Text; im Entwurf steht die Zahl (oder NaN, dann meldet pruefen() einen Fehler).
+  const vj = Number(heute().slice(0, 4)) - 1;
+  let gjText = $state(untrack(() => (entwurf.ust.gruendungsjahr ? String(entwurf.ust.gruendungsjahr) : "")));
+  let vjText = $state(untrack(() => (entwurf.ust.vorjahr_jahr === vj && entwurf.ust.vorjahr_cent != null ? eingabeText(entwurf.ust.vorjahr_cent) : "")));
+  function gjSetzen() {
+    const t = gjText.trim();
+    entwurf.ust.gruendungsjahr = t ? (/^\d{4}$/.test(t) ? Number(t) : NaN) : null;
+  }
+  function vjSetzen() {
+    const t = vjText.trim();
+    entwurf.ust.vorjahr_cent = t ? centLesen(t) ?? NaN : null;
+    entwurf.ust.vorjahr_jahr = t ? vj : null;
+  }
+  // Was Papierkram ohne Eintrag aus den Buchungen weiß (zum Vergleichen).
+  let ausBuchungen = $derived.by(() => {
+    const v = vorjahrBerechnen({ ...bh, ust: { ...bh.ust, vorjahr_jahr: null, vorjahr_cent: null } }, vj + 1);
+    return v.quelle === "buchungen" ? v.cent : null;
+  });
 
   // Gibt es ungespeicherte Änderungen? (Probelauf, ohne etwas zu übernehmen.)
   let geaendert = $derived(stammdatenAendern(bh, entwurf, "", "").geaendert.length > 0);
@@ -51,7 +73,11 @@
     } finally { arbeitet = false; }
   }
 
-  function verwerfen() { entwurf = kopie(bh); fehler = {}; meldung = ""; }
+  function verwerfen() {
+    entwurf = kopie(bh); fehler = {}; meldung = "";
+    gjText = entwurf.ust.gruendungsjahr ? String(entwurf.ust.gruendungsjahr) : "";
+    vjText = entwurf.ust.vorjahr_jahr === vj && entwurf.ust.vorjahr_cent != null ? eingabeText(entwurf.ust.vorjahr_cent) : "";
+  }
 
   // ---- Konten (werden sofort gespeichert, nicht über den Entwurf) ----
   let kontoNeu = $state({ name: "", art: "bank" });
@@ -87,6 +113,7 @@
     if (feld === "ust.art") return UST_ARTEN[wert]?.titel ?? wert;
     if (feld === "ust.versteuerung") return VERSTEUERUNG[wert]?.titel ?? wert;
     if (feld === "ust.zeitraum") return ZEITRAEUME[wert] ?? wert;
+    if (feld === "ust.vorjahr_cent") return euro(wert);
     return String(wert);
   }
   const datum = (iso) => new Date(iso).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
@@ -132,6 +159,19 @@
         <label class="haken"><input type="checkbox" bind:checked={entwurf.ust.dauerfrist} /> Ich habe eine Dauerfristverlängerung
           <small>Dann darfst du jede Meldung einen Monat später abgeben. Die beantragt man einmal beim Finanzamt (in ELSTER: „Antrag auf Dauerfristverlängerung“). Wer jeden Monat meldet, zahlt dafür einmal im Jahr eine Sondervorauszahlung.</small></label>
       {/if}
+    {:else}
+      <p class="klein">Damit Papierkram rechtzeitig warnt, bevor du die Grenzen überschreitest, braucht es zwei Angaben (beide freiwillig):</p>
+      <div class="zeile">
+        <div class="feld jahrfeld" class:falsch={fehler["ust.gruendungsjahr"]}><label for="e-gj">Selbständig seit (Jahr)</label>
+          <input id="e-gj" bind:value={gjText} oninput={gjSetzen} inputmode="numeric" placeholder="z. B. 2019" autocomplete="off" />
+          {#if fehler["ust.gruendungsjahr"]}<em>{fehler["ust.gruendungsjahr"]}</em>{/if}</div>
+        <div class="feld ort" class:falsch={fehler["ust.vorjahr_cent"]}><label for="e-vj">Umsatz {vj}</label>
+          <input id="e-vj" bind:value={vjText} oninput={vjSetzen} inputmode="decimal" placeholder="z. B. 18.000" autocomplete="off" />
+          {#if fehler["ust.vorjahr_cent"]}<em>{fehler["ust.vorjahr_cent"]}</em>
+          {:else if ausBuchungen !== null}<small class="hilfe">Aus deinen Buchungen: {euro(ausBuchungen)} – nur eintragen, wenn das nicht stimmt.</small>{/if}</div>
+      </div>
+      <small class="hilfe">Umsatz = Einnahmen für deine Arbeit (Gagen, Honorare, Verkäufe, Eintritt). Förderungen, Preise, Stipendien und Spenden zählen nicht mit.
+        Hast du {vj + 1} erst angefangen, trag {vj + 1} als Jahr ein – dann gilt im ersten Jahr die Grenze von 25.000 €.</small>
     {/if}
   </section>
 
@@ -225,6 +265,7 @@
   .haken{display:block;cursor:pointer}
   .zeile{display:flex;gap:10px}
   .plz{width:110px;flex:none}
+  .jahrfeld{width:190px;flex:none}
   .ort{flex:1}
   .hilfe{display:block;color:var(--n-muted);font-size:var(--fs-xs);margin-top:4px}
   .falsch input{border-color:var(--sig-gefahr-rand);background:var(--sig-gefahr-bg)}

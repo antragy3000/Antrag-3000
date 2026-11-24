@@ -7,6 +7,7 @@
   import { RICHTUNGEN, UST_SCHLUESSEL, ustSchluesselFuer, entwurfPruefen } from "./journal.js";
   import { centLesen, eingabeText, heute } from "./geld.js";
   import { gemeldetAm, meldungTitel, steuerDatum, zaehltInMeldung } from "./ust.js";
+  import { einnahmePruefen } from "./ku.js";
 
   // bankzeile: Buchung zu einer Kontobewegung (Bank-Seite). Dann stehen
   // Betrag und Konto fest – die Buchung muss das Konto genau so bewegen
@@ -40,7 +41,7 @@
   // Nach "… und nächste" zurück ins Betragsfeld (das gesperrte Formular
   // hat den Fokus beim Speichern verloren).
   $effect(() => { if (!arbeitet && weiterFokus) { weiterFokus = false; betragFeld?.focus(); } });
-  let mehrOffen = $state(untrack(() => Boolean(start?.belegdatum)));
+  let mehrOffen = $state(untrack(() => Boolean(start?.belegdatum) || String(start?.ust_schluessel ?? "").startsWith("13b")));
 
   let kategorien = $derived(kategorienFuer(e.richtung, bh.rechtsform));
   let katHilfe = $derived(kategorie(e.kategorie)?.hilfe ?? "");
@@ -49,11 +50,19 @@
     if (e.kategorie && !kategorien.some((k) => k.id === e.kategorie)) e.kategorie = "";
   });
   // Welche Steuer-Arten zur Richtung passen (Einnahme: steuerfrei/Förderung,
-  // Ausgabe: Firma aus dem Ausland). Passt die gewählte nicht mehr: 19 %.
+  // Ausgabe: Firma aus dem Ausland). Passt die gewählte nicht mehr: die erste
+  // (19 % bzw. bei Kleinunternehmer:innen „normale Rechnung“).
   let ustArten = $derived(e.richtung === "umbuchung" ? [] : ustSchluesselFuer(bh, e.richtung));
   $effect(() => {
-    if (regel && ustArten.length && e.ust_schluessel && !ustArten.includes(e.ust_schluessel)) e.ust_schluessel = "19";
+    if (ustArten.length && e.ust_schluessel && !ustArten.includes(e.ust_schluessel)) e.ust_schluessel = ustArten[0];
   });
+  // Kleinunternehmer:innen sehen bei Ausgaben nur die Frage „aus dem Ausland?“ (§ 13b, P7c).
+  const KU_TEXT = { ku: "nein – normale Rechnung", "13b_eu": "ja – Firma aus der EU (§ 13b)", "13b": "ja – Firma außerhalb der EU (§ 13b)" };
+  const KU_HILFE = {
+    ku: "„Ja“ nur, wenn auf der Rechnung keine Umsatzsteuer steht und „Reverse Charge“ oder „Steuerschuldnerschaft des Leistungsempfängers“ vermerkt ist.",
+    "13b_eu": "Dann musst du für dieses Quartal 19 % Umsatzsteuer melden und zahlen – auch als Kleinunternehmer:in, ohne sie abziehen zu dürfen. Papierkram zeigt es dir unter „Umsatzsteuer“.",
+    "13b": "Dann musst du für dieses Quartal 19 % Umsatzsteuer melden und zahlen – auch als Kleinunternehmer:in, ohne sie abziehen zu dürfen. Papierkram zeigt es dir unter „Umsatzsteuer“.",
+  };
   const UST_HILFE = {
     "19": "Steht auf der Rechnung.",
     "7": "Steht auf der Rechnung. Künstlerische Leistungen haben oft 7 %.",
@@ -70,12 +79,20 @@
   // muss dieser Zeitraum neu gemeldet werden (Entscheidung P7: berichtigte Meldung).
   const vs = untrack(() => bh.ust?.versteuerung);
   const gemeldetAlt = untrack(() =>
-    regel && start?.lfdnr && zaehltInMeldung(start.richtung, start.ust_schluessel) ? gemeldetAm(bh, steuerDatum(start, vs)) : null);
+    start?.lfdnr && zaehltInMeldung(start.richtung, start.ust_schluessel) ? gemeldetAm(bh, steuerDatum(start, vs)) : null);
   let gemeldetNeu = $derived(
-    regel && zaehltInMeldung(e.richtung, e.ust_schluessel)
+    zaehltInMeldung(e.richtung, e.ust_schluessel)
       ? gemeldetAm(bh, steuerDatum({ richtung: e.richtung, zahlungsdatum: e.zahlungsdatum, belegdatum: e.belegdatum || null }, vs))
       : null);
   let gemeldet = $derived(gemeldetNeu ?? gemeldetAlt);
+
+  // Kleinunternehmer-Wächter (P7c): Würde diese Einnahme eine Grenze
+  // überschreiten? Bei „Korrigieren“ zählt die alte Buchung nicht mit.
+  let grenze = $derived.by(() => {
+    if (regel || e.richtung !== "einnahme") return null;
+    const ohneAlte = start?.lfdnr ? { ...bh, journal: bh.journal.filter((b) => b.lfdnr !== start.lfdnr) } : bh;
+    return einnahmePruefen(ohneAlte, { richtung: "einnahme", betrag_cent: centLesen(e.betrag) ?? 0, zahlungsdatum: e.zahlungsdatum, kategorie: e.kategorie, ust_schluessel: "ku" });
+  });
 
   function alsEntwurf() {
     return {
@@ -87,7 +104,7 @@
       kategorie: e.kategorie,
       konto: e.konto,
       gegenkonto: e.gegenkonto,
-      ust_schluessel: regel ? e.ust_schluessel : "ku",
+      ust_schluessel: regel || e.richtung === "ausgabe" ? e.ust_schluessel : "ku",
       // Korrektur einer Bank-Buchung bleibt "bank"; sonst von Hand.
       herkunft: bk ? "bank" : (start?.herkunft ?? "hand"),
     };
@@ -190,7 +207,14 @@
     {/if}
 
     <details bind:open={mehrOffen}>
-      <summary>Mehr (Konto, Rechnungsdatum)</summary>
+      <summary>Mehr (Konto, Rechnungsdatum{!regel && e.richtung === "ausgabe" ? ", Rechnung aus dem Ausland" : ""})</summary>
+      {#if !regel && e.richtung === "ausgabe"}
+        <div class="feld" class:falsch={fehler.ust_schluessel}><label for="b-ausland">Rechnung aus dem Ausland ohne deutsche Steuer?</label>
+          <select id="b-ausland" bind:value={e.ust_schluessel}>
+            {#each ustArten as k}<option value={k}>{KU_TEXT[k] ?? UST_SCHLUESSEL[k]}</option>{/each}
+          </select>
+          <small class="hilfe">{KU_HILFE[e.ust_schluessel] ?? ""}</small></div>
+      {/if}
       <div class="zwei">
         <div class="feld"><label for="b-konto">Konto</label>
           <select id="b-konto" bind:value={e.konto} disabled={Boolean(bk)}>{#each bh.konten as k}<option value={k.id}>{k.name}</option>{/each}</select></div>
@@ -201,6 +225,10 @@
     </details>
   {/if}
 
+  {#if grenze}
+    <div class="grenze" class:hart={grenze.art === "grenze"} role="note">⚠ <b>Kleinunternehmer-Grenze:</b> {grenze.text}
+      {#if grenze.art === "grenze"} Buchen kannst du trotzdem – sprich am besten mit dem Finanzamt oder einer Steuerberatung und stell danach in den Einstellungen auf „mit Umsatzsteuer“ um.{/if}</div>
+  {/if}
   {#if gemeldet}
     <div class="gemeldet" role="note">⚠ <b>{meldungTitel(gemeldet)} ist schon ans Finanzamt gemeldet.</b>
       Du kannst trotzdem buchen – danach zeigt dir Papierkram, dass du diesen Zeitraum neu melden musst (berichtigte Meldung).</div>
@@ -228,5 +256,7 @@
   details{margin-bottom:12px}
   summary{cursor:pointer;color:var(--marke-violett-dunkel);font-size:var(--fs-sm);margin-bottom:8px}
   .knoepfe-links{display:flex;gap:8px;flex-wrap:wrap}
+  .grenze{background:var(--sig-warnung-bg);border:1px solid var(--sig-warnung-rand);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:12px}
+  .grenze.hart{background:var(--sig-gefahr-bg);border-color:var(--sig-gefahr-rand);color:var(--sig-gefahr-text)}
   .gemeldet{background:var(--sig-warnung-bg);border:1px solid var(--sig-warnung-rand);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:12px}
 </style>

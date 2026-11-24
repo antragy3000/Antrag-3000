@@ -5,7 +5,9 @@
   // „Mein ELSTER“ ab. Die Rechnung steht in ust.js (getestet mit Handrechnung).
   // Schritt ③ (P7b): nach dem Abschicken abschließen; ändert sich danach
   // etwas im Zeitraum, zeigt die Seite „neu melden“ mit den Unterschieden.
-  import { zeitraeume, faelligkeit, steuerDatum, stand, abschliessen } from "./ust.js";
+  // P7c: Kleinunternehmer:innen sehen hier nur ihre Auslands-Leistungen (§ 13b).
+  import { zeitraeume, faelligkeit, steuerDatum, stand, abschliessen, meldeArt, mitDauerfrist } from "./ust.js";
+  import { hat13b } from "./ku.js";
   import { vordruckFuer } from "./werte.js";
   import { ZEITRAEUME } from "./buchhaltung.js";
   import { euro, datumDE, heute } from "./geld.js";
@@ -15,9 +17,10 @@
   let { bh, aendern, appVersion, start = null, zuEinstellungen } = $props();
 
   const regel = $derived(bh.ust?.art === "regel");
-  const art = $derived(bh.ust?.zeitraum ?? "quartal");
+  const ku = $derived(!regel);
+  const art = $derived(meldeArt(bh));
   const versteuerung = $derived(bh.ust?.versteuerung === "soll" ? "soll" : "ist");
-  const dauerfrist = $derived(Boolean(bh.ust?.dauerfrist) && art !== "jahr");
+  const dauerfrist = $derived(mitDauerfrist(bh));
   const tag = heute();
 
   // Jahre, in denen es Buchungen gibt – und das laufende.
@@ -109,15 +112,27 @@
 
 <div class="kopf">
   <h1>Umsatzsteuer</h1>
-  <p class="unter leise">Voranmeldung {ZEITRAEUME[art] ?? art}{dauerfrist ? " · mit Dauerfristverlängerung" : ""} · Steuer fällig {versteuerung === "soll" ? "mit der Rechnung" : "wenn das Geld da ist"}
-    · <button class="link" onclick={zuEinstellungen}>ändern</button></p>
+  {#if ku}
+    <p class="unter leise">Als Kleinunternehmer:in nur für Leistungen aus dem Ausland ohne deutsche Steuer (§ 13b) · Meldung je Quartal</p>
+  {:else}
+    <p class="unter leise">Voranmeldung {ZEITRAEUME[art] ?? art}{dauerfrist ? " · mit Dauerfristverlängerung" : ""} · Steuer fällig {versteuerung === "soll" ? "mit der Rechnung" : "wenn das Geld da ist"}
+      · <button class="link" onclick={zuEinstellungen}>ändern</button></p>
+  {/if}
 </div>
 
-{#if !regel}
+{#if ku && !hat13b(bh)}
   <div class="karte block">
-    <p>Als Kleinunternehmer:in meldest du keine Umsatzsteuer. Diese Seite brauchst du nur, wenn du Umsatzsteuer ausweist (Einstellungen → Umsatzsteuer).</p>
+    <p>Als Kleinunternehmer:in meldest du keine Umsatzsteuer. Diese Seite brauchst du nur, wenn du Umsatzsteuer ausweist (Einstellungen → Umsatzsteuer)
+      oder eine Rechnung aus dem Ausland ohne deutsche Steuer bekommst („Reverse Charge“).</p>
   </div>
 {:else}
+  {#if ku}
+    <div class="karte block">
+      <p class="klein">Du bist Kleinunternehmer:in und schreibst selbst keine Umsatzsteuer auf Rechnungen. Bekommst du aber eine Rechnung von einer Firma aus dem Ausland
+        <b>ohne</b> deutsche Steuer („Reverse Charge“), musst <b>du</b> die Umsatzsteuer dafür ans Finanzamt melden und zahlen (§ 13b UStG) – und darfst sie nicht wieder abziehen.
+        Das gilt nur für die Quartale, in denen es solche Rechnungen gab.</p>
+    </div>
+  {/if}
   <div class="hinweis block">
     <b>Vorschlag zum Abtippen – bitte prüfen.</b> Papierkram rechnet aus deinen Buchungen. Es ersetzt keine Steuerberatung
     und sendet nichts ans Finanzamt: Die Meldung gibst du selbst in „Mein ELSTER“ ab.
@@ -165,8 +180,16 @@
     {#if aktuell.k.ohne_steuerart}
       <p class="klein bald-text">{aktuell.k.ohne_steuerart === 1 ? "Eine Buchung" : `${aktuell.k.ohne_steuerart} Buchungen`} in diesem Zeitraum ohne Steuerart (aus der Zeit als Kleinunternehmer:in) {aktuell.k.ohne_steuerart === 1 ? "fehlt" : "fehlen"} in diesen Zahlen.</p>
     {/if}
-    {#if !aktuell.k.anzahl}
+    {#if !aktuell.k.anzahl && ku}
+      <p>In diesem Quartal gab es keine Rechnungen aus dem Ausland ohne deutsche Steuer – du musst nichts melden.</p>
+    {:else if !aktuell.k.anzahl}
       <p>In diesem Zeitraum gibt es keine Buchungen mit Umsatzsteuer. Abgeben musst du die Meldung trotzdem – dann mit lauter Nullen.</p>
+    {:else if ku}
+      <dl class="rechnung">
+        <dt class="summe">Umsatzsteuer auf die Auslands-Leistungen – das zahlst du ans Finanzamt</dt>
+        <dd class="summe">{euro(aktuell.k.zahllast_cent)}</dd>
+      </dl>
+      {#if aktuell.frist}<p class="klein">Meldung abgeben und Geld überweisen bis <b>{datumDE(aktuell.frist)}</b>.</p>{/if}
     {:else}
       <dl class="rechnung">
         <dt>Umsatzsteuer, die du eingenommen hast</dt><dd>{euro(aktuell.k.steuer_cent)}</dd>
@@ -177,6 +200,7 @@
       {#if aktuell.frist}<p class="klein">Meldung abgeben und Geld überweisen bis <b>{datumDE(aktuell.frist)}</b>.</p>{/if}
     {/if}
 
+    {#if aktuell.status !== "nichts"}
     <h4><span class="nr">2</span> In ELSTER eintragen</h4>
     {#if aktuell.status === "neu_melden"}
       <div class="warnung" role="note">
@@ -229,8 +253,9 @@
     </table>
     <p class="klein leise">Felder ohne Zahl lässt du in ELSTER leer. Förderungen, Zuschüsse und Buchungen „ohne Umsatzsteuer“ gehören nicht in die Meldung.
       {#if dauerfrist && art === "monat" && aktuell.id.endsWith("-12")} In der Dezember-Meldung ziehst du die Sondervorauszahlung ab (Feld 39) – das rechnet Papierkram noch nicht mit ein.{/if}</p>
+    {/if}
 
-    {#if art !== "jahr"}
+    {#if art !== "jahr" && aktuell.status !== "nichts"}
       <h4><span class="nr">3</span> {aktuell.status === "neu_melden" ? "Berichtigung abgeschickt? Dann abschließen" : aktuell.status === "gemeldet" ? "Abgeschlossen" : `Abgeschickt? Dann ${aktuell.kurz} abschließen`}</h4>
       {#if erledigt && aktuell.status === "gemeldet"}<p class="erfolg" role="status">✓ {erledigt}</p>{/if}
       {#if aktuell.status === "laeuft"}

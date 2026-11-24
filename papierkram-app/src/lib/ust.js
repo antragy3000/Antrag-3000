@@ -23,6 +23,11 @@
 // „muss neu gemeldet werden“ (berichtigte Anmeldung). Buchungen selbst
 // ändern sich dabei nie – das Journal ist ohnehin nur zum Anhängen.
 //
+// Kleinunternehmer:innen (P7c) melden nur Auslands-Leistungen nach § 13b
+// (§ 18 Abs. 4a UStG): je Kalendervierteljahr, nur wenn es welche gab. Die
+// Steuer zahlen sie, abziehen dürfen sie sie nicht (ihre Umsätze sind
+// steuerfrei -> kein Vorsteuerabzug).
+//
 // Getestet in tests/ust-test.mjs (mit Handrechnung).
 // ============================================================
 
@@ -142,6 +147,7 @@ const ganzeEuro = (cent) => Math.trunc(cent / 100);
  */
 export function kennzahlen(bh, zr) {
   const d = normalisieren(bh);
+  const ku = d.ust?.art !== "regel";
   const vs = d.ust?.versteuerung === "soll" ? "soll" : "ist";
   const s = {
     "81": { basis: 0, anzahl: 0 }, "86": { basis: 0, anzahl: 0 }, "48": { basis: 0, anzahl: 0 },
@@ -154,7 +160,8 @@ export function kennzahlen(bh, zr) {
     const t = steuerDatum(b, vs);
     if (!t || t < zr.von || t > zr.bis) continue;
     const k = b.ust_schluessel;
-    if (!k || k === "ku") { ohne_steuerart++; continue; }
+    if (!k || k === "ku") { if (!ku) ohne_steuerart++; continue; }
+    if (ku && k !== "13b" && k !== "13b_eu") continue; // Kleinunternehmer:innen melden nur § 13b
     const brutto = b.betrag_cent;
     let zaehlt = true;
     if (b.richtung === "einnahme") {
@@ -173,7 +180,8 @@ export function kennzahlen(bh, zr) {
   // Wie ELSTER: Steuer aus den ganzen Euro der Bemessungsgrundlage.
   const st = (kz, satz) => ganzeEuro(s[kz].basis) * satz; // Euro * Prozent = Cent
   const steuer81 = st("81", 19), steuer86 = st("86", 7), steuer47 = st("46", SATZ_13B), steuer85 = st("84", SATZ_13B);
-  const vst67 = steuer47 + steuer85; // § 13b: dieselbe Steuer ist zugleich Vorsteuer
+  // § 13b: dieselbe Steuer ist zugleich Vorsteuer – nicht für Kleinunternehmer:innen.
+  const vst67 = ku ? 0 : steuer47 + steuer85;
   const felder = [
     { kz: "81", titel: "Einnahmen mit 19 % Umsatzsteuer", hilfe: "Betrag ohne Steuer, in ganzen Euro", wert_cent: ganzeEuro(s["81"].basis) * 100, ganze_euro: true, steuer_cent: steuer81, anzahl: s["81"].anzahl, immer: true },
     { kz: "86", titel: "Einnahmen mit 7 % Umsatzsteuer", hilfe: "Betrag ohne Steuer, in ganzen Euro", wert_cent: ganzeEuro(s["86"].basis) * 100, ganze_euro: true, steuer_cent: steuer86, anzahl: s["86"].anzahl, immer: true },
@@ -182,7 +190,7 @@ export function kennzahlen(bh, zr) {
     { kz: "84", steuer_kz: "85", titel: "Leistungen von Firmen außerhalb der EU (§ 13b)", hilfe: "Betrag in ganzen Euro, dazu die Steuer in Feld 85", wert_cent: ganzeEuro(s["84"].basis) * 100, ganze_euro: true, steuer_cent: steuer85, anzahl: s["84"].anzahl },
     { kz: "66", titel: "Vorsteuer aus deinen Einkäufen", hilfe: "die Umsatzsteuer in Rechnungen, die du bezahlt hast – mit Cent", wert_cent: s["66"].vst, ganze_euro: false, anzahl: s["66"].anzahl, immer: true },
     { kz: "67", titel: "Vorsteuer aus den Auslands-Leistungen (§ 13b)", hilfe: "gleich der Steuer aus Feld 47 und 85 – mit Cent", wert_cent: vst67, ganze_euro: false, anzahl: s["46"].anzahl + s["84"].anzahl },
-  ].filter((f) => f.immer || f.wert_cent !== 0 || f.anzahl > 0);
+  ].filter((f) => (ku ? ["46", "84"].includes(f.kz) && f.anzahl > 0 : f.immer || f.wert_cent !== 0 || f.anzahl > 0));
   const steuer_cent = steuer81 + steuer86 + steuer47 + steuer85;
   const vorsteuer_cent = s["66"].vst + vst67;
   return { felder, steuer_cent, vorsteuer_cent, zahllast_cent: steuer_cent - vorsteuer_cent, anzahl, ohne_steuerart };
@@ -247,6 +255,8 @@ export function stand(bh, zr, heute) {
   if (zr.art === "jahr") return { status: "keine_voranmeldung", k, letzte: null, aenderungen: [] };
   const alle = meldungenZu(bh, zr.id);
   const letzte = alle[alle.length - 1] ?? null;
+  // Kleinunternehmer:innen melden nur, wenn es Auslands-Leistungen gab.
+  if (!letzte && bh.ust?.art !== "regel" && !k.anzahl) return { status: "nichts", k, letzte, aenderungen: [] };
   if (!letzte) return { status: zr.bis < heute ? "offen" : "laeuft", k, letzte, aenderungen: [] };
   const neu = meldungsWerte(k);
   const aenderungen = [...new Set([...Object.keys(letzte.werte), ...Object.keys(neu)])]
@@ -263,6 +273,7 @@ export function stand(bh, zr, heute) {
  */
 export function abschliessen(bh, zr, { heute, jetzt, appVersion }) {
   const s = stand(bh, zr, heute);
+  if (s.status === "nichts") throw new Error(`In ${zr.titel} gab es keine Auslands-Leistungen – es ist nichts zu melden.`);
   if (s.status === "keine_voranmeldung") throw new Error("Bei jährlicher Meldung gibt es keine Voranmeldung zum Abschließen.");
   if (s.status === "laeuft") throw new Error(`${zr.titel} ist noch nicht vorbei – abschließen geht erst danach.`);
   if (s.status === "gemeldet") throw new Error(`${zr.titel} ist schon gemeldet, und seitdem hat sich nichts geändert.`);
@@ -286,14 +297,15 @@ export function abschliessen(bh, zr, { heute, jetzt, appVersion }) {
  * @returns {{art: "faellig"|"ueberfaellig"|"neu_melden", zr, frist, zahllast_cent, differenz_cent?}[]}
  */
 export function aufgaben(bh, heute) {
-  if (bh.ust?.art !== "regel" || bh.ust?.zeitraum === "jahr") return [];
+  const art = meldeArt(bh);
+  if (art === "jahr") return [];
   const j = Number(heute.slice(0, 4));
   const raus = [];
   for (const jahr of [j - 1, j]) {
-    for (const zr of zeitraeume(jahr, bh.ust.zeitraum)) {
+    for (const zr of zeitraeume(jahr, art)) {
       if (zr.bis >= heute) continue;
       const s = stand(bh, zr, heute);
-      const frist = faelligkeit(zr, Boolean(bh.ust.dauerfrist));
+      const frist = faelligkeit(zr, mitDauerfrist(bh));
       if (s.status === "neu_melden") {
         raus.push({ art: "neu_melden", zr, frist, zahllast_cent: s.k.zahllast_cent, differenz_cent: s.k.zahllast_cent - s.letzte.zahllast_cent });
       } else if (s.status === "offen" && (s.k.anzahl > 0 || frist >= heute)) {
@@ -302,4 +314,18 @@ export function aufgaben(bh, heute) {
     }
   }
   return raus;
+}
+
+/**
+ * In welchem Rhythmus wird gemeldet? Regelbesteuert: wie eingestellt.
+ * Kleinunternehmer:innen mit Auslands-Leistungen: Kalendervierteljahr
+ * (§ 18 Abs. 2 Satz 1 i. V. m. Abs. 4a UStG).
+ */
+export function meldeArt(bh) {
+  return bh.ust?.art === "regel" ? bh.ust?.zeitraum ?? "quartal" : "quartal";
+}
+
+/** Gilt die Dauerfristverlängerung? (nur regelbesteuert, nicht bei jährlicher Meldung) */
+export function mitDauerfrist(bh) {
+  return bh.ust?.art === "regel" && Boolean(bh.ust?.dauerfrist) && bh.ust?.zeitraum !== "jahr";
 }

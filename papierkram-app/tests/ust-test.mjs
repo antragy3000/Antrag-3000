@@ -153,9 +153,14 @@ await test("Aufgaben: fällig, überfällig, alte Zeiträume ohne Steuer-Buchung
   // 05.01.2027: Q4 fällig bis 11.01.; Q3 2026 hat Buchungen, Frist vorbei -> überfällig
   const a = aufgaben(bh, "2027-01-05").map((x) => [x.zr.id, x.art]);
   assert.deepEqual(a, [["2026-Q3", "ueberfaellig"], ["2026-Q4", "faellig"]]);
-  // Q1/Q2 2026 ohne Buchungen und Frist vorbei: keine Aufgabe
+  // Als Kleinunternehmer:in zählt nur die EU-Leistung (§ 13b) im 4. Quartal:
+  // 19,00 € Steuer, kein Abzug (Feld 67 fehlt).
   const ku = { ...bh, ust: { ...bh.ust, art: "ku" } };
-  assert.deepEqual(aufgaben(ku, "2027-01-05"), []);
+  assert.deepEqual(aufgaben(ku, "2027-01-05").map((x) => [x.zr.id, x.art, x.zahllast_cent]), [["2026-Q4", "faellig", 1900]]);
+  const kk = kennzahlen(ku, Q4);
+  assert.deepEqual(kk.felder.map((f) => f.kz), ["46"]);
+  assert.equal(kk.vorsteuer_cent, 0);
+  assert.equal(stand(ku, zeitraeume(2026, "quartal")[2], "2027-01-05").status, "nichts", "Q3 ohne Auslands-Leistung: nichts zu melden");
   // leerer, gerade fälliger Zeitraum: trotzdem melden (Nullmeldung)
   assert.deepEqual(aufgaben(regel(), "2026-04-02").map((x) => [x.zr.id, x.art]), [["2026-Q1", "faellig"]]);
 });
