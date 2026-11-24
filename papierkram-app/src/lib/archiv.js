@@ -192,6 +192,15 @@ export function tabellen(bh) {
       zeilen: (bh.zuordnungen ?? []).map((z) => [z.wann, z.was === "geloest" ? "gelöst" : "zugeordnet", nummern[z.beleg] ?? z.beleg, z.lfdnr, z.app_version]),
     },
     {
+      datei: "ust_meldungen.csv", name: "Umsatzsteuer_Meldungen",
+      beschreibung: "Abgeschlossene Umsatzsteuer-Voranmeldungen: welche Zahlen gemeldet wurden. Berichtigung 0 = erste Meldung.",
+      spalten: [S("Zeitraum"), S("Von", "text"), S("Bis", "text"), S("Abgeschlossen_am", "text", "Zeitpunkt (UTC)"), S("Berichtigung", "nummer"),
+        S("Ergebnis", "betrag", "Feld 83: positiv = ans Finanzamt, negativ = Erstattung"), S("Felder", "text", "Feldnummer=Betrag in Euro"),
+        S("Bis_Buchung_Nr", "nummer", "höchste Buchungsnummer beim Abschließen"), S("App_Version")],
+      zeilen: (bh.ust_meldungen ?? []).map((m) => [m.zeitraum, m.von, m.bis, m.abgeschlossen_am, m.berichtigung, m.zahllast_cent,
+        Object.entries(m.werte).map(([kz, c]) => `${kz}=${(c / 100).toFixed(2)}`).join(" "), m.bis_lfdnr, m.app_version]),
+    },
+    {
       datei: "kategorien.csv", name: "Kategorien",
       beschreibung: "Die Kategorien, nach denen gebucht wird.",
       schluessel: 1,
@@ -381,6 +390,7 @@ export function liesmich(bh, { jetzt, appVersion, anzahlBelege, ordner }) {
     "  daten/buchungen.csv     alle Buchungen (mit Excel oder LibreOffice öffnen)",
     "  daten/belege.csv        Liste der Belege: welche Datei zu welcher Buchung",
     "  daten/zuordnungen.csv   wann ein Beleg einer Buchung zugeordnet wurde",
+    "  daten/ust_meldungen.csv welche Umsatzsteuer-Zahlen ans Finanzamt gemeldet wurden",
     "  daten/kategorien.csv, konten.csv, stammdaten.csv, protokoll.csv",
     "  daten/index.xml         Beschreibung der Tabellen für die Prüfsoftware",
     "                          des Finanzamts (Datenträgerüberlassung)",

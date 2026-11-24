@@ -115,6 +115,7 @@ export function normalisieren(daten) {
   d.a3k_belege ??= [];
   d.uebergaben ??= [];
   d.kopplungen ??= [];
+  d.ust_meldungen ??= []; // seit P7b: abgeschlossene Umsatzsteuer-Meldungen (ust.js), nur anhängen
   d.journal = journal ? [...journal] : [];
   return d;
 }

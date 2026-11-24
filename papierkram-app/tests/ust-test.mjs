@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { neueBuchhaltung, normalisieren } from "../src/lib/buchhaltung.js";
 import { buchen, stornieren, entwurfPruefen } from "../src/lib/journal.js";
-import { kennzahlen, zeitraeume, faelligkeit, netto, naechsterWerktag, feiertage } from "../src/lib/ust.js";
+import { kennzahlen, zeitraeume, faelligkeit, netto, naechsterWerktag, feiertage, stand, abschliessen, aufgaben, gemeldetAm, meldungsWerte } from "../src/lib/ust.js";
 import { vordruckFuer, neugruenderMonatlich } from "../src/lib/werte.js";
 
 let n = 0;
@@ -103,6 +103,65 @@ await test("Buchungen aus der Kleinunternehmer-Zeit werden gezählt, aber nicht 
   const k = kennzahlen(bh, Q4);
   assert.equal(k.ohne_steuerart, 1);
   assert.equal(k.zahllast_cent, 31900, "die ku-Buchung ändert die Zahlen nicht");
+});
+
+// ---------- Abschließen (P7b) ----------
+const opt = (heute) => ({ heute, jetzt: heute + "T12:00:00.000Z", appVersion: "0.1.0" });
+
+await test("Abschließen: erst nach Ende des Zeitraums, dann gemeldet", async () => {
+  let bh = await quartalsDaten("ist");
+  assert.equal(stand(bh, Q4, "2026-12-15").status, "laeuft");
+  assert.throws(() => abschliessen(bh, Q4, opt("2026-12-15")), /noch nicht vorbei/);
+  assert.equal(stand(bh, Q4, "2027-01-05").status, "offen");
+  bh = abschliessen(bh, Q4, opt("2027-01-05"));
+  const m = bh.ust_meldungen[0];
+  assert.equal(m.zeitraum, "2026-Q4");
+  assert.equal(m.berichtigung, 0);
+  assert.equal(m.zahllast_cent, 31900);
+  assert.deepEqual(m.werte, { "81": 150000, "86": 130000, "48": 80000, "46": 10000, "47": 1900, "66": 5700, "67": 1900, "83": 31900 });
+  assert.equal(m.bis_lfdnr, 12);
+  assert.equal(stand(bh, Q4, "2027-01-05").status, "gemeldet");
+  assert.throws(() => abschliessen(bh, Q4, opt("2027-01-05")), /schon gemeldet/);
+  assert.equal(gemeldetAm(bh, "2026-11-30")?.zeitraum, "2026-Q4");
+  assert.equal(gemeldetAm(bh, "2027-01-01"), null);
+});
+
+await test("Nachtrag mit altem Datum -> neu melden, mit Unterschieden; Berichtigung abschließen", async () => {
+  let bh = abschliessen(await quartalsDaten("ist"), Q4, opt("2027-01-05"));
+  bh = await buchen(bh, ein(11900, "19", "2026-12-30"), T); // netto 100 -> Feld 81 = 1.600 €
+  const s = stand(bh, Q4, "2027-01-20");
+  assert.equal(s.status, "neu_melden");
+  assert.deepEqual(s.aenderungen.map((a) => [a.kz, a.alt_cent, a.neu_cent]), [["81", 150000, 160000], ["83", 31900, 33800]]);
+  const a = aufgaben(bh, "2027-01-20").find((x) => x.zr.id === "2026-Q4");
+  assert.equal(a.art, "neu_melden");
+  assert.equal(a.differenz_cent, 1900);
+  bh = abschliessen(bh, Q4, opt("2027-01-20"));
+  assert.equal(bh.ust_meldungen[1].berichtigung, 1);
+  assert.equal(stand(bh, Q4, "2027-01-20").status, "gemeldet");
+});
+
+await test("Storno und gleiche Neubuchung: nichts neu zu melden", async () => {
+  let bh = abschliessen(await quartalsDaten("ist"), Q4, opt("2027-01-05"));
+  const alt = bh.journal.find((b) => b.betrag_cent === 23800);
+  bh = await stornieren(bh, alt.lfdnr, T);
+  bh = await buchen(bh, aus(23800, "19", "2026-10-12", "2026-10-10"), T);
+  assert.equal(stand(bh, Q4, "2027-01-05").status, "gemeldet");
+});
+
+await test("Aufgaben: fällig, überfällig, alte Zeiträume ohne Steuer-Buchungen nicht", async () => {
+  const bh = await quartalsDaten("ist");
+  // 05.01.2027: Q4 fällig bis 11.01.; Q3 2026 hat Buchungen, Frist vorbei -> überfällig
+  const a = aufgaben(bh, "2027-01-05").map((x) => [x.zr.id, x.art]);
+  assert.deepEqual(a, [["2026-Q3", "ueberfaellig"], ["2026-Q4", "faellig"]]);
+  // Q1/Q2 2026 ohne Buchungen und Frist vorbei: keine Aufgabe
+  const ku = { ...bh, ust: { ...bh.ust, art: "ku" } };
+  assert.deepEqual(aufgaben(ku, "2027-01-05"), []);
+  // leerer, gerade fälliger Zeitraum: trotzdem melden (Nullmeldung)
+  assert.deepEqual(aufgaben(regel(), "2026-04-02").map((x) => [x.zr.id, x.art]), [["2026-Q1", "faellig"]]);
+});
+
+await test("Meldungswerte: leere Felder fehlen, Ergebnis immer", () => {
+  assert.deepEqual(meldungsWerte(kennzahlen(regel(), Q4)), { "83": 0 });
 });
 
 // ---------- Fristen ----------

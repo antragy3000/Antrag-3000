@@ -3,13 +3,16 @@
   // Umsatzsteuer-Voranmeldung aus – je Monat oder Quartal, mit Abgabe-Frist.
   // Papierkram sendet nichts ans Finanzamt: Man tippt die Zahlen in
   // „Mein ELSTER“ ab. Die Rechnung steht in ust.js (getestet mit Handrechnung).
-  // Abschließen (festhalten, was gemeldet wurde) kommt in P7b.
-  import { kennzahlen, zeitraeume, faelligkeit, steuerDatum } from "./ust.js";
+  // Schritt ③ (P7b): nach dem Abschicken abschließen; ändert sich danach
+  // etwas im Zeitraum, zeigt die Seite „neu melden“ mit den Unterschieden.
+  import { zeitraeume, faelligkeit, steuerDatum, stand, abschliessen } from "./ust.js";
   import { vordruckFuer } from "./werte.js";
   import { ZEITRAEUME } from "./buchhaltung.js";
   import { euro, datumDE, heute } from "./geld.js";
+  import { untrack } from "svelte";
 
-  let { bh, zuEinstellungen } = $props();
+  // start: Zeitraum-ID (z. B. „2026-Q4“), wenn man aus der Übersicht kommt.
+  let { bh, aendern, appVersion, start = null, zuEinstellungen } = $props();
 
   const regel = $derived(bh.ust?.art === "regel");
   const art = $derived(bh.ust?.zeitraum ?? "quartal");
@@ -26,7 +29,7 @@
     }
     return [...s].sort((a, b) => b - a);
   });
-  let jahr = $state(Number(tag.slice(0, 4)));
+  let jahr = $state(Number((untrack(() => start) ?? tag).slice(0, 4)));
 
   const liste = $derived(
     zeitraeume(jahr, art).map((zr) => ({
@@ -34,16 +37,20 @@
       frist: faelligkeit(zr, dauerfrist),
       vorbei: zr.bis < tag,
       laeuft: zr.von <= tag && tag <= zr.bis,
-      k: kennzahlen(bh, zr),
+      ...stand(bh, zr, tag),
     })),
   );
   const vordruck = $derived(vordruckFuer(jahr));
 
-  // Gewählter Zeitraum: anfangs der, der als Nächstes abzugeben ist (Frist
-  // noch nicht vorbei) – also auch der laufende. Sonst der letzte des Jahres.
-  let gewaehlt = $state(null);
+  // Gewählter Zeitraum: anfangs, was zu tun ist (neu melden, dann offen und
+  // fällig), sonst der, der als Nächstes abzugeben ist (auch der laufende).
+  let gewaehlt = $state(untrack(() => start));
   const aktuell = $derived(
-    liste.find((z) => z.id === gewaehlt) ?? liste.find((z) => z.frist && z.frist >= tag) ?? liste[liste.length - 1],
+    liste.find((z) => z.id === gewaehlt)
+      ?? liste.find((z) => z.status === "neu_melden")
+      ?? liste.find((z) => z.status === "offen" && z.frist >= tag)
+      ?? liste.find((z) => z.frist && z.frist >= tag && z.status !== "gemeldet")
+      ?? liste[liste.length - 1],
   );
   const ohneSteuerart = $derived(liste.reduce((n, z) => n + z.k.ohne_steuerart, 0));
 
@@ -63,6 +70,28 @@
     }
     return z;
   });
+
+  // ---- Schritt ③: abschließen ----
+  let abgeschickt = $state(false);
+  let arbeitet = $state(false);
+  let fehler = $state("");
+  let erledigt = $state("");
+  // Beim Wechsel des Zeitraums: Haken und Meldungen zurücksetzen.
+  $effect(() => { aktuell.id; untrack(() => { abgeschickt = false; fehler = ""; }); });
+  async function abschliessenKlick() {
+    fehler = ""; erledigt = "";
+    const zr = aktuell;
+    const war = zr.status;
+    arbeitet = true;
+    try {
+      await aendern((alt) => abschliessen(alt, zr, { heute: heute(), jetzt: new Date().toISOString(), appVersion }));
+      gewaehlt = zr.id;
+      erledigt = war === "neu_melden" ? `Berichtigung für ${zr.kurz} abgeschlossen.` : `${zr.kurz} abgeschlossen.`;
+    } catch (e) {
+      fehler = "Abschließen hat nicht geklappt: " + (e.message ?? e);
+    } finally { arbeitet = false; }
+  }
+  const STAND = { gemeldet: "✓ gemeldet", neu_melden: "⚠ neu melden", offen: "offen" };
 
   let kopiert = $state("");
   let kopierFehler = $state(false);
@@ -112,15 +141,16 @@
       <p class="klein">Du meldest die Umsatzsteuer nur einmal im Jahr (mit der Umsatzsteuer-Erklärung). Hier siehst du die Zahlen fürs ganze Jahr – die Erklärung selbst kommt in einer späteren Etappe.</p>
     {/if}
     <table>
-      <thead><tr><th>Zeitraum</th><th>Abgeben und zahlen bis</th><th class="betrag">Ergebnis</th><th class="betrag">Buchungen</th></tr></thead>
+      <thead><tr><th>Zeitraum</th><th>Abgeben und zahlen bis</th><th class="betrag">Ergebnis</th><th class="betrag">Buchungen</th><th>Stand</th></tr></thead>
       <tbody>
         {#each liste as z (z.id)}
           <tr class:an={z.id === aktuell.id}>
             <td><button class="zeitraum" aria-pressed={z.id === aktuell.id} onclick={() => (gewaehlt = z.id)}>{z.kurz}</button>
               {#if z.laeuft}<small class="leise">läuft noch</small>{/if}</td>
-            <td class="nowrap">{z.frist ? datumDE(z.frist) : "–"}{#if z.vorbei && z.frist && z.frist >= tag}<small class="bald">jetzt fällig</small>{/if}</td>
+            <td class="nowrap">{z.frist ? datumDE(z.frist) : "–"}{#if z.status === "offen" && z.frist >= tag}<small class="bald">jetzt fällig</small>{:else if z.status === "offen" && z.k.anzahl}<small class="bald">Frist vorbei</small>{/if}</td>
             <td class="betrag">{#if !z.k.anzahl}<span class="leise">–</span>{:else if z.k.zahllast_cent >= 0}{euro(z.k.zahllast_cent)}<small class="leise">ans Finanzamt</small>{:else}{euro(-z.k.zahllast_cent)}<small class="leise">zurück</small>{/if}</td>
             <td class="betrag">{z.k.anzahl}{#if z.k.ohne_steuerart}<small class="bald">+ {z.k.ohne_steuerart} ohne Steuer</small>{/if}</td>
+            <td class="nowrap" class:ok={z.status === "gemeldet"} class:bald-text={z.status === "neu_melden"}>{z.status === "offen" && !z.k.anzahl && z.frist < tag ? "" : STAND[z.status] ?? ""}</td>
           </tr>
         {/each}
       </tbody>
@@ -148,11 +178,34 @@
     {/if}
 
     <h4><span class="nr">2</span> In ELSTER eintragen</h4>
-    <p class="klein">In „Mein ELSTER“: Formulare &amp; Leistungen → Umsatzsteuer-Voranmeldung {jahr} → Zeitraum „{aktuell.kurz}“. Dann diese Felder ausfüllen (Feld-Nummern stehen im Formular):</p>
+    {#if aktuell.status === "neu_melden"}
+      <div class="warnung" role="note">
+        <b>⚠ {aktuell.kurz} muss neu gemeldet werden.</b> Du hast den Zeitraum am {datumDE(aktuell.letzte.abgeschlossen_am.slice(0, 10))} abgeschlossen.
+        Seitdem hat sich eine Buchung in diesem Zeitraum geändert – so passen die Zahlen nicht mehr zur Meldung:
+        <table class="vergleich">
+          <thead><tr><th>Feld</th><th>Was</th><th class="betrag">gemeldet</th><th class="betrag">jetzt</th></tr></thead>
+          <tbody>
+            {#each aktuell.aenderungen as a (a.kz)}
+              <tr><td class="kz">{a.kz}</td><td>{a.titel}</td><td class="betrag">{euro(a.alt_cent)}</td><td class="betrag"><b>{euro(a.neu_cent)}</b></td></tr>
+            {/each}
+          </tbody>
+        </table>
+        Die Berichtigung ist eine ganz normale Voranmeldung für denselben Zeitraum – mit <b>allen</b> Zahlen (nicht nur dem Unterschied) und einer „1“ im Feld 10.
+      </div>
+    {/if}
+    {#if aktuell.status === "gemeldet"}
+      <p class="klein">Schon gemeldet – die Zahlen hier sind genau die, die du abgeschickt hast.</p>
+    {:else}
+      <p class="klein">In „Mein ELSTER“: Formulare &amp; Leistungen → Umsatzsteuer-Voranmeldung {jahr} → Zeitraum „{aktuell.kurz}“. Dann diese Felder ausfüllen (Feld-Nummern stehen im Formular):</p>
+    {/if}
     {#if kopierFehler}<div class="fehler" role="alert">Kopieren hat nicht geklappt – bitte die Zahl abtippen.</div>{/if}
     <table class="felder">
       <thead><tr><th>Feld</th><th>Was</th><th class="betrag">Eintragen</th><th><span class="sr">Kopieren</span></th></tr></thead>
       <tbody>
+        {#if aktuell.status === "neu_melden"}
+          <tr class="neu"><td class="kz">10</td><td>Berichtigte Anmeldung<small class="leise">sagt dem Finanzamt: Das ersetzt meine frühere Meldung</small></td>
+            <td class="betrag wert">1</td><td></td></tr>
+        {/if}
         {#each zeilen as z (z.kz)}
           <tr>
             <td class="kz">{z.kz}</td>
@@ -176,7 +229,32 @@
     </table>
     <p class="klein leise">Felder ohne Zahl lässt du in ELSTER leer. Förderungen, Zuschüsse und Buchungen „ohne Umsatzsteuer“ gehören nicht in die Meldung.
       {#if dauerfrist && art === "monat" && aktuell.id.endsWith("-12")} In der Dezember-Meldung ziehst du die Sondervorauszahlung ab (Feld 39) – das rechnet Papierkram noch nicht mit ein.{/if}</p>
-    <p class="klein leise">Festhalten, was du gemeldet hast (und Hinweise, wenn sich danach noch etwas ändert), kommt im nächsten Schritt.</p>
+
+    {#if art !== "jahr"}
+      <h4><span class="nr">3</span> {aktuell.status === "neu_melden" ? "Berichtigung abgeschickt? Dann abschließen" : aktuell.status === "gemeldet" ? "Abgeschlossen" : `Abgeschickt? Dann ${aktuell.kurz} abschließen`}</h4>
+      {#if erledigt && aktuell.status === "gemeldet"}<p class="erfolg" role="status">✓ {erledigt}</p>{/if}
+      {#if aktuell.status === "laeuft"}
+        <p class="klein">Abschließen kannst du, wenn {aktuell.kurz} vorbei ist und du die Meldung in ELSTER abgeschickt hast.</p>
+      {:else if aktuell.status === "gemeldet"}
+        <p class="klein">✓ Gemeldet am {datumDE(aktuell.letzte.abgeschlossen_am.slice(0, 10))}{aktuell.letzte.berichtigung ? ` (${aktuell.letzte.berichtigung}. Berichtigung)` : ""}.
+          Ergebnis: {aktuell.letzte.zahllast_cent >= 0 ? `${euro(aktuell.letzte.zahllast_cent)} ans Finanzamt` : `${euro(-aktuell.letzte.zahllast_cent)} zurück`}.</p>
+        <p class="klein leise">Ändert sich später eine Buchung in diesem Zeitraum, siehst du es hier und in der Übersicht – dann meldest du neu.</p>
+      {:else}
+        <p class="klein">Abschließen heißt: Papierkram merkt sich, was du gemeldet hast. Buchungen werden dabei nie geändert.
+          Ändert sich später doch etwas in {aktuell.kurz} (z. B. eine vergessene Rechnung), sagt dir Papierkram, dass du neu melden musst.</p>
+        {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
+        <label class="haken"><input type="checkbox" bind:checked={abgeschickt} />
+          {aktuell.status === "neu_melden" ? "Ich habe die berichtigte Voranmeldung in ELSTER abgeschickt." : "Ich habe die Voranmeldung in ELSTER abgeschickt."}</label>
+        <button class="knopf" disabled={!abgeschickt || arbeitet} onclick={abschliessenKlick}>
+          {arbeitet ? "Bitte warten …" : aktuell.status === "neu_melden" ? "Berichtigung abschließen" : `${aktuell.kurz} abschließen`}</button>
+        {#if aktuell.status === "neu_melden"}
+          {@const diff = aktuell.k.zahllast_cent - aktuell.letzte.zahllast_cent}
+          {#if diff}<p class="klein abstand">Nicht vergessen: {diff > 0 ? `${euro(diff)} nachzahlen` : `Du bekommst ${euro(-diff)} zusätzlich zurück`} (Unterschied zur ersten Meldung).</p>{/if}
+        {:else if aktuell.k.zahllast_cent > 0 && aktuell.frist}
+          <p class="klein abstand">Nicht vergessen: {euro(aktuell.k.zahllast_cent)} bis {datumDE(aktuell.frist)} überweisen (oder Lastschrift).</p>
+        {/if}
+      {/if}
+    {/if}
   </div>
 {/if}
 
@@ -215,6 +293,14 @@
   .felder .kz{font-weight:700;font-variant-numeric:tabular-nums;width:3em}
   .felder .wert{font-weight:600}
   .felder .ergebnis td{border-bottom:0;background:var(--n-flaeche-2)}
+  .felder .neu td{background:var(--sig-warnung-bg)}
+  .vergleich{margin:8px 0;background:#fff}
+  .vergleich .kz{font-weight:700;width:3em}
+  .ok{color:var(--sig-erfolg-text)}
+  .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm)}
+  .haken{display:flex;gap:8px;align-items:flex-start;font-size:var(--fs-sm);margin:0 0 10px;cursor:pointer}
+  .haken input{margin-top:3px}
+  .abstand{margin-top:10px}
   .klein-knopf{padding:4px 10px;font-size:var(--fs-xs);white-space:nowrap}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>

@@ -6,6 +6,7 @@
   import { kategorienFuer, kategorie } from "./kategorien.js";
   import { RICHTUNGEN, UST_SCHLUESSEL, ustSchluesselFuer, entwurfPruefen } from "./journal.js";
   import { centLesen, eingabeText, heute } from "./geld.js";
+  import { gemeldetAm, meldungTitel, steuerDatum, zaehltInMeldung } from "./ust.js";
 
   // bankzeile: Buchung zu einer Kontobewegung (Bank-Seite). Dann stehen
   // Betrag und Konto fest – die Buchung muss das Konto genau so bewegen
@@ -63,6 +64,18 @@
     "13b": "Wie bei Firmen aus der EU, nur von außerhalb (z. B. USA, Schweiz). Die Steuer zahlst du selbst – und ziehst sie gleich wieder ab.",
   };
   let mitSteuer = $derived(e.ust_schluessel === "19" || e.ust_schluessel === "7");
+
+  // Fällt die Buchung (oder die korrigierte alte Buchung) in einen Zeitraum,
+  // der schon ans Finanzamt gemeldet ist? Dann vorher Bescheid sagen: Danach
+  // muss dieser Zeitraum neu gemeldet werden (Entscheidung P7: berichtigte Meldung).
+  const vs = untrack(() => bh.ust?.versteuerung);
+  const gemeldetAlt = untrack(() =>
+    regel && start?.lfdnr && zaehltInMeldung(start.richtung, start.ust_schluessel) ? gemeldetAm(bh, steuerDatum(start, vs)) : null);
+  let gemeldetNeu = $derived(
+    regel && zaehltInMeldung(e.richtung, e.ust_schluessel)
+      ? gemeldetAm(bh, steuerDatum({ richtung: e.richtung, zahlungsdatum: e.zahlungsdatum, belegdatum: e.belegdatum || null }, vs))
+      : null);
+  let gemeldet = $derived(gemeldetNeu ?? gemeldetAlt);
 
   function alsEntwurf() {
     return {
@@ -188,6 +201,10 @@
     </details>
   {/if}
 
+  {#if gemeldet}
+    <div class="gemeldet" role="note">⚠ <b>{meldungTitel(gemeldet)} ist schon ans Finanzamt gemeldet.</b>
+      Du kannst trotzdem buchen – danach zeigt dir Papierkram, dass du diesen Zeitraum neu melden musst (berichtigte Meldung).</div>
+  {/if}
   </fieldset>
   {#if allgemein}<div class="fehler">{allgemein}</div>{/if}
   <div class="knoepfe-links">
@@ -211,4 +228,5 @@
   details{margin-bottom:12px}
   summary{cursor:pointer;color:var(--marke-violett-dunkel);font-size:var(--fs-sm);margin-bottom:8px}
   .knoepfe-links{display:flex;gap:8px;flex-wrap:wrap}
+  .gemeldet{background:var(--sig-warnung-bg);border:1px solid var(--sig-warnung-rand);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:12px}
 </style>

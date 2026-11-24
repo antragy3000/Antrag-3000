@@ -16,6 +16,13 @@
 // am Ende dieselbe Zahl wie in ELSTER steht, rechnet Papierkram genauso.
 // Vorsteuer wird mit Cent eingetragen.
 //
+// Abschließen (P7b): Wer die Meldung in ELSTER abgeschickt hat, schließt den
+// Zeitraum ab. Papierkram merkt sich dann die gemeldeten Zahlen
+// (bh.ust_meldungen, nur anhängen). Ändert sich danach eine Buchung in dem
+// Zeitraum (Nachtrag, Storno), weicht die Rechnung von der Meldung ab ->
+// „muss neu gemeldet werden“ (berichtigte Anmeldung). Buchungen selbst
+// ändern sich dabei nie – das Journal ist ohnehin nur zum Anhängen.
+//
 // Getestet in tests/ust-test.mjs (mit Handrechnung).
 // ============================================================
 
@@ -179,4 +186,120 @@ export function kennzahlen(bh, zr) {
   const steuer_cent = steuer81 + steuer86 + steuer47 + steuer85;
   const vorsteuer_cent = s["66"].vst + vst67;
   return { felder, steuer_cent, vorsteuer_cent, zahllast_cent: steuer_cent - vorsteuer_cent, anzahl, ohne_steuerart };
+}
+
+// ---------- Abschließen (P7b) ----------
+
+/**
+ * Die Zahlen einer Meldung als {Feldnummer: Cent} – so, wie sie in ELSTER
+ * stehen (Feld 83 = Ergebnis). Leere Felder fehlen.
+ */
+export function meldungsWerte(k) {
+  const w = {};
+  for (const f of k.felder) {
+    if (f.wert_cent) w[f.kz] = f.wert_cent;
+    if (f.steuer_kz && f.steuer_cent) w[f.steuer_kz] = f.steuer_cent;
+  }
+  w["83"] = k.zahllast_cent;
+  return w;
+}
+
+/** Alle Meldungen zu einem Zeitraum (älteste zuerst). */
+export function meldungenZu(bh, zrId) {
+  return (bh.ust_meldungen ?? []).filter((m) => m.zeitraum === zrId);
+}
+
+/** Welcher schon gemeldete Zeitraum enthält dieses Datum? (oder null) */
+export function gemeldetAm(bh, datum) {
+  if (!datum) return null;
+  return [...(bh.ust_meldungen ?? [])].reverse().find((m) => m.von <= datum && datum <= m.bis) ?? null;
+}
+
+/** Lesbarer Name des Zeitraums einer Meldung, z. B. „4. Quartal 2026 (Oktober–Dezember)“. */
+export function meldungTitel(m) {
+  return zeitraeume(m.zeitraum.slice(0, 4), m.art).find((z) => z.id === m.zeitraum)?.titel ?? m.zeitraum;
+}
+
+/** Zählt eine Buchung mit diesem Steuerschlüssel in der Voranmeldung? */
+export function zaehltInMeldung(richtung, schluessel) {
+  if (richtung === "umbuchung") return false;
+  return !["ku", "0", "nicht_steuerbar", "", null, undefined].includes(schluessel);
+}
+
+const FELD_TITEL = {
+  "81": "Einnahmen mit 19 %", "86": "Einnahmen mit 7 %", "48": "Steuerfreie Einnahmen",
+  "46": "Leistungen aus der EU", "47": "Steuer darauf", "84": "Leistungen von außerhalb der EU", "85": "Steuer darauf",
+  "66": "Vorsteuer", "67": "Vorsteuer Ausland", "83": "Ergebnis",
+};
+
+/**
+ * Stand eines Zeitraums im Vergleich zur letzten Meldung.
+ * @returns {{
+ *   status: "keine_voranmeldung" | "laeuft" | "offen" | "gemeldet" | "neu_melden",
+ *   k, letzte, aenderungen: {kz, titel, alt_cent, neu_cent}[]
+ * }}
+ *  - laeuft: Zeitraum noch nicht vorbei (abschließen geht noch nicht)
+ *  - offen: vorbei, noch nicht gemeldet
+ *  - neu_melden: gemeldet, aber die Buchungen ergeben jetzt andere Zahlen
+ */
+export function stand(bh, zr, heute) {
+  const k = kennzahlen(bh, zr);
+  if (zr.art === "jahr") return { status: "keine_voranmeldung", k, letzte: null, aenderungen: [] };
+  const alle = meldungenZu(bh, zr.id);
+  const letzte = alle[alle.length - 1] ?? null;
+  if (!letzte) return { status: zr.bis < heute ? "offen" : "laeuft", k, letzte, aenderungen: [] };
+  const neu = meldungsWerte(k);
+  const aenderungen = [...new Set([...Object.keys(letzte.werte), ...Object.keys(neu)])]
+    .filter((kz) => (letzte.werte[kz] ?? 0) !== (neu[kz] ?? 0))
+    .sort((a, b) => (a === "83") - (b === "83") || Number(a) - Number(b))
+    .map((kz) => ({ kz, titel: FELD_TITEL[kz] ?? `Feld ${kz}`, alt_cent: letzte.werte[kz] ?? 0, neu_cent: neu[kz] ?? 0 }));
+  return { status: aenderungen.length ? "neu_melden" : "gemeldet", k, letzte, aenderungen };
+}
+
+/**
+ * Zeitraum abschließen: „Ich habe die Meldung in ELSTER abgeschickt.“
+ * Hängt eine Meldung an bh.ust_meldungen an (erste Meldung oder Berichtigung).
+ * Wirft, wenn es nichts abzuschließen gibt.
+ */
+export function abschliessen(bh, zr, { heute, jetzt, appVersion }) {
+  const s = stand(bh, zr, heute);
+  if (s.status === "keine_voranmeldung") throw new Error("Bei jährlicher Meldung gibt es keine Voranmeldung zum Abschließen.");
+  if (s.status === "laeuft") throw new Error(`${zr.titel} ist noch nicht vorbei – abschließen geht erst danach.`);
+  if (s.status === "gemeldet") throw new Error(`${zr.titel} ist schon gemeldet, und seitdem hat sich nichts geändert.`);
+  const berichtigung = meldungenZu(bh, zr.id).length;
+  const hoechste = (bh.journal ?? []).reduce((m, b) => Math.max(m, b.lfdnr), 0);
+  const meldung = {
+    zeitraum: zr.id, art: zr.art, von: zr.von, bis: zr.bis,
+    abgeschlossen_am: jetzt, berichtigung,
+    werte: meldungsWerte(s.k), zahllast_cent: s.k.zahllast_cent,
+    bis_lfdnr: hoechste, versteuerung: bh.ust?.versteuerung === "soll" ? "soll" : "ist",
+    app_version: appVersion,
+  };
+  return { ...bh, ust_meldungen: [...(bh.ust_meldungen ?? []), meldung] };
+}
+
+/**
+ * Was ist bei der Umsatzsteuer zu tun? (für die Übersicht)
+ * Laufendes und voriges Jahr. Offene Zeiträume nur, wenn es Buchungen mit
+ * Steuer gibt oder die Frist noch nicht vorbei ist (sonst würden nach dem
+ * Umstellen von Kleinunternehmer:in alle alten Zeiträume angemahnt).
+ * @returns {{art: "faellig"|"ueberfaellig"|"neu_melden", zr, frist, zahllast_cent, differenz_cent?}[]}
+ */
+export function aufgaben(bh, heute) {
+  if (bh.ust?.art !== "regel" || bh.ust?.zeitraum === "jahr") return [];
+  const j = Number(heute.slice(0, 4));
+  const raus = [];
+  for (const jahr of [j - 1, j]) {
+    for (const zr of zeitraeume(jahr, bh.ust.zeitraum)) {
+      if (zr.bis >= heute) continue;
+      const s = stand(bh, zr, heute);
+      const frist = faelligkeit(zr, Boolean(bh.ust.dauerfrist));
+      if (s.status === "neu_melden") {
+        raus.push({ art: "neu_melden", zr, frist, zahllast_cent: s.k.zahllast_cent, differenz_cent: s.k.zahllast_cent - s.letzte.zahllast_cent });
+      } else if (s.status === "offen" && (s.k.anzahl > 0 || frist >= heute)) {
+        raus.push({ art: frist < heute ? "ueberfaellig" : "faellig", zr, frist, zahllast_cent: s.k.zahllast_cent });
+      }
+    }
+  }
+  return raus;
 }

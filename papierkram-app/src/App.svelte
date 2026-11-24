@@ -20,7 +20,8 @@
   import { dateiVorbereiten } from "./lib/belege.js";
   import { untrack } from "svelte";
   import { kettePruefen, summen } from "./lib/journal.js";
-  import { euro, heute } from "./lib/geld.js";
+  import { euro, heute, datumDE } from "./lib/geld.js";
+  import { aufgaben as ustAufgabenBerechnen } from "./lib/ust.js";
 
   // Ablauf: laden -> einrichten (noch keine Buchhaltung) | sperre -> offen
   let phase = $state("laden");
@@ -52,6 +53,16 @@
   let offenePunkte = $derived(aktiv ? pruefen(aktiv.daten).fehlt : []);
   let jahr = Number(heute().slice(0, 4));
   let jahresSumme = $derived(aktiv ? summen(aktiv.daten.journal ?? [], jahr) : null);
+  // Umsatzsteuer: fällige, überfällige und neu zu meldende Zeiträume (P7b).
+  let ustAufgaben = $derived(aktiv ? ustAufgabenBerechnen(aktiv.daten, heute()) : []);
+  let ustStart = $state(null);
+  function zurUst(zrId) { ustStart = zrId; seite = "ust"; }
+  function ustText(a) {
+    const geld = a.zahllast_cent > 0 ? ` und ${euro(a.zahllast_cent)} überweisen` : a.zahllast_cent < 0 ? ` – du bekommst ${euro(-a.zahllast_cent)} zurück` : "";
+    if (a.art === "faellig") return `bis ${datumDE(a.frist)} melden${geld}.`;
+    if (a.art === "ueberfaellig") return `war bis ${datumDE(a.frist)} fällig – bitte bald melden${geld}.`;
+    return "ist schon gemeldet, aber danach hat sich eine Buchung geändert – bitte neu melden.";
+  }
   let archiv = $derived(aktiv ? archivStatus(aktiv.daten) : null);
 
   // Zuletzt benutzte Buchhaltung merken (nur die zufällige ID, kein Inhalt).
@@ -397,7 +408,7 @@
 
       <nav>
         {#each NAV as n}
-          {#if n.da}<button class:an={seite === n.id} onclick={() => (seite = n.id)}>{n.titel}{#if n.id === "uebergaben" && postfachZahl}<span class="zaehler" aria-label="{postfachZahl} neu">{postfachZahl}</span>{/if}</button>
+          {#if n.da}<button class:an={seite === n.id} onclick={() => { seite = n.id; ustStart = null; }}>{n.titel}{#if n.id === "uebergaben" && postfachZahl}<span class="zaehler" aria-label="{postfachZahl} neu">{postfachZahl}</span>{/if}</button>
           {:else}<span title="Kommt in einer späteren Etappe">{n.titel}</span>{/if}
         {/each}
       </nav>
@@ -430,7 +441,8 @@
       {:else if seite === "projekte"}
         {#key aktiv.id}<Projekte bh={aktiv.daten} zuUebergaben={() => (seite = "uebergaben")} />{/key}
       {:else if seite === "ust"}
-        {#key aktiv.id}<Umsatzsteuer bh={aktiv.daten} zuEinstellungen={() => (seite = "einstellungen")} />{/key}
+        {#key aktiv.id + (ustStart ?? "")}<Umsatzsteuer bh={aktiv.daten} {appVersion} start={ustStart}
+          aendern={(fn) => aendern(aktiv.id, fn)} zuEinstellungen={() => (seite = "einstellungen")} />{/key}
       {:else if seite === "archiv"}
         {#key aktiv.id}<Archiv bh={aktiv.daten} {appVersion} einlesen={() => (dialog = "einlesen")}
           aendern={(fn) => aendern(aktiv.id, fn)}
@@ -458,6 +470,12 @@
               </span>
             </div>
           {/each}
+          {#each ustAufgaben as a (a.zr.id)}
+            <div class="aufgabe">
+              <span>{a.art === "faellig" ? "🧾" : "⚠"} <b>Umsatzsteuer {a.zr.titel}:</b> {ustText(a)}</span>
+              <button class="knopf-2" onclick={() => zurUst(a.zr.id)}>{a.art === "neu_melden" ? "Ansehen" : "Melden"}</button>
+            </div>
+          {/each}
           {#if postfachZahl}
             <div class="aufgabe">
               <span>📥 <b>{postfachZahl === 1 ? "Eine neue Übergabe" : `${postfachZahl} neue Übergaben`} von Antrag 3000</b> liegt bereit.</span>
@@ -478,7 +496,7 @@
               </div>
             {/each}
             <p class="leise klein">Diese Angaben brauchst du für Rechnungen und das Finanzamt. Du kannst sie jederzeit nachtragen.</p>
-          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen && !postfachZahl && !meineAutoMeldungen.length}
+          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen && !postfachZahl && !meineAutoMeldungen.length && !ustAufgaben.length}
             <p>✓ Alles erledigt.</p>
           {/if}
         </section>
