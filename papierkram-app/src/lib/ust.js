@@ -26,7 +26,13 @@
 // Kleinunternehmer:innen (P7c) melden nur Auslands-Leistungen nach § 13b
 // (§ 18 Abs. 4a UStG): je Kalendervierteljahr, nur wenn es welche gab. Die
 // Steuer zahlen sie, abziehen dürfen sie sie nicht (ihre Umsätze sind
-// steuerfrei -> kein Vorsteuerabzug).
+// steuerfrei -> kein Vorsteuerabzug). In so einer Meldung gehören laut
+// Anleitung zum Vordruck (USt 1 E 2026, Zeile 23) auch ihre eigenen, nach
+// § 19 Abs. 1 steuerfreien Umsätze des Zeitraums in Feld 48 – Förderungen,
+// Preise, Spenden und Mitgliedsbeiträge sind keine Umsätze und fehlen.
+//
+// Feld 70 „Datum des Wechsels“ (Zeile 12): wer im Jahr von Kleinunternehmer:in
+// zur Regelbesteuerung wechselt, nennt das Datum – siehe wechselHinweis().
 //
 // Getestet in tests/ust-test.mjs (mit Handrechnung).
 // ============================================================
@@ -134,6 +140,14 @@ export function steuerDatum(b, versteuerung) {
 /** Ganze Euro für ELSTER: Cent werden weggelassen. */
 const ganzeEuro = (cent) => Math.trunc(cent / 100);
 
+/** Einnahmen, die keine Umsätze sind (kein Entgelt für eine Leistung). */
+const KEIN_UMSATZ = new Set(["zuschuss", "preis", "spende", "mitgliedsbeitrag", "ust_erstattung"]);
+
+/** Ein eigener, als Kleinunternehmer:in steuerfreier Umsatz (§ 19 Abs. 1)? */
+export function kuUmsatz(b) {
+  return b.richtung === "einnahme" && b.ust_schluessel === "ku" && !KEIN_UMSATZ.has(b.kategorie);
+}
+
 /**
  * Die Zahlen für die Voranmeldung eines Zeitraums.
  * @returns {{
@@ -152,6 +166,7 @@ export function kennzahlen(bh, zr) {
   const s = {
     "81": { basis: 0, anzahl: 0 }, "86": { basis: 0, anzahl: 0 }, "48": { basis: 0, anzahl: 0 },
     "46": { basis: 0, anzahl: 0 }, "84": { basis: 0, anzahl: 0 }, "66": { vst: 0, anzahl: 0 },
+    ku48: { basis: 0, anzahl: 0 }, // Kleinunternehmer-Umsätze (nur gemeldet, wenn es § 13b gab)
   };
   let anzahl = 0;
   let ohne_steuerart = 0;
@@ -160,7 +175,11 @@ export function kennzahlen(bh, zr) {
     const t = steuerDatum(b, vs);
     if (!t || t < zr.von || t > zr.bis) continue;
     const k = b.ust_schluessel;
-    if (!k || k === "ku") { if (!ku) ohne_steuerart++; continue; }
+    if (!k || k === "ku") {
+      if (!ku) ohne_steuerart++;
+      else if (kuUmsatz(b)) { s.ku48.basis += b.betrag_cent; s.ku48.anzahl++; }
+      continue;
+    }
     if (ku && k !== "13b" && k !== "13b_eu") continue; // Kleinunternehmer:innen melden nur § 13b
     const brutto = b.betrag_cent;
     let zaehlt = true;
@@ -191,6 +210,10 @@ export function kennzahlen(bh, zr) {
     { kz: "66", titel: "Vorsteuer aus deinen Einkäufen", hilfe: "die Umsatzsteuer in Rechnungen, die du bezahlt hast – mit Cent", wert_cent: s["66"].vst, ganze_euro: false, anzahl: s["66"].anzahl, immer: true },
     { kz: "67", titel: "Vorsteuer aus den Auslands-Leistungen (§ 13b)", hilfe: "gleich der Steuer aus Feld 47 und 85 – mit Cent", wert_cent: vst67, ganze_euro: false, anzahl: s["46"].anzahl + s["84"].anzahl },
   ].filter((f) => (ku ? ["46", "84"].includes(f.kz) && f.anzahl > 0 : f.immer || f.wert_cent !== 0 || f.anzahl > 0));
+  // Kleinunternehmer:in mit § 13b-Meldung: eigene Umsätze in Feld 48 (steht im Vordruck vor 46).
+  if (ku && felder.length && s.ku48.anzahl > 0) {
+    felder.unshift({ kz: "48", titel: "Deine eigenen Einnahmen (steuerfrei als Kleinunternehmer:in)", hilfe: "in ganzen Euro – verlangt die Anleitung zum Vordruck (Zeile 23); Förderungen, Preise und Stipendien gehören nicht dazu", wert_cent: ganzeEuro(s.ku48.basis) * 100, ganze_euro: true, anzahl: s.ku48.anzahl });
+  }
   const steuer_cent = steuer81 + steuer86 + steuer47 + steuer85;
   const vorsteuer_cent = s["66"].vst + vst67;
   return { felder, steuer_cent, vorsteuer_cent, zahllast_cent: steuer_cent - vorsteuer_cent, anzahl, ohne_steuerart };
@@ -228,10 +251,50 @@ export function meldungTitel(m) {
   return zeitraeume(m.zeitraum.slice(0, 4), m.art).find((z) => z.id === m.zeitraum)?.titel ?? m.zeitraum;
 }
 
-/** Zählt eine Buchung mit diesem Steuerschlüssel in der Voranmeldung? */
-export function zaehltInMeldung(richtung, schluessel) {
+/**
+ * Zählt eine Buchung mit diesem Steuerschlüssel in der Voranmeldung?
+ * ku: Buchhaltung ist Kleinunternehmer:in – dann zählen auch eigene Umsätze
+ * (Feld 48, sobald es im Zeitraum eine § 13b-Meldung gibt).
+ */
+export function zaehltInMeldung(richtung, schluessel, { ku = false, kategorie = null } = {}) {
   if (richtung === "umbuchung") return false;
-  return !["ku", "0", "nicht_steuerbar", "", null, undefined].includes(schluessel);
+  if (schluessel === "ku") return ku && kuUmsatz({ richtung, ust_schluessel: schluessel, kategorie });
+  return !["0", "nicht_steuerbar", "", null, undefined].includes(schluessel);
+}
+
+/**
+ * Feld 70 „Datum des Wechsels“ (Zeile 12): Wechsel von Kleinunternehmer:in
+ * zur Regelbesteuerung. Laut Anleitung (USt 1 E 2026) nur einzutragen bei
+ *  - Grenze im laufenden Jahr überschritten (Gründungsjahr 25.000 €, sonst
+ *    100.000 €): Datum des Umsatzes, mit dem die Grenze überschritten wurde;
+ *  - freiwilligem Verzicht ab Jahresbeginn: 1. Januar.
+ * NICHT, wenn der Vorjahresumsatz über 25.000 € lag.
+ * Papierkram speichert kein Wechsel-Datum. Es schließt aus den Buchungen:
+ *  - im_jahr: dieses Jahr gibt es Kleinunternehmer-Einnahmen und danach
+ *    Einnahmen mit Steuerart -> Vorschlag = erste solche Einnahme (im
+ *    Zeitraum, der sie enthält);
+ *  - jahresbeginn: erster Zeitraum eines Jahres, Vorjahr noch als
+ *    Kleinunternehmer:in -> nur Hinweis (Verzicht oder Vorjahresumsatz?).
+ * @returns {null | {art: "im_jahr" | "jahresbeginn", datum: string}}
+ */
+export function wechselHinweis(bh, zr) {
+  if (bh.ust?.art !== "regel" || zr.art === "jahr") return null;
+  const vs = bh.ust?.versteuerung === "soll" ? "soll" : "ist";
+  const j = zr.von.slice(0, 4);
+  const einnahmen = (bh.journal ?? []).filter((b) => b.richtung === "einnahme");
+  const datum = (b) => steuerDatum(b, vs) ?? "";
+  const kuIm = (jahr) => einnahmen.filter((b) => b.ust_schluessel === "ku" && datum(b).startsWith(jahr)).map(datum).sort();
+  const mitSteuerIm = (jahr) => einnahmen.filter((b) => ["19", "7", "frei"].includes(b.ust_schluessel) && datum(b).startsWith(jahr)).map(datum).sort();
+  const ku = kuIm(j);
+  if (ku.length) {
+    const letzteKu = ku.at(-1);
+    const erste = mitSteuerIm(j).find((d) => d >= letzteKu);
+    return erste && zr.von <= erste && erste <= zr.bis ? { art: "im_jahr", datum: erste } : null;
+  }
+  // Vorjahr nur als Kleinunternehmer:in (dort noch kein Wechsel)?
+  const vj = String(Number(j) - 1);
+  if (zr.von === `${j}-01-01` && kuIm(vj).length && !mitSteuerIm(vj).length) return { art: "jahresbeginn", datum: zr.von };
+  return null;
 }
 
 const FELD_TITEL = {

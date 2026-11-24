@@ -79,9 +79,9 @@
   // muss dieser Zeitraum neu gemeldet werden (Entscheidung P7: berichtigte Meldung).
   const vs = untrack(() => bh.ust?.versteuerung);
   const gemeldetAlt = untrack(() =>
-    start?.lfdnr && zaehltInMeldung(start.richtung, start.ust_schluessel) ? gemeldetAm(bh, steuerDatum(start, vs)) : null);
+    start?.lfdnr && zaehltInMeldung(start.richtung, start.ust_schluessel, { ku: bh.ust?.art !== "regel", kategorie: start.kategorie }) ? gemeldetAm(bh, steuerDatum(start, vs)) : null);
   let gemeldetNeu = $derived(
-    zaehltInMeldung(e.richtung, e.ust_schluessel)
+    zaehltInMeldung(e.richtung, e.ust_schluessel, { ku: bh.ust?.art !== "regel", kategorie: e.kategorie })
       ? gemeldetAm(bh, steuerDatum({ richtung: e.richtung, zahlungsdatum: e.zahlungsdatum, belegdatum: e.belegdatum || null }, vs))
       : null);
   let gemeldet = $derived(gemeldetNeu ?? gemeldetAlt);

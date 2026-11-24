@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { neueBuchhaltung, normalisieren } from "../src/lib/buchhaltung.js";
 import { buchen, stornieren, entwurfPruefen } from "../src/lib/journal.js";
-import { kennzahlen, zeitraeume, faelligkeit, netto, naechsterWerktag, feiertage, stand, abschliessen, aufgaben, gemeldetAm, meldungsWerte } from "../src/lib/ust.js";
+import { kennzahlen, zeitraeume, faelligkeit, netto, naechsterWerktag, feiertage, stand, abschliessen, aufgaben, gemeldetAm, meldungsWerte, zaehltInMeldung, wechselHinweis } from "../src/lib/ust.js";
 import { vordruckFuer, neugruenderMonatlich } from "../src/lib/werte.js";
 
 let n = 0;
@@ -200,6 +200,93 @@ await test("Werte: Vordruck 2027 fehlt -> ehrlicher Hinweis; Neugründer ab 2027
   assert.equal(neugruenderMonatlich(2026, 2026), false, "2021–2026 ausgesetzt");
   assert.equal(neugruenderMonatlich(2027, 2026), true, "Folgejahr 2027: Aussetzung vorbei");
   assert.equal(neugruenderMonatlich(2028, 2026), false);
+});
+
+// ---------- Vordruck 2026: Feld 48 für Kleinunternehmer:innen, Feld 70 ----------
+const kuBh = () => neueBuchhaltung({ name: "KU" }, T, "0.1.0"); // Kleinunternehmer:in
+const mitKat = (e, kategorie) => ({ ...e, kategorie });
+
+async function kuQuartal() {
+  let bh = kuBh();
+  for (const e of [
+    ein(50000, "ku", "2026-10-05"), // eigener Umsatz 500,00
+    ein(12345, "ku", "2026-11-05"), // eigener Umsatz 123,45 -> zusammen 623,45 -> Feld 48 = 623 €
+    mitKat(ein(300000, "ku", "2026-10-20"), "zuschuss"), // Förderung: kein Umsatz
+    mitKat(ein(100000, "ku", "2026-12-01"), "preis"), // Preis: kein Umsatz
+    ein(70000, "ku", "2026-09-30"), // Q3 – zählt nicht
+    aus(10000, "13b_eu", "2026-11-15"), // § 13b: Feld 46 = 100, Feld 47 = 19,00
+  ]) bh = await buchen(bh, e, T);
+  return bh;
+}
+
+await test("Kleinunternehmer:in mit § 13b: eigene Umsätze in Feld 48 (Anleitung Zeile 23), Förderungen nicht", async () => {
+  const k = kennzahlen(await kuQuartal(), Q4);
+  assert.deepEqual(k.felder.map((f) => f.kz), ["48", "46"]); // Reihenfolge wie im Vordruck
+  assert.equal(feld(k, "48").wert_cent, 62300);
+  assert.equal(feld(k, "48").anzahl, 2);
+  assert.equal(k.zahllast_cent, 1900, "Feld 48 ändert die Steuer nicht");
+  assert.equal(k.anzahl, 1, "nur die § 13b-Buchung macht die Meldung nötig");
+  assert.deepEqual(meldungsWerte(k), { "48": 62300, "46": 10000, "47": 1900, "83": 1900 });
+});
+
+await test("Kleinunternehmer:in ohne § 13b im Quartal: nichts zu melden, auch kein Feld 48", async () => {
+  const bh = await kuQuartal();
+  const q3 = zeitraeume(2026, "quartal")[2];
+  assert.deepEqual(kennzahlen(bh, q3).felder, []);
+  assert.equal(stand(bh, q3, "2027-01-05").status, "nichts");
+});
+
+await test("Kleinunternehmer:in: neue Einnahme im gemeldeten Quartal -> neu melden (Feld 48)", async () => {
+  let bh = abschliessen(await kuQuartal(), Q4, opt("2027-01-05"));
+  assert.equal(stand(bh, Q4, "2027-01-05").status, "gemeldet");
+  bh = await buchen(bh, ein(20000, "ku", "2026-12-10"), T);
+  const s = stand(bh, Q4, "2027-01-05");
+  assert.equal(s.status, "neu_melden");
+  assert.deepEqual(s.aenderungen.map((a) => [a.kz, a.alt_cent, a.neu_cent]), [["48", 62300, 82300]]);
+  // Eine Förderung danach ändert nichts an der Meldung
+  let bh2 = abschliessen(await kuQuartal(), Q4, opt("2027-01-05"));
+  bh2 = await buchen(bh2, mitKat(ein(20000, "ku", "2026-12-10"), "zuschuss"), T);
+  assert.equal(stand(bh2, Q4, "2027-01-05").status, "gemeldet");
+});
+
+await test("Warnung beim Buchen: zählt die Buchung in der Meldung?", () => {
+  assert.equal(zaehltInMeldung("einnahme", "ku", { ku: true, kategorie: "honorar_ein" }), true);
+  assert.equal(zaehltInMeldung("einnahme", "ku", { ku: true, kategorie: "zuschuss" }), false);
+  assert.equal(zaehltInMeldung("einnahme", "ku", { ku: false, kategorie: "honorar_ein" }), false, "nach dem Umstellen zählen alte KU-Buchungen nicht");
+  assert.equal(zaehltInMeldung("einnahme", "ku"), false);
+  assert.equal(zaehltInMeldung("einnahme", "19"), true);
+  assert.equal(zaehltInMeldung("ausgabe", "0"), false);
+});
+
+await test("Feld 70: Wechsel im Jahr -> Datum der ersten Einnahme mit Steuer, nur in ihrem Zeitraum", async () => {
+  let bh = kuBh();
+  for (const e of [ein(50000, "ku", "2026-02-01"), ein(40000, "ku", "2026-05-20")]) bh = await buchen(bh, e, T);
+  bh = normalisieren({ ...bh, ust: { ...bh.ust, art: "regel" } }); // Umstellung
+  for (const e of [
+    ein(10000, "nicht_steuerbar", "2026-05-25"), // Förderung: keine Einnahme mit Steuer
+    ein(119000, "19", "2026-06-03"), // erste Einnahme mit Steuer -> Vorschlag
+    ein(119000, "19", "2026-07-01"),
+  ]) bh = await buchen(bh, e, T);
+  const q = zeitraeume(2026, "quartal");
+  assert.deepEqual(wechselHinweis(bh, q[1]), { art: "im_jahr", datum: "2026-06-03" });
+  assert.equal(wechselHinweis(bh, q[0]), null);
+  assert.equal(wechselHinweis(bh, q[2]), null);
+  assert.equal(wechselHinweis(bh, zeitraeume(2026, "monat")[5]).datum, "2026-06-03");
+  assert.equal(wechselHinweis(bh, zeitraeume(2026, "monat")[6]), null);
+  assert.equal(wechselHinweis(bh, zeitraeume(2026, "jahr")[0]), null, "ohne Voranmeldung kein Feld 70");
+  assert.equal(wechselHinweis({ ...bh, ust: { ...bh.ust, art: "ku" } }, q[1]), null);
+  assert.equal(wechselHinweis(bh, zeitraeume(2027, "quartal")[0]), null, "Wechsel war schon 2026 – im Januar 2027 kein Hinweis");
+});
+
+await test("Feld 70: Wechsel zum Jahresbeginn -> nur Hinweis im ersten Zeitraum", async () => {
+  let bh = kuBh();
+  bh = await buchen(bh, ein(50000, "ku", "2025-11-01"), T);
+  bh = normalisieren({ ...bh, ust: { ...bh.ust, art: "regel" } });
+  bh = await buchen(bh, ein(119000, "19", "2026-02-01"), T);
+  assert.deepEqual(wechselHinweis(bh, zeitraeume(2026, "quartal")[0]), { art: "jahresbeginn", datum: "2026-01-01" });
+  assert.deepEqual(wechselHinweis(bh, zeitraeume(2026, "monat")[0]), { art: "jahresbeginn", datum: "2026-01-01" });
+  assert.equal(wechselHinweis(bh, zeitraeume(2026, "quartal")[1]), null);
+  assert.equal(wechselHinweis(regel(), zeitraeume(2026, "quartal")[0]), null, "immer schon mit Umsatzsteuer: kein Hinweis");
 });
 
 console.log(`\n${n} Tests bestanden.`);

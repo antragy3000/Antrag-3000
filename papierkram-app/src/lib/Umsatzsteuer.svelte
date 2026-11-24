@@ -6,7 +6,7 @@
   // Schritt ③ (P7b): nach dem Abschicken abschließen; ändert sich danach
   // etwas im Zeitraum, zeigt die Seite „neu melden“ mit den Unterschieden.
   // P7c: Kleinunternehmer:innen sehen hier nur ihre Auslands-Leistungen (§ 13b).
-  import { zeitraeume, faelligkeit, steuerDatum, stand, abschliessen, meldeArt, mitDauerfrist } from "./ust.js";
+  import { zeitraeume, faelligkeit, steuerDatum, stand, abschliessen, meldeArt, mitDauerfrist, wechselHinweis } from "./ust.js";
   import { hat13b } from "./ku.js";
   import { vordruckFuer } from "./werte.js";
   import { ZEITRAEUME } from "./buchhaltung.js";
@@ -56,6 +56,8 @@
       ?? liste[liste.length - 1],
   );
   const ohneSteuerart = $derived(liste.reduce((n, z) => n + z.k.ohne_steuerart, 0));
+  // Feld 70 „Datum des Wechsels“ (von Kleinunternehmer:in zur Regelbesteuerung)
+  const wechsel = $derived(aktuell.status === "gemeldet" ? null : wechselHinweis(bh, aktuell));
 
   /** So, wie ELSTER den Wert haben will: ganze Euro ohne Punkte, sonst mit Komma. */
   function elsterText(cent, ganz) {
@@ -130,7 +132,8 @@
     <div class="karte block">
       <p class="klein">Du bist Kleinunternehmer:in und schreibst selbst keine Umsatzsteuer auf Rechnungen. Bekommst du aber eine Rechnung von einer Firma aus dem Ausland
         <b>ohne</b> deutsche Steuer („Reverse Charge“), musst <b>du</b> die Umsatzsteuer dafür ans Finanzamt melden und zahlen (§ 13b UStG) – und darfst sie nicht wieder abziehen.
-        Das gilt nur für die Quartale, in denen es solche Rechnungen gab.</p>
+        Das gilt nur für die Quartale, in denen es solche Rechnungen gab. In diese Meldung gehören dann laut Anleitung des Finanzamts auch deine eigenen
+        (steuerfreien) Einnahmen aus dem Quartal – in Feld 48.</p>
     </div>
   {/if}
   <div class="hinweis block">
@@ -222,6 +225,13 @@
     {:else}
       <p class="klein">In „Mein ELSTER“: Formulare &amp; Leistungen → Umsatzsteuer-Voranmeldung {jahr} → Zeitraum „{aktuell.kurz}“. Dann diese Felder ausfüllen (Feld-Nummern stehen im Formular):</p>
     {/if}
+    {#if wechsel?.art === "jahresbeginn"}
+      <div class="hinweis" role="note">
+        <b>Feld 70 „Datum des Wechsels“:</b> {jahr - 1} warst du noch Kleinunternehmer:in.
+        Hast du zum 1. Januar {jahr} <b>freiwillig</b> auf die Kleinunternehmer-Regel verzichtet, trägst du in dieser ersten Meldung den
+        <b>01.01.{jahr}</b> ein (an den Verzicht bist du fünf Jahre gebunden). Musstest du wechseln, weil dein Umsatz {jahr - 1} über 25.000 € lag, bleibt Feld 70 leer.
+      </div>
+    {/if}
     {#if kopierFehler}<div class="fehler" role="alert">Kopieren hat nicht geklappt – bitte die Zahl abtippen.</div>{/if}
     <table class="felder">
       <thead><tr><th>Feld</th><th>Was</th><th class="betrag">Eintragen</th><th><span class="sr">Kopieren</span></th></tr></thead>
@@ -229,6 +239,16 @@
         {#if aktuell.status === "neu_melden"}
           <tr class="neu"><td class="kz">10</td><td>Berichtigte Anmeldung<small class="leise">sagt dem Finanzamt: Das ersetzt meine frühere Meldung</small></td>
             <td class="betrag wert">1</td><td></td></tr>
+        {/if}
+        {#if wechsel?.art === "im_jahr"}
+          {@const z70 = { kz: "70", text: datumDE(wechsel.datum) }}
+          <tr>
+            <td class="kz">70</td>
+            <td>Datum des Wechsels zur Umsatzsteuer – bitte prüfen<small class="leise">Gemeint ist der Tag der Einnahme, mit der du die Kleinunternehmer-Grenze überschritten hast
+              (im ersten Jahr 25.000 €, sonst 100.000 €). Papierkram schlägt deine erste Einnahme mit Umsatzsteuer nach dem Umstellen vor.</small></td>
+            <td class="betrag wert">{z70.text}</td>
+            <td><button class="knopf-2 klein-knopf" aria-label="Feld 70 kopieren" onclick={() => kopieren(z70)}>{kopiert === "70" ? "✓ kopiert" : "Kopieren"}</button></td>
+          </tr>
         {/if}
         {#each zeilen as z (z.kz)}
           <tr>
