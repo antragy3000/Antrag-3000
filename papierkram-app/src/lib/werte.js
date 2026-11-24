@@ -79,3 +79,82 @@ export function neugruenderMonatlich(jahr, gruendungsjahr) {
   const { von, bis } = VORANMELDUNG.neugruender_ausgesetzt;
   return !(j >= von && j <= bis);
 }
+
+// ------------------------------------------------------------
+// Anlage EÜR (Einnahmenüberschussrechnung, P8)
+// ------------------------------------------------------------
+
+/**
+ * Zeilen und Kennzahlen (Kz) der Anlage EÜR je Jahr – nur die, die Papierkram
+ * ausfüllt. Die Schlüssel (z. B. "fremdleistungen") benutzt euer.js; die
+ * Zuordnung Kategorie -> Schlüssel steht in kategorien.js (Feld `euer`).
+ * `kz_nicht`: zweite Spalte „nicht abziehbar“ (Zeilen 63–68).
+ * Geprüft am 24.11.2026 am Original-Vordruck (PDF des BMF, Zeilen und
+ * Kennzahlen einzeln abgeglichen).
+ */
+export const ANLAGE_EUER = {
+  2026: {
+    quelle: "BMF-Schreiben vom 01.09.2026, GZ IV C 6 - S 2142/00024/010/001: Vordruck und Anleitung Anlage EÜR 2026 (Stand August 2026)",
+    geprueft: true,
+    zeilen: {
+      // 1. Betriebseinnahmen
+      ku_einnahmen: { zeile: 12, kz: "111", titel: "Betriebseinnahmen als umsatzsteuerlicher Kleinunternehmer" },
+      ku_nicht_steuerbar: { zeile: 13, kz: "119", titel: "davon nicht steuerbare Umsätze (z. B. Zuschüsse)" },
+      ust_pflichtig: { zeile: 15, kz: "112", titel: "Umsatzsteuerpflichtige Betriebseinnahmen (netto)" },
+      ust_frei: { zeile: 16, kz: "103", titel: "Betriebseinnahmen, die umsatzsteuerfrei oder nicht umsatzsteuerbar sind (oder § 13b)" },
+      ust_vereinnahmt: { zeile: 17, kz: "140", titel: "Vereinnahmte Umsatzsteuer" },
+      ust_erstattet: { zeile: 18, kz: "141", titel: "Vom Finanzamt erstattete Umsatzsteuer" },
+      summe_einnahmen: { zeile: 23, kz: "159", titel: "Summe Betriebseinnahmen" },
+      // 2. Betriebsausgaben
+      waren: { zeile: 29, kz: "100", titel: "Waren, Rohstoffe und Hilfsstoffe" },
+      fremdleistungen: { zeile: 30, kz: "110", titel: "Bezogene Fremdleistungen" },
+      gwg: { zeile: 37, kz: "132", titel: "Aufwendungen für geringwertige Wirtschaftsgüter" },
+      miete: { zeile: 40, kz: "150", titel: "Miete/Pacht für Geschäftsräume" },
+      telekommunikation: { zeile: 44, kz: "280", titel: "Aufwendungen für Telekommunikation" },
+      reisenebenkosten: { zeile: 45, kz: "221", titel: "Übernachtungs- und Reisenebenkosten bei Geschäftsreisen" },
+      fortbildung: { zeile: 46, kz: "281", titel: "Fortbildungskosten (ohne Reisekosten)" },
+      beratung: { zeile: 47, kz: "194", titel: "Kosten für Rechts- und Steuerberatung, Buchführung" },
+      beitraege: { zeile: 50, kz: "223", titel: "Beiträge, Gebühren, Abgaben und Versicherungen" },
+      edv: { zeile: 51, kz: "228", titel: "Laufende EDV-Kosten" },
+      arbeitsmittel: { zeile: 52, kz: "229", titel: "Arbeitsmittel (z. B. Bürobedarf, Porto, Fachliteratur)" },
+      werbung: { zeile: 55, kz: "224", titel: "Werbekosten" },
+      vorsteuer: { zeile: 58, kz: "185", titel: "Gezahlte Vorsteuerbeträge" },
+      ust_gezahlt: { zeile: 59, kz: "186", titel: "An das Finanzamt gezahlte Umsatzsteuer" },
+      uebrige: { zeile: 61, kz: "183", titel: "Übrige unbeschränkt abziehbare Betriebsausgaben" },
+      geschenke: { zeile: 63, kz: "174", kz_nicht: "164", titel: "Geschenke" },
+      bewirtung: { zeile: 64, kz: "175", kz_nicht: "165", titel: "Bewirtungsaufwendungen" },
+      fahrtkosten: { zeile: 71, kz: "146", titel: "Sonstige tatsächliche Fahrtkosten (z. B. Bahn, Flug)" },
+      summe_ausgaben: { zeile: 76, kz: "199", titel: "Summe Betriebsausgaben" },
+      // 3. Ermittlung des Gewinns
+      gewinn_einnahmen: { zeile: 77, kz: null, titel: "Summe der Betriebseinnahmen (aus Zeile 23)" },
+      gewinn_ausgaben: { zeile: 78, kz: null, titel: "abzüglich Summe der Betriebsausgaben (aus Zeile 76)" },
+      uebertrag: { zeile: 91, kz: null, titel: "Übertrag (Zeilen 77 bis 90)" },
+      korrigiert: { zeile: 93, kz: "290", titel: "Korrigierter Gewinn/Verlust" },
+      vor_4_4a: { zeile: 96, kz: "293", titel: "Steuerpflichtiger Gewinn/Verlust vor Anwendung des § 4 Abs. 4a EStG" },
+      gewinn: { zeile: 98, kz: "219", titel: "Steuerpflichtiger Gewinn/Verlust" },
+      gewinn_gesellschaft: { zeile: 99, kz: null, titel: "Nur bei Personengesellschaften: anzusetzender Gewinn/Verlust" },
+    },
+    // Bewirtung: 70 % abziehbar (§ 4 Abs. 5 Satz 1 Nr. 2 EStG; Anleitung zu Zeile 64)
+    bewirtung_abziehbar_prozent: 70,
+    // GWG: netto höchstens 800 € (§ 6 Abs. 2 EStG; Anleitung zu Zeile 37)
+    gwg_grenze_cent: 80_000,
+  },
+};
+
+/**
+ * Welcher Vordruck der Anlage EÜR gilt für ein Jahr? Ohne eigenen Vordruck:
+ * der nächstältere (bzw. neueste) – mit deutlichem Hinweis, nie still.
+ * @returns {{ jahr: number, amtlich: boolean, hinweis: string, ...ANLAGE_EUER[jahr] }}
+ */
+export function euerVordruckFuer(jahr) {
+  const j = Number(jahr);
+  if (ANLAGE_EUER[j]) return { ...ANLAGE_EUER[j], jahr: j, amtlich: true, hinweis: "" };
+  const bekannt = Object.keys(ANLAGE_EUER).map(Number).sort((a, b) => b - a);
+  const naechster = bekannt.find((x) => x < j) ?? bekannt[bekannt.length - 1];
+  return {
+    ...ANLAGE_EUER[naechster],
+    jahr: naechster,
+    amtlich: false,
+    hinweis: `Die Zeilen-Nummern stammen aus dem Vordruck ${naechster}. Für ${j} können sie anders sein – bitte in ELSTER vergleichen (die Kennzahlen bleiben meist gleich).`,
+  };
+}

@@ -11,6 +11,7 @@
   import Uebergaben from "./lib/Uebergaben.svelte";
   import Projekte from "./lib/Projekte.svelte";
   import Umsatzsteuer from "./lib/Umsatzsteuer.svelte";
+  import Euer from "./lib/Euer.svelte";
   import Archiv from "./lib/Archiv.svelte";
   import ArchivEinlesen from "./lib/ArchivEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
@@ -351,6 +352,7 @@
     { id: "projekte", titel: "Projekte & Förderungen", da: true }, { id: "uebergaben", titel: "Übergaben", da: true },
     // Kleinunternehmer:innen nur, wenn sie Leistungen aus dem Ausland (§ 13b) gebucht haben.
     ...(aktiv && (aktiv.daten.ust?.art === "regel" || hat13b(aktiv.daten)) ? [{ id: "ust", titel: "Umsatzsteuer", da: true }] : []),
+    { id: "euer", titel: "EÜR", da: true },
     { titel: "Auswertungen" }, { titel: "KSK" }, { id: "archiv", titel: "Archiv", da: true },
   ]);
 </script>
@@ -459,6 +461,8 @@
       {:else if seite === "ust"}
         {#key aktiv.id + (ustStart ?? "")}<Umsatzsteuer bh={aktiv.daten} {appVersion} start={ustStart}
           aendern={(fn) => aendern(aktiv.id, fn)} zuEinstellungen={() => (seite = "einstellungen")} />{/key}
+      {:else if seite === "euer"}
+        {#key aktiv.id}<Euer bh={aktiv.daten} zuBuchungen={() => (seite = "buchungen")} />{/key}
       {:else if seite === "archiv"}
         {#key aktiv.id}<Archiv bh={aktiv.daten} {appVersion} einlesen={() => (dialog = "einlesen")}
           aendern={(fn) => aendern(aktiv.id, fn)}

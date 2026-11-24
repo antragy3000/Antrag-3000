@@ -5,10 +5,12 @@
 // sind darum FEST: nie umbenennen oder löschen, sonst passen alte
 // Buchungen nicht mehr. Titel und Hilfetexte dürfen sich ändern.
 //
-// Die Zuordnung zu Zeilen der Anlage EÜR und zu DATEV-Konten (SKR03/04)
-// kommt in Etappe P8 dazu – erst nach Prüfung an der Primärquelle.
-// Eigene Kategorien folgen ebenfalls mit P8, weil jede eigene Kategorie
-// dann auch eine solche Zuordnung braucht.
+// `euer`: In welche Zeile der Anlage EÜR gehört eine Ausgabe? (Schlüssel aus
+// ANLAGE_EUER in werte.js; seit P8, am Vordruck 2026 geprüft.) Einnahmen
+// ordnet euer.js nach der Umsatzsteuer-Art zu, nicht nach der Kategorie.
+// `pruefen`: Hinweis, warum die Zuordnung nur ein Vorschlag ist.
+// DATEV-Konten (SKR03/04) und eigene Kategorien kommen später – jede eigene
+// Kategorie braucht dann auch eine solche Zuordnung.
 // ============================================================
 
 /** nur: wenn gesetzt, gibt es die Kategorie nur für diese Rechtsformen. */
@@ -26,25 +28,25 @@ export const KATEGORIEN = [
   { id: "sonstige_ein", richtung: "einnahme", titel: "Sonstige Einnahmen" },
 
   // ---- Ausgaben ----
-  { id: "honorar_aus", richtung: "ausgabe", titel: "Honorare an andere", hilfe: "Bezahlung an Mitwirkende, Technik, Grafik usw." },
-  { id: "material", richtung: "ausgabe", titel: "Material und Ausstattung", hilfe: "Farben, Stoffe, Holz, Requisiten, Verbrauchsmaterial." },
-  { id: "technik", richtung: "ausgabe", titel: "Technik und Geräte", hilfe: "Kleinere Anschaffungen. Teure Geräte werden über mehrere Jahre verteilt – das kommt in einer späteren Etappe." },
-  { id: "raum", richtung: "ausgabe", titel: "Miete für Räume", hilfe: "Atelier, Probenraum, Veranstaltungsort." },
-  { id: "reise", richtung: "ausgabe", titel: "Reisen und Fahrten", hilfe: "Bahn, Auto, Übernachtung bei Gastspielen und Terminen." },
-  { id: "werbung", richtung: "ausgabe", titel: "Werbung und Druck", hilfe: "Plakate, Flyer, Anzeigen, Website." },
-  { id: "kommunikation", richtung: "ausgabe", titel: "Telefon und Internet" },
-  { id: "software", richtung: "ausgabe", titel: "Software und Abos" },
-  { id: "buero", richtung: "ausgabe", titel: "Büro, Porto, Fachliteratur" },
-  { id: "fortbildung", richtung: "ausgabe", titel: "Fortbildung" },
-  { id: "versicherung", richtung: "ausgabe", titel: "Versicherungen (beruflich)" },
-  { id: "beitraege_aus", richtung: "ausgabe", titel: "Beiträge an Verbände" },
-  { id: "gebuehren", richtung: "ausgabe", titel: "Gebühren", hilfe: "Z. B. GEMA für eine Veranstaltung, Genehmigungen." },
-  { id: "bank", richtung: "ausgabe", titel: "Kontoführung und Bankgebühren" },
-  { id: "verpflegung", richtung: "ausgabe", titel: "Catering und Verpflegung", hilfe: "Essen und Getränke für Mitwirkende bei Proben, Aufbau und Vorstellungen oder fürs Publikum. Essen mit Geschäftspartner:innen gehört zu „Bewirtung“." },
-  { id: "bewirtung", richtung: "ausgabe", titel: "Bewirtung", hilfe: "Essen mit Geschäftspartner:innen. Dafür gelten besondere Regeln – Anlass und Gäste im Text notieren. Catering für dein Team gehört zu „Catering und Verpflegung“." },
-  { id: "ksk_abgabe", richtung: "ausgabe", titel: "Künstlersozialabgabe" },
-  { id: "ust_zahlung", richtung: "ausgabe", titel: "Umsatzsteuer ans Finanzamt" },
-  { id: "sonstige_aus", richtung: "ausgabe", titel: "Sonstige Ausgaben" },
+  { id: "honorar_aus", richtung: "ausgabe", euer: "fremdleistungen", titel: "Honorare an andere", hilfe: "Bezahlung an Mitwirkende, Technik, Grafik usw." },
+  { id: "material", richtung: "ausgabe", euer: "waren", titel: "Material und Ausstattung", hilfe: "Farben, Stoffe, Holz, Requisiten, Verbrauchsmaterial." },
+  { id: "technik", richtung: "ausgabe", euer: "gwg", titel: "Technik und Geräte", hilfe: "Kleinere Anschaffungen. Teure Geräte werden über mehrere Jahre verteilt – das kommt in einer späteren Etappe." },
+  { id: "raum", richtung: "ausgabe", euer: "miete", titel: "Miete für Räume", hilfe: "Atelier, Probenraum, Veranstaltungsort." },
+  { id: "reise", richtung: "ausgabe", euer: "fahrtkosten", pruefen: "Übernachtungen gehören in Zeile 45 (Übernachtungs- und Reisenebenkosten). Steckt in dieser Summe eine Übernachtung, trag sie dort ein und zieh sie hier ab.", titel: "Reisen und Fahrten", hilfe: "Bahn, Auto, Übernachtung bei Gastspielen und Terminen." },
+  { id: "werbung", richtung: "ausgabe", euer: "werbung", titel: "Werbung und Druck", hilfe: "Plakate, Flyer, Anzeigen, Website." },
+  { id: "kommunikation", richtung: "ausgabe", euer: "telekommunikation", titel: "Telefon und Internet" },
+  { id: "software", richtung: "ausgabe", euer: "edv", titel: "Software und Abos" },
+  { id: "buero", richtung: "ausgabe", euer: "arbeitsmittel", titel: "Büro, Porto, Fachliteratur" },
+  { id: "fortbildung", richtung: "ausgabe", euer: "fortbildung", titel: "Fortbildung" },
+  { id: "versicherung", richtung: "ausgabe", euer: "beitraege", titel: "Versicherungen (beruflich)" },
+  { id: "beitraege_aus", richtung: "ausgabe", euer: "beitraege", titel: "Beiträge an Verbände" },
+  { id: "gebuehren", richtung: "ausgabe", euer: "beitraege", titel: "Gebühren", hilfe: "Z. B. GEMA für eine Veranstaltung, Genehmigungen." },
+  { id: "bank", richtung: "ausgabe", euer: "uebrige", titel: "Kontoführung und Bankgebühren" },
+  { id: "verpflegung", richtung: "ausgabe", euer: "uebrige", pruefen: "Ob Essen für Mitwirkende voll abziehbar ist oder wie eine Bewirtung nur zu 70 %, hängt vom Einzelfall ab – im Zweifel Steuerberatung fragen.", titel: "Catering und Verpflegung", hilfe: "Essen und Getränke für Mitwirkende bei Proben, Aufbau und Vorstellungen oder fürs Publikum. Essen mit Geschäftspartner:innen gehört zu „Bewirtung“." },
+  { id: "bewirtung", richtung: "ausgabe", euer: "bewirtung", titel: "Bewirtung", hilfe: "Essen mit Geschäftspartner:innen. Dafür gelten besondere Regeln – Anlass und Gäste im Text notieren. Catering für dein Team gehört zu „Catering und Verpflegung“." },
+  { id: "ksk_abgabe", richtung: "ausgabe", euer: "beitraege", titel: "Künstlersozialabgabe" },
+  { id: "ust_zahlung", richtung: "ausgabe", euer: "ust_gezahlt", titel: "Umsatzsteuer ans Finanzamt" },
+  { id: "sonstige_aus", richtung: "ausgabe", euer: "uebrige", titel: "Sonstige Ausgaben" },
 ];
 
 const NACH_ID = Object.fromEntries(KATEGORIEN.map((k) => [k.id, k]));
