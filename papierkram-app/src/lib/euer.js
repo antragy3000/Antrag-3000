@@ -14,6 +14,10 @@
 //   Einstellung – so stimmt auch ein Jahr, in dem man umgestellt hat.
 // - § 13b-Rechnungen enthalten keine Vorsteuer (Anleitung zu Zeile 58).
 // - Bewirtung: 70 % abziehbar, 30 % nicht (Anleitung zu Zeile 64).
+// - Geschenke (P8b): bis 50 € (ohne Vorsteuer) abziehbar, darüber alles nicht
+//   abziehbar – mit Vorsteuer, denn die darf man dann auch nicht abziehen
+//   (Anleitung zu Zeilen 63–68, § 15 Abs. 1a UStG). Je Buchung geprüft, siehe
+//   geschenkUeberGrenze() in ust.js.
 // - Geräte über 800 € netto sind keine „geringwertigen Wirtschaftsgüter“
 //   (Zeile 37). Sie gehören ins Anlagenverzeichnis (Anlage AVEÜR) – das baut
 //   eine spätere Etappe. Bis dahin stehen sie in einer eigenen Liste und
@@ -26,7 +30,7 @@
 
 import { euerVordruckFuer } from "./werte.js";
 import { kategorie, kategorieTitel } from "./kategorien.js";
-import { SAETZE, netto } from "./ust.js";
+import { SAETZE, netto, geschenkUeberGrenze } from "./ust.js";
 import { stornoKarte } from "./journal.js";
 
 /** Einnahmen-Kategorien, die für Kleinunternehmer:innen „nicht steuerbar“ sind (Zeile 13, nachrichtlich). */
@@ -115,12 +119,15 @@ export function euer(bh, jahr) {
     if (ziel === "ust_gezahlt") { dazu("ust_gezahlt", b.betrag_cent, katTitel); continue; }
 
     const { netto: n, steuer } = aufteilen(b);
+    // Geschenk über der Grenze: alles (mit Vorsteuer) nicht abziehbar.
+    const geschenkNicht = ziel === "geschenke" && geschenkUeberGrenze(b);
     if (kat?.pruefen) {
       // Betrag wie in der Zeile (ohne Vorsteuer), damit man ihn wiederfindet.
       const p = pruefen.get(b.kategorie) ?? { titel: katTitel, text: kat.pruefen, cent: 0, zeile: Z[ziel].zeile };
-      p.cent += n;
+      p.cent += geschenkNicht ? b.betrag_cent : n;
       pruefen.set(b.kategorie, p);
     }
+    if (geschenkNicht) { dazu("geschenke_nicht", b.betrag_cent, katTitel); continue; }
     if (steuer) dazu("vorsteuer", steuer, katTitel);
 
     if (ziel === "gwg") {
@@ -145,6 +152,17 @@ export function euer(bh, jahr) {
     titel: Z[schluessel].titel, cent, nicht_cent: nicht, teile, anzahl: n,
   });
   const ausTopf = (s) => {
+    if (s === "geschenke") {
+      // abziehbarer (Kz 174) und nicht abziehbarer Teil (Kz 164) aus zwei Töpfen
+      const a = topf.geschenke, x = topf.geschenke_nicht;
+      const abz = a?.cent ?? 0, nichtAbz = x?.cent ?? 0;
+      if (!abz && !nichtAbz) return null;
+      const teile = [
+        ...(abz ? [{ titel: "Geschenke bis 50 €", cent: abz, anzahl: a.anzahl, seite: "abziehbar" }] : []),
+        ...(nichtAbz ? [{ titel: "Geschenke über 50 €, mit Umsatzsteuer", cent: nichtAbz, anzahl: x.anzahl, seite: "nicht abziehbar" }] : []),
+      ];
+      return zeile(s, abz, nichtAbz, teile, (a?.anzahl ?? 0) + (x?.anzahl ?? 0));
+    }
     const t = topf[s];
     if (!t || (t.cent === 0 && ![...t.teile.values()].some((x) => x.cent))) return null;
     const teile = [...t.teile.values()].filter((x) => x.cent !== 0);

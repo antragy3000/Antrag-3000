@@ -9,6 +9,9 @@
 // ANLAGE_EUER in werte.js; seit P8, am Vordruck 2026 geprüft.) Einnahmen
 // ordnet euer.js nach der Umsatzsteuer-Art zu, nicht nach der Kategorie.
 // `pruefen`: Hinweis, warum die Zuordnung nur ein Vorschlag ist.
+// `alt`: nur noch für alte Buchungen – für neue nicht mehr wählbar (P8b:
+// „Reisen und Fahrten“ wurde in Fahrten und Übernachtung aufgeteilt, weil
+// die Anlage EÜR sie in verschiedene Zeilen will).
 // DATEV-Konten (SKR03/04) und eigene Kategorien kommen später – jede eigene
 // Kategorie braucht dann auch eine solche Zuordnung.
 // ============================================================
@@ -32,18 +35,22 @@ export const KATEGORIEN = [
   { id: "material", richtung: "ausgabe", euer: "waren", titel: "Material und Ausstattung", hilfe: "Farben, Stoffe, Holz, Requisiten, Verbrauchsmaterial." },
   { id: "technik", richtung: "ausgabe", euer: "gwg", titel: "Technik und Geräte", hilfe: "Kleinere Anschaffungen. Teure Geräte werden über mehrere Jahre verteilt – das kommt in einer späteren Etappe." },
   { id: "raum", richtung: "ausgabe", euer: "miete", titel: "Miete für Räume", hilfe: "Atelier, Probenraum, Veranstaltungsort." },
-  { id: "reise", richtung: "ausgabe", euer: "fahrtkosten", pruefen: "Übernachtungen gehören in Zeile 45 (Übernachtungs- und Reisenebenkosten). Steckt in dieser Summe eine Übernachtung, trag sie dort ein und zieh sie hier ab.", titel: "Reisen und Fahrten", hilfe: "Bahn, Auto, Übernachtung bei Gastspielen und Terminen." },
+  { id: "fahrten", richtung: "ausgabe", euer: "fahrtkosten", titel: "Fahrten", hilfe: "Bahn, Bus, Flug, Taxi, Mietwagen, Carsharing zu Gastspielen und Terminen. Fahrten mit deinem privaten Auto buchst du nicht hier (keine Tankquittungen) – die rechnest du mit 0,30 € pro Kilometer ab, das kommt in einer der nächsten Etappen." },
+  { id: "uebernachtung", richtung: "ausgabe", euer: "reisenebenkosten", titel: "Übernachtung und Reisenebenkosten", hilfe: "Hotel, Pension, Gepäck, Parken bei Gastspielen und Terminen. Essen auf Reisen gehört nicht hierher." },
+  { id: "reise", alt: true, richtung: "ausgabe", euer: "fahrtkosten", pruefen: "Übernachtungen gehören in Zeile 45 (Übernachtungs- und Reisenebenkosten). Steckt in dieser Summe eine Übernachtung, trag sie dort ein und zieh sie hier ab.", titel: "Reisen und Fahrten (alt)", hilfe: "Nur noch für alte Buchungen. Neu: „Fahrten“ oder „Übernachtung und Reisenebenkosten“." },
   { id: "werbung", richtung: "ausgabe", euer: "werbung", titel: "Werbung und Druck", hilfe: "Plakate, Flyer, Anzeigen, Website." },
   { id: "kommunikation", richtung: "ausgabe", euer: "telekommunikation", titel: "Telefon und Internet" },
   { id: "software", richtung: "ausgabe", euer: "edv", titel: "Software und Abos" },
   { id: "buero", richtung: "ausgabe", euer: "arbeitsmittel", titel: "Büro, Porto, Fachliteratur" },
   { id: "fortbildung", richtung: "ausgabe", euer: "fortbildung", titel: "Fortbildung" },
+  { id: "steuerberatung", richtung: "ausgabe", euer: "beratung", titel: "Steuerberatung, Buchhaltung, Rechtsberatung", hilfe: "Z. B. Steuerberater:in, Lohnsteuerhilfe, Anwält:in, Buchhaltungs-Programm-Service." },
   { id: "versicherung", richtung: "ausgabe", euer: "beitraege", titel: "Versicherungen (beruflich)" },
   { id: "beitraege_aus", richtung: "ausgabe", euer: "beitraege", titel: "Beiträge an Verbände" },
   { id: "gebuehren", richtung: "ausgabe", euer: "beitraege", titel: "Gebühren", hilfe: "Z. B. GEMA für eine Veranstaltung, Genehmigungen." },
   { id: "bank", richtung: "ausgabe", euer: "uebrige", titel: "Kontoführung und Bankgebühren" },
   { id: "verpflegung", richtung: "ausgabe", euer: "uebrige", pruefen: "Ob Essen für Mitwirkende voll abziehbar ist oder wie eine Bewirtung nur zu 70 %, hängt vom Einzelfall ab – im Zweifel Steuerberatung fragen.", titel: "Catering und Verpflegung", hilfe: "Essen und Getränke für Mitwirkende bei Proben, Aufbau und Vorstellungen oder fürs Publikum. Essen mit Geschäftspartner:innen gehört zu „Bewirtung“." },
   { id: "bewirtung", richtung: "ausgabe", euer: "bewirtung", titel: "Bewirtung", hilfe: "Essen mit Geschäftspartner:innen. Dafür gelten besondere Regeln – Anlass und Gäste im Text notieren. Catering für dein Team gehört zu „Catering und Verpflegung“." },
+  { id: "geschenke", richtung: "ausgabe", euer: "geschenke", pruefen: "Papierkram prüft jede Buchung einzeln gegen die 50-€-Grenze. Bekommt eine Person im Jahr mehrere Geschenke, zählen sie zusammen – liegen sie zusammen über 50 €, ist alles nicht abziehbar. Bitte nachrechnen.", titel: "Geschenke an Geschäftspartner", hilfe: "Z. B. Blumen für die Veranstalterin, Wein für den Kurator. Schreib den Namen der beschenkten Person in den Text. Abziehbar nur bis 50 € pro Person und Jahr (ohne Umsatzsteuer). Geschenke an dein Team gehören nicht hierher." },
   { id: "ksk_abgabe", richtung: "ausgabe", euer: "beitraege", titel: "Künstlersozialabgabe" },
   { id: "ust_zahlung", richtung: "ausgabe", euer: "ust_gezahlt", titel: "Umsatzsteuer ans Finanzamt" },
   { id: "sonstige_aus", richtung: "ausgabe", euer: "uebrige", titel: "Sonstige Ausgaben" },
@@ -51,9 +58,9 @@ export const KATEGORIEN = [
 
 const NACH_ID = Object.fromEntries(KATEGORIEN.map((k) => [k.id, k]));
 
-/** Kategorien für eine Richtung, passend zur Rechtsform. */
+/** Kategorien für eine NEUE Buchung: passend zu Richtung und Rechtsform, ohne alte. */
 export function kategorienFuer(richtung, rechtsform) {
-  return KATEGORIEN.filter((k) => k.richtung === richtung && (!k.nur || k.nur.includes(rechtsform)));
+  return KATEGORIEN.filter((k) => k.richtung === richtung && !k.alt && (!k.nur || k.nur.includes(rechtsform)));
 }
 
 export function kategorie(id) {

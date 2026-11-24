@@ -38,6 +38,7 @@
 // ============================================================
 
 import { normalisieren } from "./buchhaltung.js";
+import { GESCHENKE } from "./werte.js";
 
 export const SAETZE = { "19": 19, "7": 7 };
 const SATZ_13B = 19; // Auslands-Leistungen werden in aller Regel mit 19 % versteuert
@@ -143,6 +144,20 @@ const ganzeEuro = (cent) => Math.trunc(cent / 100);
 /** Einnahmen, die keine Umsätze sind (kein Entgelt für eine Leistung). */
 const KEIN_UMSATZ = new Set(["zuschuss", "preis", "spende", "mitgliedsbeitrag", "ust_erstattung"]);
 
+/**
+ * Geschenk über der 50-€-Grenze (werte.js GESCHENKE)? Gemessen an den
+ * Anschaffungskosten: mit 19/7 % ohne Vorsteuer, sonst der volle Betrag.
+ * Dann ist es nicht abziehbar (Anlage EÜR Kz 164) und die Vorsteuer auch
+ * nicht (§ 15 Abs. 1a UStG). Papierkram prüft je Buchung – mehrere Geschenke
+ * an dieselbe Person kann es nicht erkennen (Hinweis in der EÜR).
+ */
+export function geschenkUeberGrenze(b) {
+  if (b.kategorie !== "geschenke" || b.richtung !== "ausgabe") return false;
+  const satz = SAETZE[b.ust_schluessel];
+  const kosten = satz ? netto(b.betrag_cent, satz) : b.betrag_cent;
+  return Math.abs(kosten) > GESCHENKE.grenze_cent;
+}
+
 /** Ein eigener, als Kleinunternehmer:in steuerfreier Umsatz (§ 19 Abs. 1)? */
 export function kuUmsatz(b) {
   return b.richtung === "einnahme" && b.ust_schluessel === "ku" && !KEIN_UMSATZ.has(b.kategorie);
@@ -189,7 +204,10 @@ export function kennzahlen(bh, zr) {
       else if (k === "frei") { s["48"].basis += brutto; s["48"].anzahl++; }
       else zaehlt = false;
     } else {
-      if (SAETZE[k]) { s["66"].vst += brutto - netto(brutto, SAETZE[k]); s["66"].anzahl++; }
+      if (SAETZE[k]) {
+        if (geschenkUeberGrenze(b)) zaehlt = false; // keine Vorsteuer (§ 15 Abs. 1a UStG)
+        else { s["66"].vst += brutto - netto(brutto, SAETZE[k]); s["66"].anzahl++; }
+      }
       else if (k === "13b_eu") { s["46"].basis += brutto; s["46"].anzahl++; }
       else if (k === "13b") { s["84"].basis += brutto; s["84"].anzahl++; }
       else zaehlt = false;

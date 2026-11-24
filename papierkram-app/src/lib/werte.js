@@ -39,6 +39,19 @@ export const VORANMELDUNG = {
  * Amtliche Vordrucke der Umsatzsteuer-Voranmeldung je Jahr.
  * `geprueft`: ob die Feldnummern am Original-Vordruck geprüft sind.
  */
+/**
+ * Geschenke an Geschäftspartner:innen (§ 4 Abs. 5 Satz 1 Nr. 1 und Satz 2
+ * EStG, am 24.11.2026 auf gesetze-im-internet.de nachgelesen; Anleitung Anlage
+ * EÜR 2026 zu Zeilen 63–68): abziehbar nur, wenn eine Person im Jahr insgesamt
+ * höchstens 50 € bekommt (Anschaffungskosten, also ohne abziehbare Vorsteuer).
+ * Darüber ist ALLES nicht abziehbar („Freigrenze“) – und auch die Vorsteuer
+ * darauf (§ 15 Abs. 1a UStG). Bis 2023 waren es 35 €.
+ */
+export const GESCHENKE = {
+  grenze_cent: 5_000,
+  geprueft_bis: 2026,
+};
+
 export const VORDRUCKE = {
   2026: {
     quelle: "BMF-Schreiben vom 29.12.2025, GZ III C 3 - S 7344/00039/007/036, Vordruck USt 1 A 2026 und Anleitung USt 1 E",
@@ -216,6 +229,15 @@ export const JAHRESWERTE = [
     quelle: "gesetze-im-internet.de/ustg_1980/__18.html",
     wo: "werte.js → VORANMELDUNG: Werte prüfen (besonders neugruender_ausgesetzt), dann geprueft_bis hochzählen",
     geprueft: (j) => VORANMELDUNG.geprueft_bis >= j,
+    faellig: (j) => `${j}-01-01`,
+  },
+  {
+    id: "geschenke",
+    titel: "Grenze für Geschenke an Geschäftspartner (§ 4 Abs. 5 Nr. 1 EStG)",
+    erscheint: "nur bei Gesetzesänderung – meist im Jahressteuergesetz (Dezember)",
+    quelle: "gesetze-im-internet.de/estg/__4.html (Absatz 5 Satz 1 Nr. 1 und Satz 2)",
+    wo: "werte.js → GESCHENKE: Grenze prüfen, dann geprueft_bis hochzählen",
+    geprueft: (j) => GESCHENKE.geprueft_bis >= j,
     faellig: (j) => `${j}-01-01`,
   },
 ];

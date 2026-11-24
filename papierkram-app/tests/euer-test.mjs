@@ -6,7 +6,8 @@ import { neueBuchhaltung, normalisieren } from "../src/lib/buchhaltung.js";
 import { buchen, stornieren, summen } from "../src/lib/journal.js";
 import { euer, elsterBetrag } from "../src/lib/euer.js";
 import { ANLAGE_EUER, euerVordruckFuer } from "../src/lib/werte.js";
-import { KATEGORIEN } from "../src/lib/kategorien.js";
+import { KATEGORIEN, kategorienFuer, kategorie } from "../src/lib/kategorien.js";
+import { kennzahlen, zeitraeume } from "../src/lib/ust.js";
 
 let n = 0;
 async function test(name, fn) { await fn(); n++; console.log("  ✓ " + name); }
@@ -110,7 +111,7 @@ await test("Abgleich: Zeilen ergeben genau die Summen der Buchungen", async () =
 await test("Hinweise: 10-Tage-Regel und Zuordnungen zum Prüfen", async () => {
   const e = euer(await gemischtesJahr(), 2026);
   assert.deepEqual(e.zehn_tage.map((x) => [x.datum, x.gehoert]), [["2026-01-05", "vorjahr"], ["2027-01-08", "dieses_jahr"]]);
-  assert.deepEqual(e.pruefen.map((p) => [p.titel, p.zeile, p.cent]), [["Reisen und Fahrten", 71, 5000]]);
+  assert.deepEqual(e.pruefen.map((p) => [p.titel, p.zeile, p.cent]), [["Reisen und Fahrten (alt)", 71, 5000]]);
 });
 
 await test("Verein: nur bis Zeile 76, kein Gewinn-Teil; GbR: Zeile 99", async () => {
@@ -156,6 +157,61 @@ await test("ELSTER-Schreibweise: Komma, Cent, keine Punkte", () => {
   assert.equal(elsterBetrag(5), "0,05");
   assert.equal(elsterBetrag(-5), "-0,05");
   assert.equal(elsterBetrag(0), "0,00");
+});
+
+// ---------- P8b: neue Kategorien Fahrten, Übernachtung, Steuerberatung, Geschenke ----------
+async function p8bJahr() {
+  let bh = normalisieren({ ...neueBuchhaltung({ name: "Test" }, T, "0.1.0"), ust: { art: "regel", versteuerung: "ist", zeitraum: "quartal" } });
+  for (const e of [
+    b("ausgabe", 11900, "19", "2026-03-02", "fahrten"), // Zeile 71: 100,00 + Vorsteuer 19,00
+    b("ausgabe", 10700, "7", "2026-03-03", "uebernachtung"), // Zeile 45: 100,00 + Vorsteuer 7,00
+    b("ausgabe", 59500, "19", "2026-03-04", "steuerberatung"), // Zeile 47: 500,00 + Vorsteuer 95,00
+    b("ausgabe", 5950, "19", "2026-03-05", "geschenke"), // netto genau 50,00 -> abziehbar (Kz 174) + Vorsteuer 9,50
+    b("ausgabe", 7140, "19", "2026-03-06", "geschenke"), // netto 60,00 -> ALLES nicht abziehbar: 71,40 in Kz 164, keine Vorsteuer
+    b("ausgabe", 23800, "19", "2026-03-07", "geschenke"), // netto 200,00 -> wird storniert
+  ]) bh = await buchen(bh, e, T);
+  bh = await stornieren(bh, bh.journal.find((x) => x.betrag_cent === 23800).lfdnr, T);
+  return bh;
+}
+
+await test("P8b Handrechnung: Fahrten Zeile 71, Übernachtung Zeile 45, Steuerberatung Zeile 47", async () => {
+  const e = euer(await p8bJahr(), 2026);
+  assert.equal(cent(e, "fahrtkosten"), 10000);
+  assert.equal(cent(e, "reisenebenkosten"), 10000);
+  assert.equal(zeileVon(e, "reisenebenkosten").zeile, 45);
+  assert.equal(cent(e, "beratung"), 50000);
+  assert.equal(zeileVon(e, "beratung").kz, "194");
+});
+
+await test("P8b Geschenke: bis 50 € abziehbar, darüber alles nicht abziehbar und ohne Vorsteuer", async () => {
+  const e = euer(await p8bJahr(), 2026);
+  const g = zeileVon(e, "geschenke");
+  assert.deepEqual([g.zeile, g.kz, g.cent, g.kz_nicht, g.nicht_cent], [63, "174", 5000, "164", 7140]);
+  assert.equal(cent(e, "vorsteuer"), 13050); // 19,00 + 7,00 + 95,00 + 9,50 – NICHT die 11,40 vom 60-€-Geschenk
+  assert.equal(e.summe_ausgaben_cent, 88050); // 100 + 100 + 500 + 50 + 130,50
+  assert.equal(e.nicht_abziehbar_cent, 7140);
+  assert.equal(e.summe_ausgaben_cent + e.nicht_abziehbar_cent, summen((await p8bJahr()).journal, 2026).ausgaben, "Abgleich mit den Buchungen");
+  // Hinweis: mehrere Geschenke an dieselbe Person zählen zusammen
+  assert.deepEqual(e.pruefen.map((p) => [p.titel, p.zeile, p.cent]), [["Geschenke an Geschäftspartner", 63, 12140]]);
+});
+
+await test("P8b Geschenke in der Umsatzsteuer-Voranmeldung: keine Vorsteuer über 50 €", async () => {
+  const k = kennzahlen(await p8bJahr(), zeitraeume(2026, "quartal")[0]);
+  assert.equal(k.felder.find((f) => f.kz === "66").wert_cent, 13050);
+});
+
+await test("P8b Geschenke als Kleinunternehmer:in: Grenze gilt für den vollen Betrag", async () => {
+  let bh = neueBuchhaltung({ name: "KU" }, T, "0.1.0");
+  for (const e of [b("ausgabe", 5000, "ku", "2026-04-01", "geschenke"), b("ausgabe", 5001, "ku", "2026-04-02", "geschenke")]) bh = await buchen(bh, e, T);
+  const g = zeileVon(euer(bh, 2026), "geschenke");
+  assert.deepEqual([g.cent, g.nicht_cent], [5000, 5001]);
+});
+
+await test("P8b „Reisen und Fahrten“ nur noch für alte Buchungen", () => {
+  const neu = kategorienFuer("ausgabe", "person").map((k) => k.id);
+  assert.ok(!neu.includes("reise"));
+  for (const id of ["fahrten", "uebernachtung", "steuerberatung", "geschenke"]) assert.ok(neu.includes(id), id);
+  assert.equal(kategorie("reise").euer, "fahrtkosten", "alte Buchungen werden weiter zugeordnet");
 });
 
 console.log(`euer-test: ${n} Tests bestanden.`);

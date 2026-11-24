@@ -22,8 +22,10 @@
     const r = [];
     for (const z of zeilen) {
       if (z.kz_nicht) {
-        r.push({ ...z, id: z.kz_nicht, kz: z.kz_nicht, cent: z.nicht_cent, spalte: "nicht abziehbar" });
-        r.push({ ...z, id: z.kz, spalte: "abziehbar" });
+        // Teile mit `seite` (Geschenke) gehören nur zu ihrer Zeile; ohne (Bewirtung) zu beiden.
+        const nur = (spalte) => z.teile.filter((t) => !t.seite || t.seite === spalte);
+        r.push({ ...z, id: z.kz_nicht, kz: z.kz_nicht, cent: z.nicht_cent, spalte: "nicht abziehbar", teile: nur("nicht abziehbar") });
+        r.push({ ...z, id: z.kz, spalte: "abziehbar", teile: nur("abziehbar") });
       } else {
         r.push({ ...z, id: z.kz ?? "z" + z.zeile, spalte: null, vergleich: NUR_VERGLEICH.has(z.schluessel) });
       }
@@ -168,7 +170,7 @@
     <ul class="klein">
       <li><b>Steuerfreie Stipendien (Zeile 80):</b> Ein Stipendium kann steuerfrei sein (§ 3 Nr. 44 EStG), z. B. mit Bescheinigung des Förderers. Das entscheidet Papierkram nicht – frag im Zweifel deine Steuerberatung.</li>
       <li><b>Ausgaben-Pauschale (Zeile 24):</b> Nur für hauptberuflich Schreibende und Journalist:innen (30 % der Einnahmen, höchstens 3.600 €) oder für künstlerische, schriftstellerische oder wissenschaftliche <b>Neben</b>tätigkeit (25 %, höchstens 900 €). Dann statt der echten Ausgaben. Hauptberufliche Künstler:innen setzen die echten Ausgaben ab.</li>
-      <li><b>Arbeitszimmer und Homeoffice-Tage (Zeilen 66 und 67),</b> Fahrten mit dem eigenen Auto (Zeile 72), Verpflegungspauschalen auf Reisen (Zeile 65), Geschenke (Zeile 63): kommen in einer der nächsten Etappen.</li>
+      <li><b>Arbeitszimmer und Homeoffice-Tage (Zeilen 66 und 67),</b> Fahrten mit dem eigenen Auto (Zeile 72, 0,30 € je Kilometer), Fahrten zwischen Wohnung und Atelier (Zeilen 73 und 74), Verpflegungspauschalen auf Reisen (Zeile 65): kommen in einer der nächsten Etappen.</li>
       <li><b>Entnahmen und Einlagen (Zeilen 107 und 108)</b> – kommen ebenfalls später.</li>
     </ul>
     <p class="klein leise">Quelle: {e.vordruck.quelle}.</p>
