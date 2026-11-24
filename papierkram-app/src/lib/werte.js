@@ -17,6 +17,9 @@ export const KLEINUNTERNEHMER = {
   laufend_cent: 10_000_000, // 100.000 €
   gruendungsjahr_cent: 2_500_000, // im Jahr der Aufnahme gilt 25.000 €
   quelle: "§ 19 Abs. 1 UStG; BMF-Schreiben vom 18.03.2025 (Abschnitt 19.1 Abs. 2 und 3, 19.2 UStAE)",
+  // Bis zu welchem Jahr nachgesehen wurde, dass die Werte noch gelten
+  // (jedes Jahr prüfen und hochzählen – siehe JAHRESWERTE unten).
+  geprueft_bis: 2026,
 };
 
 /** Voranmeldungszeitraum (§ 18 Abs. 2 UStG, Fassung seit 2025). Cent. */
@@ -29,6 +32,7 @@ export const VORANMELDUNG = {
   neugruender_ausgesetzt: { von: 2021, bis: 2026 },
   frist_tag: 10, // 10. Tag nach Ablauf des Zeitraums (§ 18 Abs. 1)
   quelle: "§ 18 Abs. 1, 2 und 6 UStG; § 46 UStDV (Dauerfristverlängerung); § 108 Abs. 3 AO (Wochenende/Feiertag)",
+  geprueft_bis: 2026, // wie oben; ACHTUNG 2027: gilt die Aussetzung für Neugründer weiter?
 };
 
 /**
@@ -157,4 +161,83 @@ export function euerVordruckFuer(jahr) {
     amtlich: false,
     hinweis: `Die Zeilen-Nummern stammen aus dem Vordruck ${naechster}. Für ${j} können sie anders sein – bitte in ELSTER vergleichen (die Kennzahlen bleiben meist gleich).`,
   };
+}
+
+// ------------------------------------------------------------
+// Prüfliste: Welche Werte müssen jedes Jahr nachgesehen werden?
+// ------------------------------------------------------------
+
+/** Ab diesem Jahr rechnet Papierkram mit geprüften Werten (ältere Jahre: nur mit Hinweis). */
+export const ERSTES_JAHR = 2026;
+
+/**
+ * Alle Werte, die sich von Jahr zu Jahr ändern können. `npm test` erinnert
+ * daran (tests/jahreswerte-test.mjs), Anleitung in
+ * docs-intern/buchhaltung/Jahreswerte-Pruefliste.md.
+ * - geprueft(jahr): sind die Werte für dieses Jahr an der Quelle geprüft?
+ * - faellig(jahr): bis wann sollten sie es sein (ISO-Datum)?
+ * - erscheint / quelle / wo: wann und wo man nachsieht, wo es im Code steht.
+ */
+export const JAHRESWERTE = [
+  {
+    id: "anlage_euer",
+    titel: "Vordruck Anlage EÜR (Zeilen und Kennzahlen)",
+    erscheint: "August/September des Jahres selbst",
+    quelle: "bundesfinanzministerium.de → Service → Publikationen → BMF-Schreiben → „Anlage EÜR {jahr}“ (PDF selbst speichern)",
+    wo: "werte.js → ANLAGE_EUER: neuen Jahres-Block dazuschreiben",
+    geprueft: (j) => Boolean(ANLAGE_EUER[j]?.geprueft),
+    faellig: (j) => `${j}-10-01`, // gebraucht wird er erst für die Erklärung im Folgejahr
+  },
+  {
+    id: "ustva",
+    titel: "Vordruck Umsatzsteuer-Voranmeldung (Feldnummern)",
+    erscheint: "Dezember des Vorjahres",
+    quelle: "bundesfinanzministerium.de → Service → Publikationen → BMF-Schreiben → Umsatzsteuer: Vordruckmuster „Umsatzsteuer-Voranmeldung {jahr}“ (USt 1 A, PDF selbst speichern)",
+    wo: "werte.js → VORDRUCKE: neuen Jahres-Block, geprueft: true; Kennzahlen in ust.js vergleichen",
+    geprueft: (j) => Boolean(VORDRUCKE[j]?.geprueft),
+    faellig: (j) => `${j}-01-01`, // die erste Meldung des Jahres ist im Februar fällig
+  },
+  {
+    id: "kleinunternehmer",
+    titel: "Kleinunternehmer-Grenzen (§ 19 UStG)",
+    erscheint: "nur bei Gesetzesänderung – meist im Jahressteuergesetz (Dezember)",
+    quelle: "gesetze-im-internet.de/ustg_1980/__19.html (Stand-Hinweis oben auf der Seite beachten)",
+    wo: "werte.js → KLEINUNTERNEHMER: Werte prüfen, dann geprueft_bis hochzählen",
+    geprueft: (j) => KLEINUNTERNEHMER.geprueft_bis >= j,
+    faellig: (j) => `${j}-01-01`,
+  },
+  {
+    id: "voranmeldung",
+    titel: "Regeln Voranmeldung (§ 18 UStG: Grenzen, Neugründer, Fristen)",
+    erscheint: "nur bei Gesetzesänderung – meist im Jahressteuergesetz (Dezember)",
+    quelle: "gesetze-im-internet.de/ustg_1980/__18.html",
+    wo: "werte.js → VORANMELDUNG: Werte prüfen (besonders neugruender_ausgesetzt), dann geprueft_bis hochzählen",
+    geprueft: (j) => VORANMELDUNG.geprueft_bis >= j,
+    faellig: (j) => `${j}-01-01`,
+  },
+];
+
+/** So viele Tage vor der Fälligkeit erinnert der Test schon („bald“). */
+export const ERINNERN_TAGE_VORHER = 60;
+
+/**
+ * Was ist an den Jahreswerten zu tun? `heute` als ISO-Datum.
+ * Geprüft werden das Vorjahr, das laufende und das nächste Jahr (ab ERSTES_JAHR).
+ * @returns {{ ueberfaellig: {id, titel, jahr, faellig}[], bald: {id, titel, jahr, faellig}[] }}
+ */
+export function jahreswerteStand(heute) {
+  const j0 = Number(heute.slice(0, 4));
+  const tag = (iso) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+  const ueberfaellig = [], bald = [];
+  for (const jahr of [j0 - 1, j0, j0 + 1]) {
+    if (jahr < ERSTES_JAHR) continue;
+    for (const w of JAHRESWERTE) {
+      if (w.geprueft(jahr)) continue;
+      const f = w.faellig(jahr);
+      const eintrag = { id: w.id, titel: w.titel, jahr, faellig: f, erscheint: w.erscheint, quelle: w.quelle.replace("{jahr}", jahr), wo: w.wo };
+      if (heute >= f) ueberfaellig.push(eintrag);
+      else if ((tag(f) - tag(heute)) / 86_400_000 <= ERINNERN_TAGE_VORHER) bald.push(eintrag);
+    }
+  }
+  return { ueberfaellig, bald };
 }
