@@ -119,6 +119,7 @@
      stehen im roten Kasten, damit sie herausstechen. Alles andere ist
      normaler Text mit fettem Anfang (.notiz). */
   .notiz { margin: 10px 0 9px; }
+  .nur-mit-papierkram { display: none; } /* bis Papierkram 3000 erscheint */
   .warn strong { color: inherit; }
   .warn {
     break-inside: avoid;
@@ -276,7 +277,7 @@
   <div class="titel">Benutzerhandbuch</div>
   <div class="sub">Fördermittel-Anträge für Kunst &amp; Kultur – sicher auf deinem Gerät</div>
   <div class="meta">
-    Version 0.6.0 &nbsp;·&nbsp; Stand November 2026 &nbsp;·&nbsp; Windows-Desktop-App
+    Version 0.7.0 &nbsp;·&nbsp; Stand November 2026 &nbsp;·&nbsp; Windows-Desktop-App
   </div>
   <div class="hinweisbox">
     <strong>Deine Daten bleiben bei dir.</strong> Alle sensiblen Angaben
@@ -317,13 +318,13 @@
     <li><a href="#kap-21"><span class="nr">21</span><span class="t">Förder-Datenbank aktuell halten</span><span class="pg" data-ch="21">39</span></a></li>
     <li><a href="#kap-22"><span class="nr">22</span><span class="t">App-Updates</span><span class="pg" data-ch="22">40</span></a></li>
     <li><a href="#kap-23"><span class="nr">23</span><span class="t">Abrechnung (Verwendungsnachweis)</span><span class="pg" data-ch="23">41</span></a></li>
-    <li><a href="#kap-24"><span class="nr">24</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="24">45</span></a></li>
+    <li><a href="#kap-24"><span class="nr">24</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="24">44</span></a></li>
     <li class="teil">Teil B · Im Team arbeiten</li>
-    <li><a href="#kap-25"><span class="nr">25</span><span class="t">Team &amp; Server (Einzelplatz oder Team)</span><span class="pg" data-ch="25">49</span></a></li>
-    <li><a href="#kap-26"><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">54</span></a></li>
-    <li><a href="#kap-27"><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">55</span></a></li>
+    <li><a href="#kap-25"><span class="nr">25</span><span class="t">Team &amp; Server (Einzelplatz oder Team)</span><span class="pg" data-ch="25">48</span></a></li>
+    <li><a href="#kap-26"><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">53</span></a></li>
+    <li><a href="#kap-27"><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">54</span></a></li>
     <li class="teil">Anhang</li>
-    <li><a href="#kap-28"><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">56</span></a></li>
+    <li><a href="#kap-28"><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">55</span></a></li>
     <li class="extra"><a href="#hilfe"><span class="nr"></span><span class="t">Hilfe &amp; Kontakt</span><span class="pg">letzte Seite</span></a></li>
   </ol>
 </section>
@@ -1017,7 +1018,7 @@
           <div class="it">Stammdaten &amp; Team</div>
           <div class="sich"><b>Sicherung</b><br><span style="font-size:7.5pt">zuletzt vor 42 Tagen</span></div>
           <div class="it">Handbuch</div>
-          <div style="font-size:7.5pt;color:#5d717d;margin:6px 7px 0">Version 0.6.0 · <u>Update suchen</u></div>
+          <div style="font-size:7.5pt;color:#5d717d;margin:6px 7px 0">Version 0.7.0 · <u>Update suchen</u></div>
         </div>
         <div class="inhalt karte" style="font-size:8.5pt;color:#5d717d">Hier erscheint der gewählte Bereich.</div>
       </div>
@@ -2343,6 +2344,9 @@
   Verwendungsnachweis aufbewahren – wie lange, steht in deinem Zuwendungsbescheid bzw.
   dessen Nebenbestimmungen; steuerliche Aufbewahrungspflichten können länger sein.</div>
 
+  <!-- Papierkram 3000 ist noch nicht veröffentlicht: Abschnitt bis dahin
+       ausgeblendet (siehe PAPIERKRAM_FREIGESCHALTET in src/routes/+page.svelte). -->
+  <div class="nur-mit-papierkram">
   <h3>7. An Papierkram übergeben (Buchhaltung)</h3>
   <p>Wenn du deine Buchhaltung mit <strong>Papierkram 3000</strong> machst, musst du
   die Belege dort nicht noch einmal abtippen. Antrag 3000 packt sie dir in
@@ -2384,6 +2388,7 @@
   kann die Belege lesen. Nach dem Übernehmen kannst du die Datei löschen.
   Beim Koppeln liegt die Übergabe nur in einem Ordner auf deinem eigenen Computer,
   ebenfalls verschlüsselt – mit einem Schlüssel, den nur die beiden Tresore kennen.</div>
+  </div>
 </section>
 
 <!-- ===== 24 ===== -->
@@ -3011,7 +3016,7 @@
   <div class="warn"><strong>Schick nie dein Passwort mit</strong> und auch keine sensiblen
   Angaben wie IBAN, Budget oder Projekttexte. Niemand von Antrag 3000 fragt jemals
   danach – wir können deinen Tresor ohnehin nicht öffnen.</div>
-  <div class="ende">— Ende des Handbuchs · Antrag 3000, Version 0.6.0 —</div>
+  <div class="ende">— Ende des Handbuchs · Antrag 3000, Version 0.7.0 —</div>
 </section>
 
 </body>

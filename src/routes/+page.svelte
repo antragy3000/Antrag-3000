@@ -1229,6 +1229,14 @@
     return { projekt, manifest, dateien };
   }
 
+  // Papierkram 3000 ist noch nicht veröffentlicht. Bis dahin bleibt der Knopf
+  // „An Papierkram übergeben“ in den Belegen ausgeblendet – sonst sähen
+  // Nutzer:innen einen Knopf für eine App, die es noch nicht gibt. Ohne Knopf
+  // kann auch niemand koppeln, also läuft die automatische Übergabe nie.
+  // Zum Freischalten: auf true setzen UND im Handbuch (docs/handbuch.html)
+  // die Regel „.nur-mit-papierkram { display: none }“ entfernen.
+  const PAPIERKRAM_FREIGESCHALTET = false;
+
   async function papierkramUebergeben() {
     const { projekt, manifest, dateien } = papierkramManifest();
     return await invoke("papierkram_uebergeben", {
@@ -3643,7 +3651,7 @@
             dateiOeffnen={belegDateiOeffnen}
             dateiEntfernen={belegDateiEntfernen}
             belegOrdnerOeffnen={belegOrdnerOeffnen}
-            {papierkramUebergeben}
+            papierkramUebergeben={PAPIERKRAM_FREIGESCHALTET ? papierkramUebergeben : null}
             {papierkramKopplung}
           />
         {/key}
