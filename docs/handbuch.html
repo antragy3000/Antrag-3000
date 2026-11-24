@@ -9,7 +9,7 @@
   html, body { margin: 0; padding: 0; }
   body {
     font-family: "Segoe UI", system-ui, sans-serif;
-    color: #172b4d;
+    color: #123a5e;
     font-size: 10.5pt;
     line-height: 1.55;
     background: #fff;
@@ -17,11 +17,11 @@
   p { margin: 0 0 9px; }
   ul, ol { margin: 4px 0 10px; padding-left: 20px; }
   li { margin: 3px 0; }
-  strong { color: #172b4d; }
-  code { background: #f1f2f4; border-radius: 4px; padding: 1px 5px; font-size: 9.5pt; }
-  a { color: #3d5bf0; text-decoration: none; }
+  strong { color: #123a5e; }
+  code { background: #eef4f3; border-radius: 4px; padding: 1px 5px; font-size: 9.5pt; }
+  a { color: #0b7568; text-decoration: none; }
   /* Kapitel-Verweise: im PDF anklickbar, im Text unaufdringlich */
-  a.kv { color: inherit; text-decoration: underline; text-decoration-color: #9fb0f9; text-underline-offset: 2px; }
+  a.kv { color: inherit; text-decoration: underline; text-decoration-color: #8fcfc7; text-underline-offset: 2px; }
   .toc li a { display: flex; gap: 10px; align-items: baseline; flex: 1; color: inherit; }
 
   /* ---------- Deckblatt ---------- */
@@ -33,124 +33,108 @@
     break-after: page;
     padding: 0 6mm;
   }
-  .cover .marke {
-    font-size: 13pt;
-    font-weight: 700;
-    letter-spacing: .14em;
-    text-transform: uppercase;
-    color: #4f6df5;
-  }
+  .cover .logo { width: 118mm; height: auto; display: block; margin: 0 0 14mm -2mm; }
   .cover .titel {
     font-weight: 700;
-    font-size: 40pt;
-    line-height: 1.05;
-    margin: 10px 0 6px;
+    font-size: 30pt;
+    line-height: 1.1;
+    margin: 0 0 8px;
     letter-spacing: -0.02em;
   }
   .cover .sub {
     font-size: 15pt;
-    color: #5e6c84;
-    margin: 0 0 30px;
+    color: #586c78;
+    margin: 0 0 16px;
     font-weight: 400;
   }
-  .cover .meta { color: #8590a2; font-size: 10pt; }
-  .cover .balken {
-    height: 8px; width: 120px; border-radius: 99px;
-    background: linear-gradient(90deg,#4f6df5,#8270db);
-    margin: 0 0 26px;
-  }
+  .cover .meta { color: #5d717d; font-size: 10pt; }
   .cover .hinweisbox {
     margin-top: 34px; max-width: 135mm;
-    background: #fff7d6; color: #533f04;
+    background: #e4f5f2; color: #123a5e;
     border-radius: 10px; padding: 14px 18px; font-size: 10pt;
   }
 
   /* ---------- Inhaltsverzeichnis ---------- */
   .toc { break-after: page; }
   .teil-seite { break-before: page; break-after: page; padding-top: 180px; }
-  .teil-seite .teil-nr { font-size: 13pt; font-weight: 700; color: #4f6df5; letter-spacing: .05em; text-transform: uppercase; }
+  .teil-seite .teil-nr { font-size: 13pt; font-weight: 700; color: #0b8175; letter-spacing: .05em; text-transform: uppercase; }
   .teil-seite .teil-titel { font-size: 26pt; margin: 6px 0 18px; border: none; }
   .teil-seite p { font-size: 11.5pt; max-width: 520px; }
-  .toc li.teil { display: block; font-weight: 700; color: #4f6df5; border: none; padding: 6px 0 1px; font-size: 9.8pt; letter-spacing: .03em; }
+  .toc li.teil { display: block; font-weight: 700; color: #0b8175; border: none; padding: 6px 0 1px; font-size: 9.8pt; letter-spacing: .03em; }
   .toc h2 { font-size: 19pt; margin: 0 0 8px; }
   .toc ol { list-style: none; padding: 0; margin: 0; columns: 1; }
   .toc li {
     display: flex;
-    padding: 2px 0; border-bottom: 1px solid #f1f2f4; font-size: 9.8pt;
+    padding: 2px 0; border-bottom: 1px solid #eef4f3; font-size: 9.8pt;
   }
-  .toc .nr { color: #4f6df5; font-weight: 700; width: 22px; flex: 0 0 22px; }
+  .toc .nr { color: #0b8175; font-weight: 700; width: 22px; flex: 0 0 22px; }
   .toc .t { flex: 1; }
-  .toc .pg { color: #5e6c84; font-weight: 600; font-variant-numeric: tabular-nums; padding-left: 8px; }
+  .toc .pg { color: #586c78; font-weight: 600; font-variant-numeric: tabular-nums; padding-left: 8px; }
 
   /* ---------- Kapitel ---------- */
   .chapter { break-before: page; }
   .chapter > h2 {
     font-size: 17pt; margin: 0 0 4px; letter-spacing: -0.01em;
-    padding-bottom: 8px; border-bottom: 3px solid #eef1ff;
+    padding-bottom: 8px; border-bottom: 3px solid #e4f5f2;
   }
-  .chapter > h2 .kn { color: #4f6df5; margin-right: 4px; }
+  .chapter > h2 .kn { color: #0b8175; margin-right: 4px; }
   h3 { font-size: 12pt; margin: 18px 0 6px; }
   h4 { font-size: 11pt; margin: 14px 0 4px; }
-  .lead { color: #44546f; font-size: 11pt; margin-bottom: 12px; }
-  .dezent { color: #5e6c84; font-size: 9.5pt; margin: 4px 0 10px; }
+  .lead { color: #35536b; font-size: 11pt; margin-bottom: 12px; }
+  .dezent { color: #586c78; font-size: 9.5pt; margin: 4px 0 10px; }
 
-  .merke {
-    break-inside: avoid;
-    background: #eef1ff; border-left: 4px solid #4f6df5;
-    border-radius: 8px; padding: 10px 14px; margin: 12px 0; font-size: 10pt;
-  }
+  /* Hinweise: Nur wenige echte Warnungen (Passwort, Cloud-Ordner, Sicherung …)
+     stehen im roten Kasten, damit sie herausstechen. Alles andere ist
+     normaler Text mit fettem Anfang (.notiz). */
+  .notiz { margin: 0 0 9px; }
+  .warn strong { color: inherit; }
   .warn {
     break-inside: avoid;
-    background: #ffeceb; border-left: 4px solid #ca3521;
-    border-radius: 8px; padding: 10px 14px; margin: 12px 0; font-size: 10pt; color: #5d1f1a;
-  }
-  .tipp {
-    break-inside: avoid;
-    background: #dcfff1; border-left: 4px solid #22a06b;
-    border-radius: 8px; padding: 10px 14px; margin: 12px 0; font-size: 10pt; color: #143d2b;
+    background: #ffeceb; border: 1px solid #f4b1a8;
+    border-radius: 8px; padding: 10px 14px; margin: 14px 0; font-size: 10pt; color: #5d1f1a;
   }
 
   /* ---------- Abbildungen (App-Nachbauten) ---------- */
   figure { margin: 14px 0 16px; break-inside: avoid; }
   figcaption {
-    font-size: 9pt; color: #8590a2; margin-top: 7px; padding-left: 2px;
+    font-size: 9pt; color: #5d717d; margin-top: 7px; padding-left: 2px;
   }
-  figcaption b { color: #5e6c84; }
+  figcaption b { color: #586c78; }
   .screen {
-    background: #f4f5f7; border: 1px solid #e4e7ec; border-radius: 12px;
+    background: #eef4f3; border: 1px solid #dee8e6; border-radius: 12px;
     padding: 12px; overflow: hidden;
   }
 
   /* App-Kopfzeile */
   .appbar {
-    background: #fff; border-radius: 9px; box-shadow: 0 1px 2px rgba(9,30,66,.08);
+    background: #fff; border-radius: 9px; box-shadow: 0 1px 2px rgba(18,58,94,.08);
     display: flex; align-items: center; justify-content: space-between;
     padding: 8px 12px; gap: 10px; margin-bottom: 10px; font-size: 8.5pt;
   }
   .appbar .logo { font-weight: 700; font-size: 9.5pt; }
   .appbar .grp { display: flex; align-items: center; gap: 5px; }
   .pill {
-    border: 2px solid #dfe1e6; background: #f7f8f9; border-radius: 7px;
-    padding: 4px 8px; color: #172b4d;
+    border: 2px solid #d9e4e2; background: #f6faf9; border-radius: 7px;
+    padding: 4px 8px; color: #123a5e;
   }
-  .pill.sel::after { content: " ▾"; color: #5e6c84; }
-  .leise { color: #5e6c84; padding: 3px 6px; }
+  .pill.sel::after { content: " ▾"; color: #586c78; }
+  .leise { color: #586c78; padding: 3px 6px; }
   .navm { display: flex; gap: 3px; }
-  .navm span { padding: 5px 9px; border-radius: 7px; color: #44546f; }
-  .navm span.akt { background: #eef1ff; color: #3d5bf0; font-weight: 600; }
-  .navm .sep { width: 1px; background: #dfe1e6; padding: 0; margin: 0 3px; align-self: stretch; }
+  .navm span { padding: 5px 9px; border-radius: 7px; color: #35536b; }
+  .navm span.akt { background: #e4f5f2; color: #0b7568; font-weight: 600; }
+  .navm .sep { width: 1px; background: #d9e4e2; padding: 0; margin: 0 3px; align-self: stretch; }
 
   /* Buttons */
   .btn { display: inline-block; border-radius: 7px; padding: 7px 13px; font-size: 9pt; font-weight: 600; }
-  .btn.pri { background: #4f6df5; color: #fff; }
+  .btn.pri { background: #0b8175; color: #fff; }
   .btn.grn { background: #216e4e; color: #fff; }
-  .btn.sec { background: #fff; color: #172b4d; border: 2px solid #dfe1e6; }
-  .btn.dis { background: #c1c7d0; color: #fff; }
+  .btn.sec { background: #fff; color: #123a5e; border: 2px solid #d9e4e2; }
+  .btn.dis { background: #c3d0ce; color: #fff; }
   .btn.gefahr { background: #ca3521; color: #fff; }
 
   /* Karten / Kacheln */
   .karte {
-    background: #fff; border-radius: 10px; box-shadow: 0 1px 3px rgba(9,30,66,.12);
+    background: #fff; border-radius: 10px; box-shadow: 0 1px 3px rgba(18,58,94,.12);
     padding: 14px 16px; font-size: 9pt;
   }
   .karten { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -162,37 +146,37 @@
   .l-CH { background: #fff7d6; color: #7f5f01; }
   .l-INT { background: #f3f0ff; color: #5e4db2; }
 
-  .chip { font-size: 7.5pt; background: #f1f2f4; color: #44546f; padding: 2px 8px; border-radius: 99px; }
+  .chip { font-size: 7.5pt; background: #eef4f3; color: #35536b; padding: 2px 8px; border-radius: 99px; }
   .hoehe { color: #216e4e; font-weight: 700; }
-  .geber { color: #5e6c84; }
+  .geber { color: #586c78; }
 
   .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 7px; border-radius: 99px; font-size: 7.5pt; font-weight: 600; }
   .badge .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
-  .b-blau { background: #e9f0ff; color: #2b46c4; } .b-blau .dot { background: #4f6df5; }
+  .b-blau { background: #e4f5f2; color: #0b7568; } .b-blau .dot { background: #14b7a8; }
   .b-gruen { background: #dcfff1; color: #216e4e; } .b-gruen .dot { background: #22a06b; }
   .b-gelb { background: #fff7d6; color: #7f5f01; } .b-gelb .dot { background: #e2a400; }
   .b-rot { background: #ffeceb; color: #ae2e24; } .b-rot .dot { background: #ca3521; }
-  .b-grau { background: #f1f2f4; color: #44546f; } .b-grau .dot { background: #b3bac5; }
+  .b-grau { background: #eef4f3; color: #35536b; } .b-grau .dot { background: #b4c3c1; }
 
   .dot9 { width: 9px; height: 9px; border-radius: 50%; display: inline-block; vertical-align: middle; }
 
   /* Listenzeile (Merkliste) */
-  .zeile { display: flex; gap: 12px; background: #fff; border-radius: 10px; box-shadow: 0 1px 3px rgba(9,30,66,.12); padding: 13px 16px; font-size: 9pt; }
+  .zeile { display: flex; gap: 12px; background: #fff; border-radius: 10px; box-shadow: 0 1px 3px rgba(18,58,94,.12); padding: 13px 16px; font-size: 9pt; }
   .stern { color: #e2a400; font-size: 13pt; line-height: 1; }
-  .mailknopf { color: #4f6df5; }
-  .mailknopf.aus { color: #c1c7d0; }
-  .frist { font-size: 8pt; color: #8590a2; }
+  .mailknopf { color: #0b8175; }
+  .mailknopf.aus { color: #c3d0ce; }
+  .frist { font-size: 8pt; color: #5d717d; }
   .frist.rot { color: #ae2e24; font-weight: 700; }
 
   /* Formularfeld */
-  .feld { background: #fafbfc; border: 2px solid #dfe1e6; border-radius: 7px; padding: 6px 9px; font-size: 9pt; color: #5e6c84; }
-  .label { font-size: 8pt; font-weight: 700; color: #5e6c84; margin: 8px 0 3px; }
+  .feld { background: #f6faf9; border: 2px solid #d9e4e2; border-radius: 7px; padding: 6px 9px; font-size: 9pt; color: #586c78; }
+  .label { font-size: 8pt; font-weight: 700; color: #586c78; margin: 8px 0 3px; }
 
   /* Tabellen (KFP, PDF-Aufbau) */
   table.kfp { border-collapse: collapse; width: 100%; font-size: 8.5pt; }
-  table.kfp th, table.kfp td { border: 1px solid #e4e7ec; padding: 4px 8px; text-align: left; }
-  table.kfp th { background: #f1f2f4; }
-  table.kfp .kat td { background: #f7f8f9; font-weight: 700; }
+  table.kfp th, table.kfp td { border: 1px solid #dee8e6; padding: 4px 8px; text-align: left; }
+  table.kfp th { background: #eef4f3; }
+  table.kfp .kat td { background: #f6faf9; font-weight: 700; }
   table.kfp .sum td { font-weight: 700; }
   table.kfp td.r, table.kfp th.r { text-align: right; }
 
@@ -200,50 +184,65 @@
   .struktur .stp {
     break-inside: avoid;
     display: flex; gap: 10px; align-items: flex-start; padding: 7px 10px;
-    background: #fff; border: 1px solid #e4e7ec; border-radius: 8px; margin: 6px 0; font-size: 9.5pt;
+    background: #fff; border: 1px solid #dee8e6; border-radius: 8px; margin: 6px 0; font-size: 9.5pt;
   }
   .struktur .num {
     flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%;
-    background: #4f6df5; color: #fff; font-weight: 700; font-size: 9pt;
+    background: #0b8175; color: #fff; font-weight: 700; font-size: 9pt;
     display: flex; align-items: center; justify-content: center;
   }
 
-  .tree { font-family: "Consolas","Courier New",monospace; font-size: 9pt; background: #fff; border: 1px solid #e4e7ec; border-radius: 8px; padding: 12px 14px; line-height: 1.7; color: #44546f; }
-  .tree b { color: #172b4d; }
+  .tree { font-family: "Consolas","Courier New",monospace; font-size: 9pt; background: #fff; border: 1px solid #dee8e6; border-radius: 8px; padding: 12px 14px; line-height: 1.7; color: #35536b; }
+  .tree b { color: #123a5e; }
 
   .faq dt { font-weight: 700; margin-top: 12px; }
-  .faq dd { margin: 2px 0 0; color: #44546f; }
+  .faq dd { margin: 2px 0 0; color: #35536b; }
 
   /* Seitenleiste (<a class="kv" href="#kap-7">Kap. 7</a>) */
   .leiste-m { display: flex; gap: 10px; }
-  .leiste-m .nav { flex: 0 0 158px; background: #f7f8f9; border-radius: 9px; padding: 8px 6px; font-size: 8.5pt; }
-  .leiste-m .nav .gr { font-size: 7pt; font-weight: 700; color: #8590a2; letter-spacing: .04em; text-transform: uppercase; margin: 8px 6px 2px; }
-  .leiste-m .nav .it { padding: 3px 7px; border-radius: 6px; color: #44546f; display: flex; justify-content: space-between; }
+  .leiste-m .nav { flex: 0 0 158px; background: #f6faf9; border-radius: 9px; padding: 8px 6px; font-size: 8.5pt; }
+  .leiste-m .nav .gr { font-size: 7pt; font-weight: 700; color: #5d717d; letter-spacing: .04em; text-transform: uppercase; margin: 8px 6px 2px; }
+  .leiste-m .nav .it { padding: 3px 7px; border-radius: 6px; color: #35536b; display: flex; justify-content: space-between; }
   .leiste-m .nav .it.akt { background: #d6f0ee; color: #1f6f69; font-weight: 600; }
   .leiste-m .nav .sich { margin-top: 10px; padding: 5px 7px; border-radius: 6px; background: #fff7d6; color: #7f5f01; }
   .leiste-m .inhalt { flex: 1; }
   /* Antrags-Seite (<a class="kv" href="#kap-11">Kap. 11</a>) */
-  .weg-m { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #e4e7ec; border-radius: 9px; padding: 6px 10px; font-size: 8.5pt; margin-bottom: 8px; }
-  .weg-m .s { color: #8590a2; }
-  .weg-m .s.f { color: #44546f; }
+  .weg-m { display: flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #dee8e6; border-radius: 9px; padding: 6px 10px; font-size: 8.5pt; margin-bottom: 8px; }
+  .weg-m .s { color: #5d717d; }
+  .weg-m .s.f { color: #35536b; }
   .weg-m .s.j { color: #1f6f69; font-weight: 700; }
-  .weg-m .lin { width: 14px; height: 2px; background: #dfe1e6; }
+  .weg-m .lin { width: 14px; height: 2px; background: #d9e4e2; }
   .fehlt-m { background: #fffbeb; border: 1px solid #f5d98a; border-radius: 9px; padding: 9px 12px; font-size: 8.5pt; margin-bottom: 8px; }
   .gut-m { background: #dcfff1; border: 1px solid #7ee2b8; border-radius: 9px; padding: 9px 12px; font-size: 8.5pt; margin-bottom: 8px; }
   .lnk { color: #1f6f69; text-decoration: underline; }
-  .pfad { font-family: "Consolas","Courier New",monospace; font-size: 8.5pt; background:#f1f2f4; padding:1px 5px; border-radius:4px; word-break: break-all; }
-  .ende { text-align:center; color:#8590a2; font-size:9pt; margin-top:26px; }
+  .pfad { font-family: "Consolas","Courier New",monospace; font-size: 8.5pt; background:#eef4f3; padding:1px 5px; border-radius:4px; word-break: break-all; }
+  .ende { text-align:center; color:#5d717d; font-size:9pt; margin-top:26px; }
 </style>
 </head>
 <body>
 
 <!-- ================= DECKBLATT ================= -->
 <section class="cover">
-  <div class="marke">Benutzerhandbuch</div>
-  <!-- kein <h1>: so stehen die Kapitel in der PDF-Lesezeichenleiste ganz oben -->
-  <div class="titel">Antrag 3000</div>
+  <!-- Logo wie in der App (Bildmarke + Wortmarke). Kein <h1>: so stehen die
+       Kapitel in der PDF-Lesezeichenleiste ganz oben. -->
+  <svg class="logo" viewBox="0 0 470 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Antrag 3000">
+    <svg x="6" y="10" width="100" height="100" viewBox="19.75 9.5 89.5 89.5">
+      <g fill="#14b7a8">
+        <rect x="30" y="88" width="62" height="7" rx="3" transform="rotate(0.5 61 91.5)"></rect>
+        <rect x="27" y="78.5" width="66" height="7" rx="3" transform="rotate(-1.5 60 82)" opacity="0.9"></rect>
+        <rect x="33" y="69" width="70" height="7" rx="3" transform="rotate(1 68 72.5)"></rect>
+        <rect x="31" y="59.5" width="58" height="7" rx="3" transform="rotate(2 60 63)" opacity="0.92"></rect>
+        <rect x="26" y="50" width="66" height="7" rx="3" transform="rotate(-1 59 53.5)"></rect>
+        <rect x="34" y="40.5" width="68" height="7" rx="3" transform="rotate(1.5 68 44)" opacity="0.9"></rect>
+        <rect x="30" y="31" width="56" height="7" rx="3" transform="rotate(-2.5 58 34.5)"></rect>
+        <rect x="29" y="22" width="62" height="7" rx="3" transform="rotate(1.5 60 25.5)" opacity="0.94"></rect>
+        <rect x="35" y="13.5" width="52" height="7" rx="3" transform="rotate(4 61 17)"></rect>
+      </g>
+    </svg>
+    <text x="122" y="82" font-family="'DM Serif Display', Georgia, 'Times New Roman', serif" font-size="60" fill="#123a5e">Antrag <tspan fill="#14b7a8">3000</tspan></text>
+  </svg>
+  <div class="titel">Benutzerhandbuch</div>
   <div class="sub">Fördermittel-Anträge für Kunst &amp; Kultur – sicher auf deinem Gerät</div>
-  <div class="balken"></div>
   <div class="meta">
     Version 0.6.0 &nbsp;·&nbsp; Stand November 2026 &nbsp;·&nbsp; Windows-Desktop-App
   </div>
@@ -291,7 +290,7 @@
     <li><a href="#kap-26"><span class="nr">26</span><span class="t">Anmelden &amp; Schlüssel im Überblick</span><span class="pg" data-ch="26">58</span></a></li>
     <li><a href="#kap-27"><span class="nr">27</span><span class="t">Selbst prüfen: Was verlässt das Gerät?</span><span class="pg" data-ch="27">59</span></a></li>
     <li class="teil">Anhang</li>
-    <li><a href="#kap-28"><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">61</span></a></li>
+    <li><a href="#kap-28"><span class="nr">28</span><span class="t">Glossar (Fachbegriffe erklärt)</span><span class="pg" data-ch="28">60</span></a></li>
   </ol>
 </section>
 
@@ -328,7 +327,7 @@
     Wie du vorher die <strong>Echtheit prüfst</strong>, steht in <a class="kv" href="#kap-24">Kap. 24</a>.</li>
   </ol>
 
-  <div class="merke">Nach der Installation liegt <strong>dieses Handbuch</strong> als
+  <div class="notiz">Nach der Installation liegt <strong>dieses Handbuch</strong> als
   PDF unter <code>Dokumente\Antrag 3000\</code> und öffnet sich einmalig automatisch.
   Danach öffnest du es jederzeit in der App: unten in der Seitenleiste mit <strong>Handbuch</strong>.
   Künftige Aktualisierungen kommen bequem über die App selbst (<a class="kv" href="#kap-22">Kap. 22</a>) – du musst
@@ -360,7 +359,7 @@
     <div class="stp"><span class="num">5</span><div><b>Einreichen</b> – das fertige Antrags-PDF erzeugen und per Mail versenden.</div></div>
   </div>
 
-  <div class="merke">Dieses Handbuch beschreibt jeden Bereich der Reihe nach.
+  <div class="notiz">Dieses Handbuch beschreibt jeden Bereich der Reihe nach.
   Die Abbildungen zeigen den Aufbau der Oberfläche – auf deinem Bildschirm
   sieht es genauso aus.</div>
 </section>
@@ -376,19 +375,19 @@
   <figure>
     <div class="screen">
       <div class="karten drei">
-        <div class="karte" style="border-top:4px solid #22a06b">
+        <div class="karte" style="border:1px solid #9fdcc0">
           <div style="font-weight:700;margin-bottom:5px">🔒 Sensibel – nur im Tresor</div>
           <div class="geber">Name, Adresse, IBAN, Steuerangaben, Projekt&shy;beschreibungen,
           Budget, Kostenplan, Notizen, Beleg-Angaben, Links zu Arbeitsdokumenten.</div>
           <div style="margin-top:8px"><span class="badge b-gruen"><span class="dot"></span>verschlüsselt, verlässt das Gerät nie</span></div>
         </div>
-        <div class="karte" style="border-top:4px solid #e2a400">
+        <div class="karte" style="border:1px solid #f0c36d">
           <div style="font-weight:700;margin-bottom:5px">📋 Arbeitsstand – im Tresor</div>
           <div class="geber">Projektname, gemerkte Förderungen, Antrag-Status, Fristen,
           Förderer-Kontakt (ohne Notiz), Dokument-Checklisten, eigene Förderungen (ohne Beschreibung).</div>
           <div style="margin-top:8px"><span class="badge b-gelb"><span class="dot"></span>bleibt bei dir · nur im Team geteilt (Teil B)</span></div>
         </div>
-        <div class="karte" style="border-top:4px solid #4f6df5">
+        <div class="karte" style="border:1px solid #9fd8d1">
           <div style="font-weight:700;margin-bottom:5px">🌐 Unkritisch</div>
           <div class="geber">Die Förder-Datenbank mit öffentlichen Programm-Infos
           (Name, Geber, Voraussetzungen, Fristen).</div>
@@ -406,7 +405,7 @@
   im Team arbeitet, teilt den <strong>Arbeitsstand</strong> mit seinem Team (Teil B, <a class="kv" href="#kap-25">Kap. 25</a>) –
   die sensiblen Daten nie.</p>
 
-  <div class="merke"><strong>Wann Inhalte dein Gerät doch verlassen – immer nur durch dich:</strong>
+  <div class="notiz"><strong>Wann Inhalte dein Gerät doch verlassen – immer nur durch dich:</strong>
   wenn du ein Antrags-PDF per Mail versendest (<a class="kv" href="#kap-14">Kap. 14</a>), eine Meldung per Mail abschickst
   (<a class="kv" href="#kap-21">Kap. 21</a>), Formular-Texte nach CryptPad bringst (<a class="kv" href="#kap-16">Kap. 16</a>) oder erzeugte Dateien in einem
   Cloud-Ordner liegen (<a class="kv" href="#kap-19">Kap. 19</a>).
@@ -434,11 +433,11 @@
     <div class="screen" style="display:flex;justify-content:center">
       <div class="karte" style="max-width:420px;width:100%">
         <div style="font-weight:700;margin-bottom:8px">Wann soll die App nachsehen?</div>
-        <div style="border:2px solid #4f6df5;background:#eef1ff;border-radius:7px;padding:7px 10px">
+        <div style="border:2px solid #0b8175;background:#e4f5f2;border-radius:7px;padding:7px 10px">
           <b>◉ Automatisch beim Start</b> (empfohlen)
           <div class="geber" style="font-size:8.5pt">Du bekommst Sicherheits-Updates und neue Förderungen sofort.</div>
         </div>
-        <div style="border:1px solid #dfe1e6;border-radius:7px;padding:7px 10px;margin-top:6px">
+        <div style="border:1px solid #d9e4e2;border-radius:7px;padding:7px 10px;margin-top:6px">
           <b>○ Nur auf Knopfdruck</b>
           <div class="geber" style="font-size:8.5pt">Die App verbindet sich nur, wenn du „Update suchen“ oder „Förder-Datenbank aktualisieren“ drückst. Schau dann ab und zu selbst nach Updates.</div>
         </div>
@@ -465,12 +464,12 @@
       <div class="karte" style="max-width:460px;width:100%">
         <div style="font-weight:700">Verbindungsprotokoll</div>
         <div class="geber" style="font-size:8.5pt;margin:2px 0 8px">Alle Verbindungen der App ins Internet seit dem Start um <b>09:14:02</b>.</div>
-        <div style="font-size:8pt;font-weight:600;color:#5e6c84;margin-bottom:3px">2 Verbindungen, neueste oben</div>
-        <div style="border-top:1px solid #f1f2f4;padding:6px 0">
+        <div style="font-size:8pt;font-weight:600;color:#586c78;margin-bottom:3px">2 Verbindungen, neueste oben</div>
+        <div style="border-top:1px solid #eef4f3;padding:6px 0">
           <div style="display:flex;gap:10px"><span class="geber">09:14:05</span><b>Nach App-Update gesehen</b><span style="margin-left:auto;color:#216e4e;font-weight:700">✓</span></div>
           <div class="geber" style="font-size:8pt">Server: sync.antrag3000.de · Mitgeschickt: nichts · automatisch</div>
         </div>
-        <div style="border-top:1px solid #f1f2f4;padding:6px 0">
+        <div style="border-top:1px solid #eef4f3;padding:6px 0">
           <div style="display:flex;gap:10px"><span class="geber">09:14:03</span><b>Förder-Datenbank geholt</b><span style="margin-left:auto;color:#216e4e;font-weight:700">✓</span></div>
           <div class="geber" style="font-size:8pt">Server: sync.antrag3000.de · Mitgeschickt: nichts · automatisch</div>
         </div>
@@ -504,7 +503,7 @@
         <div style="margin-top:14px;background:#fff7d6;color:#533f04;border-radius:7px;padding:9px 11px;font-size:8.5pt">
           Wichtig: Dieses Passwort kann <b>nicht wiederhergestellt</b> werden.
         </div>
-        <div style="text-align:center;margin-top:10px;font-size:8.5pt;color:#5e6c84">Ich habe eine Sicherung<br>(z. B. vom alten Computer) …</div>
+        <div style="text-align:center;margin-top:10px;font-size:8.5pt;color:#586c78">Ich habe eine Sicherung<br>(z. B. vom alten Computer) …</div>
       </div>
     </div>
     <figcaption><b>Abb. 3.1</b> – Tresor anlegen beim ersten Start.</figcaption>
@@ -515,20 +514,20 @@
   die Daten endgültig verloren – das ist absichtlich so, damit niemand außer
   dir an deine Daten kommt. Schreib es dir an einem sicheren Ort auf.</div>
 
-  <div class="merke"><strong>Tipp für ein starkes Passwort.</strong> Acht Zeichen
+  <div class="notiz"><strong>Tipp für ein starkes Passwort.</strong> Acht Zeichen
   sind das technische Minimum – besser ist eine <strong>Passphrase</strong> aus vier
   bis fünf zufälligen Wörtern (z. B. <em>Tisch-Wolke-Gitarre-Anker-7</em>). Sie ist
   lang, gut zu merken und deutlich schwerer zu knacken. Ein Passwort-Manager hilft
   beim sicheren Aufbewahren. Dieses Passwort schützt all deine Finanz- und
   Steuerdaten – es lohnt sich, hier sorgfältig zu sein.</div>
 
-  <div class="merke"><strong>Direkt nach dem Anlegen fragt die App einmal nach dem
+  <div class="notiz"><strong>Direkt nach dem Anlegen fragt die App einmal nach dem
   Internet.</strong> Du wählst, ob sie beim Start automatisch nachsehen darf oder nur auf
   Knopfdruck (<a class="kv" href="#kap-2">Kap. 2</a>). Bei „Automatisch“ lädt sie gleich die aktuelle Förder-Datenbank – du musst
   nichts einrichten und keine Adresse eintippen. Bei „Nur auf Knopfdruck“ oder ohne Internet
   arbeitest du mit der mitgelieferten Fassung offline weiter.</div>
 
-  <div class="tipp"><strong>Neuer Computer?</strong> Hast du Antrag 3000 schon auf einem anderen
+  <div class="notiz"><strong>Neuer Computer?</strong> Hast du Antrag 3000 schon auf einem anderen
   Computer benutzt, lege hier <strong>kein neues Passwort</strong> fest. Klick stattdessen auf
   <em>„Ich habe eine Sicherung“</em> (<a class="kv" href="#kap-20">Kap. 20</a>).</div>
 </section>
@@ -559,7 +558,7 @@
     <li><strong>Wieder abschalten:</strong> Auf dem Entsperr-Bildschirm
     <em>„Gerät vergessen (künftig wieder Passwort verlangen)“</em> klicken.</li>
   </ul>
-  <div class="tipp"><strong>Dein Passwort bleibt wichtig.</strong> Es ist weiterhin
+  <div class="notiz"><strong>Dein Passwort bleibt wichtig.</strong> Es ist weiterhin
   der eigentliche Schlüssel und der Rückfall – z. B. auf einem neuen Gerät oder nach
   „Gerät vergessen“.</div>
 
@@ -567,7 +566,7 @@
   <p>Oben rechts kannst du jederzeit auf <strong>Sperren</strong> klicken – dann
   sind die Daten wieder verschlüsselt und niemand sieht sie ohne Passwort.
   Praktisch, wenn du den Platz kurz verlässt.</p>
-  <div class="tipp"><strong>Automatisches Sperren.</strong> Wenn du die App
+  <div class="notiz"><strong>Automatisches Sperren.</strong> Wenn du die App
   <strong>30&nbsp;Minuten</strong> nicht bedienst, sperrt sie sich von selbst –
   damit ein unbeaufsichtigtes Gerät nicht offen stehen bleibt. Zum Weiterarbeiten
   einfach wieder entsperren. (Sobald gesperrt wird, wird der Schlüssel aus dem
@@ -585,7 +584,7 @@
         <div style="font-size:11pt;font-weight:700;margin-bottom:4px">Tresor-Passwort ändern</div>
         <div class="label">Aktuelles Passwort</div>
         <div class="feld">••••••••••</div>
-        <div style="color:#3d5bf0;font-size:8.5pt;margin-top:4px;text-decoration:underline">Ich kenne mein aktuelles Passwort nicht mehr</div>
+        <div style="color:#0b7568;font-size:8.5pt;margin-top:4px;text-decoration:underline">Ich kenne mein aktuelles Passwort nicht mehr</div>
         <div class="label">Neues Passwort (mindestens 8 Zeichen)</div>
         <div class="feld">••••••••••••</div>
         <div class="label">Neues Passwort wiederholen</div>
@@ -596,7 +595,7 @@
     <figcaption><b>Abb. 4.1</b> – Passwort ändern. Der unterstrichene Link erscheint nur, wenn du die App über „Auf diesem Gerät merken“ geöffnet hast.</figcaption>
   </figure>
 
-  <div class="warn"><strong>Ältere Sicherungen behalten das alte Passwort.</strong> Eine
+  <div class="notiz"><strong>Ältere Sicherungen behalten das alte Passwort.</strong> Eine
   Sicherung lässt sich immer nur mit dem Passwort öffnen, das galt, als du sie erstellt hast.
   Mach deshalb gleich nach dem Ändern eine neue Sicherung (<a class="kv" href="#kap-20">Kap. 20</a>).</div>
 
@@ -621,7 +620,7 @@
   Gerät. Hast du nur das Passwort einer einzelnen, gesperrten Organisation vergessen, setz
   nur diese neu auf (<a class="kv" href="#kap-6">Kap. 6</a>).</p>
 
-  <div class="tipp"><strong>Dein alter Tresor wird nicht gelöscht</strong>,
+  <div class="notiz"><strong>Dein alter Tresor wird nicht gelöscht</strong>,
   sondern mit Datum beiseitegelegt – falls dir das alte Passwort doch wieder
   einfällt. Wiederherstellen lässt er sich aber nur mit dem alten Passwort.</div>
 </section>
@@ -638,7 +637,7 @@
         <div class="grp">
           <span class="logo">Antrag 3000</span>
           <span class="pill">Ich privat&nbsp;▾</span>
-          <span style="color:#8590a2">›</span>
+          <span style="color:#5d717d">›</span>
           <span class="pill sel">Klangraum Festival</span>
         </div>
         <div class="grp"><span class="leise">● Online</span><span class="pill">Sperren</span></div>
@@ -675,14 +674,14 @@
   </ul>
 
   <figure>
-    <div class="tree" style="white-space:pre;line-height:1.55"><b>📚 KLANGRAUM FESTIVAL</b>   <span style="color:#8590a2">← Klick: Gruppen-Übersicht</span>
+    <div class="tree" style="white-space:pre;line-height:1.55"><b>📚 KLANGRAUM FESTIVAL</b>   <span style="color:#5d717d">← Klick: Gruppen-Übersicht</span>
    Klangraum 2026
- ▾ <b>Klangraum 2027</b>   <span style="color:#8590a2">← Ausgabe (ein Projekt)</span>
-      Konzert März  <span style="color:#8590a2">Teil</span>   <span style="color:#8590a2">← Klick: nur diesen Teil sehen</span>
-      Konzert Juni  <span style="color:#8590a2">Teil</span>
+ ▾ <b>Klangraum 2027</b>   <span style="color:#5d717d">← Ausgabe (ein Projekt)</span>
+      Konzert März  <span style="color:#5d717d">Teil</span>   <span style="color:#5d717d">← Klick: nur diesen Teil sehen</span>
+      Konzert Juni  <span style="color:#5d717d">Teil</span>
       + Teil
    + nächste Ausgabe
- Workshop Herbst   <span style="color:#8590a2">← Projekt ohne Gruppe</span>
+ Workshop Herbst   <span style="color:#5d717d">← Projekt ohne Gruppe</span>
  + Neues Projekt</div>
     <figcaption><b>Abb. 5.2</b> – Das Projekt-Menü als Baum: Projektgruppe › Ausgabe › Teil.
     Jede Ebene lässt sich anklicken.</figcaption>
@@ -705,7 +704,7 @@
   im Bearbeiten-Dialog (✏️) unter <strong>Projektgruppe</strong> ein. Am Gruppenkopf
   im Menü kannst du die Gruppe umbenennen (✏️) oder auflösen (✕) – die Projekte
   bleiben dann erhalten, nur ohne Gruppe.</p>
-  <div class="tipp">Unter „Anträge“ einer neuen Ausgabe steht bei jeder Förderung, wie
+  <div class="notiz">Unter „Anträge“ einer neuen Ausgabe steht bei jeder Förderung, wie
   es beim letzten Mal lief – z.&nbsp;B. <em>„↩ Klangraum 2026: Zusage erhalten“</em>.</div>
 
   <h3>Teile eines Projekts</h3>
@@ -739,7 +738,7 @@
     <tr><td>Belege, Kostenstellen</td><td>nur Belege und Kostenstellen dieses Teils</td></tr>
     <tr><td>alle anderen</td><td>weiter die ganze Ausgabe – ein gestricheltes Band sagt das</td></tr>
   </table>
-  <div class="merke">Die Auswahl ist <strong>nur ein Blickwinkel</strong>. Gespeichert wird
+  <div class="notiz">Die Auswahl ist <strong>nur ein Blickwinkel</strong>. Gespeichert wird
   immer in der Ausgabe, und die Auswahl selbst wird nicht gespeichert. Der Knopf
   <strong>„Ganze Ausgabe zeigen“</strong> im Band (oder ein Klick auf den Projektnamen
   im Menü) führt zurück zur ganzen Ausgabe.</div>
@@ -770,7 +769,7 @@
   du es wieder bearbeiten, holst du es mit <strong>„Aus dem Archiv holen“</strong>
   (↩︎ bzw. der Knopf im Banner) zurück in die Hauptliste.</p>
 
-  <div class="merke">Die <strong>Stammdaten</strong> (dein Name, Adresse, Bank …)
+  <div class="notiz">Die <strong>Stammdaten</strong> (dein Name, Adresse, Bank …)
   gelten für alle Projekte einer Organisation (<a class="kv" href="#kap-6">Kap. 6</a>) – die musst du nur einmal eingeben. Anträge,
   Status, Projekttext, Kostenplan und Fristen gehören dagegen je zum Projekt.</div>
   <p>Ist noch kein Projekt vorhanden, fordert die App dich auf, eines zu erstellen.</p>
@@ -789,17 +788,17 @@
         <div class="grp">
           <span class="logo">Antrag 3000</span>
           <span class="pill sel">Ich privat</span>
-          <span style="color:#8590a2">›</span>
+          <span style="color:#5d717d">›</span>
           <span class="pill">Klangraum Festival&nbsp;▾</span>
         </div>
         <div class="grp"><span class="leise">● Online</span><span class="pill">Sperren</span></div>
       </div>
       <div class="karte" style="max-width:290px;margin-top:6px;padding:10px 12px;font-size:9pt;line-height:1.9">
-        <div style="font-size:7.5pt;font-weight:700;color:#5e6c84;letter-spacing:.06em">ORGANISATIONEN</div>
+        <div style="font-size:7.5pt;font-weight:700;color:#586c78;letter-spacing:.06em">ORGANISATIONEN</div>
         <div style="background:#d6f0ee;border-radius:6px;padding:0 8px;font-weight:600">Ich privat <span style="float:right">✏️</span></div>
         <div style="padding:0 8px">Kulturverein Blau <span style="float:right">✏️ 🗑</span></div>
-        <div style="padding:0 8px;color:#5e6c84">🔒 Theater Kollektiv Nord</div>
-        <div style="border-top:1px solid #f1f2f4;margin:4px 0"></div>
+        <div style="padding:0 8px;color:#586c78">🔒 Theater Kollektiv Nord</div>
+        <div style="border-top:1px solid #eef4f3;margin:4px 0"></div>
         <div style="padding:0 8px;color:#1f7a74">+ Neue Organisation</div>
         <div style="padding:0 8px;color:#1f7a74">+ Organisation aus Datei hinzufügen …</div>
         <div style="padding:0 8px;color:#1f7a74">↗ „Ich privat“ weitergeben …</div>
@@ -856,8 +855,8 @@
   <p>Jede Organisation hat einen eigenen Ordner, darin liegen ihre Projektordner:</p>
   <div class="tree">
 📁 Dokumente\<b>Antrag 3000</b>\<br>
-&nbsp;&nbsp;├─ 📁 <b>Ich privat</b>\ &nbsp;<span style="color:#8590a2">(Organisation)</span><br>
-&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;└─ 📁 Klangraum Festival\ &nbsp;<span style="color:#8590a2">(Projekt)</span><br>
+&nbsp;&nbsp;├─ 📁 <b>Ich privat</b>\ &nbsp;<span style="color:#5d717d">(Organisation)</span><br>
+&nbsp;&nbsp;│&nbsp;&nbsp;&nbsp;└─ 📁 Klangraum Festival\ &nbsp;<span style="color:#5d717d">(Projekt)</span><br>
 &nbsp;&nbsp;└─ 📁 <b>Kulturverein Blau</b>\<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└─ 📁 Sommerfest im Park\
   </div>
@@ -895,7 +894,7 @@
     <td>dein Passwort, die Team-Verbindung, die Einstellungen dieses Geräts, deine anderen
     Organisationen</td></tr>
   </table>
-  <div class="warn"><strong>Die Datei enthält sensible Angaben</strong> wie IBAN und
+  <div class="notiz"><strong>Die Datei enthält sensible Angaben</strong> wie IBAN und
   Kostenpläne. Sie ist verschlüsselt und ohne Weitergabe-Passwort nicht lesbar. Schick
   Passwort und Datei trotzdem nie zusammen, und lösch die Datei, wenn die andere Person sie
   übernommen hat. Die Organisation bleibt bei dir bestehen; entferne sie selbst, wenn du sie
@@ -912,7 +911,7 @@
   <p>Die Organisation kommt <strong>neu dazu</strong>; deine bisherigen bleiben unverändert.
   Ihre Dateien landen in einem eigenen, neuen Ordner. Ein Team bringt sie nicht mit: Lass dich
   bei Bedarf in das Team einladen (<a class="kv" href="#kap-25">Kap. 25</a>).</p>
-  <div class="tipp"><strong>Antrag 3000 ganz neu installiert?</strong> Richte die App zuerst
+  <div class="notiz"><strong>Antrag 3000 ganz neu installiert?</strong> Richte die App zuerst
   ein (Passwort festlegen, <a class="kv" href="#kap-3">Kap. 3</a>). Danach fügst du die Datei über das Organisations-Menü
   hinzu. Nicht verwechseln: Eine <strong>Sicherung</strong> (<code>.a3ksicherung</code>) spielst
   du über <strong>Sicherung</strong> (unten in der Seitenleiste) ein, eine <strong>weitergegebene Organisation</strong>
@@ -924,7 +923,7 @@
   Stammdaten, Projekte, Anträge und Abrechnung. Die verschlüsselte Tresor-Datei wird
   beiseitegelegt, nicht sofort gelöscht – zurückholen lässt sie sich aber nur mit Hilfe. Ihr
   Ordner mit den Dateien bleibt stehen.</p>
-  <div class="merke"><strong>Vorher sichern.</strong> Wechsle vor dem Entfernen zu dieser
+  <div class="notiz"><strong>Vorher sichern.</strong> Wechsle vor dem Entfernen zu dieser
   Organisation und mach eine Sicherung (<a class="kv" href="#kap-20">Kap. 20</a>). Dort wählst du auch, ob die Sicherung nur
   die aktive oder alle Organisationen enthalten soll.</div>
 </section>
@@ -941,7 +940,7 @@
         <div class="grp">
           <span class="logo">Antrag 3000</span>
           <span class="pill">Ich privat&nbsp;▾</span>
-          <span style="color:#8590a2">›</span>
+          <span style="color:#5d717d">›</span>
           <span class="pill">Klangraum Festival&nbsp;▾</span>
         </div>
         <div class="grp"><span class="leise">● Online</span><span class="pill">Sperren</span></div>
@@ -962,13 +961,13 @@
           <div class="it">Geldquellen</div>
           <div class="it">Zuteilung</div>
           <div class="it">Sachbericht</div>
-          <div style="border-top:1px solid #e4e7ec;margin:8px 4px"></div>
+          <div style="border-top:1px solid #dee8e6;margin:8px 4px"></div>
           <div class="it">Stammdaten &amp; Team</div>
           <div class="sich"><b>Sicherung</b><br><span style="font-size:7.5pt">zuletzt vor 42 Tagen</span></div>
           <div class="it">Handbuch</div>
-          <div style="font-size:7.5pt;color:#8590a2;margin:6px 7px 0">Version 0.6.0 · <u>Update suchen</u></div>
+          <div style="font-size:7.5pt;color:#5d717d;margin:6px 7px 0">Version 0.6.0 · <u>Update suchen</u></div>
         </div>
-        <div class="inhalt karte" style="font-size:8.5pt;color:#8590a2">Hier erscheint der gewählte Bereich.</div>
+        <div class="inhalt karte" style="font-size:8.5pt;color:#5d717d">Hier erscheint der gewählte Bereich.</div>
       </div>
     </div>
     <figcaption><b>Abb. 7.1</b> – Kopfleiste und Seitenleiste. Der aktive Bereich ist farbig hinterlegt.
@@ -995,11 +994,11 @@
   </ul>
   <p>In der <strong>Kopfleiste</strong> wählst du links Organisation (<a class="kv" href="#kap-6">Kap. 6</a>) und Projekt
   (<a class="kv" href="#kap-5">Kap. 5</a>). Rechts stehen der Verbindungspunkt (<a class="kv" href="#kap-2">Kap. 2</a>) und <strong>Sperren</strong> (<a class="kv" href="#kap-4">Kap. 4</a>).</p>
-  <div class="merke"><strong>Sicherungs-Erinnerung:</strong> Unter „Sicherung“ steht immer,
+  <div class="notiz"><strong>Sicherungs-Erinnerung:</strong> Unter „Sicherung“ steht immer,
   wann du zuletzt gesichert hast. Ist das <strong>30 Tage oder länger</strong> her (oder hast
   du noch nie gesichert), wird der Eintrag gelb, und die Übersicht zeigt einen Hinweis mit dem
   Knopf <strong>„Jetzt sichern“</strong>.</div>
-  <div class="tipp">Aus älteren Versionen bekannt: Die frühere <em>„Merkliste“</em> heißt
+  <div class="notiz">Aus älteren Versionen bekannt: Die frühere <em>„Merkliste“</em> heißt
   jetzt <strong>„Anträge“</strong>, und der Umschalter „Antrag | Abrechnung“ ist weggefallen.</div>
 </section>
 
@@ -1045,7 +1044,7 @@
   <p>Hat der Förderer selbst eine Ansprechperson für das Programm angegeben, steht
   sie in den Details als <strong>„Kontakt laut Förderer“</strong> – mit Name,
   Telefon und E-Mail. Ein Klick auf die E-Mail öffnet dein Mailprogramm.</p>
-  <div class="merke">Der <strong>Stern</strong> ist überall gleich: ☆ = nicht
+  <div class="notiz">Der <strong>Stern</strong> ist überall gleich: ☆ = nicht
   gemerkt, ★ = gemerkt (steht unter „Anträge“).</div>
 </section>
 
@@ -1064,7 +1063,7 @@
     <div class="screen">
       <div class="karte" style="margin-bottom:10px">
         <div style="font-weight:700;margin-bottom:6px">Ergebnis</div>
-        <div style="display:flex;align-items:center;gap:10px;font-size:9pt;border-bottom:1px solid #f1f2f4;padding:6px 0">
+        <div style="display:flex;align-items:center;gap:10px;font-size:9pt;border-bottom:1px solid #eef4f3;padding:6px 0">
           <span class="badge b-gruen"><span class="dot"></span>92&nbsp;%</span>
           <span style="font-weight:600">Förderung Neue Musik</span>
           <span class="geber">· Musikfonds e. V.</span>
@@ -1075,7 +1074,7 @@
           <span class="geber">· Pro Helvetia</span>
         </div>
       </div>
-      <div class="karte" style="border-left:4px solid #ca3521">
+      <div class="karte" style="border:1px solid #f4b1a8">
         <div style="font-weight:700;color:#ae2e24;margin-bottom:3px">Weitere Vorschläge</div>
         <div style="font-size:9pt">Erfüllen ein „hartes“ Kriterium nicht –
         z. B. <span style="color:#ae2e24">Wohnsitz nicht im geforderten Land</span> – mit Begründung.</div>
@@ -1090,7 +1089,7 @@
   beeinflussen nur die Rangfolge. Mit „Fragebogen ändern“ passt du die Antworten an;
   sie liegen verschlüsselt im Tresor.</p>
 
-  <div class="merke">Die <strong>Prozentzahl</strong> drückt aus, wie gut eine
+  <div class="notiz">Die <strong>Prozentzahl</strong> drückt aus, wie gut eine
   Förderung zu deinen Antworten <strong>passt</strong> – sie ist <strong>keine</strong>
   Vorhersage deiner Bewilligungschance.</div>
 </section>
@@ -1120,9 +1119,9 @@
             <div><span class="chip">Musik</span> <span class="chip">Interdisziplinär</span></div>
             <div class="frist rot">Frist: 30.06.2026</div>
           </div>
-          <div style="font-size:8pt;color:#44546f;margin-top:6px">👤 Frau Dr. Berg</div>
-          <div style="margin-top:8px;border-top:1px solid #f1f2f4;padding-top:7px">
-            <div style="font-size:7.5pt;font-weight:700;color:#8590a2;letter-spacing:.03em">BENÖTIGTE DOKUMENTE:</div>
+          <div style="font-size:8pt;color:#35536b;margin-top:6px">👤 Frau Dr. Berg</div>
+          <div style="margin-top:8px;border-top:1px solid #eef4f3;padding-top:7px">
+            <div style="font-size:7.5pt;font-weight:700;color:#5d717d;letter-spacing:.03em">BENÖTIGTE DOKUMENTE:</div>
             <div style="font-size:8.5pt;margin-top:4px"><span class="dot9" style="background:#22a06b"></span> Lebenslauf <span class="geber">– abgeschlossen</span></div>
             <div style="font-size:8.5pt;margin-top:2px"><span class="dot9" style="background:#e2a400"></span> Projektbeschreibung <span class="geber">– in Bearbeitung</span></div>
           </div>
@@ -1161,7 +1160,7 @@
 
   <figure>
     <div class="screen">
-      <div style="font-size:8pt;color:#5e6c84;margin-bottom:4px">← Alle Anträge</div>
+      <div style="font-size:8pt;color:#586c78;margin-bottom:4px">← Alle Anträge</div>
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">
         <div><span class="land l-DE">DE</span>
           <div style="font-weight:700;font-size:11pt;margin-top:3px">Förderung Neue Musik</div>
@@ -1210,7 +1209,7 @@
   Status über den Knopf <strong>„Status ändern ▾“</strong>. Er bietet alle Stufen an, auch
   <strong>„anderer Status (frei beschriften)“</strong> – dann erscheint statt des Wegs ein
   Textfeld für deinen eigenen Status.</p>
-  <div class="merke">Es wird immer nur der aktuelle Stand gespeichert – keine
+  <div class="notiz">Es wird immer nur der aktuelle Stand gespeichert – keine
   Verlaufshistorie. Die Leiste ist nur eine Anzeige dieses einen Status.</div>
 
   <h3>Was fehlt noch?</h3>
@@ -1219,7 +1218,7 @@
   ein fehlender oder nicht ausgeglichener Kostenplan. Ein Klick auf den Link daneben führt an
   die Stelle, wo du es erledigst. Ist nichts mehr offen, steht dort grün
   <strong>„Alles beisammen“</strong> mit einem Link zum Einreichen.</p>
-  <div class="tipp">Die Karte rechnet nichts Eigenes aus. Sie liest dieselben Angaben wie
+  <div class="notiz">Die Karte rechnet nichts Eigenes aus. Sie liest dieselben Angaben wie
   <em>Als Nächstes</em> auf der Übersicht – beide sagen also immer dasselbe.</div>
 
   <h3>Geld</h3>
@@ -1283,7 +1282,7 @@
   verschwindet nur aus deinen Anträgen; merkst du sie später wieder, sind Unterlagen-Liste,
   Fristen und Kontakt noch da. Eine <strong>selbst eingetragene</strong> Förderung wird dabei
   ganz gelöscht.</p>
-  <div class="warn">Schließen sich zwei gemerkte Förderungen gegenseitig aus, steht oben auf der
+  <div class="notiz">Schließen sich zwei gemerkte Förderungen gegenseitig aus, steht oben auf der
   Seite ein roter Hinweis <em>„Unverträglich mit …“</em> – für die Antragstellung musst du dich
   dann für eine entscheiden.</div>
 
@@ -1315,10 +1314,10 @@
     <div class="screen">
       <div class="karte">
         <div style="font-weight:700;margin-bottom:8px">Unterlagen</div>
-        <div style="display:flex;gap:9px;align-items:flex-start;border-bottom:1px solid #f1f2f4;padding-bottom:9px">
+        <div style="display:flex;gap:9px;align-items:flex-start;border-bottom:1px solid #eef4f3;padding-bottom:9px">
           <span class="dot9" style="background:#22a06b;margin-top:3px"></span>
           <div style="flex:1">
-            <div style="text-decoration:line-through;color:#5e6c84">Lebenslauf</div>
+            <div style="text-decoration:line-through;color:#586c78">Lebenslauf</div>
             <div style="margin-top:5px"><span class="feld" style="padding:4px 8px">abgeschlossen ▾</span></div>
             <div style="margin-top:7px"><span class="badge b-gruen" style="font-size:8pt">📎 Lebenslauf_Antrag_Klangraum Festival.pdf</span>
               <span class="btn sec" style="padding:3px 9px;font-size:8pt">ersetzen</span>
@@ -1330,7 +1329,7 @@
           <div style="flex:1">
             <div>Projektbeschreibung</div>
             <div style="margin-top:5px"><span class="feld" style="padding:4px 8px">in Bearbeitung ▾</span></div>
-            <div style="margin-top:7px"><span class="btn sec" style="padding:4px 11px;font-size:8pt;color:#3d5bf0;border-color:#c7d0f8">⬆ Datei hochladen</span></div>
+            <div style="margin-top:7px"><span class="btn sec" style="padding:4px 11px;font-size:8pt;color:#0b7568;border-color:#9fd8d1">⬆ Datei hochladen</span></div>
           </div>
         </div>
       </div>
@@ -1343,7 +1342,7 @@
     <li><strong>⬆ Datei hochladen</strong>: wähle die Datei (<strong>nur PDF, JPG oder PNG</strong>, höchstens <strong>30 MB</strong>). Sie wird umbenannt zu <span class="pfad">[Dokumentart]_Antrag_[Projekt]</span> und nach <span class="pfad">…/[Förderer]/Dateien/</span> kopiert.</li>
     <li><strong>ersetzen</strong>: eine neue Datei laden (überschreibt die alte). <strong>✕</strong>: nur die Verknüpfung lösen (die Datei bleibt im Ordner).</li>
   </ul>
-  <div class="tipp">Diese hochgeladenen Dokumente landen später automatisch im
+  <div class="notiz">Diese hochgeladenen Dokumente landen später automatisch im
   Antrags-PDF (<a class="kv" href="#kap-13">Kapitel 13</a>).</div>
 </section>
 
@@ -1367,7 +1366,7 @@
     <div class="screen" style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center">
       <div style="text-align:center">
         <div class="btn dis" style="display:block;padding:10px 16px">📄 Antrags-PDF erstellen</div>
-        <div style="font-size:8pt;color:#8590a2;margin-top:5px;max-width:150px">ausgegraut – Hinweis nennt den Grund</div>
+        <div style="font-size:8pt;color:#5d717d;margin-top:5px;max-width:150px">ausgegraut – Hinweis nennt den Grund</div>
       </div>
       <div style="text-align:center">
         <div class="btn grn" style="display:block;padding:10px 16px">📄 Antrags-PDF erstellen</div>
@@ -1381,7 +1380,7 @@
   <em>„nicht alle erforderlichen Dateien haben den Status abgeschlossen“</em>
   bzw. <em>„es wurden noch nicht alle Dateien hochgeladen“</em>.</p>
 
-  <div class="merke"><strong>Kostenplan nicht ausgeglichen?</strong> Ist der Knopf aktiv, aber
+  <div class="notiz"><strong>Kostenplan nicht ausgeglichen?</strong> Ist der Knopf aktiv, aber
   Kosten und Finanzierung passen nicht zusammen, fragt die App vor dem Erstellen nach. Sie nennt
   den Fehlbetrag (<em>„Es fehlen noch …“</em>) oder die <em>Überdeckung</em>, wenn die Finanzierung
   die Kosten übersteigt. Du wählst dann <em>„Zum Kostenplan“</em>, <em>„Trotzdem erstellen“</em>
@@ -1392,7 +1391,7 @@
     <div class="screen" style="display:flex;justify-content:center">
       <div class="karte" style="max-width:330px">
         <div style="font-weight:700;margin-bottom:6px">Antrags-PDF – Vorschau</div>
-        <div style="font-size:9pt;color:#44546f;margin-bottom:12px">Die Vorschau wurde in deinem PDF-Programm geöffnet – prüfe sie dort. Passt alles, speichere das fertige PDF.</div>
+        <div style="font-size:9pt;color:#35536b;margin-bottom:12px">Die Vorschau wurde in deinem PDF-Programm geöffnet – prüfe sie dort. Passt alles, speichere das fertige PDF.</div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <span class="btn grn">✓ Speichern</span>
           <span class="btn sec">✉ und per Mail senden</span>
@@ -1431,7 +1430,7 @@
     Dateipfad steht im Text.</li>
   </ul>
 
-  <div class="merke"><strong>Die Datei ziehst du noch selbst als Anhang</strong>
+  <div class="notiz"><strong>Die Datei ziehst du noch selbst als Anhang</strong>
   in die Mail. Das ist technisch bei jedem Mailprogramm so (auch bei Webmail
   wie Proton oder Gmail) – darum öffnet die App den Ordner mit dem PDF gleich
   mit, damit du es bequem hineinziehen kannst.</div>
@@ -1446,7 +1445,7 @@
   zeigt der Abschnitt „Einreichen“ einen blau hinterlegten Hinweis und – statt „per Mail
   senden“ – den Knopf <strong>🌐 Zum Online-Formular</strong>, der die Seite des
   Förderers im Browser öffnet.</p>
-  <div class="merke">Das <strong>Antrags-PDF</strong> erstellst du auch hier wie
+  <div class="notiz">Das <strong>Antrags-PDF</strong> erstellst du auch hier wie
   gewohnt – du brauchst die Unterlagen ja, um sie im Online-Formular
   <strong>hochzuladen</strong>. Im Vorschau-Fenster heißt der Knopf dann
   „🌐 und zum Online-Formular“: Er speichert das PDF in den Förderer-Ordner und
@@ -1544,7 +1543,7 @@
     ohne Kostenplan</strong>. Die Word-Datei ist eine Ausgabe; Änderungen
     darin fließen nicht in die App zurück.</li>
   </ul>
-  <div class="merke">Felder: Projekttitel, Kurz- und ausführliche Beschreibung,
+  <div class="notiz">Felder: Projekttitel, Kurz- und ausführliche Beschreibung,
   Ziele/Zielgruppe, Zeitraum, Durchführungsort, Beteiligte. Kosten und
   Finanzierung haben einen eigenen Bereich – den Kostenplan (<a class="kv" href="#kap-17">Kapitel 17</a>).</div>
   <p>Hat das Projekt Teile (<a class="kv" href="#kap-5">Kap. 5</a>), steht unter dem Formular der Abschnitt
@@ -1563,7 +1562,7 @@
     <div class="screen">
       <div class="karte">
         <b>Arbeitsdokumente – gemeinsam schreiben</b>
-        <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:9pt;border-top:1px solid #f1f2f4;padding-top:6px">
+        <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:9pt;border-top:1px solid #eef4f3;padding-top:6px">
           <span>📄</span><b>Projektbeschreibung (gemeinsam)</b><span class="geber">cryptpad.fr</span>
           <span style="margin-left:auto" class="btn pri">Öffnen ↗</span></div>
         <div class="geber" style="font-size:8pt;margin-left:22px">für: Förderung Neue Musik</div>
@@ -1628,8 +1627,8 @@
   <figure>
     <div class="screen">
       <div class="karte" style="padding:0;overflow:hidden">
-        <div style="background:#e9edf2;padding:5px 12px;font-size:8pt;color:#5e6c84">cryptpad.fr/pad/#/2/pad/edit/…</div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:7px 12px;border-bottom:1px solid #e4e7ec;font-size:8.5pt">
+        <div style="background:#eef4f3;padding:5px 12px;font-size:8pt;color:#586c78">cryptpad.fr/pad/#/2/pad/edit/…</div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:7px 12px;border-bottom:1px solid #dee8e6;font-size:8.5pt">
           <b>Rich Text – Di., 3. November 2026 ✎</b>
           <span>Datei</span><span>Werkzeuge</span><b style="color:#0b7568">Teilen</b><span>Zugriff</span><span>Chat</span>
         </div>
@@ -1642,7 +1641,7 @@
           <div>Eine begehbare Klanginstallation im Park.</div>
         </div>
         <div style="display:flex;justify-content:flex-end;padding:0 12px 12px">
-          <div style="max-width:270px;border:1px solid #dfe1e6;border-radius:7px;padding:8px 10px;font-size:8pt">Dieses Dokument ist nicht in deinem CryptDrive. Möchtest du es jetzt dort speichern?
+          <div style="max-width:270px;border:1px solid #d9e4e2;border-radius:7px;padding:8px 10px;font-size:8pt">Dieses Dokument ist nicht in deinem CryptDrive. Möchtest du es jetzt dort speichern?
             <div style="text-align:right;margin-top:6px"><span class="leise">NICHT SPEICHERN</span> <span class="btn pri" style="padding:3px 8px;font-size:8pt">SPEICHERN</span></div>
           </div>
         </div>
@@ -1659,7 +1658,7 @@
   <figure>
     <div class="screen" style="display:flex;justify-content:center">
       <div class="karte" style="max-width:420px;width:100%">
-        <div style="display:flex;gap:14px;border-bottom:1px solid #e4e7ec;font-size:9pt;padding-bottom:5px;margin-bottom:8px">
+        <div style="display:flex;gap:14px;border-bottom:1px solid #dee8e6;font-size:9pt;padding-bottom:5px;margin-bottom:8px">
           <span class="geber">Kontakte</span><b style="color:#0b7568">Link</b><span class="geber">Einbetten</span>
         </div>
         <div class="label" style="margin-top:0">Zugriffsrechte</div>
@@ -1682,11 +1681,11 @@
       <div class="karte" style="max-width:420px;width:100%">
 <div style="font-size:11pt;font-weight:700;margin-bottom:6px">Jetzt in CryptPad einfügen</div>
         <div style="color:#216e4e;font-weight:600;font-size:8.5pt">✓ In die Zwischenablage kopiert. CryptPad öffnet sich im Browser.</div>
-        <div style="margin-top:6px;font-size:8.5pt;color:#5e6c84">📋 Nochmal kopieren</div>
+        <div style="margin-top:6px;font-size:8.5pt;color:#586c78">📋 Nochmal kopieren</div>
         <div class="label">Titel</div>
         <div class="feld">Sammel-Formular – Klangräume</div>
         <div class="label">Link aus CryptPad</div>
-        <div class="feld" style="border-color:#4f6df5;white-space:nowrap;overflow:hidden">https://cryptpad.fr/pad/#/2/pad/edit/…</div>
+        <div class="feld" style="border-color:#0b8175;white-space:nowrap;overflow:hidden">https://cryptpad.fr/pad/#/2/pad/edit/…</div>
         <div style="text-align:right;margin-top:10px"><span class="leise">Ohne Link schließen</span> <span class="btn pri">Als Arbeitsdokument speichern</span></div>
       </div>
     </div>
@@ -1710,7 +1709,7 @@
       <div class="karte" style="max-width:420px;width:100%">
 <div style="font-size:11pt;font-weight:700;margin-bottom:6px">Aus CryptPad übernehmen</div>
         <div style="font-size:8.5pt;margin-bottom:6px">Diese Felder ändern sich:</div>
-        <div style="border-top:1px solid #f1f2f4;padding-top:6px;font-size:8.5pt"><b>Kurzbeschreibung</b>
+        <div style="border-top:1px solid #eef4f3;padding-top:6px;font-size:8.5pt"><b>Kurzbeschreibung</b>
           <div style="color:#ae2e24;text-decoration:line-through;margin-top:2px">Eine begehbare Klanginstallation im Park.</div>
           <div style="color:#216e4e;margin-top:2px">Eine begehbare Klanginstallation mit 12 Lautsprechern im Stadtpark.</div>
         </div>
@@ -1729,11 +1728,11 @@
   es hat nichts mit deinem Tresor-Passwort zu tun. So oder so gilt: Hol fertige Texte rechtzeitig
   mit „Aus CryptPad übernehmen“ in die App zurück.</div>
 
-  <div class="merke">Es gibt <strong>keinen automatischen Abgleich</strong>: Wer in CryptPad
+  <div class="notiz">Es gibt <strong>keinen automatischen Abgleich</strong>: Wer in CryptPad
   weiterschreibt, holt den Stand mit „Aus CryptPad übernehmen“ zurück. Abschnitte, deren
   Marker gelöscht wurden, werden nicht übernommen – die Vorschau sagt dir, welche.</div>
 
-  <div class="merke"><strong>Wer bekommt die Links?</strong> Nur du: Antrag 3000 speichert
+  <div class="notiz"><strong>Wer bekommt die Links?</strong> Nur du: Antrag 3000 speichert
   sie verschlüsselt auf deinem Gerät. Wer mitschreiben soll, bekommt den Link direkt von
   dir – in CryptPad über den Knopf „Teilen“. So bestimmst du selbst, wer Zugriff hat.</div>
 </section>
@@ -1776,7 +1775,7 @@
     gedeckt ist.</figcaption>
   </figure>
 
-  <div class="merke"><strong>Fehlbetrag richtig lesen.</strong> Trag bei jedem Förderer den
+  <div class="notiz"><strong>Fehlbetrag richtig lesen.</strong> Trag bei jedem Förderer den
   Betrag ein, den du dort <strong>beantragst</strong> – im Beispiel 5.000 € beim Musikfonds.
   Der Fehlbetrag zeigt dann, was danach <strong>noch fehlt</strong> (hier 2.000 €). Ein
   eingereichter Kostenplan muss in der Regel <strong>ausgeglichen</strong> sein, der
@@ -1872,13 +1871,13 @@
     gemeinsamen Kosten mit dabei sind.</li>
   </ul>
 
-  <div class="merke"><strong>Melden und Zahlen.</strong> Die Honorare eines Jahres meldest
+  <div class="notiz"><strong>Melden und Zahlen.</strong> Die Honorare eines Jahres meldest
   du der KSK bis zum <strong>31. März des Folgejahres</strong> (Honorare 2027 also bis
   31.03.2028). Daraus setzt die KSK monatliche <strong>Vorauszahlungen</strong> fest, fällig
   jeweils bis zum 10. des Folgemonats; liegen sie bei höchstens 40 € im Monat, entfallen
   sie. Die App erinnert dich in der Abgabe-Position an die Meldefrist.</div>
 
-  <div class="tipp"><strong>Muss ich überhaupt zahlen?</strong> Veranstalter, Theater,
+  <div class="notiz"><strong>Muss ich überhaupt zahlen?</strong> Veranstalter, Theater,
   Galerien, Verlage und andere <em>typische Verwerter</em> zahlen ab dem ersten Euro. Alle
   anderen erst, wenn ihre Honorare eines Jahres – über alle Projekte zusammen – einen
   Grenzbetrag übersteigen (2026 und 2027: 1.000 €). Die Sätze ändern sich jedes Jahr;
@@ -1907,13 +1906,13 @@
   <p>Die <strong>IBAN</strong> wird rechnerisch geprüft (Tippfehler-Hinweis,
   blockiert aber nicht). Mit <strong>Speichern</strong> sichern. Diese Daten
   füllen später automatisch das Stammblatt im Antrags-PDF.</p>
-  <div class="merke">Die Steuer-Felder sind an deutsche Begriffe angelehnt
+  <div class="notiz">Die Steuer-Felder sind an deutsche Begriffe angelehnt
   (<em>Steuernummer, USt-IdNr., Finanzamt</em>). Nutzt du die App in der Schweiz
   oder Österreich, trag dort einfach die entsprechenden Angaben deines Landes ein
   (z. B. UID-Nummer / Steuerverwaltung) – die Felder sind freie Textfelder.</div>
-  <div class="merke">Stammdaten gelten für <strong>alle</strong> Projekte – dein
+  <div class="notiz">Stammdaten gelten für <strong>alle</strong> Projekte – dein
   Name ändert sich ja nicht pro Vorhaben.</div>
-  <div class="merke">Im selben Bereich <strong>„Stammdaten &amp; Team“</strong> findest du auch die
+  <div class="notiz">Im selben Bereich <strong>„Stammdaten &amp; Team“</strong> findest du auch die
   Karten <strong>Internet-Verbindungen</strong> (<a class="kv" href="#kap-2">Kap. 2</a>) und <strong>Tresor-Passwort</strong>
   (<a class="kv" href="#kap-4">Kap. 4</a>).</div>
 </section>
@@ -1926,12 +1925,12 @@
 
   <div class="tree">
 📁 Dokumente\<b>Antrag 3000</b>\<br>
-&nbsp;&nbsp;└─ 📁 <b>Ich privat</b>\ &nbsp;<span style="color:#8590a2">(Organisation, <a class="kv" href="#kap-6">Kap. 6</a>)</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└─ 📁 <b>Klangraum Festival</b>\ &nbsp;<span style="color:#8590a2">(Projektordner)</span><br>
+&nbsp;&nbsp;└─ 📁 <b>Ich privat</b>\ &nbsp;<span style="color:#5d717d">(Organisation, <a class="kv" href="#kap-6">Kap. 6</a>)</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└─ 📁 <b>Klangraum Festival</b>\ &nbsp;<span style="color:#5d717d">(Projektordner)</span><br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ 📄 Projektbeschreibung - Klangraum Festival.docx<br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ 📊 Kostenfinanzplan.xlsx<br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└─ 📁 <b>Förderung Neue Musik</b>\ &nbsp;<span style="color:#8590a2">(Förderer-Ordner)</span><br>
-&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ 📁 Dateien\ &nbsp;<span style="color:#8590a2">(hochgeladene Dokumente)</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└─ 📁 <b>Förderung Neue Musik</b>\ &nbsp;<span style="color:#5d717d">(Förderer-Ordner)</span><br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;├─ 📁 Dateien\ &nbsp;<span style="color:#5d717d">(hochgeladene Dokumente)</span><br>
 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;└─ 📄 Antrag_Klangraum Festival_Förderung Neue Musik.pdf
   </div>
 
@@ -1970,7 +1969,7 @@
           <div class="geber" style="font-weight:400">Belege, hochgeladene Dokumente, Antrags-PDFs und Word-/Excel-Dateien aus <code>Dokumente\Antrag 3000</code>.</div>
         </div>
         <div class="btn pri" style="display:inline-block">Sicherung speichern …</div>
-        <div style="border-top:1px solid #f1f2f4;margin:12px 0"></div>
+        <div style="border-top:1px solid #eef4f3;margin:12px 0"></div>
         <div style="font-size:9pt;font-weight:600">Sicherung wiederherstellen</div>
         <div style="background:#fff7d6;color:#533f04;border-radius:7px;padding:7px 10px;font-size:8.5pt;margin:4px 0 8px">Enthält sie Organisationen, die es hier schon gibt, wählst du für jede: ersetzen, als Kopie dazunehmen oder weglassen.</div>
         <div class="btn sec" style="display:inline-block">Sicherungsdatei auswählen …</div>
@@ -1979,7 +1978,7 @@
     <figcaption><b>Abb. 20.1</b> – Sicherung erstellen und wiederherstellen.</figcaption>
   </figure>
 
-  <div class="merke"><strong>Die App erinnert dich.</strong> In der Seitenleiste steht unter
+  <div class="notiz"><strong>Die App erinnert dich.</strong> In der Seitenleiste steht unter
   „Sicherung“, wann du zuletzt gesichert hast (z. B. <em>„zuletzt vor 12 Tagen“</em>). Ab
   <strong>30 Tagen</strong> wird der Eintrag gelb, und die Übersicht zeigt einen Hinweis mit
   <strong>„Jetzt sichern“</strong>. Das Datum merkt sich jede Organisation selbst; sicherst du
@@ -2013,10 +2012,10 @@
   <strong>Belege</strong>: Sie musst du für den Verwendungsnachweis aufbewahren – wie lange, steht in
   deinem Zuwendungsbescheid bzw. dessen Nebenbestimmungen; steuerliche Aufbewahrungspflichten können
   länger sein.</div>
-  <div class="merke"><strong>Zum Wiederherstellen brauchst du immer das Passwort</strong>, auch wenn
+  <div class="notiz"><strong>Zum Wiederherstellen brauchst du immer das Passwort</strong>, auch wenn
   du die App über „Auf diesem Gerät merken“ sonst ohne Passwort öffnest. Weißt du es nicht mehr, lege
   zuerst ein neues fest (<a class="kv" href="#kap-4">Kap. 4</a>) und mach dann eine neue Sicherung.</div>
-  <div class="tipp">Mach eine Sicherung besonders vor wichtigen Schritten und
+  <div class="notiz">Mach eine Sicherung besonders vor wichtigen Schritten und
   bewahre eine Kopie an einem zweiten Ort auf.</div>
 
   <h3>Auf einen neuen Computer umziehen</h3>
@@ -2036,13 +2035,13 @@
         <div class="label">Passwort (mindestens 8 Zeichen)</div>
         <div class="feld" style="opacity:.55">&nbsp;</div>
         <div class="btn dis" style="display:block;text-align:center;margin-top:10px">Tresor anlegen</div>
-        <div style="margin-top:12px;border:2px solid #4f6df5;background:#eef1ff;border-radius:7px;padding:7px 10px;text-align:center;font-size:8.5pt;font-weight:600">Ich habe eine Sicherung<br>(z. B. vom alten Computer) …</div>
+        <div style="margin-top:12px;border:2px solid #0b8175;background:#e4f5f2;border-radius:7px;padding:7px 10px;text-align:center;font-size:8.5pt;font-weight:600">Ich habe eine Sicherung<br>(z. B. vom alten Computer) …</div>
       </div>
     </div>
     <figcaption><b>Abb. 20.2</b> – Auf dem neuen Computer: <b>kein</b> neues Passwort festlegen, sondern den markierten Link nehmen.</figcaption>
   </figure>
 
-  <div class="merke"><strong>Was kommt mit?</strong> Der Tresor enthält je Organisation Projekte,
+  <div class="notiz"><strong>Was kommt mit?</strong> Der Tresor enthält je Organisation Projekte,
   Stammdaten, Anträge und den Team-Zugang, die Sicherung mit Häkchen zusätzlich die Dateien.
   Eine Organisation an <strong>jemand anderen</strong> weitergeben ist etwas anderes – das geht
   über das Organisations-Menü (<a class="kv" href="#kap-6">Kap. 6</a>). Prüfe auf dem
@@ -2058,7 +2057,7 @@
   Tresor-Daten) und lässt sich aktuell halten – über einen Server oder eine Datei.
   Hier erfährst du auch, wie du <strong>Fehler meldest</strong>.</p>
 
-  <div class="merke">Du öffnest das alles über den Knopf
+  <div class="notiz">Du öffnest das alles über den Knopf
   <strong>🗂 Förder-Datenbank</strong>, der in den Bereichen <em>Förderungen finden</em> und
   <em>Anträge</em> oben steht.</div>
 
@@ -2082,7 +2081,7 @@
   <strong>NEU</strong>; sie verschwindet, sobald du unter „Anträge“ auf
   <strong>„OK, verstanden“</strong> klickst.</p>
 
-  <div class="warn"><strong>Deine Daten bleiben erhalten.</strong> Entfernt ein
+  <div class="notiz"><strong>Deine Daten bleiben erhalten.</strong> Entfernt ein
   Update eine Förderung, die du noch verfolgst, verschwindet sie nicht einfach:
   Sie bleibt mit der Kennzeichnung <strong>„⚠ nicht mehr in der Datenbank“</strong>
   sichtbar, und deine Status-/Checklisten-Angaben dazu bleiben unangetastet –
@@ -2101,7 +2100,7 @@
     <li><strong>Im Team:</strong> Klick auf <strong>„Melden“</strong>. Die Meldung geht beim laufenden
     Synchronisieren automatisch raus (<a class="kv" href="#kap-25">Kap. 25</a>).</li>
   </ul>
-  <div class="merke">Die Meldung enthält <strong>nur</strong> Förderungs-Name,
+  <div class="notiz">Die Meldung enthält <strong>nur</strong> Förderungs-Name,
   Art und deine Anmerkung – keine Tresor-Daten. Schreib bitte auch in die Anmerkung <strong>keine
   persönlichen Daten</strong> (Namen, Adresse, Budget). Die Meldung fließt in die zentrale
   Pflege der Datenbank ein.</div>
@@ -2137,7 +2136,7 @@
   <p>Deine Daten bleiben dabei vollständig erhalten – ein Update tauscht nur das
   Programm aus, nicht deinen Tresor.</p>
 
-  <div class="tipp"><strong>Warum das sicher ist.</strong> Jede Version ist
+  <div class="notiz"><strong>Warum das sicher ist.</strong> Jede Version ist
   <strong>digital signiert</strong>. Die App installiert nur Pakete, deren Siegel
   zu ihrem fest eingebauten Prüf-Schlüssel passt. Eine manipulierte Datei – selbst
   wenn sie auf dem Server läge – würde abgelehnt. Den Signatur-Schlüssel besitzt
@@ -2148,7 +2147,7 @@
   „Update nicht möglich“ bedeutet meist nur, dass der Server gerade nicht
   erreichbar ist – prüfe die Verbindung (Status-Punkt) und versuche es später erneut.</p>
 
-  <div class="merke"><strong>Virenschutz mit HTTPS-Scan (z. B. Norton).</strong> App-Updates und die
+  <div class="notiz"><strong>Virenschutz mit HTTPS-Scan (z. B. Norton).</strong> App-Updates und die
   Förder-Datenbank funktionieren auch, wenn dein Virenschutz verschlüsselte Verbindungen durchleuchtet.
   Updates bleiben dabei geschützt, denn das Siegel prüft die App in jedem Fall selbst. Erscheint
   trotzdem eine Meldung zum Zertifikat, trag im Virenschutz eine Ausnahme ein für
@@ -2164,7 +2163,7 @@
   Bereiche: Belege laufend erfassen und am Ende jedem Förderer die
   passenden Beträge zuordnen – bis die Abrechnung aufgeht.</p>
 
-  <div class="merke">Die Abrechnung hat in der Seitenleiste eine eigene Gruppe:
+  <div class="notiz">Die Abrechnung hat in der Seitenleiste eine eigene Gruppe:
   <strong>Belege · Kostenstellen · Geldquellen · Zuteilung · Sachbericht</strong>.
   Nach einer Zusage führt auch die Antrags-Seite dorthin (<a class="kv" href="#kap-11">Kap. 11</a>).
   Alle Angaben bleiben <strong>lokal verschlüsselt</strong> und verlassen dein Gerät nie.</div>
@@ -2188,7 +2187,7 @@
   erscheinen <strong>rot</strong>; Belege ohne Kostenstelle stehen unter
   „Nicht zugeordnet“.</p>
 
-  <div class="tipp"><strong>Mit Teilen</strong> (<a class="kv" href="#kap-5">Kap. 5</a>): Jede Kostenstelle gehört zu
+  <div class="notiz"><strong>Mit Teilen</strong> (<a class="kv" href="#kap-5">Kap. 5</a>): Jede Kostenstelle gehört zu
   einem Teil oder ist gemeinsam – der Teil steht beim Beleg unter der Kostenstelle. Eine
   neue Kostenstelle kannst du gleich einem Teil zuordnen. Der Bereich Kostenstellen zeigt
   zusätzlich die Tabelle <strong>„Je Teil“</strong> (Plan / Ist / Rest).</div>
@@ -2200,7 +2199,7 @@
   erwarteten Betrag. Optional trägst du ein, bis wann der <strong>Verwendungsnachweis</strong>
   fällig ist: Das Datum erscheint im Kalender der Übersicht, bleibt aber nur auf deinem
   Gerät und wird nicht mit dem Team geteilt.</p>
-  <div class="tipp"><strong>Schnellstart:</strong> „aus Kostenplan übernehmen“
+  <div class="notiz"><strong>Schnellstart:</strong> „aus Kostenplan übernehmen“
   erstellt die Geldquellen automatisch aus deinem Finanzierungsplan (Name und
   Betrag). Das Soll kannst du danach jederzeit auf den real bewilligten Betrag
   anpassen.</div>
@@ -2218,7 +2217,7 @@
     <div class="stp"><span class="num">2</span><div><b>Betrag anpassen oder entfernen.</b> Den zugeordneten Betrag kannst du direkt ändern; <em>„entfernen“</em> nimmt den Beleg wieder aus dieser Quelle. Das <strong>„+“</strong> gibt den freien Rest eines Belegs ganz dieser Quelle.</div></div>
     <div class="stp"><span class="num">3</span><div><b>Anteilig teilen.</b> Ein Beleg kann auf mehrere Quellen aufgeteilt werden (z.&nbsp;B. 1.000&nbsp;€ → 500&nbsp;€ Förderer A, 500&nbsp;€ Eigenmittel).</div></div>
   </div>
-  <div class="warn"><strong>Damit es aufgeht.</strong> Eine Statusleiste warnt, wenn
+  <div class="notiz"><strong>Damit es aufgeht.</strong> Eine Statusleiste warnt, wenn
   von einem Beleg <strong>mehr</strong> zugeordnet ist als sein Betrag
   (Doppelförderung), wenn ein <strong>Förderer überschritten</strong> ist oder
   Belege noch <strong>ohne Zuordnung</strong> sind. Steht dort <strong>„✓ Geht
@@ -2239,12 +2238,12 @@
     <div class="screen">
       <div class="karte">
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;font-size:8.5pt">
-          <span style="border:1px solid #dfe1e6;border-radius:7px;padding:4px 9px">Gemeinsame Vorlage</span>
-          <span style="border:2px solid #4f6df5;background:#eef1ff;border-radius:7px;padding:3px 9px"><b>Stadt Beispielstadt</b><br><span class="geber" style="font-size:7.5pt">nutzt die Vorlage</span></span>
-          <span style="border:1px solid #dfe1e6;border-radius:7px;padding:4px 9px">Kulturstiftung Muster<br><span style="font-size:7.5pt;color:#216e4e;font-weight:600">eigener Text</span></span>
+          <span style="border:1px solid #d9e4e2;border-radius:7px;padding:4px 9px">Gemeinsame Vorlage</span>
+          <span style="border:2px solid #0b8175;background:#e4f5f2;border-radius:7px;padding:3px 9px"><b>Stadt Beispielstadt</b><br><span class="geber" style="font-size:7.5pt">nutzt die Vorlage</span></span>
+          <span style="border:1px solid #d9e4e2;border-radius:7px;padding:4px 9px">Kulturstiftung Muster<br><span style="font-size:7.5pt;color:#216e4e;font-weight:600">eigener Text</span></span>
         </div>
         <div style="font-size:8.5pt">Für <b>Stadt Beispielstadt</b> gilt gerade die gemeinsame Vorlage. So steht es im Verwendungsnachweis:</div>
-        <div style="background:#f7f8f9;border-radius:7px;padding:7px 10px;font-size:8.5pt;margin:6px 0 10px;color:#44546f">Das Projekt fand von Mai bis September statt und erreichte rund 2.000 Besucher:innen …</div>
+        <div style="background:#f6faf9;border-radius:7px;padding:7px 10px;font-size:8.5pt;margin:6px 0 10px;color:#35536b">Das Projekt fand von Mai bis September statt und erreichte rund 2.000 Besucher:innen …</div>
         <span class="btn pri">Für diesen Förderer anpassen</span> <span class="leise">Vorlage bearbeiten</span>
       </div>
     </div>
@@ -2279,12 +2278,12 @@
   und öffnet sich direkt. <em>Hinweis:</em> Die Word-Fassung enthält denselben
   Text, aber keine angehängten Datei-Seiten – die Belege/den Bankauszug hängst du
   dort selbst an.</p>
-  <div class="merke">Die Beleg-Dateien liegen <strong>lesbar</strong> im Ordner
+  <div class="notiz">Die Beleg-Dateien liegen <strong>lesbar</strong> im Ordner
   <span class="pfad">Dokumente\Antrag 3000\[Projekt]\Belege\</span> – so kannst du sie
   öffnen, drucken oder für die Prüfung weitergeben. Die App selbst sendet sie
   <strong>nie</strong> ins Netz. Die sensiblen <strong>Angaben</strong>
   (Beträge, Lieferanten, Kostenstellen) bleiben verschlüsselt im Tresor.</div>
-  <div class="warn"><strong>Zwei Dinge zu den Beleg-Dateien:</strong> Liegt dein
+  <div class="notiz"><strong>Zwei Dinge zu den Beleg-Dateien:</strong> Liegt dein
   Dokumente-Ordner in einer <strong>Cloud</strong> (z. B. OneDrive), werden auch die Belege
   dorthin synchronisiert (<a class="kv" href="#kap-19">Kap. 19</a>). Und die <strong>Sicherung</strong> (<a class="kv" href="#kap-20">Kap. 20</a>) enthält
   sie nur mit dem Häkchen <strong>„Auch meine Dateien sichern“</strong> (es ist voreingestellt).
@@ -2326,7 +2325,7 @@
   klicken → <strong>„Als Datei mit Code speichern …“</strong>. Dort kannst du die Kopplung
   auch mit <strong>„Kopplung lösen“</strong> beenden – bitte dann auch in Papierkram lösen.
   Ist Papierkram gerade geschlossen, wartet die Übergabe und wird beim nächsten Öffnen übernommen.</p>
-  <div class="merke">Die App selbst schickt <strong>nichts übers Netz</strong> – du
+  <div class="notiz">Die App selbst schickt <strong>nichts übers Netz</strong> – du
   entscheidest, wie die Datei hinüberkommt (gleicher Computer, USB-Stick, Mail …).
   Sie ist verschlüsselt. Gib den <strong>Code getrennt</strong>
   von der Datei weiter (z.&nbsp;B. Datei per Mail, Code per Telefon) – wer beides hat,
@@ -2465,28 +2464,28 @@
   Betriebsart bedeutet. Mit <em>„Diesen Hinweis nicht mehr anzeigen“</em> stellst du
   künftig ohne Rückfrage um; über <em>„Erklärung beim Umstellen wieder zeigen“</em>
   neben den Knöpfen holst du ihn zurück.</p>
-  <div class="warn"><strong>Falle: Team-Modus ohne Team.</strong> Steht die App auf
+  <div class="notiz"><strong>Falle: Team-Modus ohne Team.</strong> Steht die App auf
   <em>Team</em>, ohne dass ein Team eingerichtet ist, holt sie <strong>keine
   Aktualisierungen der Förder-Datenbank</strong> mehr. Arbeitest du allein, stell sie unter
   „Stammdaten &amp; Team“ auf <strong>Einzelplatz</strong>.</div>
-  <div class="merke">Sensible Daten (Tresor) bleiben in <strong>beiden</strong>
+  <div class="notiz">Sensible Daten (Tresor) bleiben in <strong>beiden</strong>
   Betriebsarten ausschließlich lokal. Der Unterschied ist nur, ob die unkritischen
   Status-/Fristen-Daten mit einem Team geteilt werden.</div>
 
-  <div class="merke"><strong>Die Verbindung entsteht von selbst, wenn du es so gewählt
+  <div class="notiz"><strong>Die Verbindung entsteht von selbst, wenn du es so gewählt
   hast.</strong> Hast du beim ersten Start „Automatisch“ gewählt (<a class="kv" href="#kap-2">Kap. 2</a>), stellt die App die
   Verbindung zum Server selbst her und lädt die Förder-Datenbank – ganz ohne Knopfdruck. Bei
   „Nur auf Knopfdruck“ passiert das erst, wenn du es auslöst. Ohne
   Internet arbeitet die App <strong>vollständig offline</strong> weiter; du erhältst
   dann nur keine automatischen Aktualisierungen. Ein Datenverlust droht dabei nie.</div>
 
-  <div class="merke"><strong>Welcher Server ist das?</strong> Standardmäßig der von
+  <div class="notiz"><strong>Welcher Server ist das?</strong> Standardmäßig der von
   Antrag 3000 betriebene Dienst – seine Adresse steckt fest in der App. Wer einen
   <strong>eigenen Server</strong> betreiben will (Self-Hosting), kann die Adresse
   unter <strong>„Erweitert (Self-Hosting)“</strong> ändern. Das ist ein Sonderfall
   für technisch Versierte und für den normalen Gebrauch nicht nötig.</div>
 
-  <div class="merke"><strong>Mehrere Organisationen?</strong> Betriebsart und Team-Verbindung
+  <div class="notiz"><strong>Mehrere Organisationen?</strong> Betriebsart und Team-Verbindung
   gelten immer nur für die <strong>gerade geöffnete Organisation</strong> (<a class="kv" href="#kap-6">Kap. 6</a>). Eine
   Organisation kann im Team arbeiten, eine andere auf demselben Gerät allein. Gehörst du zu
   zwei Teams, nimmst du in jeder Organisation die passende Einladung an.</div>
@@ -2497,13 +2496,13 @@
   <figure>
     <div class="screen">
       <div class="karten">
-        <div class="karte" style="border-top:4px solid #22a06b">
+        <div class="karte" style="border:1px solid #9fdcc0">
           <div style="font-weight:700;margin-bottom:5px">🔒 Bleibt lokal (Tresor)</div>
           <div class="geber">Stammdaten, IBAN, Steuer, Projektbeschreibungen,
           Budget, Kostenplan, freie Notizen, hochgeladene Dateien,
           Links zu Arbeitsdokumenten und zum geteilten Ablageort.</div>
         </div>
-        <div class="karte" style="border-top:4px solid #4f6df5">
+        <div class="karte" style="border:1px solid #9fd8d1">
           <div style="font-weight:700;margin-bottom:5px">🌐 Wird geteilt (Board)</div>
           <div class="geber">Projektname, verfolgte Förderungen, Antrag-Status,
           Fristen/Termine, Förderer-Kontakt (ohne Notiz), Dokument-Status.</div>
@@ -2513,7 +2512,7 @@
     <figcaption><b>Abb. 25.1</b> – Nur die rechte Spalte verlässt dein Gerät – und nur zum Team-Server (Standard: der Antrag-3000-Server, bei Self-Hosting euer eigener).</figcaption>
   </figure>
 
-  <div class="merke">Zusätzlich zum Board werden die <strong>öffentlichen
+  <div class="notiz">Zusätzlich zum Board werden die <strong>öffentlichen
   Felder selbst recherchierter Förderer</strong> mit dem Team geteilt (deren
   freie Beschreibung bleibt lokal). Auch Katalog-<strong>Meldungen</strong>
   gehen über diesen Weg an die Pflege – Einzelheiten in <a class="kv" href="#kap-21">Kapitel 21</a>.</div>
@@ -2524,14 +2523,14 @@
 
   <figure>
     <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap">
-      <div style="background:#fff;border:2px solid #dfe1e6;border-radius:10px;padding:10px 12px;text-align:center;font-size:8.6pt;min-width:118px">
-        <div style="font-size:15pt">✉️</div><b>Einladung</b><br><span style="color:#8590a2;font-size:7.8pt">eine Datei vom Team</span></div>
-      <div style="color:#8590a2;font-weight:700;font-size:14pt">→</div>
-      <div style="background:#fff;border:2px solid #dfe1e6;border-radius:10px;padding:10px 12px;text-align:center;font-size:8.6pt;min-width:118px">
-        <div style="font-size:15pt">✓</div><b>Annehmen</b><br><span style="color:#8590a2;font-size:7.8pt">Schlüssel entsteht lokal</span></div>
-      <div style="color:#8590a2;font-weight:700;font-size:14pt">→</div>
+      <div style="background:#fff;border:2px solid #d9e4e2;border-radius:10px;padding:10px 12px;text-align:center;font-size:8.6pt;min-width:118px">
+        <div style="font-size:15pt">✉️</div><b>Einladung</b><br><span style="color:#5d717d;font-size:7.8pt">eine Datei vom Team</span></div>
+      <div style="color:#5d717d;font-weight:700;font-size:14pt">→</div>
+      <div style="background:#fff;border:2px solid #d9e4e2;border-radius:10px;padding:10px 12px;text-align:center;font-size:8.6pt;min-width:118px">
+        <div style="font-size:15pt">✓</div><b>Annehmen</b><br><span style="color:#5d717d;font-size:7.8pt">Schlüssel entsteht lokal</span></div>
+      <div style="color:#5d717d;font-weight:700;font-size:14pt">→</div>
       <div style="background:#f6fffb;border:2px solid #22a06b;border-radius:10px;padding:10px 12px;text-align:center;font-size:8.6pt;min-width:118px">
-        <div style="font-size:15pt">🔗</div><b>Verbunden</b><br><span style="color:#8590a2;font-size:7.8pt">läuft von allein</span></div>
+        <div style="font-size:15pt">🔗</div><b>Verbunden</b><br><span style="color:#5d717d;font-size:7.8pt">läuft von allein</span></div>
     </div>
     <figcaption><b>Abb. 25.2</b> – Eine Einladung, ein Klick – die App richtet sich selbst ein.</figcaption>
   </figure>
@@ -2551,7 +2550,7 @@
   es daran, dass sie beim Einlösen schon verbraucht ist: dann sofort eine neue erstellen
   und das fremde Gerät unter „Mitglieder verwalten“ sperren.</div>
 
-  <div class="merke"><strong>Alternative: Zugangs-Paket.</strong> Betreibt dein Team
+  <div class="notiz"><strong>Alternative: Zugangs-Paket.</strong> Betreibt dein Team
   einen <strong>eigenen</strong> Server (Self-Hosting), bekommst du statt einer
   Einladung evtl. ein fertiges <strong>Zugangs-Paket</strong> (Datei
   <span class="pfad">.a3kpaket</span>). Das lädst du im selben Bereich unter
@@ -2570,7 +2569,7 @@
           <span class="dot9" style="background:#36b37e"></span>
           <span class="geber">Live – synchronisiert fortlaufend</span>
         </div>
-        <div style="font-size:8pt;color:#8590a2;margin-top:8px">Letzte Änderung übernommen: 15.06.2026, 14:02 · zuletzt geprüft: 14:03</div>
+        <div style="font-size:8pt;color:#5d717d;margin-top:8px">Letzte Änderung übernommen: 15.06.2026, 14:02 · zuletzt geprüft: 14:03</div>
       </div>
     </div>
     <figcaption><b>Abb. 25.3</b> – Ein Schalter: „Synchronisieren starten“ wird zu „… stoppen“. Das Lämpchen zeigt den Zustand.</figcaption>
@@ -2596,7 +2595,7 @@
   Antrag-Status. Deine eigenen Projekte sind mit „dieses Team-Gerät“ markiert.
   Auch hier erscheinen <strong>nur unkritische</strong> Board-Felder.</p>
 
-  <div class="warn"><strong>Ab hier nur für die <em>eine</em> Person, die das Team
+  <div class="notiz"><strong>Ab hier nur für die <em>eine</em> Person, die das Team
   aufsetzt.</strong> Als normales Teammitglied brauchst du das Folgende nicht; für
   dich genügen die drei Schritte oben (Einladung annehmen → fertig).</div>
 
@@ -2608,7 +2607,7 @@
     <div class="stp"><span class="num">2</span><div><b>Mitglieder einladen.</b> Unter <b>„▸ Mitglied einladen“</b> für jedes weitere Gerät eine <span class="pfad">.a3keinladung</span>-Datei erzeugen und offline (USB) weitergeben. Jede Einladung ist <b>einmal</b> nutzbar.</div></div>
     <div class="stp"><span class="num">3</span><div><b>Mitglieder verwalten.</b> Unter <b>„▸ Mitglieder verwalten“</b> siehst du alle Geräte des Teams und kannst einzelne bei Bedarf <b>sperren</b> oder wieder freigeben.</div></div>
   </div>
-  <div class="merke">Nur der/die Eigentümer:in kann einladen und verwalten. Alle
+  <div class="notiz">Nur der/die Eigentümer:in kann einladen und verwalten. Alle
   anderen bekommen eine fertige Einladung und folgen den drei Schritten oben.</div>
 
   <h3>Wenn „nicht erreichbar“ erscheint – Virenscanner (HTTPS-Scan)</h3>
@@ -2620,7 +2619,7 @@
   und genau das verträgt sich nicht mit der gegenseitigen Ausweis-Prüfung (mTLS)
   von Antrag&nbsp;3000.</p>
 
-  <div class="warn"><strong>Typisches Fehlerbild:</strong> Die App meldet
+  <div class="notiz"><strong>Typisches Fehlerbild:</strong> Die App meldet
   „⚠&nbsp;Die App hat die Verbindung abgelehnt, weil das Zertifikat des Servers nicht echt
   aussah …“ (technisch: <span class="pfad">invalid peer certificate: UnknownIssuer</span>), obwohl der Server läuft und deine Internet-Verbindung
   steht. Das bedeutet: Das Zertifikat, das bei der App ankommt, stammt
@@ -2634,7 +2633,7 @@
     <div class="stp"><span class="num">2</span><div>Dort eine <b>Ausnahme</b> für die Team-Adresse eintragen (z.&nbsp;B. <span class="pfad">team.antrag3000.de</span>). <b>Besser als alles abschalten</b>, weil der übrige Schutz erhalten bleibt.</div></div>
     <div class="stp"><span class="num">3</span><div>In der App erneut <b>„Verbindung testen“</b> – jetzt sollte <b>✓ Verbunden</b> erscheinen.</div></div>
   </div>
-  <div class="merke">Wer keinen solchen HTTPS-Scan aktiv hat, ist davon nicht
+  <div class="notiz">Wer keinen solchen HTTPS-Scan aktiv hat, ist davon nicht
   betroffen. Bei anderen Schutzprogrammen mit „SSL-Scan“ gilt dasselbe Vorgehen:
   eine Ausnahme für die Team-Adresse setzen. Seit Version&nbsp;0.5.0 betrifft das nur den
   Team-Abgleich: App-Updates und die Förder-Datenbank kommen auch mit aktivem HTTPS-Scan durch.</div>
@@ -2646,7 +2645,7 @@
     <li>Übertragen wird <strong>nur die unkritische Ebene</strong> – deine sensiblen Inhalte (Tresor) verlassen das Gerät technisch <strong>nie</strong>, auch nicht zum Server.</li>
   </ul>
 
-  <div class="tipp"><strong>Ausblick (in Prüfung):</strong> Ein <strong>Ende-zu-Ende
+  <div class="notiz"><strong>Ausblick (in Prüfung):</strong> Ein <strong>Ende-zu-Ende
   verschlüsselter Team-Chat</strong> würde auf genau dieser Grundlage aufsetzen:
   jedes Gerät bekäme zusätzlich ein Schlüsselpaar (privater Teil im Tresor),
   Nachrichten lägen auf dem Server nur als Geheimtext. Ob und wie wir das bauen,
@@ -2664,12 +2663,12 @@
   <figure>
     <div class="screen">
       <div class="karten">
-        <div class="karte" style="border-top:4px solid #0c5a8f">
+        <div class="karte" style="border:1px solid #9cc1da">
           <div style="font-weight:700;margin-bottom:5px">👥 Wird geteilt (öffentlich)</div>
           <div class="geber">Name, Förderer, Land, Webseite, Förderhöhe,
           Fristen, Sparten/Kriterien, vorgeschlagene Unterlagen.</div>
         </div>
-        <div class="karte" style="border-top:4px solid #22a06b">
+        <div class="karte" style="border:1px solid #9fdcc0">
           <div style="font-weight:700;margin-bottom:5px">🔒 Bleibt lokal</div>
           <div class="geber">Deine <strong>freie Beschreibung</strong> der
           Förderung – sie verlässt das Gerät nicht.</div>
@@ -2684,7 +2683,7 @@
   über die <strong>Sende-Vorschau</strong> nachprüfen (<a class="kv" href="#kap-27">Kapitel 27</a>) – die
   Beschreibung taucht dort nicht auf.</p>
 
-  <div class="tipp"><strong>Schutz vor Überlastung.</strong> Damit niemand den
+  <div class="notiz"><strong>Schutz vor Überlastung.</strong> Damit niemand den
   Team-Server mutwillig mit Meldungen oder Förderern fluten kann, bremst der
   Server selbst: pro Gerät gilt ein Tempo-Limit und eine Höchstzahl. Im
   Alltag merkst du davon nichts.</div>
@@ -2696,7 +2695,7 @@
   <em>„gesendet“</em>.</p>
 
   <h3>Arbeitsdokumente im Team (<a class="kv" href="#kap-16">Kap. 16</a>)</h3>
-  <div class="merke"><strong>Warum werden die Links nicht mit dem Team geteilt?</strong>
+  <div class="notiz"><strong>Warum werden die Links nicht mit dem Team geteilt?</strong>
   Ein CryptPad-Link enthält den <strong>Schlüssel zum Dokument</strong> – wer ihn hat,
   kann mitlesen. Läge er im Team-Abgleich, wäre er auch auf dem Antrag-3000-Server
   gespeichert. Darum bleiben die Links verschlüsselt <strong>nur auf deinem Gerät</strong>,
@@ -2742,14 +2741,14 @@
   <figure>
     <div class="screen">
       <div class="karten">
-        <div class="karte" style="border-top:4px solid #22a06b">
+        <div class="karte" style="border:1px solid #9fdcc0">
           <div style="font-weight:700;margin-bottom:5px">🔑 Tresor-Passwort</div>
           <div class="geber">Dein persönliches Passwort. Schließt deinen
           <strong>verschlüsselten Tresor</strong> auf diesem Gerät auf
           (Stammdaten, Budget, Projektbeschreibungen …).</div>
           <div style="margin-top:8px"><span class="badge b-gruen"><span class="dot"></span>nur lokal, bei jedem Start</span></div>
         </div>
-        <div class="karte" style="border-top:4px solid #4f6df5">
+        <div class="karte" style="border:1px solid #9fd8d1">
           <div style="font-weight:700;margin-bottom:5px">🪪 Geräte-Ausweis</div>
           <div class="geber">Ein Zertifikat auf deinem Gerät. Erlaubt der App,
           mit dem <strong>Team-Server</strong> zu reden (nur unkritische Daten).
@@ -2766,7 +2765,7 @@
     <div class="stp"><span class="num">1</span><div><b>Tresor-Passwort → Schlüssel:</b> Aus deinem Passwort wird ein Schlüssel berechnet, der deinen lokalen Tresor verschlüsselt. <b>Passwort weg = Daten weg</b> (so gewollt) – siehe <a class="kv" href="#kap-3">Kapitel 3</a>.</div></div>
     <div class="stp"><span class="num">2</span><div><b>Einladung → Geräte-Ausweis:</b> Beim Verbinden erzeugt dein Gerät <b>lokal</b> ein Schlüsselpaar. Nur der <b>öffentliche</b> Teil geht mit der Einladung an den Server; dieser stellt daraus deinen <b>Ausweis</b> aus. Dein privater Schlüssel <b>verlässt das Gerät nie</b>. Nur Geräte mit gültigem Ausweis dürfen mit dem Server reden.</div></div>
   </div>
-  <div class="merke">Wichtig: Diese beiden Dinge sind <strong>komplett getrennt</strong>.
+  <div class="notiz">Wichtig: Diese beiden Dinge sind <strong>komplett getrennt</strong>.
   Dein Tresor-Passwort verlässt dein Gerät <strong>nie</strong>. Der Geräte-Ausweis
   öffnet nur die Tür zum Team-Server – und dort liegen ohnehin nur unkritische Daten.</div>
 </section>
@@ -2798,8 +2797,8 @@
     <figcaption><b>Abb. 27.1</b> – So sieht ein Sende-Körper aus: keine Stammdaten, keine IBAN, kein Budget, keine Beschreibung.</figcaption>
   </figure>
 
-  <h3>2 · Unabhängiger Mitschnitt <span style="font-weight:400;color:#5e6c84">(optional, für technisch Versierte)</span></h3>
-  <div class="merke">Für den Alltag genügt die <strong>Sende-Vorschau</strong> oben –
+  <h3>2 · Unabhängiger Mitschnitt <span style="font-weight:400;color:#586c78">(optional, für technisch Versierte)</span></h3>
+  <div class="notiz">Für den Alltag genügt die <strong>Sende-Vorschau</strong> oben –
   sie ist der einfache, empfohlene Weg. Der folgende Mitschnitt ist ein zusätzlicher
   Beweis für alle, die es ganz genau wissen wollen; er setzt <strong>Node.js</strong>
   und die <strong>Kommandozeile</strong> voraus.</div>
@@ -2817,7 +2816,7 @@
   was tatsächlich gesendet oder gelöscht wurde – mit Uhrzeit und Größe. So bleibt
   jeder Abgleich nachvollziehbar.</p>
 
-  <div class="tipp"><strong>Eingebaute Garantie.</strong> Die App baut die
+  <div class="notiz"><strong>Eingebaute Garantie.</strong> Die App baut die
   Sende-Daten an <strong>einer einzigen Stelle</strong> zusammen, die nur
   unkritische Felder kennt. Ein automatischer Test wacht bei jeder Programm­änderung
   darüber, dass dort nie ein sensibles Feld hineingerät.</div>
