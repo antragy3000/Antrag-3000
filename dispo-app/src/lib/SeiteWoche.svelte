@@ -1,0 +1,267 @@
+<script>
+  // Seite "Woche" (Vorlage: UI-Entwurf, Bildschirm 1) – zugleich der
+  // Personenplan (Zeilen = Personen).
+  //
+  // Bedienung:
+  // - Maus: Termin anklicken öffnet ihn; leere Stelle anklicken legt dort
+  //   einen an; Termin ziehen verschiebt ihn (Tag, bei "Räume" auch Raum).
+  // - Tastatur (Pflicht laut Barrierefreiheits-Regeln): Pfeiltasten wandern
+  //   durchs Raster, Enter öffnet bzw. legt an, N legt in der aktuellen Zelle
+  //   einen Termin an, Alt+Pfeil verschiebt den Termin (← → um einen Tag,
+  //   ↑ ↓ in den Raum darüber/darunter). Strg+Z macht es rückgängig (App.svelte).
+  // - Warnungen (Doppelbelegung …) kommen in Etappe D1e dazu.
+  import { tick } from "svelte";
+  import * as b from "./bestand.js";
+  import * as t from "./termine.js";
+  import * as p from "./plan.js";
+  import TerminFenster from "./TerminFenster.svelte";
+
+  let { daten, aendern, heute, modusStart = "raeume" } = $props();
+
+  let start = $state(p.wochenStart(heute));
+  let modus = $state(modusStart);
+  let entwuerfe = $state(true);
+  let abgesagte = $state(false);
+  let r = $derived(p.raster(daten, start, modus, { entwuerfe, abgesagte }));
+  let liste = $derived(p.ziele(r));
+  let titel = $derived(p.wochenTitel(start));
+  let zeitraum = $derived(daten.zeitraeume.find((z) => !z.archiviert && z.von <= r.tage[6] && z.bis >= r.tage[0]) ?? null);
+  let personenplan = $derived(modus === "personen");
+
+  // Welches Ziel hat gerade den Tab-Stopp (nur eines – "roving tabindex").
+  let aktiv = $state("");
+  let aktivGueltig = $derived(liste.some((x) => x.schluessel === aktiv) ? aktiv : (liste[0]?.schluessel ?? ""));
+  let rahmen = $state(null);
+  let meldung = $state(""); // für Vorleseprogramme (aria-live)
+
+  async function fokus(schluessel) {
+    aktiv = schluessel;
+    await tick();
+    rahmen?.querySelector(`[data-k="${schluessel}"]`)?.focus();
+  }
+
+  function blaettern(tage) {
+    start = t.tagPlus(start, tage);
+    meldung = p.wochenTitel(start);
+  }
+
+  // ---- anlegen / öffnen ----
+  let offen = $state(null); // {termin, neu}
+  function neuIn(z, s) {
+    const zeile = r.zeilen[z];
+    const aktive = daten.produktionen.filter((x) => !x.archiviert);
+    let prod = modus === "produktionen" ? zeile.schluessel || null : aktive.length === 1 ? aktive[0].id : null;
+    const termin = t.neuerTermin(b.neueId(), r.tage[s], prod);
+    if (modus === "raeume" && zeile.schluessel) termin.raum_id = zeile.schluessel;
+    if (modus === "personen") termin.beteiligte = [{ typ: "person", person_id: zeile.schluessel }];
+    offen = { termin, neu: true };
+  }
+  const oeffnen = (id) => {
+    const termin = daten.termine.find((x) => x.id === id);
+    if (termin) offen = { termin, neu: false };
+  };
+
+  // ---- verschieben ----
+  // Tag ändern; bei "Räume" auch den Raum. Ein Tag aus einer Serie wird
+  // dadurch zum eigens geänderten Tag (die Serie selbst bleibt).
+  async function verschieben(id, datum, raum = undefined) {
+    const alt = daten.termine.find((x) => x.id === id);
+    if (!alt) return;
+    const neu = { ...alt, datum, ...(raum !== undefined ? { raum_id: raum || null } : {}) };
+    if (neu.datum === alt.datum && neu.raum_id === alt.raum_id) return;
+    try {
+      await aendern((d) => t.terminSetzen(d, neu));
+    } catch (e) {
+      meldung = e?.message ?? String(e);
+      return;
+    }
+    if (datum < r.tage[0] || datum > r.tage[6]) start = p.wochenStart(datum);
+    const ort = t.raumText(daten, neu.raum_id);
+    meldung = `Verschoben auf ${p.tagLang(datum)}${ort ? `, ${ort}` : ""}. Strg+Z macht es rückgängig.`;
+    await tick();
+    const ziel = p.ziele(r).find((x) => x.id === id);
+    if (ziel) fokus(ziel.schluessel);
+  }
+
+  function taste(e, ziel) {
+    const pfeil = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key);
+    if (pfeil && e.altKey) {
+      e.preventDefault();
+      if (!ziel.id) return;
+      const termin = daten.termine.find((x) => x.id === ziel.id);
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") return verschieben(ziel.id, t.tagPlus(termin.datum, e.key === "ArrowRight" ? 1 : -1));
+      if (modus !== "raeume") {
+        meldung = "In dieser Ansicht lässt sich nur der Tag ändern. Für einen anderen Raum: Ansicht „Räume“ wählen.";
+        return;
+      }
+      const z = ziel.z + (e.key === "ArrowDown" ? 1 : -1);
+      if (z < 0 || z >= r.zeilen.length) return;
+      return verschieben(ziel.id, termin.datum, r.zeilen[z].schluessel);
+    }
+    if (pfeil && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      e.preventDefault();
+      const n = p.nachbar(liste, ziel.schluessel, e.key);
+      if (n) fokus(n.schluessel);
+      return;
+    }
+    if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      neuIn(ziel.z, ziel.s);
+    }
+  }
+
+  // Ziehen mit der Maus (Tastatur-Ersatz: Alt+Pfeil).
+  let ziehen = $state(null); // {id, z}
+  const darfAblegen = (z) => ziehen && (modus === "raeume" || z === ziehen.z);
+  function ablegen(e, z, s) {
+    e.preventDefault();
+    if (!darfAblegen(z)) return;
+    const { id } = ziehen;
+    ziehen = null;
+    verschieben(id, r.tage[s], modus === "raeume" ? r.zeilen[z].schluessel : undefined);
+  }
+
+  // ---- Anzeige eines Termins ----
+  const artKlasse = (a) => (a === "vorstellung" || a === "endprobe" ? "vor" : ["technik", "aufbau", "abbau"].includes(a) ? "tech" : a === "reise" ? "reise" : "");
+  const zeile2 = (termin) => {
+    if (modus === "raeume") return daten.produktionen.find((x) => x.id === termin.produktion_id)?.titel ?? "";
+    return t.raumFinden(daten, termin.raum_id)?.raum.name ?? "";
+  };
+  const beschreibung = (termin) =>
+    [t.terminTitel(daten, termin), t.zeitText(termin), t.raumText(daten, termin.raum_id), t.statusText(termin.status), termin.serie ? "Serie" : ""].filter(Boolean).join(", ");
+</script>
+
+<div class="kopf">
+  <div class="blaettern">
+    <button class="knopf-2 pfeil" aria-label="Vorige Woche" onclick={() => blaettern(-7)}>‹</button>
+    <button class="knopf-2" onclick={() => { start = p.wochenStart(heute); meldung = p.wochenTitel(start); }}>Heute</button>
+    <button class="knopf-2 pfeil" aria-label="Nächste Woche" onclick={() => blaettern(7)}>›</button>
+  </div>
+  <div class="titel">
+    <h1 tabindex="-1">{personenplan ? "Personenplan" : "Woche"}: {titel}</h1>
+    <p class="leise">KW {p.kalenderwoche(start)}{zeitraum ? ` · ${zeitraum.name}` : ""}</p>
+  </div>
+  <button class="knopf" onclick={() => neuIn(0, Math.max(0, r.tage.indexOf(heute)))}>+ Termin</button>
+</div>
+
+<div class="leiste">
+  <div class="seg" role="group" aria-label="Zeilen zeigen nach">
+    {#each p.MODI as m (m.wert)}
+      <button aria-pressed={modus === m.wert} onclick={() => (modus = m.wert)}>{m.text}</button>
+    {/each}
+  </div>
+  <label class="archiv-schalter"><input type="checkbox" bind:checked={entwuerfe} /> Entwürfe zeigen</label>
+  <label class="archiv-schalter"><input type="checkbox" bind:checked={abgesagte} /> Abgesagte zeigen</label>
+  <div class="legende" aria-hidden="true">
+    <span><i></i>Probe</span><span><i class="vor"></i>Vorstellung</span><span><i class="tech"></i>Technik &amp; Aufbau</span><span><i class="reise"></i>Reise</span><span><i class="entwurf"></i>Entwurf</span>
+  </div>
+</div>
+
+{#if !r.zeilen.length}
+  <div class="leer-hinweis">
+    <p>{personenplan ? "Noch keine Personen angelegt (Seite Personen)." : "Noch nichts angelegt."}</p>
+  </div>
+{:else}
+  <div class="tabelle-rahmen" bind:this={rahmen}>
+    <table class="raster">
+      <caption class="nur-vorleser">Termine nach {p.MODI.find((m) => m.wert === modus).text} und Tag, {titel}. Pfeiltasten wandern durchs Raster, Enter öffnet, N legt an, Alt+Pfeil verschiebt.</caption>
+      <thead>
+        <tr>
+          <th scope="col" class="kopfzelle">{p.MODI.find((m) => m.wert === modus).text}</th>
+          {#each r.tage as d (d)}
+            <th scope="col" class:heute={d === heute}><span aria-hidden="true">{p.spaltenText(d)}</span><span class="nur-vorleser">{p.tagLang(d)}</span>{#if d === heute} <span class="chip">heute</span>{/if}</th>
+          {/each}
+        </tr>
+      </thead>
+      <tbody>
+        {#each r.zeilen as zeile, z (zeile.schluessel || "ohne")}
+          <tr>
+            <th scope="row" class="zeilenkopf">{zeile.titel}{#if zeile.untertitel}<span class="leise">{zeile.untertitel}</span>{/if}</th>
+            {#each zeile.zellen as zelle, s (r.tage[s])}
+              <td class:heute={r.tage[s] === heute} class:ziel={ziehen && darfAblegen(z)} ondragover={(e) => darfAblegen(z) && e.preventDefault()} ondrop={(e) => ablegen(e, z, s)}>
+                {#each zelle as termin (termin.id)}
+                  {@const k = `t:${termin.id}:${z}`}
+                  <button
+                    class="t {artKlasse(termin.art)}"
+                    class:entwurf={termin.status === "entwurf"}
+                    class:abgesagt={termin.status === "abgesagt"}
+                    data-k={k}
+                    tabindex={aktivGueltig === k ? 0 : -1}
+                    aria-label={beschreibung(termin)}
+                    draggable="true"
+                    ondragstart={() => (ziehen = { id: termin.id, z })}
+                    ondragend={() => (ziehen = null)}
+                    onfocus={() => (aktiv = k)}
+                    onclick={() => oeffnen(termin.id)}
+                    onkeydown={(e) => taste(e, { schluessel: k, z, s, id: termin.id })}
+                  >
+                    <span class="z">{t.zeitText(termin)}</span>
+                    <span class="n1">{termin.titel || t.artText(termin.art)}</span>
+                    {#if zeile2(termin)}<span class="n2">{zeile2(termin)}</span>{/if}
+                  </button>
+                {:else}
+                  {@const k = `leer:${z}:${s}`}
+                  <button
+                    class="frei"
+                    data-k={k}
+                    tabindex={aktivGueltig === k ? 0 : -1}
+                    aria-label={`${zeile.titel}, ${p.tagLang(r.tage[s])}: ${personenplan ? "frei" : "nichts geplant"} – Enter legt einen Termin an`}
+                    onfocus={() => (aktiv = k)}
+                    onclick={() => neuIn(z, s)}
+                    onkeydown={(e) => taste(e, { schluessel: k, z, s, id: null })}
+                  ><span aria-hidden="true">+</span></button>
+                {/each}
+              </td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+  <p class="leise klein">Termin anklicken öffnet ihn · leere Stelle anklicken legt einen an · Termine ziehen zum Verschieben. Tastatur: Pfeiltasten wandern, Enter öffnet, N legt an, Alt+Pfeil verschiebt, Strg+Z macht rückgängig.</p>
+{/if}
+<p class="nur-vorleser" aria-live="polite">{meldung}</p>
+
+{#if offen}
+  <TerminFenster {daten} termin={offen.termin} neu={offen.neu} {aendern} schliessen={() => (offen = null)} />
+{/if}
+
+<style>
+  .kopf{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
+  .blaettern{display:flex;gap:6px}
+  .pfeil{min-width:40px;padding:9px 0;font-size:18px;line-height:1}
+  .titel{flex:1 1 240px;min-width:0}
+  .titel h1{margin:0;font-size:var(--fs-xl);line-height:1.2}
+  .titel p{margin:2px 0 0;font-size:var(--fs-sm)}
+  .leiste{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:12px}
+  .seg{display:inline-flex;border:1px solid var(--n-muted);border-radius:var(--radius);overflow:hidden}
+  .seg button{border:0;background:#fff;color:var(--n-text-2);font:inherit;font-size:var(--fs-sm);padding:8px 12px;cursor:pointer}
+  .seg button+button{border-left:1px solid var(--n-rand)}
+  .seg button[aria-pressed="true"]{background:var(--marke-beere-tint);color:var(--marke-beere-dunkel);font-weight:600}
+  .legende{display:flex;flex-wrap:wrap;gap:4px 12px;margin-left:auto;font-size:var(--fs-xs);color:var(--n-text-2)}
+  .legende span{display:inline-flex;align-items:center;gap:6px}
+  .legende i{display:inline-block;width:14px;height:10px;border-radius:3px;border:1px solid var(--n-muted);background:#fff}
+  .raster{width:100%;min-width:860px;border-collapse:collapse;table-layout:fixed;font-size:var(--fs-sm)}
+  .raster th{font-size:var(--fs-xs);color:var(--n-text-2);text-align:left;padding:8px 6px;font-weight:600;border-bottom:1px solid var(--n-rand)}
+  .raster th.heute{color:var(--marke-beere-dunkel)}
+  .kopfzelle{width:140px}
+  .zeilenkopf{vertical-align:top;font-size:var(--fs-sm)!important;color:var(--n-text)!important;border-top:1px solid var(--n-flaeche-3)}
+  .zeilenkopf .leise{display:block;font-weight:400;font-size:var(--fs-xs)}
+  .raster td{vertical-align:top;padding:5px;border-top:1px solid var(--n-flaeche-3);border-left:1px solid var(--n-flaeche-3)}
+  .raster td.heute{background:color-mix(in srgb, var(--marke-beere-tint) 45%, transparent)}
+  .raster td.ziel{outline:2px dashed var(--n-muted);outline-offset:-3px}
+  .t{display:flex;flex-direction:column;gap:1px;width:100%;margin-bottom:5px;padding:5px 7px;border-radius:6px;border:1px solid var(--n-muted);background:#fff;font:inherit;font-size:var(--fs-xs);line-height:1.3;color:var(--n-text);text-align:left;cursor:pointer}
+  .t:last-child{margin-bottom:0}
+  .t .z{font-weight:600;font-variant-numeric:tabular-nums}
+  .t .n2{color:var(--n-text-2)}
+  .t.vor,.legende i.vor{background:var(--marke-beere-tint);border-color:var(--marke-beere)}
+  .t.tech,.legende i.tech{background:var(--n-flaeche-3)}
+  .t.reise,.legende i.reise{border-style:dashed;background:var(--n-flaeche-2)}
+  .t.entwurf,.legende i.entwurf{border-style:dotted;border-width:2px;background:transparent}
+  .t.abgesagt{text-decoration:line-through;color:var(--n-text-2)}
+  .t:hover{border-color:var(--marke-beere-dunkel)}
+  .frei{display:block;width:100%;min-height:44px;border:1px dashed transparent;border-radius:6px;background:none;color:transparent;font:inherit;cursor:pointer}
+  .frei:hover,.frei:focus-visible{border-color:var(--n-muted);color:var(--n-text-2)}
+  .klein{font-size:var(--fs-xs);margin:8px 0 0}
+  .leer-hinweis{background:#fff;border:1px dashed var(--n-muted);border-radius:var(--radius-gross);padding:22px;text-align:center;color:var(--n-text-2)}
+</style>

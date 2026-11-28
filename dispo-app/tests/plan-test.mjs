@@ -1,0 +1,104 @@
+// Tests für Wochen- und Personenplan (src/lib/plan.js). Start: npm test
+import assert from "node:assert/strict";
+import * as p from "../src/lib/plan.js";
+import { neueOrganisation } from "../src/lib/dispo.js";
+
+let n = 0;
+const test = (titel, fn) => {
+  fn();
+  n++;
+  console.log("  ✓ " + titel);
+};
+
+function beispiel() {
+  const d = neueOrganisation("Test", "2026-11-28T10:00:00.000Z", "0.2.0");
+  d.personen = [
+    { id: "lea", rufname: "Lea", abteilungen: ["Ensemble"] },
+    { id: "tom", rufname: "Tom", abteilungen: ["Technik"] },
+    { id: "alt", rufname: "Alt", abteilungen: [], archiviert: true },
+    { id: "weg", rufname: "Weg", abteilungen: [], archiviert: true },
+  ];
+  d.spielstaetten = [
+    { id: "s", name: "Halle Nord", raeume: [{ id: "r1", name: "Probebühne 2" }, { id: "r2", name: "Studio", kapazitaet: 80 }, { id: "r3", name: "Lager", archiviert: true }] },
+  ];
+  d.produktionen = [{ id: "p", titel: "Salz", besetzung: [{ id: "b1", rolle: "Ina", person_id: "lea" }], gruppen: [] }];
+  const t = (id, datum, von, extra = {}) => ({ id, art: "probe", titel: "", datum, von, bis: "14:00", produktion_id: "p", raum_id: "r1", status: "fest", beteiligte: [{ typ: "besetzung", produktion_id: "p" }], hinweis: "", notiz: "", serie: null, ...extra });
+  d.termine = [
+    t("a", "2027-01-12", "10:00"),
+    t("b", "2027-01-12", "08:00", { raum_id: "r2", beteiligte: [{ typ: "abteilung", abteilung: "Technik" }] }),
+    t("c", "2027-01-13", "10:00", { status: "entwurf", raum_id: null, produktion_id: null }),
+    t("d", "2027-01-14", "10:00", { status: "abgesagt" }),
+    t("e", "2027-01-15", "10:00", { raum_id: "r3", beteiligte: [{ typ: "person", person_id: "alt" }] }),
+    t("f", "2027-01-19", "10:00"), // nächste Woche
+  ];
+  return d;
+}
+
+console.log("plan.js");
+
+test("Wochenanfang, Kalenderwoche und Titel", () => {
+  assert.equal(p.wochenStart("2027-01-14"), "2027-01-11");
+  assert.equal(p.wochenStart("2027-01-17"), "2027-01-11"); // Sonntag gehört zur Woche davor
+  assert.equal(p.wochenStart("2027-01-11"), "2027-01-11");
+  assert.equal(p.kalenderwoche("2027-01-11"), 2);
+  assert.equal(p.kalenderwoche("2027-01-03"), 53); // gehört noch zu 2026
+  assert.equal(p.kalenderwoche("2026-12-31"), 53);
+  assert.equal(p.kalenderwoche("2026-01-01"), 1);
+  assert.equal(p.wochenTitel("2027-01-11"), "11.–17. Januar 2027");
+  assert.equal(p.wochenTitel("2027-06-28"), "28. Juni – 4. Juli 2027");
+  assert.equal(p.wochenTitel("2026-12-28"), "28. Dezember 2026 – 3. Januar 2027");
+  assert.equal(p.spaltenText("2027-01-11"), "Mo 11.1.");
+  assert.equal(p.tagLang("2027-01-11"), "Montag, 11.01.2027");
+});
+
+test("Räume: aktive Räume + benutzte archivierte + Ohne Raum; Filter Entwurf/abgesagt", () => {
+  const r = p.raster(beispiel(), "2027-01-11", "raeume");
+  assert.deepEqual(r.zeilen.map((z) => z.titel), ["Probebühne 2", "Studio", "Lager", "Ohne Raum"]);
+  assert.equal(r.zeilen[1].untertitel, "Halle Nord · 80 Plätze");
+  const zelle = (z, s) => r.zeilen[z].zellen[s].map((t) => t.id);
+  assert.deepEqual(zelle(0, 1), ["a"]);
+  assert.deepEqual(zelle(1, 1), ["b"]);
+  assert.deepEqual(zelle(3, 2), ["c"], "Entwurf ohne Raum");
+  assert.deepEqual(zelle(0, 3), [], "abgesagt ausgeblendet");
+  const ohneEntwurf = p.raster(beispiel(), "2027-01-11", "raeume", { entwuerfe: false, abgesagte: true });
+  assert.deepEqual(ohneEntwurf.zeilen[3].zellen[2], []);
+  assert.deepEqual(ohneEntwurf.zeilen[0].zellen[3].map((t) => t.id), ["d"]);
+  // Nächste Woche ist nicht drin
+  assert.ok(!r.zeilen.some((z) => z.zellen.flat().some((t) => t.id === "f")));
+});
+
+test("Produktionen: je Produktion eine Zeile plus Ohne Produktion", () => {
+  const r = p.raster(beispiel(), "2027-01-11", "produktionen");
+  assert.deepEqual(r.zeilen.map((z) => z.titel), ["Salz", "Ohne Produktion"]);
+  assert.deepEqual(r.zeilen[0].zellen[1].map((t) => t.id), ["b", "a"], "nach Beginn sortiert");
+  assert.deepEqual(r.zeilen[1].zellen[2].map((t) => t.id), ["c"]);
+});
+
+test("Personenplan: wer ist wann dabei, archivierte nur wenn eingeteilt", () => {
+  const r = p.raster(beispiel(), "2027-01-11", "personen");
+  assert.deepEqual(r.zeilen.map((z) => z.titel), ["Alt", "Lea", "Tom"]);
+  const lea = r.zeilen.find((z) => z.titel === "Lea");
+  // a = Besetzung, c = Entwurf ebenfalls mit Besetzung; d abgesagt -> nicht drin
+  assert.deepEqual(lea.zellen.map((c) => c.map((t) => t.id)), [[], ["a"], ["c"], [], [], [], []]);
+  const tom = r.zeilen.find((z) => z.titel === "Tom");
+  assert.deepEqual(tom.zellen[1].map((t) => t.id), ["b"]);
+  assert.equal(tom.untertitel, "Technik");
+});
+
+test("Tastatur: Pfeile wandern durchs Raster", () => {
+  const r = p.raster(beispiel(), "2027-01-11", "raeume");
+  const l = p.ziele(r);
+  // Spalte Di (1): Zeile 0 Termin a, Zeile 1 Termin b, Zeile 2 leer, Zeile 3 leer
+  const start = l.find((x) => x.id === "a").schluessel;
+  assert.equal(p.nachbar(l, start, "ArrowDown").id, "b");
+  assert.equal(p.nachbar(l, start, "ArrowUp").id, "a", "oben bleibt stehen");
+  const links = p.nachbar(l, start, "ArrowLeft");
+  assert.deepEqual([links.z, links.s, links.id], [0, 0, null], "Mo, gleiche Zeile, frei");
+  const rechts = p.nachbar(l, start, "ArrowRight");
+  assert.deepEqual([rechts.z, rechts.s], [0, 2]);
+  assert.equal(p.nachbar(l, "gibtsnicht", "ArrowDown"), l[0]);
+  const so = l.find((x) => x.s === 6 && x.z === 0).schluessel;
+  assert.equal(p.nachbar(l, so, "ArrowRight").schluessel, so, "am Rand bleibt stehen");
+});
+
+console.log(`\n${n} Tests bestanden.`);

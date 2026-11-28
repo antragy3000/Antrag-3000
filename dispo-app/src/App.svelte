@@ -11,6 +11,7 @@
   import SeiteProduktionen from "./lib/SeiteProduktionen.svelte";
   import SeiteSicherung from "./lib/SeiteSicherung.svelte";
   import SeiteTermine from "./lib/SeiteTermine.svelte";
+  import SeiteWoche from "./lib/SeiteWoche.svelte";
   import SicherungEinlesen from "./lib/SicherungEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
   import Sperrbildschirm from "./lib/Sperrbildschirm.svelte";
@@ -104,6 +105,7 @@
     await tresor.sperren();
     await geraetLaden();
     organisationen = [];
+    verlauf = new Map(); // frühere Stände nicht im Speicher liegen lassen
     aktivId = null;
     orgFenster = null;
     seite = "uebersicht";
@@ -119,7 +121,7 @@
    * (das Fenster bleibt offen und zeigt ihn) und nichts geht still verloren.
    */
   let warteschlange = Promise.resolve();
-  function aendern(id, fn) {
+  function aendern(id, fn, { rueck = false } = {}) {
     const auftrag = warteschlange.then(async () => {
       const alt = organisationen.find((o) => o.id === id);
       if (!alt) throw new Error("Diese Planung ist nicht mehr geöffnet.");
@@ -129,6 +131,7 @@
       } catch (e) {
         throw new Error(`Speichern fehlgeschlagen: ${e?.message ?? e}`);
       }
+      if (!rueck) verlaufMerken(id, alt.daten);
       organisationen = organisationen.map((o) => (o.id === id ? { id, daten } : o));
       if (alt.daten.name !== daten.name) {
         // umbenannt: Namensschild für den Sperrbildschirm nachziehen
@@ -139,6 +142,47 @@
     });
     warteschlange = auftrag.catch(() => {});
     return auftrag;
+  }
+
+  // ---- Rückgängig (Strg+Z) ----
+  // Die letzten Stände je Organisation, nur im Arbeitsspeicher (nie auf der
+  // Festplatte, beim Sperren gelöscht). Rückgängig speichert den vorigen Stand
+  // ganz normal über aendern() – also erst sichern, dann anzeigen.
+  const RUECK_MAX = 30;
+  let verlauf = new Map(); // id -> [frühere Daten, …]
+  let meldung = $state("");
+  let meldungZeit = null;
+  function verlaufMerken(id, daten) {
+    const liste = verlauf.get(id) ?? [];
+    liste.push(daten);
+    if (liste.length > RUECK_MAX) liste.shift();
+    verlauf.set(id, liste);
+  }
+  function zeigen(text) {
+    meldung = text;
+    clearTimeout(meldungZeit);
+    meldungZeit = setTimeout(() => (meldung = ""), 5000);
+  }
+  async function rueckgaengig() {
+    const id = aktiv?.id;
+    const liste = id ? verlauf.get(id) : null;
+    if (!liste?.length) return zeigen("Nichts mehr rückgängig zu machen.");
+    const vorher = liste.pop();
+    try {
+      await aendern(id, () => vorher, { rueck: true });
+      zeigen(`Letzte Änderung rückgängig gemacht.${liste.length ? "" : " (Weiter zurück geht es nicht.)"}`);
+    } catch (e) {
+      liste.push(vorher);
+      zeigen(e?.message ?? String(e));
+    }
+  }
+  function tasten(e) {
+    if (phase !== "offen" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "z") return;
+    const ziel = e.target;
+    // In Eingabefeldern gilt das Rückgängig des Feldes; in offenen Fenstern nichts.
+    if (ziel?.closest?.("input, textarea, select, [contenteditable]") || document.querySelector(".schleier")) return;
+    e.preventDefault();
+    rueckgaengig();
   }
 
   // ---- Seiten ----
@@ -247,7 +291,7 @@
   // Seitenleiste wie im UI-Entwurf. Punkte mit `seite` sind fertig und
   // anklickbar; die übrigen entstehen in späteren Etappen ("bald").
   const GRUPPEN = [
-    { titel: "Planen", punkte: [{ text: "Termine", seite: "termine" }, { text: "Woche" },{ text: "Personenplan" }, { text: "Versionen" }] },
+    { titel: "Planen", punkte: [{ text: "Woche", seite: "woche" }, { text: "Personenplan", seite: "personenplan" }, { text: "Termine", seite: "termine" }, { text: "Versionen" }] },
     {
       titel: "Bestand",
       punkte: [
@@ -262,6 +306,10 @@
     { titel: "Daten", punkte: [{ text: "Sicherung", seite: "sicherung" }] },
   ];
 </script>
+
+<svelte:window onkeydown={tasten} />
+<!-- Kurze Meldungen (z. B. "rückgängig gemacht"), auch für Vorleseprogramme. -->
+<div class="meldung" class:da={meldung} role="status" aria-live="polite">{meldung}</div>
 
 {#if phase === "laden"}
   <div class="mitte" aria-live="polite">
@@ -315,7 +363,11 @@
         {@const speichern = (fn) => aendern(aktiv.id, fn)}
         <!-- Je Organisation frisch aufbauen: Nichts (Filter, Entwürfe) springt mit über. -->
         {#key aktiv.id}
-        {#if seite === "termine"}
+        {#if seite === "woche"}
+          <SeiteWoche {daten} aendern={speichern} heute={tresor.heute()} />
+        {:else if seite === "personenplan"}
+          <SeiteWoche {daten} aendern={speichern} heute={tresor.heute()} modusStart="personen" />
+        {:else if seite === "termine"}
           <SeiteTermine {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "zeitraeume"}
           <SeiteZeitraeume {daten} aendern={speichern} />
@@ -368,4 +420,6 @@
   .inhalt{flex:1;min-width:0;padding:24px 28px}
   .inhalt :global(h1:focus){outline:none}
   .seite{overflow-y:auto;max-height:100vh;position:sticky;top:0}
+  .meldung{position:fixed;right:20px;bottom:20px;z-index:60;max-width:380px;background:var(--n-text);color:#fff;border-radius:var(--radius);padding:10px 14px;font-size:var(--fs-sm);box-shadow:var(--schatten-3);opacity:0;pointer-events:none;transition:opacity .2s}
+  .meldung.da{opacity:1}
 </style>
