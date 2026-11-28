@@ -8,6 +8,8 @@
 // Programmversion alte Daten und kann sie gezielt ergaenzen (normalisieren),
 // statt an fehlenden Feldern zu scheitern.
 
+import { leerSpielstaette, leerVorstellung } from "./publikum.js";
+
 export const FORMAT = "dispo-organisation";
 // Version 1 = D0 (nur Name). Version 2 = D1a (Bestand: Zeiträume, Personen,
 // Spielstätten, Produktionen). Version 3 = D1c (Termine, Gruppen in
@@ -60,13 +62,22 @@ export function normalisieren(daten) {
   const neu = { ...daten, version: FORMAT_VERSION, name: nameBereinigen(daten.name) || "Ohne Namen" };
   // Ab Version 2: Listen des Bestands (fehlen in D0-Daten).
   for (const l of LISTEN) if (!Array.isArray(neu[l])) neu[l] = [];
-  neu.spielstaetten = neu.spielstaetten.map((s) => (Array.isArray(s.raeume) ? s : { ...s, raeume: [] }));
+  neu.spielstaetten = neu.spielstaetten.map((s) => ({
+    ...s,
+    raeume: Array.isArray(s.raeume) ? s.raeume : [],
+    barrierefrei: s.barrierefrei && typeof s.barrierefrei === "object" ? s.barrierefrei : leerSpielstaette(), // ab D2a
+  }));
   neu.produktionen = neu.produktionen.map((p) => ({
     ...p,
     besetzung: Array.isArray(p.besetzung) ? p.besetzung : [],
     gruppen: Array.isArray(p.gruppen) ? p.gruppen : [], // ab Version 3
+    inhaltshinweise: Array.isArray(p.inhaltshinweise) ? p.inhaltshinweise : [], // ab D2a
   }));
-  neu.termine = neu.termine.map((t) => (Array.isArray(t.beteiligte) ? t : { ...t, beteiligte: [] }));
+  neu.termine = neu.termine.map((t) => ({
+    ...t,
+    beteiligte: Array.isArray(t.beteiligte) ? t.beteiligte : [],
+    barrierefrei: t.barrierefrei && typeof t.barrierefrei === "object" ? t.barrierefrei : leerVorstellung(), // ab D2a
+  }));
   neu.personen = neu.personen.map((p) => ({
     ...p,
     kontakt: p.kontakt && typeof p.kontakt === "object" ? p.kontakt : { email: "", telefon: "" },

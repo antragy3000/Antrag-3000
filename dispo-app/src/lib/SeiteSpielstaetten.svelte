@@ -1,8 +1,11 @@
 <script>
   // Seite "Spielstätten": die Bibliothek aller Orte mit ihren Räumen,
-  // über Zeiträume hinweg wiederverwendet. (Barrierefreiheit und Technik je
-  // Spielstätte kommen in Etappe D2.)
+  // über Zeiträume hinweg wiederverwendet.
+  // Barrierefreiheit (D2a): was das Haus immer bietet, Anfahrt,
+  // Ansprechperson; Rollstuhl- und Begleitplätze je Raum. Alles davon ist
+  // öffentlich gedacht (später im Spielplan und in pretix).
   import * as b from "./bestand.js";
+  import * as pub from "./publikum.js";
   import Dialog from "./Dialog.svelte";
 
   let { daten, aendern } = $props();
@@ -18,14 +21,20 @@
   function oeffnen(s) {
     neu = !s;
     ff = {};
+    const alsFeld = (r) => ({ ...r, kapazitaet: r.kapazitaet ?? "", rollstuhl: r.rollstuhl ?? "", begleitung: r.begleitung ?? "" });
     entwurf = s
-      ? JSON.parse(JSON.stringify({ ...s, raeume: s.raeume.map((r) => ({ ...r, kapazitaet: r.kapazitaet ?? "" })) }))
-      : { id: b.neueId(), name: "", adresse: "", raeume: [{ id: b.neueId(), name: "", kapazitaet: "" }], archiviert: false };
+      ? JSON.parse(JSON.stringify({ ...s, raeume: s.raeume.map(alsFeld), barrierefrei: { ...pub.leerSpielstaette(), ...s.barrierefrei } }))
+      : { id: b.neueId(), name: "", adresse: "", raeume: [neuerRaum()], barrierefrei: pub.leerSpielstaette(), archiviert: false };
   }
   const zu = () => (entwurf = null);
 
+  const neuerRaum = () => ({ id: b.neueId(), name: "", kapazitaet: "", rollstuhl: "", begleitung: "" });
   function raumDazu() {
-    entwurf.raeume.push({ id: b.neueId(), name: "", kapazitaet: "" });
+    entwurf.raeume.push(neuerRaum());
+  }
+  function merkmal(k, an) {
+    const m = entwurf.barrierefrei.merkmale;
+    entwurf.barrierefrei.merkmale = an ? [...m, k] : m.filter((x) => x !== k);
   }
   function raumWeg(i) {
     entwurf.raeume.splice(i, 1);
@@ -54,7 +63,7 @@
 {:else}
   <div class="tabelle-rahmen">
     <table class="tabelle">
-      <thead><tr><th scope="col">Name</th><th scope="col">Adresse</th><th scope="col">Räume (Plätze)</th></tr></thead>
+      <thead><tr><th scope="col">Name</th><th scope="col">Adresse</th><th scope="col">Räume (Plätze)</th><th scope="col">Barrierefreiheit</th></tr></thead>
       <tbody>
         {#each liste as s (s.id)}
           <tr class:archiviert={s.archiviert}>
@@ -62,9 +71,10 @@
             <td class="adresse">{s.adresse}</td>
             <td>
               {#each s.raeume.filter((r) => !r.archiviert) as r (r.id)}
-                <span class="chip">{r.name}{r.kapazitaet != null ? ` (${r.kapazitaet})` : ""}</span>
+                <span class="chip">{r.name}{r.kapazitaet != null ? ` (${r.kapazitaet}${r.rollstuhl ? `, davon ${r.rollstuhl} Rollstuhl` : ""})` : ""}</span>
               {:else}<span class="leise">–</span>{/each}
             </td>
+            <td class="klein-text">{pub.merkmaleText(s.barrierefrei) || "–"}</td>
           </tr>
         {/each}
       </tbody>
@@ -75,6 +85,7 @@
 {#if entwurf}
   <Dialog
     titel={neu ? "Neue Spielstätte" : `${entwurf.name || "Spielstätte"} bearbeiten`}
+    breit
     {speichern}
     schliessen={zu}
     archiviert={neu ? undefined : entwurf.archiviert}
@@ -93,13 +104,16 @@
     </div>
     <fieldset class="feld">
       <legend>Räume</legend>
+      <div class="unterzeile raum kopfzeile" aria-hidden="true"><span>Name</span><span>Plätze</span><span>Rollstuhl</span><span>Begleitung</span><span></span></div>
       <div class="unterliste">
         {#each entwurf.raeume as r, i (r.id)}
           <div class="unterzeile raum">
             <div>
               <input class="eingabe" bind:value={r.name} aria-label={`Raum ${i + 1}: Name`} placeholder="Name des Raums" autocomplete="off" aria-invalid={!!ff[`raum-${i}`]} />
             </div>
-            <div><input class="eingabe" bind:value={r.kapazitaet} inputmode="numeric" aria-label={`Raum ${i + 1}: Plätze`} placeholder="Plätze" /></div>
+            <div><input class="eingabe" bind:value={r.kapazitaet} inputmode="numeric" aria-label={`Raum ${i + 1}: Plätze insgesamt`} placeholder="Plätze" /></div>
+            <div><input class="eingabe" bind:value={r.rollstuhl} inputmode="numeric" aria-label={`Raum ${i + 1}: davon Rollstuhlplätze`} placeholder="0" /></div>
+            <div><input class="eingabe" bind:value={r.begleitung} inputmode="numeric" aria-label={`Raum ${i + 1}: davon Begleitplätze`} placeholder="0" /></div>
             <button type="button" class="symbolknopf" aria-label={`Raum ${i + 1}${r.name ? ` „${r.name}“` : ""} entfernen`} onclick={() => raumWeg(i)}>✕</button>
           </div>
           {#if ff[`raum-${i}`]}<p class="fehlertext">{ff[`raum-${i}`]}</p>{/if}
@@ -107,11 +121,49 @@
       </div>
       {#if ff.raeume}<p class="fehlertext">{ff.raeume}</p>{/if}
       <button type="button" class="knopf-2" onclick={raumDazu}>+ Raum</button>
+      <p class="leise klein">Rollstuhl- und Begleitplätze sind in der Platzzahl schon enthalten. Verschiedene Bestuhlungen je Raum kommen mit der pretix-Anbindung.</p>
+    </fieldset>
+
+    <fieldset class="feld bf">
+      <legend>Barrierefreiheit <span class="datenstufe">öffentlich im Spielplan</span></legend>
+      <div class="haken-liste spalte">
+        {#each pub.MERKMALE as m (m.k)}
+          <label><input type="checkbox" checked={entwurf.barrierefrei.merkmale.includes(m.k)} onchange={(e) => merkmal(m.k, e.currentTarget.checked)} /> {m.text}</label>
+        {/each}
+      </div>
+      <div class="feld">
+        <label for="sp-anfahrt">Anfahrt und Hinweise</label>
+        <textarea id="sp-anfahrt" bind:value={entwurf.barrierefrei.anfahrt} rows="2" placeholder="z. B. U3 Nordstraße (Aufzug), 3 Minuten zu Fuß. Behindertenparkplatz vor dem Haupteingang."></textarea>
+      </div>
+      <p class="unterkopf" id="sp-kontakt-k">Ansprechperson für Fragen zur Barrierefreiheit</p>
+      <p class="leise klein" id="sp-kontakt-h">Erscheint so im öffentlichen Spielplan – am besten eine Dienst-Nummer oder -Adresse.</p>
+      <div class="drei" role="group" aria-labelledby="sp-kontakt-k" aria-describedby="sp-kontakt-h">
+        <div class="feld">
+          <label for="sp-k-name">Name</label>
+          <input id="sp-k-name" bind:value={entwurf.barrierefrei.kontakt.name} autocomplete="off" />
+        </div>
+        <div class="feld">
+          <label for="sp-k-tel">Telefon</label>
+          <input id="sp-k-tel" bind:value={entwurf.barrierefrei.kontakt.telefon} inputmode="tel" autocomplete="off" />
+        </div>
+        <div class="feld">
+          <label for="sp-k-mail">Mail</label>
+          <input id="sp-k-mail" bind:value={entwurf.barrierefrei.kontakt.email} inputmode="email" autocomplete="off" aria-invalid={!!ff["bf-email"]} aria-describedby={ff["bf-email"] ? "sp-k-mail-f" : undefined} />
+          {#if ff["bf-email"]}<p class="fehlertext" id="sp-k-mail-f">{ff["bf-email"]}</p>{/if}
+        </div>
+      </div>
     </fieldset>
   </Dialog>
 {/if}
 
 <style>
-  .raum{grid-template-columns:1fr 110px 38px}
+  .raum{grid-template-columns:1fr 90px 90px 90px 38px}
+  .kopfzeile{font-size:var(--fs-xs);color:var(--n-text-2);margin-bottom:4px}
+  @media (max-width:640px){.raum{grid-template-columns:1fr 1fr 1fr 38px}.raum > div:first-child{grid-column:1/-1}.kopfzeile{display:none}}
+  .spalte{flex-direction:column;margin-bottom:12px}
+  .unterkopf{font-weight:600;margin:4px 0 2px}
+  .drei{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 10px}
+  .klein{margin:4px 0 8px}
+  .klein-text{font-size:var(--fs-sm)}
   .adresse{white-space:pre-line}
 </style>

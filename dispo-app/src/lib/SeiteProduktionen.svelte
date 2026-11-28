@@ -2,7 +2,9 @@
   // Seite "Produktionen": Stücke oder Programmpunkte mit Besetzung
   // (Rolle -> Person). Die Besetzung verweist auf die Person, sie wird nicht
   // abgeschrieben – so ziehen später alle Termine mit, wenn sie sich ändert.
+  // Inhaltshinweise (D2a): gelten für jede Vorstellung, öffentlich.
   import * as b from "./bestand.js";
+  import * as pub from "./publikum.js";
   import Dialog from "./Dialog.svelte";
 
   let { daten, aendern, zuPersonen } = $props();
@@ -23,8 +25,8 @@
     neu = !p;
     ff = {};
     entwurf = p
-      ? JSON.parse(JSON.stringify({ ...p, dauer_min: p.dauer_min ?? "", pause_min: p.pause_min ?? "", gruppen: p.gruppen ?? [] }))
-      : { id: b.neueId(), titel: "", dauer_min: "", pause_min: "", besetzung: [], gruppen: [], archiviert: false };
+      ? JSON.parse(JSON.stringify({ ...p, dauer_min: p.dauer_min ?? "", pause_min: p.pause_min ?? "", gruppen: p.gruppen ?? [], inhaltshinweise: p.inhaltshinweise ?? [] }))
+      : { id: b.neueId(), titel: "", dauer_min: "", pause_min: "", besetzung: [], gruppen: [], inhaltshinweise: [], archiviert: false };
   }
   // Rolle in einer Gruppe an- oder abhaken.
   function rolleUmschalten(g, rolleId, an) {
@@ -77,6 +79,7 @@
 {#if entwurf}
   <Dialog
     titel={neu ? "Neue Produktion" : `${entwurf.titel || "Produktion"} bearbeiten`}
+    breit
     {speichern}
     schliessen={zu}
     archiviert={neu ? undefined : entwurf.archiviert}
@@ -145,11 +148,31 @@
       {#if ff.gruppen}<p class="fehlertext">{ff.gruppen}</p>{/if}
       <button type="button" class="knopf-2" onclick={() => entwurf.gruppen.push({ id: b.neueId(), name: "", rollen: [] })}>+ Gruppe</button>
     </fieldset>
+    <fieldset class="feld">
+      <legend>Inhaltshinweise <span class="datenstufe">öffentlich im Spielplan</span></legend>
+      <p class="leise klein">Was das Publikum vorher wissen sollte, z. B. Stroboskop-Licht oder Nebel – mit ungefährem Zeitpunkt im Stück.</p>
+      <div class="unterliste">
+        {#each entwurf.inhaltshinweise as h, i (h.id)}
+          <div class="unterzeile inhalt">
+            <select class="eingabe" bind:value={h.art} aria-label={`Hinweis ${i + 1}: Art`}>
+              {#each pub.HINWEIS_ARTEN as a (a.k)}<option value={a.k}>{a.text}</option>{/each}
+            </select>
+            <input class="eingabe" bind:value={h.text} aria-label={`Hinweis ${i + 1}: Beschreibung${h.art === "thema" || h.art === "sonstiges" ? "" : " (freiwillig)"}`} placeholder={h.art === "thema" ? "z. B. Gewalt, Suizid" : h.art === "sonstiges" ? "Worum geht es?" : "Beschreibung (freiwillig)"} autocomplete="off" aria-invalid={!!ff[`inhalt-${i}`]} />
+            <input class="eingabe" bind:value={h.zeitpunkt} aria-label={`Hinweis ${i + 1}: Zeitpunkt (freiwillig)`} placeholder="z. B. ca. Minute 40" autocomplete="off" />
+            <button type="button" class="symbolknopf" aria-label={`Hinweis ${i + 1} entfernen`} onclick={() => entwurf.inhaltshinweise.splice(i, 1)}>✕</button>
+          </div>
+          {#if ff[`inhalt-${i}`]}<p class="fehlertext">{ff[`inhalt-${i}`]}</p>{/if}
+        {/each}
+      </div>
+      <button type="button" class="knopf-2" onclick={() => entwurf.inhaltshinweise.push({ id: b.neueId(), art: "stroboskop", text: "", zeitpunkt: "" })}>+ Inhaltshinweis</button>
+    </fieldset>
   </Dialog>
 {/if}
 
 <style>
   .rolle{grid-template-columns:1fr 1fr 38px}
+  .inhalt{grid-template-columns:170px 1fr 160px 38px}
+  @media (max-width:640px){.inhalt{grid-template-columns:1fr 38px}.inhalt > :nth-child(2),.inhalt > :nth-child(3){grid-column:1/-1}.inhalt > button{grid-row:1;grid-column:2}}
   .gkopf{grid-template-columns:1fr 38px;margin-bottom:6px}
   .gruppe{border:1px solid var(--n-rand);border-radius:var(--radius);padding:10px;margin-bottom:8px}
   .klein{margin:0 0 8px}

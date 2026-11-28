@@ -1,0 +1,153 @@
+// Barrierefreiheit für das Publikum (Etappe D2a).
+//
+// Drei Orte, je einmal erfasst (Konzept, „Barrierefreiheit für das Publikum“):
+// - SPIELSTÄTTE: was das Haus immer bietet (stufenlos, WC, Höranlage …),
+//   Anfahrt und eine Ansprechperson für Fragen. Rollstuhl- und Begleitplätze
+//   stehen am RAUM, weil jeder Saal andere hat.
+// - VORSTELLUNG: was es an diesem Abend zusätzlich gibt (Audiodeskription,
+//   Gebärdensprache, Übertitel …). Nur bei Termin-Art „Vorstellung“.
+// - PRODUKTION: Inhaltshinweise (Stroboskop, Nebel …) mit ungefährem
+//   Zeitpunkt – sie gelten für jede Vorstellung des Stücks.
+//
+// Datenstufe: Alles hier ist für die Öffentlichkeit gedacht (Stufe 3) – es
+// erscheint später im öffentlichen Spielplan (D2b) und in pretix (D4). Darum
+// steht hier nichts Persönliches außer der Ansprechperson, die man genau
+// dafür einträgt.
+//
+// WARUM eigene Datei ohne Importe: bestand.js und termine.js prüfen damit
+// ihre Felder; so entsteht kein Kreis von Importen.
+
+export const MERKMALE = [
+  { k: "stufenlos", text: "Stufenloser Zugang bis zum Saal", kurz: "stufenlos" },
+  { k: "wc", text: "Barrierefreies WC", kurz: "barrierefreies WC" },
+  { k: "hoeranlage", text: "Induktive Höranlage", kurz: "Höranlage" },
+  { k: "ruheraum", text: "Ruheraum während der Vorstellung", kurz: "Ruheraum" },
+  { k: "assistenzhunde", text: "Assistenzhunde willkommen", kurz: "Assistenzhunde willkommen" },
+];
+
+export const ANGEBOTE = [
+  { k: "audiodeskription", text: "Audiodeskription", kurz: "AD" },
+  { k: "gebaerdensprache", text: "Gebärdensprache (DGS)", kurz: "DGS" },
+  { k: "uebertitel", text: "Übertitel", kurz: "Übertitel" },
+  { k: "relaxed", text: "Relaxed Performance", kurz: "Relaxed" },
+  { k: "tastfuehrung", text: "Tastführung", kurz: "Tastführung" },
+  { k: "einfache_sprache", text: "Einfache Sprache", kurz: "Einfache Sprache" },
+];
+
+export const HINWEIS_ARTEN = [
+  { k: "stroboskop", text: "Stroboskop-Licht" },
+  { k: "nebel", text: "Nebel" },
+  { k: "laut", text: "Laute Geräusche" },
+  { k: "nacktheit", text: "Nacktheit" },
+  { k: "thema", text: "Sensible Themen" },
+  { k: "sonstiges", text: "Sonstiges" },
+];
+
+// ---- Helfer (bewusst hier, siehe oben) ----
+const text = (v, max = 120) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const mehrzeilig = (v, max = 400) =>
+  String(v ?? "")
+    .split(/\r?\n/)
+    .map((z) => z.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, max);
+const nurBekannte = (liste, erlaubt) => {
+  const set = new Set(Array.isArray(liste) ? liste : []);
+  return erlaubt.filter((x) => set.has(x.k)).map((x) => x.k); // feste Reihenfolge, keine Doppelten
+};
+const uhrzeitOk = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+
+// ---- Spielstätte ----
+export const leerSpielstaette = () => ({ merkmale: [], anfahrt: "", kontakt: { name: "", telefon: "", email: "" } });
+
+/** -> {fehler, wert}; Fehler-Schlüssel beginnen mit "bf-". */
+export function spielstaetteBf(f) {
+  const fehler = {};
+  const wert = {
+    merkmale: nurBekannte(f?.merkmale, MERKMALE),
+    anfahrt: mehrzeilig(f?.anfahrt, 600),
+    kontakt: { name: text(f?.kontakt?.name, 80), telefon: text(f?.kontakt?.telefon, 40), email: text(f?.kontakt?.email) },
+  };
+  if (wert.kontakt.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(wert.kontakt.email)) fehler["bf-email"] = "Die Mailadresse sieht unvollständig aus.";
+  return { fehler, wert };
+}
+
+/** Rollstuhl- und Begleitplätze eines Raums prüfen (Teil von spielstaettePruefen). */
+export function raumPlaetzeFehler(r, i) {
+  const name = r.name ? `Raum „${r.name}“` : `Raum ${i + 1}`;
+  if (Number.isNaN(r.rollstuhl) || Number.isNaN(r.begleitung)) return `${name}: Rollstuhl- und Begleitplätze bitte als ganze Zahl angeben.`;
+  if (r.kapazitaet != null && !Number.isNaN(r.kapazitaet) && (r.rollstuhl ?? 0) + (r.begleitung ?? 0) > r.kapazitaet)
+    return `${name}: Mehr Rollstuhl- und Begleitplätze als Plätze insgesamt.`;
+  return "";
+}
+
+// ---- Vorstellung ----
+export const leerVorstellung = () => ({ angebote: [], uebertitel: "", tastfuehrung: "" });
+
+/** -> {fehler, wert}. Nur Vorstellungen tragen Angebote; sonst bleibt es leer. */
+export function vorstellungBf(f, art) {
+  const fehler = {};
+  if (art !== "vorstellung") return { fehler, wert: leerVorstellung() };
+  const angebote = nurBekannte(f?.angebote, ANGEBOTE);
+  const wert = {
+    angebote,
+    // Zusatzangaben nur, wenn das Angebot gewählt ist – sonst bliebe Altes stehen.
+    uebertitel: angebote.includes("uebertitel") ? text(f?.uebertitel, 40) : "",
+    tastfuehrung: angebote.includes("tastfuehrung") ? text(f?.tastfuehrung, 5) : "",
+  };
+  if (wert.tastfuehrung && !uhrzeitOk(wert.tastfuehrung)) fehler["bf-tast"] = "Die Uhrzeit der Tastführung bitte wie 19:00 angeben (oder leer lassen).";
+  return { fehler, wert };
+}
+
+// ---- Produktion ----
+/** Inhaltshinweise prüfen. -> {fehler, wert: [...]}; Fehler "inhalt-i". */
+export function inhaltshinweise(liste) {
+  const fehler = {};
+  const wert = (Array.isArray(liste) ? liste : []).map((h) => ({
+    id: h.id,
+    art: HINWEIS_ARTEN.some((a) => a.k === h.art) ? h.art : "sonstiges",
+    text: text(h.text, 120),
+    zeitpunkt: text(h.zeitpunkt, 60),
+  }));
+  wert.forEach((h, i) => {
+    if ((h.art === "sonstiges" || h.art === "thema") && !h.text)
+      fehler[`inhalt-${i}`] = `Hinweis ${i + 1}: Bitte kurz beschreiben, worum es geht (z. B. „Gewalt“, „Suizid“).`;
+  });
+  return { fehler, wert };
+}
+
+// ---- Texte zum Anzeigen ----
+const artText = (k) => HINWEIS_ARTEN.find((a) => a.k === k)?.text ?? k;
+
+/** "Stroboskop-Licht, ca. Minute 40" bzw. "Sensible Themen: Gewalt". */
+export function inhaltText(h) {
+  const kopf = h.art === "sonstiges" ? h.text : `${artText(h.art)}${h.text ? `: ${h.text}` : ""}`;
+  return [kopf, h.zeitpunkt].filter(Boolean).join(", ");
+}
+
+/** "stufenlos, barrierefreies WC, Höranlage" – leer, wenn nichts angegeben. */
+export const merkmaleText = (bf) => (bf?.merkmale ?? []).map((k) => MERKMALE.find((m) => m.k === k)?.kurz ?? k).join(", ");
+
+/** "Audiodeskription, Übertitel (DE/EN), Tastführung 19:00" (lang) bzw. mit Kurzformen. */
+export function angeboteText(bf, kurz = false) {
+  return (bf?.angebote ?? [])
+    .map((k) => {
+      const a = ANGEBOTE.find((x) => x.k === k);
+      const name = a ? (kurz ? a.kurz : a.text) : k;
+      if (k === "uebertitel" && bf.uebertitel) return `${name} (${bf.uebertitel})`;
+      if (k === "tastfuehrung" && bf.tastfuehrung) return `${name} ${bf.tastfuehrung}`;
+      return name;
+    })
+    .join(", ");
+}
+
+/** "4 Rollstuhl- und 4 Begleitplätze" – leer, wenn keine angegeben. */
+export function rollstuhlText(r) {
+  const a = r?.rollstuhl || 0;
+  const b = r?.begleitung || 0;
+  if (a && b) return `${a} Rollstuhl- und ${b} Begleitplätze`;
+  if (a) return `${a} Rollstuhlplätze`;
+  if (b) return `${b} Begleitplätze`;
+  return "";
+}

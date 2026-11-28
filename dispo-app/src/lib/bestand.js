@@ -13,6 +13,9 @@
 // - Datenstufen (Konzept „Datenebenen“): Rufname ist Stufe 3 (später im
 //   Web-Link sichtbar), Kontakt Stufe 2 (später nur team-verschlüsselt).
 //   Darum steht der Kontakt in einem eigenen Unterobjekt.
+// - Barrierefreiheit (D2a, publikum.js): Spielstätte, Räume (Rollstuhl- und
+//   Begleitplätze) und Inhaltshinweise der Produktion – alles öffentlich.
+import * as pub from "./publikum.js";
 
 /** Neue zufällige Kennung (16 Zeichen, a–z0–9). */
 export function neueId() {
@@ -134,13 +137,18 @@ export function spielstaettePruefen(f) {
     id: r.id,
     name: text(r.name),
     kapazitaet: ganzzahl(r.kapazitaet, 0, 100000),
+    rollstuhl: ganzzahl(r.rollstuhl, 0, 10000),
+    begleitung: ganzzahl(r.begleitung, 0, 10000),
     archiviert: !!r.archiviert,
   }));
-  const wert = { id: f.id, name: text(f.name), adresse: mehrzeilig(f.adresse), raeume, archiviert: !!f.archiviert };
+  const bf = pub.spielstaetteBf(f.barrierefrei);
+  Object.assign(fehler, bf.fehler);
+  const wert = { id: f.id, name: text(f.name), adresse: mehrzeilig(f.adresse), raeume, barrierefrei: bf.wert, archiviert: !!f.archiviert };
   if (!wert.name) fehler.name = "Bitte gib der Spielstätte einen Namen.";
   raeume.forEach((r, i) => {
     if (!r.name) fehler[`raum-${i}`] = `Raum ${i + 1}: Bitte einen Namen eingeben (oder den Raum entfernen).`;
     else if (Number.isNaN(r.kapazitaet)) fehler[`raum-${i}`] = `Raum „${r.name}“: Die Plätze bitte als ganze Zahl angeben.`;
+    else if (pub.raumPlaetzeFehler(r, i)) fehler[`raum-${i}`] = pub.raumPlaetzeFehler(r, i);
   });
   const namen = raeume.map((r) => r.name.toLowerCase()).filter(Boolean);
   if (new Set(namen).size !== namen.length) fehler.raeume = "Zwei Räume heißen gleich – bitte unterscheidbar benennen.";
@@ -162,6 +170,7 @@ export function produktionPruefen(f, personen = []) {
     name: text(g.name, 60),
     rollen: [...new Set(g.rollen ?? [])].filter((id) => rollenIds.has(id)),
   }));
+  const inhalt = pub.inhaltshinweise(f.inhaltshinweise);
   const wert = {
     id: f.id,
     titel: text(f.titel),
@@ -169,8 +178,10 @@ export function produktionPruefen(f, personen = []) {
     pause_min: ganzzahl(f.pause_min, 0, 240),
     besetzung,
     gruppen,
+    inhaltshinweise: inhalt.wert,
     archiviert: !!f.archiviert,
   };
+  Object.assign(fehler, inhalt.fehler);
   if (!wert.titel) fehler.titel = "Bitte einen Titel eingeben.";
   if (Number.isNaN(wert.dauer_min)) fehler.dauer_min = "Die Dauer bitte in ganzen Minuten angeben (1 bis 1440).";
   if (Number.isNaN(wert.pause_min)) fehler.pause_min = "Die Pause bitte in ganzen Minuten angeben (0 bis 240).";

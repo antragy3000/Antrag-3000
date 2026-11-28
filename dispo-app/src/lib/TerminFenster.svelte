@@ -16,11 +16,22 @@
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
   import * as k from "./konflikte.js";
+  import * as pub from "./publikum.js";
 
   let { daten, termin, neu, aendern, schliessen } = $props();
 
   // Arbeitskopie: Änderungen zählen erst nach "Speichern".
-  let entwurf = $state(JSON.parse(JSON.stringify(termin)));
+  let entwurf = $state(JSON.parse(JSON.stringify({ ...termin, barrierefrei: { ...pub.leerVorstellung(), ...termin.barrierefrei } })));
+
+  // Barrierefreiheit (D2a): nur bei Vorstellungen. Was Spielstätte, Raum
+  // und Produktion schon mitbringen, steht zur Information darunter.
+  let ort = $derived(t.raumFinden(daten, entwurf.raum_id));
+  let vomHaus = $derived(ort ? [pub.merkmaleText(ort.spielstaette.barrierefrei), pub.rollstuhlText(ort.raum)].filter(Boolean).join(" · ") : "");
+  let inhalt = $derived((daten.produktionen.find((p) => p.id === entwurf.produktion_id)?.inhaltshinweise ?? []).map(pub.inhaltText));
+  function angebot(kk, an) {
+    const a = entwurf.barrierefrei.angebote;
+    entwurf.barrierefrei.angebote = an ? [...a, kk] : a.filter((x) => x !== kk);
+  }
   let ff = $state({});
 
   let produktionen = $derived(b.sichtbar(daten.produktionen.filter((p) => !p.archiviert || p.id === entwurf.produktion_id), true, "titel"));
@@ -335,6 +346,38 @@
     <p class="leise klein">{warnungen.length - offeneW.length === 1 ? "1 weitere Warnung ist" : `${warnungen.length - offeneW.length} weitere Warnungen sind`} als „bewusst so“ bestätigt.</p>
   {/if}
 
+  {#if entwurf.art === "vorstellung"}
+    <fieldset class="feld bf">
+      <legend>Barrierefreiheit dieser Vorstellung <span class="datenstufe">öffentlich im Spielplan</span></legend>
+      <div class="haken-liste">
+        {#each pub.ANGEBOTE as a (a.k)}
+          <label><input type="checkbox" checked={entwurf.barrierefrei.angebote.includes(a.k)} onchange={(e) => angebot(a.k, e.currentTarget.checked)} /> {a.text}</label>
+        {/each}
+      </div>
+      {#if entwurf.barrierefrei.angebote.includes("uebertitel") || entwurf.barrierefrei.angebote.includes("tastfuehrung")}
+        <div class="zwei zusatz">
+          {#if entwurf.barrierefrei.angebote.includes("uebertitel")}
+            <div class="feld">
+              <label for="te-uet">Übertitel in welchen Sprachen?</label>
+              <input id="te-uet" bind:value={entwurf.barrierefrei.uebertitel} placeholder="z. B. DE/EN" autocomplete="off" />
+            </div>
+          {/if}
+          {#if entwurf.barrierefrei.angebote.includes("tastfuehrung")}
+            <div class="feld">
+              <label for="te-tast">Tastführung um <span class="leise">(freiwillig)</span></label>
+              <input id="te-tast" type="time" bind:value={entwurf.barrierefrei.tastfuehrung} aria-invalid={!!ff["bf-tast"]} aria-describedby={ff["bf-tast"] ? "te-tast-f" : undefined} />
+              {#if ff["bf-tast"]}<p class="fehlertext" id="te-tast-f">{ff["bf-tast"]}</p>{/if}
+            </div>
+          {/if}
+        </div>
+      {/if}
+      <div class="bf-info">
+        <p><b>Von der Spielstätte:</b> {vomHaus || (ort ? "keine Angaben (Seite Spielstätten)" : "erst einen Raum wählen")}</p>
+        <p><b>Inhaltshinweise der Produktion:</b> {inhalt.length ? inhalt.join(" · ") : entwurf.produktion_id ? "keine (Seite Produktionen)" : "erst eine Produktion wählen"}</p>
+      </div>
+    </fieldset>
+  {/if}
+
   <div class="zwei">
     <div class="feld">
       <label for="te-hinweis">Hinweis für Mitwirkende <span class="datenstufe">später im Web-Link</span></label>
@@ -377,5 +420,8 @@
   .warnbox p{margin:0 0 4px}
   .warnbox ul{margin:0;padding-left:18px}
   .warnbox li{margin:2px 0}
+  .zusatz{margin-top:10px}
+  .bf-info{font-size:var(--fs-sm);color:var(--n-text-2);margin-top:8px}
+  .bf-info p{margin:0 0 4px}
   .offen{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:6px 8px}
 </style>

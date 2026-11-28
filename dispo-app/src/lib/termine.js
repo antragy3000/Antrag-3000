@@ -19,6 +19,7 @@
 // Diese Datei darf bestand.js benutzen, aber nicht umgekehrt (bestand.js
 // liest die Termine nur roh, um Löschen zu verhindern).
 import { text, mehrzeilig, datumGueltig, datumDeutsch, ABTEILUNGEN } from "./bestand.js";
+import { vorstellungBf, leerVorstellung } from "./publikum.js";
 
 export const TERMIN_ARTEN = [
   { wert: "probe", text: "Probe" },
@@ -285,6 +286,7 @@ export function neuerTermin(id, datum, produktionId = null) {
     beteiligte: produktionId ? [{ typ: "besetzung", produktion_id: produktionId }] : [],
     hinweis: "",
     notiz: "",
+    barrierefrei: leerVorstellung(),
     serie: null,
   };
 }
@@ -295,10 +297,12 @@ export function neuerTermin(id, datum, produktionId = null) {
  * notiz = nur dieser Rechner (Stufe 1).
  */
 export function terminPruefen(f, daten) {
-  const fehler = {};
+  const art = TERMIN_ARTEN.some((a) => a.wert === f.art) ? f.art : "probe";
+  const bf = vorstellungBf(f.barrierefrei, art);
+  const fehler = { ...bf.fehler };
   const wert = {
     id: f.id,
-    art: TERMIN_ARTEN.some((a) => a.wert === f.art) ? f.art : "probe",
+    art,
     titel: text(f.titel),
     datum: f.datum ?? "",
     von: f.von ?? "",
@@ -309,6 +313,8 @@ export function terminPruefen(f, daten) {
     beteiligte: beteiligteBereinigen(f.beteiligte, daten),
     hinweis: mehrzeilig(f.hinweis, 500),
     notiz: mehrzeilig(f.notiz, 1000),
+    // Angebote für das Publikum (D2a) – nur bei Vorstellungen, öffentlich.
+    barrierefrei: bf.wert,
     // Zugehörigkeit zu einer Serie nur, wenn es die Serie gibt.
     serie: (daten.serien ?? []).some((s) => s.id === f.serie?.id) && datumGueltig(f.serie?.tag) ? { id: f.serie.id, tag: f.serie.tag } : null,
   };
@@ -347,7 +353,7 @@ export const terminLoeschen = (daten, id) => serienTerminLoeschen(daten, id);
 //   unberührt – die Serie wird dafür geteilt.
 // - Einen Tag löschen: Er wird als Ausnahme gemerkt und kommt nicht wieder.
 
-export const VORLAGE_FELDER = ["art", "titel", "von", "bis", "produktion_id", "raum_id", "status", "beteiligte", "hinweis", "notiz"];
+export const VORLAGE_FELDER = ["art", "titel", "von", "bis", "produktion_id", "raum_id", "status", "beteiligte", "hinweis", "notiz", "barrierefrei"];
 const FELD_NAMEN = {
   art: "Art",
   titel: "Titel",
@@ -359,13 +365,19 @@ const FELD_NAMEN = {
   beteiligte: "Beteiligte",
   hinweis: "Hinweis",
   notiz: "Notiz",
+  barrierefrei: "Barrierefreiheit",
 };
 export const MAX_SERIE = 400;
 const gleich = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+// Felder, die es erst seit einer späteren Etappe gibt: Fehlt eines (alte
+// Serie, alter Termin), zählt es als leer – sonst gälte jeder alte Tag
+// plötzlich als „eigens geändert“.
+const FELD_STANDARD = { barrierefrei: leerVorstellung };
+const feld = (x, f) => x?.[f] ?? FELD_STANDARD[f]?.() ?? null;
 
 /** Nur die Felder der Vorlage, als Kopie. */
 export function vorlageAus(t) {
-  return Object.fromEntries(VORLAGE_FELDER.map((f) => [f, JSON.parse(JSON.stringify(t[f] ?? null))]));
+  return Object.fromEntries(VORLAGE_FELDER.map((f) => [f, JSON.parse(JSON.stringify(feld(t, f)))]));
 }
 
 /** Alle Tage des Musters (höchstens MAX_SERIE + 1, damit "zu viele" erkennbar bleibt). */
@@ -421,7 +433,7 @@ export const serieFinden = (daten, id) => (daten.serien ?? []).find((s) => s.id 
 export function abweichungen(daten, t) {
   const s = t.serie && serieFinden(daten, t.serie.id);
   if (!s) return [];
-  const liste = VORLAGE_FELDER.filter((f) => !gleich(t[f], s.vorlage[f])).map((f) => FELD_NAMEN[f]);
+  const liste = VORLAGE_FELDER.filter((f) => !gleich(feld(t, f), feld(s.vorlage, f))).map((f) => FELD_NAMEN[f]);
   if (t.datum !== t.serie.tag) liste.unshift("Datum");
   return liste;
 }
@@ -476,7 +488,10 @@ export function serienPlan(daten, serieId, { vorlage = null, muster = null, ab, 
       }
       const n = { ...t, serie: { id: neueSerie.id, tag: t.serie.tag } };
       // Nur Felder, die noch wie die alte Vorlage waren, folgen der neuen.
-      for (const f of VORLAGE_FELDER) if (gleich(t[f], serie.vorlage[f])) n[f] = JSON.parse(JSON.stringify(neueSerie.vorlage[f]));
+      for (const f of VORLAGE_FELDER) if (gleich(feld(t, f), feld(serie.vorlage, f))) n[f] = JSON.parse(JSON.stringify(feld(neueSerie.vorlage, f)));
+      // Angebote fürs Publikum gibt es nur bei Vorstellungen – wird die Serie
+      // z. B. zur Probe, fallen auch eigens eingetragene Angebote weg.
+      if (n.art !== "vorstellung") n.barrierefrei = leerVorstellung();
       if (!gleich({ ...n, serie: null }, { ...t, serie: null })) geaendert.push(n);
       termine.push(n);
     }
