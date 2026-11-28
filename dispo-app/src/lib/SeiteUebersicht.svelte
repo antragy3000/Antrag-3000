@@ -8,6 +8,7 @@
     { seite: "spielstaetten", text: "Spielstätten mit ihren Räumen eintragen", zahl: aktiv(daten.spielstaetten), einheit: ["Spielstätte", "Spielstätten"] },
     { seite: "personen", text: "Personen eintragen, die mitwirken", zahl: aktiv(daten.personen), einheit: ["Person", "Personen"] },
     { seite: "produktionen", text: "Eine Produktion mit Besetzung anlegen", zahl: aktiv(daten.produktionen), einheit: ["Produktion", "Produktionen"] },
+    { seite: "termine", text: "Termine planen: Proben, Vorstellungen, Aufbau …", zahl: daten.termine.length, einheit: ["Termin", "Termine"] },
   ]);
 </script>
 
@@ -25,7 +26,7 @@
     </li>
   {/each}
 </ol>
-<p class="leise">Als Nächstes kommen Termine und Serien, der Wochen- und Personenplan und Warnungen bei Doppelbelegung.</p>
+<p class="leise">Als Nächstes kommen Terminserien, der Wochen- und Personenplan und Warnungen bei Doppelbelegung.</p>
 <p class="leise klein">Version {version}</p>
 
 <style>

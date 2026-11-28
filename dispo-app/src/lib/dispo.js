@@ -10,9 +10,10 @@
 
 export const FORMAT = "dispo-organisation";
 // Version 1 = D0 (nur Name). Version 2 = D1a (Bestand: Zeiträume, Personen,
-// Spielstätten, Produktionen). Ältere Daten werden beim Öffnen ergänzt.
-export const FORMAT_VERSION = 2;
-const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen"];
+// Spielstätten, Produktionen). Version 3 = D1c (Termine, Gruppen in
+// Produktionen). Ältere Daten werden beim Öffnen ergänzt.
+export const FORMAT_VERSION = 3;
+const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine"];
 export const NAME_MAX = 80;
 
 /** Name bereinigen: Leerraum zusammenfassen, Laenge begrenzen. */
@@ -37,6 +38,7 @@ export function neueOrganisation(name, jetzt, appVersion) {
     personen: [],
     spielstaetten: [],
     produktionen: [],
+    termine: [],
   };
 }
 
@@ -55,7 +57,12 @@ export function normalisieren(daten) {
   // Ab Version 2: Listen des Bestands (fehlen in D0-Daten).
   for (const l of LISTEN) if (!Array.isArray(neu[l])) neu[l] = [];
   neu.spielstaetten = neu.spielstaetten.map((s) => (Array.isArray(s.raeume) ? s : { ...s, raeume: [] }));
-  neu.produktionen = neu.produktionen.map((p) => (Array.isArray(p.besetzung) ? p : { ...p, besetzung: [] }));
+  neu.produktionen = neu.produktionen.map((p) => ({
+    ...p,
+    besetzung: Array.isArray(p.besetzung) ? p.besetzung : [],
+    gruppen: Array.isArray(p.gruppen) ? p.gruppen : [], // ab Version 3
+  }));
+  neu.termine = neu.termine.map((t) => (Array.isArray(t.beteiligte) ? t : { ...t, beteiligte: [] }));
   neu.personen = neu.personen.map((p) =>
     p.kontakt && typeof p.kontakt === "object" ? p : { ...p, kontakt: { email: "", telefon: "" } },
   );

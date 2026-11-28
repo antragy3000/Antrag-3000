@@ -23,9 +23,14 @@
     neu = !p;
     ff = {};
     entwurf = p
-      ? JSON.parse(JSON.stringify({ ...p, dauer_min: p.dauer_min ?? "", pause_min: p.pause_min ?? "" }))
-      : { id: b.neueId(), titel: "", dauer_min: "", pause_min: "", besetzung: [], archiviert: false };
+      ? JSON.parse(JSON.stringify({ ...p, dauer_min: p.dauer_min ?? "", pause_min: p.pause_min ?? "", gruppen: p.gruppen ?? [] }))
+      : { id: b.neueId(), titel: "", dauer_min: "", pause_min: "", besetzung: [], gruppen: [], archiviert: false };
   }
+  // Rolle in einer Gruppe an- oder abhaken.
+  function rolleUmschalten(g, rolleId, an) {
+    g.rollen = an ? [...g.rollen, rolleId] : g.rollen.filter((id) => id !== rolleId);
+  }
+  const rollenName = (z, i) => z.rolle || rufname(z.person_id) || `Zeile ${i + 1}`;
   const zu = () => (entwurf = null);
 
   async function speichern() {
@@ -116,9 +121,36 @@
       </div>
       <button type="button" class="knopf-2" onclick={() => entwurf.besetzung.push({ id: b.neueId(), rolle: "", person_id: null })}>+ Rolle</button>
     </fieldset>
+    <fieldset class="feld">
+      <legend>Gruppen</legend>
+      <p class="leise klein">Eine Gruppe fasst Rollen zusammen, z. B. „Szene 3“. Im Termin wählst du dann die Gruppe statt einzelner Personen – nach einer Umbesetzung stimmt sie weiter.</p>
+      {#each entwurf.gruppen as g, i (g.id)}
+        <div class="gruppe">
+          <div class="unterzeile gkopf">
+            <input class="eingabe" bind:value={g.name} aria-label={`Gruppe ${i + 1}: Name`} placeholder="z. B. Szene 3" autocomplete="off" aria-invalid={!!ff[`gruppe-${i}`]} />
+            <button type="button" class="symbolknopf" aria-label={`Gruppe ${i + 1}${g.name ? ` „${g.name}“` : ""} entfernen`} onclick={() => entwurf.gruppen.splice(i, 1)}>✕</button>
+          </div>
+          {#if ff[`gruppe-${i}`]}<p class="fehlertext">{ff[`gruppe-${i}`]}</p>{/if}
+          {#if entwurf.besetzung.length}
+            <div class="haken-liste" role="group" aria-label={`Rollen in Gruppe ${g.name || i + 1}`}>
+              {#each entwurf.besetzung as z, j (z.id)}
+                <label><input type="checkbox" checked={g.rollen.includes(z.id)} onchange={(e) => rolleUmschalten(g, z.id, e.currentTarget.checked)} /> {rollenName(z, j)}</label>
+              {/each}
+            </div>
+          {:else}
+            <p class="leise klein">Trage oben zuerst Rollen ein.</p>
+          {/if}
+        </div>
+      {/each}
+      {#if ff.gruppen}<p class="fehlertext">{ff.gruppen}</p>{/if}
+      <button type="button" class="knopf-2" onclick={() => entwurf.gruppen.push({ id: b.neueId(), name: "", rollen: [] })}>+ Gruppe</button>
+    </fieldset>
   </Dialog>
 {/if}
 
 <style>
   .rolle{grid-template-columns:1fr 1fr 38px}
+  .gkopf{grid-template-columns:1fr 38px;margin-bottom:6px}
+  .gruppe{border:1px solid var(--n-rand);border-radius:var(--radius);padding:10px;margin-bottom:8px}
+  .klein{margin:0 0 8px}
 </style>

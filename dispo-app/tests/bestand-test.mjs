@@ -17,9 +17,10 @@ console.log("Umstellung alter Daten");
 test("D0-Daten (Version 1) öffnen und bekommen leere Listen", () => {
   const d0 = { format: FORMAT, version: 1, name: "Kollektiv Nordlicht", angelegt_am: "2026-11-28T10:00:00Z", app_version: "0.1.0" };
   const d = normalisieren(d0);
-  assert.equal(d.version, 2);
+  assert.equal(d.version, 3);
   assert.equal(d.name, "Kollektiv Nordlicht");
   for (const l of b.LISTEN) assert.deepEqual(d[l], []);
+  assert.deepEqual(d.termine, []);
   assert.equal(d0.version, 1, "Original bleibt unverändert");
 });
 
@@ -28,6 +29,7 @@ test("Fehlende Unterlisten werden ergänzt, ohne das Original zu ändern", () =>
   const d = normalisieren(alt);
   assert.deepEqual(d.spielstaetten[0].raeume, []);
   assert.deepEqual(d.produktionen[0].besetzung, []);
+  assert.deepEqual(d.produktionen[0].gruppen, []);
   assert.deepEqual(d.personen[0].kontakt, { email: "", telefon: "" });
   assert.equal(alt.spielstaetten[0].raeume, undefined);
 });
@@ -115,6 +117,55 @@ test("Person in einer Besetzung: nicht löschbar, aber archivierbar", () => {
   // Ohne Besetzung darf sie weg:
   const ohne = b.eintragSetzen(d, "produktionen", { id: "p", titel: "Mar Aberto", besetzung: [] });
   assert.deepEqual(b.loeschen(ohne, "personen", "a").personen, []);
+});
+
+test("D1a-Daten (Version 2) bekommen Termine und Gruppen, Original bleibt", () => {
+  const v2 = { format: FORMAT, version: 2, name: "X", zeitraeume: [], personen: [], spielstaetten: [], produktionen: [{ id: "p", titel: "A", besetzung: [] }] };
+  const d = normalisieren(v2);
+  assert.equal(d.version, 3);
+  assert.deepEqual(d.termine, []);
+  assert.deepEqual(d.produktionen[0].gruppen, []);
+  assert.equal(v2.termine, undefined);
+  assert.equal(v2.produktionen[0].gruppen, undefined);
+});
+
+test("Produktion: Gruppen zeigen nur auf Rollen der eigenen Besetzung", () => {
+  const { fehler, wert } = b.produktionPruefen({
+    id: "p",
+    titel: "Salz",
+    besetzung: [{ id: "r1", rolle: "Ina" }, { id: "r2", rolle: "Ole" }],
+    gruppen: [{ id: "g", name: " Szene  3 ", rollen: ["r1", "weg", "r1"] }],
+  });
+  assert.deepEqual(fehler, {});
+  assert.deepEqual(wert.gruppen, [{ id: "g", name: "Szene 3", rollen: ["r1"] }]);
+  assert.ok(b.produktionPruefen({ titel: "X", gruppen: [{ id: "g", name: "" }] }).fehler["gruppe-0"]);
+  assert.ok(b.produktionPruefen({ titel: "X", gruppen: [{ id: "g", name: "A" }, { id: "h", name: "a" }] }).fehler.gruppen);
+});
+
+test("Termine schützen Raum, Produktion, Person und Gruppe vor dem Löschen", () => {
+  let d = leer();
+  d = b.eintragSetzen(d, "personen", { id: "a", rufname: "Ana" });
+  d = b.eintragSetzen(d, "spielstaetten", { id: "s", name: "Halle", raeume: [{ id: "r", name: "Saal" }, { id: "r2", name: "Foyer" }] });
+  d = b.eintragSetzen(d, "produktionen", { id: "p", titel: "Salz", besetzung: [], gruppen: [{ id: "g", name: "Szene 3", rollen: [] }] });
+  d = {
+    ...d,
+    termine: [
+      { id: "t1", datum: "2027-01-13", raum_id: "r", produktion_id: null, beteiligte: [{ typ: "person", person_id: "a" }] },
+      { id: "t2", datum: "2027-01-12", raum_id: null, produktion_id: null, beteiligte: [{ typ: "gruppe", produktion_id: "p", gruppe_id: "g" }] },
+    ],
+  };
+  assert.deepEqual(b.verweise(d, "personen", "a"), ["1 Termin (am 13.01.2027)"]);
+  assert.deepEqual(b.verweise(d, "produktionen", "p"), ["1 Termin (am 12.01.2027)"]);
+  assert.deepEqual(b.verweise(d, "spielstaetten", "s"), ["1 Termin (am 13.01.2027)"]);
+  assert.throws(() => b.loeschen(d, "personen", "a"), /Wird noch gebraucht: 1 Termin/);
+  // Ungebrauchten Raum darf man entfernen, gebrauchten nicht:
+  assert.doesNotThrow(() => b.eintragSetzen(d, "spielstaetten", { id: "s", name: "Halle", raeume: [{ id: "r", name: "Saal" }] }));
+  assert.throws(() => b.eintragSetzen(d, "spielstaetten", { id: "s", name: "Halle", raeume: [{ id: "r2", name: "Foyer" }] }), /Raum „Saal“ wird noch gebraucht/);
+  // Gebrauchte Gruppe darf nicht verschwinden:
+  assert.throws(() => b.eintragSetzen(d, "produktionen", { id: "p", titel: "Salz", besetzung: [], gruppen: [] }), /Gruppe „Szene 3“ wird noch gebraucht/);
+  // Mehrere Termine: "ab" frühestem Datum
+  d = { ...d, termine: [...d.termine, { id: "t3", datum: "2027-01-02", raum_id: "r", beteiligte: [] }] };
+  assert.deepEqual(b.raumVerweise(d, "r"), ["2 Termine (ab 02.01.2027)"]);
 });
 
 test("Sichtbar: sortiert, Archiv nur auf Wunsch", () => {

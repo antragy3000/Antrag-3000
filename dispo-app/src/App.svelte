@@ -10,6 +10,7 @@
   import SeiteSpielstaetten from "./lib/SeiteSpielstaetten.svelte";
   import SeiteProduktionen from "./lib/SeiteProduktionen.svelte";
   import SeiteSicherung from "./lib/SeiteSicherung.svelte";
+  import SeiteTermine from "./lib/SeiteTermine.svelte";
   import SicherungEinlesen from "./lib/SicherungEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
   import Sperrbildschirm from "./lib/Sperrbildschirm.svelte";
@@ -246,7 +247,7 @@
   // Seitenleiste wie im UI-Entwurf. Punkte mit `seite` sind fertig und
   // anklickbar; die übrigen entstehen in späteren Etappen ("bald").
   const GRUPPEN = [
-    { titel: "Planen", punkte: [{ text: "Woche" }, { text: "Personenplan" }, { text: "Versionen" }] },
+    { titel: "Planen", punkte: [{ text: "Termine", seite: "termine" }, { text: "Woche" },{ text: "Personenplan" }, { text: "Versionen" }] },
     {
       titel: "Bestand",
       punkte: [
@@ -314,7 +315,9 @@
         {@const speichern = (fn) => aendern(aktiv.id, fn)}
         <!-- Je Organisation frisch aufbauen: Nichts (Filter, Entwürfe) springt mit über. -->
         {#key aktiv.id}
-        {#if seite === "zeitraeume"}
+        {#if seite === "termine"}
+          <SeiteTermine {daten} aendern={speichern} heute={tresor.heute()} />
+        {:else if seite === "zeitraeume"}
           <SeiteZeitraeume {daten} aendern={speichern} />
         {:else if seite === "personen"}
           <SeitePersonen {daten} aendern={speichern} />

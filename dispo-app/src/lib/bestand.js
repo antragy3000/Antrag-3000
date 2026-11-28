@@ -40,8 +40,8 @@ export const ABTEILUNGEN = [
 /** Text bereinigen: Leerraum zusammenfassen, Länge begrenzen. */
 export const text = (v, max = 120) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
-/** Mehrzeiliger Text (Adresse): Zeilen behalten, sonst wie text(). */
-const mehrzeilig = (v, max = 400) =>
+/** Mehrzeiliger Text (Adresse, Hinweis): Zeilen behalten, sonst wie text(). */
+export const mehrzeilig = (v, max = 400) =>
   String(v ?? "")
     .split(/\r?\n/)
     .map((z) => z.replace(/\s+/g, " ").trim())
@@ -125,12 +125,21 @@ export function produktionPruefen(f, personen = []) {
     rolle: text(b.rolle),
     person_id: personen.some((p) => p.id === b.person_id) ? b.person_id : null,
   }));
+  // Gruppen (z. B. „Szene 3“) zeigen auf Rollen dieser Besetzung, nicht auf
+  // Personen – so stimmt die Gruppe auch nach einer Umbesetzung.
+  const rollenIds = new Set(besetzung.map((z) => z.id));
+  const gruppen = (f.gruppen ?? []).map((g) => ({
+    id: g.id,
+    name: text(g.name, 60),
+    rollen: [...new Set(g.rollen ?? [])].filter((id) => rollenIds.has(id)),
+  }));
   const wert = {
     id: f.id,
     titel: text(f.titel),
     dauer_min: ganzzahl(f.dauer_min, 1, 24 * 60),
     pause_min: ganzzahl(f.pause_min, 0, 240),
     besetzung,
+    gruppen,
     archiviert: !!f.archiviert,
   };
   if (!wert.titel) fehler.titel = "Bitte einen Titel eingeben.";
@@ -139,6 +148,11 @@ export function produktionPruefen(f, personen = []) {
   besetzung.forEach((b, i) => {
     if (!b.rolle && !b.person_id) fehler[`besetzung-${i}`] = `Zeile ${i + 1} ist leer – ausfüllen oder entfernen.`;
   });
+  gruppen.forEach((g, i) => {
+    if (!g.name) fehler[`gruppe-${i}`] = `Gruppe ${i + 1}: Bitte einen Namen eingeben, z. B. „Szene 3“ (oder die Gruppe entfernen).`;
+  });
+  const gNamen = gruppen.map((g) => g.name.toLowerCase()).filter(Boolean);
+  if (new Set(gNamen).size !== gNamen.length) fehler.gruppen = "Zwei Gruppen heißen gleich – bitte unterscheidbar benennen.";
   return { fehler, wert };
 }
 
@@ -157,6 +171,7 @@ export function eintragSetzen(daten, liste, eintrag) {
   if (!eintrag?.id) throw new Error("Eintrag ohne Kennung.");
   const alt = daten[liste] ?? [];
   if (liste === "spielstaetten") entfernteRaeumePruefen(daten, alt.find((s) => s.id === eintrag.id), eintrag);
+  if (liste === "produktionen") entfernteGruppenPruefen(daten, alt.find((p) => p.id === eintrag.id), eintrag);
   const neu = alt.some((e) => e.id === eintrag.id) ? alt.map((e) => (e.id === eintrag.id ? eintrag : e)) : [...alt, eintrag];
   return { ...daten, [liste]: neu };
 }
@@ -168,9 +183,19 @@ export function archivieren(daten, liste, id, archiviert = true) {
   return { ...daten, [liste]: daten[liste].map((e) => (e.id === id ? { ...e, archiviert } : e)) };
 }
 
+// Termine liest diese Datei nur roh (termine.js baut auf bestand.js auf,
+// nicht umgekehrt). -> "3 Termine (ab 12.01.2027)" oder nichts.
+function terminStelle(daten, passt) {
+  const treffer = (daten.termine ?? []).filter(passt).map((t) => t.datum).sort();
+  if (!treffer.length) return [];
+  const n = treffer.length;
+  return [`${n} ${n === 1 ? "Termin" : "Termine"} (${n === 1 ? "am" : "ab"} ${datumDeutsch(treffer[0])})`];
+}
+const beteiligt = (t, pruefe) => (t.beteiligte ?? []).some(pruefe);
+
 /**
  * Wo wird dieser Eintrag noch gebraucht? -> Liste lesbarer Stellen.
- * Leer = darf gelöscht werden. (Termine kommen in D1c dazu.)
+ * Leer = darf gelöscht werden.
  */
 export function verweise(daten, liste, id) {
   listePruefen(liste);
@@ -180,17 +205,27 @@ export function verweise(daten, liste, id) {
       const rollen = p.besetzung.filter((b) => b.person_id === id).map((b) => b.rolle || "ohne Rolle");
       if (rollen.length) stellen.push(`Besetzung „${p.titel}“ (${rollen.join(", ")})`);
     }
+    stellen.push(...terminStelle(daten, (t) => beteiligt(t, (e) => e.typ === "person" && e.person_id === id)));
+  }
+  if (liste === "produktionen") {
+    stellen.push(...terminStelle(daten, (t) => t.produktion_id === id || beteiligt(t, (e) => e.produktion_id === id)));
   }
   if (liste === "spielstaetten") {
     const s = (daten.spielstaetten ?? []).find((x) => x.id === id);
-    for (const r of s?.raeume ?? []) stellen.push(...raumVerweise(daten, r.id));
+    const raeume = new Set((s?.raeume ?? []).map((r) => r.id));
+    stellen.push(...terminStelle(daten, (t) => raeume.has(t.raum_id)));
   }
   return stellen;
 }
 
-/** Verweise auf einen einzelnen Raum (ab D1c: Termine). */
-export function raumVerweise(_daten, _raumId) {
-  return [];
+/** Verweise auf einen einzelnen Raum: Termine, die dort stattfinden. */
+export function raumVerweise(daten, raumId) {
+  return terminStelle(daten, (t) => t.raum_id === raumId);
+}
+
+/** Verweise auf eine Gruppe einer Produktion (z. B. „Szene 3“). */
+export function gruppeVerweise(daten, produktionId, gruppeId) {
+  return terminStelle(daten, (t) => beteiligt(t, (e) => e.typ === "gruppe" && e.produktion_id === produktionId && e.gruppe_id === gruppeId));
 }
 
 /** Löschen – nur, wenn nichts mehr darauf verweist. Sonst Fehler mit Begründung. */
@@ -209,6 +244,15 @@ function entfernteRaeumePruefen(daten, alt, neu) {
     if (neu.raeume.some((n) => n.id === r.id)) continue;
     const stellen = raumVerweise(daten, r.id);
     if (stellen.length) throw new Error(`Raum „${r.name}“ wird noch gebraucht: ${stellen.join("; ")}. Bitte archivieren statt entfernen.`);
+  }
+}
+
+/** Beim Bearbeiten einer Produktion dürfen gebrauchte Gruppen nicht verschwinden. */
+function entfernteGruppenPruefen(daten, alt, neu) {
+  for (const g of alt?.gruppen ?? []) {
+    if ((neu.gruppen ?? []).some((n) => n.id === g.id)) continue;
+    const stellen = gruppeVerweise(daten, alt.id, g.id);
+    if (stellen.length) throw new Error(`Gruppe „${g.name}“ wird noch gebraucht: ${stellen.join("; ")}. Bitte dort zuerst entfernen.`);
   }
 }
 

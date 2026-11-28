@@ -59,6 +59,7 @@
       <ul>
         <li>{zahl(daten.zeitraeume, "Zeitraum", "Zeiträume")}, {zahl(daten.produktionen, "Produktion", "Produktionen")}</li>
         <li>{zahl(daten.personen, "Person", "Personen")}, {zahl(daten.spielstaetten, "Spielstätte", "Spielstätten")}</li>
+        <li>{zahl(daten.termine, "Termin", "Termine")}</li>
       </ul>
     </div>
     {#if gleichnamig}

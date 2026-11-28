@@ -15,6 +15,7 @@
     schliessen,
     children,
     knopf = "Speichern",
+    breit = false, // mehr Platz, z. B. fürs Termin-Fenster
     archiviert = undefined, // undefined = neuer Eintrag (keine Zusatz-Knöpfe)
     archivieren = null,
     loeschen = null,
@@ -48,7 +49,7 @@
 </script>
 
 <div class="schleier">
-  <form class="fenster" use:alsDialog={{ schliessen: arbeitet ? null : schliessen }} onsubmit={absenden} novalidate>
+  <form class="fenster" class:breit use:alsDialog={{ schliessen: arbeitet ? null : schliessen }} onsubmit={absenden} novalidate>
     <h2>{titel}</h2>
     {@render children()}
 
@@ -86,6 +87,7 @@
 </div>
 
 <style>
+  .breit{max-width:820px}
   .verwalten{border-top:1px solid var(--n-rand);margin-top:14px;padding-top:12px;margin-bottom:12px}
   .zeile{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .klein{font-size:var(--fs-sm)}
