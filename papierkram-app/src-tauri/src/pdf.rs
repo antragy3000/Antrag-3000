@@ -31,6 +31,10 @@ pub struct Dok {
     kopfzeile: String,
     #[serde(default)]
     quer: bool,
+    /// Rechnungen (P9a): Kann die Schrift ein Zeichen nicht darstellen, wird
+    /// das PDF NICHT erzeugt (statt „?“) – eine Anschrift muss stimmen.
+    #[serde(default)]
+    streng: bool,
     bloecke: Vec<Block>,
 }
 
@@ -43,6 +47,9 @@ enum Block {
     Klein { text: String },
     Abstand,
     Tabelle { spalten: Vec<Spalte>, zeilen: Vec<Zeile> },
+    /// Briefkopf einer Rechnung: links Absenderzeile + Anschrift, rechts
+    /// Angaben wie Nummer und Datum (je Zeile: Bezeichnung, Wert).
+    Adresse { absender: String, links: Vec<String>, rechts: Vec<(String, String)> },
 }
 
 #[derive(Deserialize, Clone)]
@@ -75,8 +82,14 @@ fn mm(x: Mm) -> f64 {
 
 // ---------- Zeichen prüfen und umbrechen ----------
 
+thread_local! {
+    /// Zeichen, die beim Zeichnen zu „?“ wurden (für den strengen Modus).
+    static FEHLEND: std::cell::RefCell<std::collections::BTreeSet<char>> = std::cell::RefCell::new(std::collections::BTreeSet::new());
+}
+
 /// Ersetzt Zeichen, die die Schrift nicht enthält. Pfeile werden zu „->“,
-/// Steuerzeichen (Tabulator usw.) zu Leerzeichen, alles andere zu „?“.
+/// Steuerzeichen (Tabulator usw.) zu Leerzeichen, alles andere zu „?“
+/// (und merkt es sich in FEHLEND).
 fn saeubern(text: &str, st: style::Style, fc: &fonts::FontCache) -> String {
     let font = fc.get_rt_font(st.font(fc));
     let mut aus = String::with_capacity(text.len());
@@ -90,6 +103,7 @@ fn saeubern(text: &str, st: style::Style, fc: &fonts::FontCache) -> String {
         } else if c == '→' {
             aus.push_str("->");
         } else {
+            FEHLEND.with(|f| f.borrow_mut().insert(c));
             aus.push('?');
         }
     }
@@ -195,6 +209,66 @@ impl Element for Absatz {
             y += self.abstand_nach;
         }
         result.size = Size::new(breite, y.min(hoehe));
+        Ok(result)
+    }
+}
+
+// ---------- Briefkopf (Rechnung) ----------
+
+struct Briefkopf {
+    absender: String,
+    links: Vec<String>,
+    rechts: Vec<(String, String)>,
+}
+
+impl Element for Briefkopf {
+    fn render(
+        &mut self,
+        context: &genpdf::Context,
+        area: genpdf::render::Area<'_>,
+        style: style::Style,
+    ) -> Result<genpdf::RenderResult, genpdf::error::Error> {
+        let fc = &context.font_cache;
+        let breite = mm(area.size().width);
+        let klein = style.and(style::Style::new().with_font_size(7).with_color(GRAU));
+        let normal = style.and(style::Style::new().with_font_size(10));
+        let fett = normal.bold();
+        let links_b = breite * 0.55;
+        let rechts_x = breite * 0.6;
+        let label_b = (breite - rechts_x) * 0.45;
+
+        // links: kleine Absenderzeile (unterstrichen), dann die Anschrift
+        let mut y = 0.0;
+        for z in umbrechen(&self.absender, links_b, klein, fc) {
+            schreiben(&area, fc, 0.0, y, klein, &z)?;
+            y += mm(klein.line_height(fc));
+        }
+        linie(&area, 0.0, links_b, y + 0.3, LINIE);
+        y += 2.5;
+        for (i, zeile) in self.links.iter().enumerate() {
+            let st = if i == 0 { fett } else { normal };
+            for z in umbrechen(zeile, links_b, st, fc) {
+                schreiben(&area, fc, 0.0, y, st, &z)?;
+                y += mm(st.line_height(fc));
+            }
+        }
+        // rechts: Bezeichnung (grau) und Wert
+        let mut yr = 0.0;
+        let grau = normal.with_color(GRAU);
+        for (label, wert) in &self.rechts {
+            let l = umbrechen(label, label_b - 1.0, grau, fc);
+            let w = umbrechen(wert, breite - rechts_x - label_b, normal, fc);
+            let lh = mm(normal.line_height(fc));
+            for (k, z) in l.iter().enumerate() {
+                schreiben(&area, fc, rechts_x, yr + k as f64 * lh, grau, z)?;
+            }
+            for (k, z) in w.iter().enumerate() {
+                schreiben(&area, fc, rechts_x + label_b, yr + k as f64 * lh, normal, z)?;
+            }
+            yr += lh * l.len().max(w.len()) as f64;
+        }
+        let mut result = genpdf::RenderResult::default();
+        result.size = Size::new(breite, y.max(yr) + 10.0);
         Ok(result)
     }
 }
@@ -388,6 +462,8 @@ pub fn erzeugen(json: &str) -> Result<Vec<u8>, String> {
         return Err("Zu viele Daten für ein PDF.".into());
     }
     let dok: Dok = serde_json::from_str(json).map_err(|e| format!("Ungueltige PDF-Beschreibung: {e}"))?;
+    let streng = dok.streng;
+    FEHLEND.with(|f| f.borrow_mut().clear());
     let familie = fonts::FontFamily {
         regular: schrift(FONT_REGULAR)?,
         bold: schrift(FONT_BOLD)?,
@@ -431,6 +507,7 @@ pub fn erzeugen(json: &str) -> Result<Vec<u8>, String> {
                     Block::Ueberschrift { text } => doc.push(Absatz::neu(&text, style::Style::new().bold().with_font_size(17), 0.0, 2.0)),
                     Block::Text { text } => doc.push(Absatz::neu(&text, style::Style::new().with_font_size(10), 0.0, 2.0)),
                     Block::Abstand => doc.push(genpdf::elements::Break::new(1.0)),
+                    Block::Adresse { absender, links, rechts } => doc.push(Briefkopf { absender, links, rechts }),
                     _ => {}
                 }
             }
@@ -439,6 +516,11 @@ pub fn erzeugen(json: &str) -> Result<Vec<u8>, String> {
     leeren(&mut doc, &mut offen);
     let mut aus = Vec::new();
     doc.render(&mut aus).map_err(|e| format!("PDF konnte nicht erzeugt werden: {e}"))?;
+    let fehlend: String = FEHLEND.with(|f| f.borrow().iter().collect());
+    if streng && !fehlend.is_empty() {
+        // Feste Kennung vorn, damit die Oberfläche die Zeichen nennen kann.
+        return Err(format!("FEHLENDE_ZEICHEN:{fehlend}"));
+    }
     Ok(aus)
 }
 
@@ -486,13 +568,26 @@ mod tests {
     #[ignore]
     fn pdf_probe() {
         let ordner = std::env::var("PDF_PROBE").expect("PDF_PROBE setzen");
-        for name in ["ue", "li"] {
+        // Namen der Beschreibungen (ohne .json), z. B. PDF_PROBE_NAMEN=re
+        let namen = std::env::var("PDF_PROBE_NAMEN").unwrap_or_else(|_| "ue,li".into());
+        for name in namen.split(',') {
             let json = std::fs::read_to_string(format!("{ordner}/{name}.json")).unwrap();
             let start = std::time::Instant::now();
             let pdf = erzeugen(&json).unwrap();
             println!("{name}: {} Bytes in {:?}", pdf.len(), start.elapsed());
             std::fs::write(format!("{ordner}/{name}.pdf"), pdf).unwrap();
         }
+    }
+
+    #[test]
+    fn rechnung_mit_briefkopf_und_strengem_modus() {
+        let gut = r#"{"titel":"R","kopfzeile":"Rechnung 2026-001","streng":true,"bloecke":[{"art":"adresse","absender":"Muster · Weg 1 · 12345 Ort","links":["Theater Beispiel","Bühnenweg 2","54321 Stadt"],"rechts":[["Rechnung Nr.","2026-001"],["Datum","28.11.2026"]]},{"art":"ueberschrift","text":"Rechnung"}]}"#;
+        assert!(erzeugen(gut).unwrap().starts_with(b"%PDF"));
+        // Emoji kennt Open Sans nicht: streng -> Fehler mit den Zeichen, sonst „?“
+        let emoji = gut.replace("Theater Beispiel", "Theater 🎭");
+        let fehler = erzeugen(&emoji).unwrap_err();
+        assert!(fehler.starts_with("FEHLENDE_ZEICHEN:") && fehler.contains('🎭'), "{fehler}");
+        assert!(erzeugen(&emoji.replace(r#""streng":true"#, r#""streng":false"#)).is_ok());
     }
 
     #[test]

@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node tests/buchhaltung-test.mjs && node tests/journal-test.mjs && node tests/erechnung-test.mjs && node tests/belege-test.mjs && node tests/archiv-test.mjs && node tests/einlesen-test.mjs && node tests/berichte-test.mjs && node tests/bank-test.mjs && node tests/uebergabe-test.mjs && node tests/kopplung-test.mjs && node tests/ust-test.mjs && node tests/ku-test.mjs && node tests/euer-test.mjs && node tests/jahresangaben-test.mjs && node tests/anlagen-test.mjs && node tests/jahreswerte-test.mjs",
+    "test": "node tests/buchhaltung-test.mjs && node tests/journal-test.mjs && node tests/erechnung-test.mjs && node tests/belege-test.mjs && node tests/archiv-test.mjs && node tests/einlesen-test.mjs && node tests/berichte-test.mjs && node tests/bank-test.mjs && node tests/uebergabe-test.mjs && node tests/kopplung-test.mjs && node tests/ust-test.mjs && node tests/ku-test.mjs && node tests/euer-test.mjs && node tests/jahresangaben-test.mjs && node tests/anlagen-test.mjs && node tests/rechnungen-test.mjs && node tests/jahreswerte-test.mjs",
     "tauri": "tauri"
   },
   "license": "GPL-3.0-or-later",

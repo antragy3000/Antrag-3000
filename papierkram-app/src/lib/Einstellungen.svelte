@@ -11,6 +11,7 @@
   import RechtsformWahl from "./RechtsformWahl.svelte";
   import { protokollFeldName, jahresangabeLesbar } from "./jahresangaben.js";
   import { ANLAGE_WAS } from "./anlagen.js";
+  import { RECHNUNG_WAS } from "./rechnungen.js";
   import { centLesen, eingabeText, euro, heute } from "./geld.js";
   import { vorjahr as vorjahrBerechnen } from "./ku.js";
   import { untrack } from "svelte";
@@ -193,7 +194,7 @@
     <h2>Steuer und Bank</h2>
     <div class="feld" class:falsch={fehler["stammdaten.steuernummer"]}><label for="e-stnr">Steuernummer</label><input id="e-stnr" bind:value={entwurf.stammdaten.steuernummer} placeholder="z. B. 12/345/67890" inputmode="numeric" />{#if fehler["stammdaten.steuernummer"]}<em>{fehler["stammdaten.steuernummer"]}</em>{:else}<small class="hilfe">Bekommst du vom Finanzamt, wenn du dich selbständig meldest.</small>{/if}</div>
     <div class="feld" class:falsch={fehler["stammdaten.ust_id"]}><label for="e-ustid">USt-IdNr. (wenn vorhanden)</label><input id="e-ustid" bind:value={entwurf.stammdaten.ust_id} placeholder="DE123456789" />{#if fehler["stammdaten.ust_id"]}<em>{fehler["stammdaten.ust_id"]}</em>{:else}<small class="hilfe">Brauchst du meist nur für Aufträge aus dem Ausland. Kein Muss.</small>{/if}</div>
-    <div class="feld" class:falsch={fehler["stammdaten.iban"]}><label for="e-iban">IBAN</label><input id="e-iban" bind:value={entwurf.stammdaten.iban} placeholder="DE89 3704 0044 0532 0130 00" />{#if fehler["stammdaten.iban"]}<em>{fehler["stammdaten.iban"]}</em>{:else}<small class="hilfe">Erscheint später auf deinen Rechnungen.</small>{/if}</div>
+    <div class="feld" class:falsch={fehler["stammdaten.iban"]}><label for="e-iban">IBAN</label><input id="e-iban" bind:value={entwurf.stammdaten.iban} placeholder="DE89 3704 0044 0532 0130 00" />{#if fehler["stammdaten.iban"]}<em>{fehler["stammdaten.iban"]}</em>{:else}<small class="hilfe">Steht auf deinen Rechnungen (Seite „Rechnungen“).</small>{/if}</div>
   </section>
 
   {#if allgemeinFehler}<div class="fehler">{allgemeinFehler}</div>{/if}
@@ -247,6 +248,7 @@
               {:else if p.was === "konto_umbenannt"}<td>Konto umbenannt</td><td>{p.alt}</td><td>{p.neu}</td>
               {:else if BANK_WAS[p.was]}<td>{BANK_WAS[p.was]}</td><td>{p.alt ?? "–"}</td><td>{p.neu ?? "–"}</td>
               {:else if ANLAGE_WAS[p.was]}<td>{ANLAGE_WAS[p.was]}</td><td>{p.alt ?? "–"}</td><td>{p.neu ?? "–"}</td>
+              {:else if RECHNUNG_WAS[p.was]}<td>{RECHNUNG_WAS[p.was]}</td><td>{p.alt ?? "–"}</td><td>{p.neu ?? "–"}</td>
               {:else if protokollFeldName(p)}<td>{protokollFeldName(p)}</td><td>{jahresangabeLesbar(p.feld, p.alt)}</td><td>{jahresangabeLesbar(p.feld, p.neu)}</td>
               {:else}<td>{FELDNAMEN[p.feld] ?? p.feld}</td><td>{lesbar(p.feld, p.alt)}</td><td>{lesbar(p.feld, p.neu)}</td>{/if}
               <td class="leise">{p.app_version}</td>

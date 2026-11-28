@@ -22,6 +22,25 @@ export const KLEINUNTERNEHMER = {
   geprueft_bis: 2026,
 };
 
+/**
+ * Rechnungen (P9). Am Gesetzestext geprüft am 28.11.2026 (gesetze-im-internet.de).
+ * - kleinbetrag_cent: Rechnungen bis 250 € brutto brauchen weniger Angaben
+ *   und dürfen immer als PDF/Papier gehen (§ 33 UStDV).
+ * - e_rechnung: Ab wann eine Rechnung an ein Unternehmen im Inland eine
+ *   E-Rechnung sein muss (§ 14 Abs. 2 Satz 2 Nr. 1, Übergang § 27 Abs. 38 UStG).
+ *   Maßgeblich ist das Jahr der LEISTUNG:
+ *   bis 2026 Papier/PDF; 2027 Papier/PDF nur bei Vorjahresumsatz bis
+ *   800.000 € (PDF nur mit Zustimmung des Empfängers); ab 2028 Pflicht.
+ *   Ausgenommen: Kleinunternehmer:innen (§ 34a UStDV), Kleinbeträge (§ 33),
+ *   steuerfreie Umsätze nach § 4 Nr. 8–29 (also auch § 4 Nr. 20), Privatleute.
+ */
+export const RECHNUNGEN = {
+  kleinbetrag_cent: 25_000,
+  e_rechnung: { frei_bis_jahr: 2026, uebergang_jahr: 2027, uebergang_umsatz_cent: 80_000_000, pflicht_ab_jahr: 2028 },
+  quelle: "§ 14 Abs. 2 und 4, § 14a, § 27 Abs. 38 UStG; §§ 31, 33, 34a UStDV",
+  geprueft_bis: 2026,
+};
+
 /** Voranmeldungszeitraum (§ 18 Abs. 2 UStG, Fassung seit 2025). Cent. */
 export const VORANMELDUNG = {
   ab: 2025,
@@ -278,6 +297,15 @@ export const JAHRESWERTE = [
     quelle: "gesetze-im-internet.de/ustg_1980/__18.html",
     wo: "werte.js → VORANMELDUNG: Werte prüfen (besonders neugruender_ausgesetzt), dann geprueft_bis hochzählen",
     geprueft: (j) => VORANMELDUNG.geprueft_bis >= j,
+    faellig: (j) => `${j}-01-01`,
+  },
+  {
+    id: "rechnungen",
+    titel: "Rechnungen: Pflichtangaben, Kleinbetrag 250 €, E-Rechnungs-Übergang (§§ 14, 27 Abs. 38 UStG, §§ 33, 34a UStDV)",
+    erscheint: "nur bei Gesetzesänderung – meist im Jahressteuergesetz (Dezember)",
+    quelle: "gesetze-im-internet.de/ustg_1980/__14.html, __27.html (Abs. 38), ustdv_1980/__33.html, __34a.html",
+    wo: "werte.js → RECHNUNGEN: Werte prüfen, dann geprueft_bis hochzählen; Prüfregeln in rechnungen.js",
+    geprueft: (j) => RECHNUNGEN.geprueft_bis >= j,
     faellig: (j) => `${j}-01-01`,
   },
   {

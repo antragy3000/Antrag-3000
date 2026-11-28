@@ -12,6 +12,9 @@
   import Projekte from "./lib/Projekte.svelte";
   import Umsatzsteuer from "./lib/Umsatzsteuer.svelte";
   import Euer from "./lib/Euer.svelte";
+  import Rechnungen from "./lib/Rechnungen.svelte";
+  import { fertigVorbereiten, fertigEintragen, pdfFehlerText } from "./lib/rechnungen.js";
+  import { sha256Hex } from "./lib/belege.js";
   import Archiv from "./lib/Archiv.svelte";
   import ArchivEinlesen from "./lib/ArchivEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
@@ -204,6 +207,28 @@
     return eintraege;
   }
 
+  /**
+   * Rechnung fertigstellen (P9a). ALLES in einem Auftrag der Warteschlange:
+   * Nummer bestimmen, PDF erzeugen, verschlüsselt ablegen, eintragen. Scheitert
+   * ein Schritt, wird nichts gespeichert – keine Nummer ist verbraucht. (Eine
+   * schon abgelegte Datei ohne Eintrag schadet nicht; sie gehört zu nichts.)
+   * Den Beleg-Schlüssel gibt es danach sicher (belegeAblegen mit leerer Liste).
+   */
+  async function rechnungFertigstellen(id, rechnungId) {
+    await belegeAblegen(id, []);
+    let fertig = null;
+    await aendern(id, async (alt) => {
+      const v = fertigVorbereiten(alt, rechnungId, heute());
+      let bytes;
+      try { bytes = await tresor.pdfErzeugen(v.dok); } catch (e) { throw new Error(pdfFehlerText(e)); }
+      const beleg = { id: await tresor.belegAblegen(id, alt.beleg_schluessel, bytes), name: v.dateiname, art: "pdf", typ: "application/pdf", groesse: bytes.length, sha256: await sha256Hex(bytes) };
+      const r = fertigEintragen(alt, rechnungId, v, beleg, new Date().toISOString(), appVersion);
+      fertig = r.rechnung;
+      return r.bh;
+    });
+    return fertig;
+  }
+
   // ---------- Postfach (Übergaben aus Antrag 3000 auf diesem Computer) ----------
   // WANN nachsehen: beim Öffnen/Umschalten einer Buchhaltung, wenn das
   // Fenster nach vorn kommt und alle 20 s auf „Übersicht“/„Übergaben“.
@@ -348,7 +373,7 @@
   // „Umsatzsteuer“ gibt es nur, wenn man Umsatzsteuer ausweist.
   const NAV = $derived([
     { id: "uebersicht", titel: "Übersicht", da: true },
-    { id: "buchungen", titel: "Buchungen", da: true }, { id: "bank", titel: "Bank", da: true }, { titel: "Rechnungen" },
+    { id: "buchungen", titel: "Buchungen", da: true }, { id: "bank", titel: "Bank", da: true }, { id: "rechnungen", titel: "Rechnungen", da: true },
     { id: "projekte", titel: "Projekte & Förderungen", da: true }, { id: "uebergaben", titel: "Übergaben", da: true },
     // Kleinunternehmer:innen nur, wenn sie Leistungen aus dem Ausland (§ 13b) gebucht haben.
     ...(aktiv && (aktiv.daten.ust?.art === "regel" || hat13b(aktiv.daten)) ? [{ id: "ust", titel: "Umsatzsteuer", da: true }] : []),
@@ -461,6 +486,11 @@
       {:else if seite === "ust"}
         {#key aktiv.id + (ustStart ?? "")}<Umsatzsteuer bh={aktiv.daten} {appVersion} start={ustStart}
           aendern={(fn) => aendern(aktiv.id, fn)} zuEinstellungen={() => (seite = "einstellungen")} />{/key}
+      {:else if seite === "rechnungen"}
+        {#key aktiv.id}<Rechnungen bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)}
+          fertigstellen={(rid) => rechnungFertigstellen(aktiv.id, rid)} pdfErzeugen={tresor.pdfErzeugen}
+          belegLesen={(b) => tresor.belegLesen(aktiv.id, b.id, aktiv.daten.beleg_schluessel)}
+          zuEinstellungen={() => (seite = "einstellungen")} />{/key}
       {:else if seite === "euer"}
         {#key aktiv.id}<Euer bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)}
           zuBuchungen={() => (seite = "buchungen")} />{/key}
