@@ -119,6 +119,7 @@ export function normalisieren(daten) {
   d.uebergaben ??= [];
   d.kopplungen ??= [];
   d.ust_meldungen ??= []; // seit P7b: abgeschlossene Umsatzsteuer-Meldungen (ust.js), nur anhängen
+  d.jahresangaben ??= {}; // seit P8c: Angaben zur EÜR je Jahr (jahresangaben.js)
   d.journal = journal ? [...journal] : [];
   return d;
 }

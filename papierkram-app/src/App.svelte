@@ -462,7 +462,8 @@
         {#key aktiv.id + (ustStart ?? "")}<Umsatzsteuer bh={aktiv.daten} {appVersion} start={ustStart}
           aendern={(fn) => aendern(aktiv.id, fn)} zuEinstellungen={() => (seite = "einstellungen")} />{/key}
       {:else if seite === "euer"}
-        {#key aktiv.id}<Euer bh={aktiv.daten} zuBuchungen={() => (seite = "buchungen")} />{/key}
+        {#key aktiv.id}<Euer bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)}
+          zuBuchungen={() => (seite = "buchungen")} />{/key}
       {:else if seite === "archiv"}
         {#key aktiv.id}<Archiv bh={aktiv.daten} {appVersion} einlesen={() => (dialog = "einlesen")}
           aendern={(fn) => aendern(aktiv.id, fn)}

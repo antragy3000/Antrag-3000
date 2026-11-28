@@ -1,13 +1,16 @@
 <script>
   // Seite „EÜR“ (P8a): Einnahmenüberschussrechnung eines Jahres und
-  // Ausfüllhilfe für die Anlage EÜR. Nur zum Ansehen und Abtippen in
-  // „Mein ELSTER“ – Papierkram speichert hier nichts und sendet nichts.
+  // Ausfüllhilfe für die Anlage EÜR zum Abtippen in „Mein ELSTER“ –
+  // Papierkram sendet nichts. Gespeichert werden hier nur die
+  // Jahresangaben (P8c, JahresangabenFormular.svelte), mit Protokoll.
   // Die Rechnung steht in euer.js (getestet mit Handrechnung).
   import { euer, elsterBetrag } from "./euer.js";
+  import JahresangabenFormular from "./JahresangabenFormular.svelte";
+  import { untrack } from "svelte";
   import { euro, datumDE, heute } from "./geld.js";
   import { jahre as buchungsJahre } from "./journal.js";
 
-  let { bh, zuBuchungen } = $props();
+  let { bh, zuBuchungen, aendern, appVersion } = $props();
 
   const tag = heute();
   const jahre = $derived([...new Set([Number(tag.slice(0, 4)), ...buchungsJahre(bh.journal ?? [])])].sort((a, b) => b - a));
@@ -44,6 +47,12 @@
     } catch {
       kopierFehler = true;
     }
+  }
+  // Angaben-Bereich aufgeklappt, solange für das Jahr noch nichts gespeichert ist –
+  // je Jahr einmal entschieden (nicht nach dem Speichern zuklappen).
+  const offenBeimAnzeigen = {};
+  function angabenOffen(j) {
+    return (offenBeimAnzeigen[j] ??= !untrack(() => bh.jahresangaben?.[String(j)]));
   }
   const anzahlText = (n) => `${n} ${n === 1 ? "Buchung" : "Buchungen"}`;
 </script>
@@ -107,6 +116,13 @@
   </div>
 {/if}
 
+{#if e.jahresangaben}
+  <details class="karte block" open={angabenOffen(jahr)}>
+    <summary>Angaben ohne Buchung {jahr}: Homeoffice, Fahrten, Reisetage, Bankkonto</summary>
+    {#key jahr}<JahresangabenFormular {bh} {jahr} {aendern} {appVersion} />{/key}
+  </details>
+{/if}
+
 {#if kopierFehler}<div class="fehler" role="alert">Kopieren hat nicht geklappt – bitte die Zahl abtippen.</div>{/if}
 
 {#snippet tabelle(titel, zeilen, ohneKopie)}
@@ -122,8 +138,12 @@
             <td>{z.titel}{#if z.spalte}{" – "}<b>{z.spalte}</b>{/if}
               {#if z.vergleich}<small class="leise">rechnet ELSTER selbst aus – zum Vergleichen</small>
               {:else if z.teile.length}<small class="leise">aus: {z.teile.map((t) => `${t.titel} (${euro(t.cent)})`).join(" · ")}</small>{/if}
-              {#if z.schluessel === "bewirtung" && z.spalte === "abziehbar"}<small class="leise">70 % abziehbar, 30 % nicht (Gesetz). Für jede Bewirtung brauchst du Anlass und Gäste schriftlich.</small>{/if}</td>
-            {#if z.cent || z.vergleich}
+              {#if z.schluessel === "bewirtung" && z.spalte === "abziehbar"}<small class="leise">70 % abziehbar, 30 % nicht (Gesetz). Für jede Bewirtung brauchst du Anlass und Gäste schriftlich.</small>{/if}
+              {#if z.schluessel === "arbeitszimmer" && z.spalte === "nicht abziehbar"}<small class="leise">Hier gehören deine echten Kosten für das Arbeitszimmer hin (Anteil an Miete, Nebenkosten, Strom …), weil du stattdessen die Pauschale nimmst. Die kennt Papierkram nicht – bitte selbst ausrechnen und eintragen.</small>{/if}
+              {#if z.minus}<small class="leise">Wird abgezogen – in ELSTER trotzdem ohne Minus eintragen.</small>{/if}</td>
+            {#if z.schluessel === "arbeitszimmer" && z.spalte === "nicht abziehbar" && !z.cent}
+              <td class="betrag leise">selbst eintragen</td><td></td>
+            {:else if z.cent || z.vergleich}
               <td class="betrag wert">{elsterBetrag(z.cent)} €</td>
               <td>{#if !z.vergleich && !ohneKopie}<button class="knopf-2 klein-knopf" aria-label="Kennzahl {z.kz} kopieren" onclick={() => kopieren(z)}>{kopiert === z.id ? "✓ kopiert" : "Kopieren"}</button>{/if}</td>
             {:else}
@@ -136,7 +156,7 @@
   </div>
 {/snippet}
 
-{#if e.anzahl === 0}
+{#if e.anzahl === 0 && !e.jahresangaben?.summe_cent && !e.zusatz?.some((z) => z.cent)}
   <div class="karte block"><p>Für {jahr} gibt es noch keine Einnahmen oder Ausgaben. <button class="link" onclick={zuBuchungen}>Zu den Buchungen</button></p></div>
 {:else}
   {#if !e.koerperschaft}
@@ -155,6 +175,12 @@
 
   {@render tabelle("1. Betriebseinnahmen", e.einnahmen, e.koerperschaft)}
   {@render tabelle("2. Betriebsausgaben", e.ausgaben, e.koerperschaft)}
+  {#if e.jahresangaben?.hinweise.length}
+    <div class="warnung block" role="note">
+      <b>Zu deinen Angaben ohne Buchung:</b>
+      <ul>{#each e.jahresangaben.hinweise as h}<li>{h}</li>{/each}</ul>
+    </div>
+  {/if}
   {#if e.pruefen.length}
     <div class="warnung block" role="note">
       <b>Bitte prüfen:</b>
@@ -164,14 +190,26 @@
   {#if !e.koerperschaft}
     {@render tabelle("3. Ermittlung des Gewinns", e.gewinn, true)}
   {/if}
+  {#if e.zusatz}
+    {@render tabelle("5. Zusätzliche Angaben: Entnahmen und Einlagen", e.zusatz, false)}
+    <p class="klein leise block">Entnahme = Geld, das vom Geschäft zu dir privat ging; Einlage = Geld, das du privat ins Geschäft gesteckt hast
+      (auch Ausgaben, die du mit dem Konto „Privat“ gebucht hast). Papierkram findet nur, was gebucht ist: Überweist du dir Geld
+      vom Geschäftskonto aufs private Konto, buche das als Umbuchung nach „Privat“. Die Barkasse zählt immer zum Geschäft. {e.jahresangaben.angaben.geschaeftskonto === false ? "Weil dein Bankkonto auch privat ist, zählen alle Einnahmen darauf als Entnahme und alle Ausgaben davon als Einlage (so steht es in der Anleitung)." : ""}
+      Die übrigen Pauschalen (Arbeitszimmer, Homeoffice, Weg zum Atelier, Verpflegung) zählt Papierkram nicht als Einlage – dazu sagt die Anleitung nichts. Im Zweifel frag deine Steuerberatung.</p>
+  {:else if e.jahresangaben}
+    <div class="karte block">
+      <h3>5. Zusätzliche Angaben: Entnahmen und Einlagen</h3>
+      <p class="klein">Die Zeilen 107 und 108 rechnet Papierkram aus, sobald du oben unter „Angaben ohne Buchung“ die Frage zum Bankkonto beantwortet hast.</p>
+    </div>
+  {/if}
 
   <details class="karte block">
     <summary>Was Papierkram (noch) nicht einträgt</summary>
     <ul class="klein">
       <li><b>Steuerfreie Stipendien (Zeile 80):</b> Ein Stipendium kann steuerfrei sein (§ 3 Nr. 44 EStG), z. B. mit Bescheinigung des Förderers. Das entscheidet Papierkram nicht – frag im Zweifel deine Steuerberatung.</li>
       <li><b>Ausgaben-Pauschale (Zeile 24):</b> Nur für hauptberuflich Schreibende und Journalist:innen (30 % der Einnahmen, höchstens 3.600 €) oder für künstlerische, schriftstellerische oder wissenschaftliche <b>Neben</b>tätigkeit (25 %, höchstens 900 €). Dann statt der echten Ausgaben. Hauptberufliche Künstler:innen setzen die echten Ausgaben ab.</li>
-      <li><b>Arbeitszimmer und Homeoffice-Tage (Zeilen 66 und 67),</b> Fahrten mit dem eigenen Auto (Zeile 72, 0,30 € je Kilometer), Fahrten zwischen Wohnung und Atelier (Zeilen 73 und 74), Verpflegungspauschalen auf Reisen (Zeile 65): kommen in einer der nächsten Etappen.</li>
-      <li><b>Entnahmen und Einlagen (Zeilen 107 und 108)</b> – kommen ebenfalls später.</li>
+      <li><b>Echte Kosten des Arbeitszimmers (Zeile 66, „nicht abziehbar“)</b> und <b>Verpflegung im Ausland</b> (andere Beträge je Land) – bitte selbst eintragen.</li>
+      {#if e.gesellschaft}<li><b>Homeoffice, Fahrten mit dem privaten Auto, Weg zum Atelier, Entnahmen und Einlagen:</b> Bei einer GbR gibt das jede:r Beteiligte selbst an (in der „Anlage SE“ bzw. der Feststellungserklärung) – nicht in der Anlage EÜR der Gruppe.</li>{/if}
     </ul>
     <p class="klein leise">Quelle: {e.vordruck.quelle}.</p>
   </details>

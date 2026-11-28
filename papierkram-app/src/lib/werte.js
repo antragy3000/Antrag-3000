@@ -143,7 +143,14 @@ export const ANLAGE_EUER = {
       uebrige: { zeile: 61, kz: "183", titel: "Übrige unbeschränkt abziehbare Betriebsausgaben" },
       geschenke: { zeile: 63, kz: "174", kz_nicht: "164", titel: "Geschenke" },
       bewirtung: { zeile: 64, kz: "175", kz_nicht: "165", titel: "Bewirtungsaufwendungen" },
+      // seit P8c aus den Jahresangaben (jahresangaben.js), am Vordruck-Bild geprüft:
+      verpflegung: { zeile: 65, kz: "171", titel: "Verpflegungsmehraufwendungen" },
+      arbeitszimmer: { zeile: 66, kz: "172", kz_nicht: "162", titel: "Aufwendungen für ein häusliches Arbeitszimmer" },
+      homeoffice: { zeile: 67, kz: "163", titel: "Tagespauschale für die Tätigkeit in der häuslichen Wohnung" },
       fahrtkosten: { zeile: 71, kz: "146", titel: "Sonstige tatsächliche Fahrtkosten (z. B. Bahn, Flug)" },
+      km_privat: { zeile: 72, kz: "147", titel: "Fahrtkosten für nicht zum Betriebsvermögen gehörende Fahrzeuge (Nutzungseinlage)" },
+      atelier_tatsaechlich: { zeile: 73, kz: "142", minus: true, titel: "Fahrtkosten für Wege zwischen Wohnung und erster Betriebsstätte (wird abgezogen)" },
+      atelier_pauschale: { zeile: 74, kz: "176", titel: "Mindestens abziehbare Fahrtkosten für Wege zwischen Wohnung und erster Betriebsstätte (Entfernungspauschale)" },
       summe_ausgaben: { zeile: 76, kz: "199", titel: "Summe Betriebsausgaben" },
       // 3. Ermittlung des Gewinns
       gewinn_einnahmen: { zeile: 77, kz: null, titel: "Summe der Betriebseinnahmen (aus Zeile 23)" },
@@ -153,6 +160,21 @@ export const ANLAGE_EUER = {
       vor_4_4a: { zeile: 96, kz: "293", titel: "Steuerpflichtiger Gewinn/Verlust vor Anwendung des § 4 Abs. 4a EStG" },
       gewinn: { zeile: 98, kz: "219", titel: "Steuerpflichtiger Gewinn/Verlust" },
       gewinn_gesellschaft: { zeile: 99, kz: null, titel: "Nur bei Personengesellschaften: anzusetzender Gewinn/Verlust" },
+      // 5. Zusätzliche Angaben bei Einzelunternehmen
+      entnahmen: { zeile: 107, kz: "122", titel: "Entnahmen einschließlich Sach-, Leistungs- und Nutzungsentnahmen" },
+      einlagen: { zeile: 108, kz: "123", titel: "Einlagen einschließlich Sach-, Leistungs- und Nutzungseinlagen" },
+    },
+    // Pauschalen für die Jahresangaben (P8c), alle aus der Anleitung zur Anlage EÜR 2026:
+    pauschalen: {
+      verpflegung_8h_cent: 1_400, // Zeile 65: über 8 Stunden / An- und Abreisetag (Inland)
+      verpflegung_24h_cent: 2_800, // Zeile 65: 24 Stunden abwesend (Inland)
+      arbeitszimmer_jahr_cent: 126_000, // Zeile 66: Jahrespauschale
+      arbeitszimmer_monat_cent: 10_500, // je vollem Monat ohne Mittelpunkt ein Zwölftel weniger
+      homeoffice_tag_cent: 600, // Zeile 67: 6 € je Tag
+      homeoffice_max_cent: 126_000, // höchstens 1.260 € im Jahr
+      km_privat_cent: 30, // Zeile 72 / Anleitung zu Zeilen 69–74: 0,30 € je vollem km
+      entfernung_km_cent: 38, // Zeile 74: 0,38 € je km einfache Entfernung (ab dem ersten km)
+      entfernung_max_cent: 450_000, // höchstens 4.500 € – außer mit eigenem oder überlassenem Auto
     },
     // Bewirtung: 70 % abziehbar (§ 4 Abs. 5 Satz 1 Nr. 2 EStG; Anleitung zu Zeile 64)
     bewirtung_abziehbar_prozent: 70,

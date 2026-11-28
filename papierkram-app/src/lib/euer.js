@@ -23,6 +23,11 @@
 //   eine spätere Etappe. Bis dahin stehen sie in einer eigenen Liste und
 //   zählen NICHT in die Summe (sonst stünde dort still eine falsche Zahl).
 //
+// - Jahresangaben (P8c, jahresangaben.js): Pauschalen ohne Buchung –
+//   Verpflegung (Zeile 65), Arbeitszimmer (66), Homeoffice-Tage (67),
+//   Kilometer mit dem privaten Auto (72), Weg zum Atelier (73/74) – und
+//   Entnahmen/Einlagen (107/108). Nur für Einzelpersonen.
+//
 // Bewusst NICHT automatisch (nur Hinweis): ob eine Umsatzsteuer-Zahlung
 // Anfang Januar noch ins Vorjahr gehört (§ 11 „10 Tage“), steuerfreie
 // Stipendien (Zeile 80), Ausgaben-Pauschale (Zeile 24).
@@ -32,6 +37,7 @@ import { euerVordruckFuer } from "./werte.js";
 import { kategorie, kategorieTitel } from "./kategorien.js";
 import { SAETZE, netto, geschenkUeberGrenze } from "./ust.js";
 import { stornoKarte } from "./journal.js";
+import { jahresangabenFuer, pauschalen as pauschalenRechnen, entnahmenEinlagen, mitJahresangaben } from "./jahresangaben.js";
 
 /** Einnahmen-Kategorien, die für Kleinunternehmer:innen „nicht steuerbar“ sind (Zeile 13, nachrichtlich). */
 const KU_NICHT_STEUERBAR = new Set(["zuschuss", "preis", "spende", "mitgliedsbeitrag"]);
@@ -40,7 +46,8 @@ const KU_NICHT_STEUERBAR = new Set(["zuschuss", "preis", "spende", "mitgliedsbei
 const EINNAHMEN = ["ku_einnahmen", "ku_nicht_steuerbar", "ust_pflichtig", "ust_frei", "ust_vereinnahmt", "ust_erstattet"];
 const IN_SUMME_EINNAHMEN = ["ku_einnahmen", "ust_pflichtig", "ust_frei", "ust_vereinnahmt", "ust_erstattet"]; // Zeile 13 ist „davon“
 const AUSGABEN = ["waren", "fremdleistungen", "gwg", "miete", "telekommunikation", "reisenebenkosten", "fortbildung", "beratung",
-  "beitraege", "edv", "arbeitsmittel", "werbung", "vorsteuer", "ust_gezahlt", "uebrige", "geschenke", "bewirtung", "fahrtkosten"];
+  "beitraege", "edv", "arbeitsmittel", "werbung", "vorsteuer", "ust_gezahlt", "uebrige", "geschenke", "bewirtung",
+  "verpflegung", "arbeitszimmer", "homeoffice", "fahrtkosten", "km_privat", "atelier_tatsaechlich", "atelier_pauschale"];
 
 /** Runden ohne Schieflage (Storno und Buchung heben sich genau auf). */
 const runden = (x) => Math.sign(x) * Math.round(Math.abs(x));
@@ -62,9 +69,12 @@ const imJahr = (b, jahr) => String(b.zahlungsdatum ?? "").startsWith(String(jahr
  *   jahr, vordruck, koerperschaft, gesellschaft,
  *   einnahmen: Zeile[], ausgaben: Zeile[], gewinn: Zeile[],
  *   summe_einnahmen_cent, summe_ausgaben_cent, nicht_abziehbar_cent, gewinn_cent,
- *   anlage: {cent, buchungen}, gwg_pruefen, zehn_tage, pruefen, anzahl
+ *   anlage: {cent, buchungen}, gwg_pruefen, zehn_tage, pruefen, anzahl,
+ *   jahresangaben: null | {angaben, pauschalen, summe_cent, hinweise: string[]},
+ *   zusatz: Zeile[] | null   (Entnahmen/Einlagen; null = Frage zum Geschäftskonto offen)
  * }}
- * Zeile = {schluessel, zeile, kz, kz_nicht, titel, cent, nicht_cent, teile: [{titel, cent, anzahl}], anzahl}
+ * Zeile = {schluessel, zeile, kz, kz_nicht, titel, cent, nicht_cent, minus, teile: [{titel, cent, anzahl}], anzahl}
+ * `minus`: Die Zeile wird abgezogen (Zeile 73) – man trägt sie positiv ein.
  */
 export function euer(bh, jahr) {
   const j = Number(jahr);
@@ -146,10 +156,44 @@ export function euer(bh, jahr) {
     dazu(ziel, n, katTitel);
   }
 
+  // ---- Jahresangaben (P8c): Pauschalen ohne Buchung, nur Einzelpersonen ----
+  let jahresangaben = null;
+  if (mitJahresangaben(bh) && vordruck.pauschalen) {
+    const a = jahresangabenFuer(bh, j);
+    const p = pauschalenRechnen(a, vordruck.pauschalen);
+    const P = vordruck.pauschalen;
+    const eur = (c) => (c / 100).toLocaleString("de-DE", { minimumFractionDigits: c % 100 ? 2 : 0 });
+    // Teile zählen nicht als Buchung (anzahl bleibt 0).
+    // `seite: "abziehbar"`: Bei Zeile 66 gehört die Pauschale nur in die Spalte „abziehbar“.
+    const pauschal = (schluessel, cent, teilTitel) => {
+      if (!cent) return;
+      const t = (topf[schluessel] ??= { cent: 0, anzahl: 0, teile: new Map() });
+      t.cent += cent;
+      t.teile.set(teilTitel, { titel: teilTitel, cent, anzahl: 0, seite: "abziehbar" });
+    };
+    if (a.verpflegung_tage_14) pauschal("verpflegung", a.verpflegung_tage_14 * P.verpflegung_8h_cent, `Jahresangabe: ${a.verpflegung_tage_14} Reisetage × ${eur(P.verpflegung_8h_cent)} €`);
+    if (a.verpflegung_tage_28) pauschal("verpflegung", a.verpflegung_tage_28 * P.verpflegung_24h_cent, `Jahresangabe: ${a.verpflegung_tage_28} volle Reisetage × ${eur(P.verpflegung_24h_cent)} €`);
+    pauschal("arbeitszimmer", p.arbeitszimmer, `Jahresangabe: ${a.arbeitszimmer_monate} Monate × ${eur(P.arbeitszimmer_monat_cent)} €`);
+    pauschal("homeoffice", p.homeoffice, `Jahresangabe: ${a.homeoffice_tage} Tage × ${eur(P.homeoffice_tag_cent)} €${p.homeoffice < a.homeoffice_tage * P.homeoffice_tag_cent ? `, höchstens ${eur(P.homeoffice_max_cent)} €` : ""}`);
+    pauschal("km_privat", p.km_privat, `Jahresangabe: ${a.km_privatauto} km × ${eur(P.km_privat_cent)} €`);
+    pauschal("atelier_tatsaechlich", p.atelier_tatsaechlich, "Jahresangabe: gebuchte Tickets für den Weg zum Atelier");
+    pauschal("atelier_pauschale", p.atelier_pauschale, `Jahresangabe: ${a.atelier_tage} Tage × ${a.atelier_km} km × ${eur(P.entfernung_km_cent)} €${p.gedeckelt ? `, höchstens ${eur(P.entfernung_max_cent)} €` : ""}`);
+
+    const hinweise = [];
+    const fahrtenGebucht = topf.fahrtkosten?.cent ?? 0;
+    if (p.atelier_tatsaechlich > fahrtenGebucht)
+      hinweise.push(`Du hast ${euro2(p.atelier_tatsaechlich)} Tickets für den Weg zum Atelier angegeben, unter „Fahrten“ (Zeile 71) sind ${j} aber nur ${euro2(fahrtenGebucht)} gebucht. Papierkram zieht in Zeile 73 trotzdem den ganzen angegebenen Betrag ab – abgezogen werden sollte aber nur, was auch gebucht ist. Bitte die Angabe prüfen.`);
+    if (p.oepnv_hoeher)
+      hinweise.push("Deine Tickets für den Weg zum Atelier kosten mehr als die Entfernungspauschale. Dann gelten die Tickets (sie stehen schon in Zeile 71) – die Zeilen 73 und 74 bleiben leer.");
+    if (p.tickets_ohne_weg)
+      hinweise.push("Du hast Tickets für den Weg zum Atelier angegeben, aber keine Kilometer oder Tage. Ohne die gibt es keine Entfernungspauschale – die Tickets bleiben einfach in Zeile 71.");
+    jahresangaben = { angaben: a, pauschalen: p, summe_cent: p.summe, hinweise };
+  }
+
   // Zeilen bauen
   const zeile = (schluessel, cent, nicht = 0, teile = [], n = 0) => ({
     schluessel, zeile: Z[schluessel].zeile, kz: Z[schluessel].kz, kz_nicht: Z[schluessel].kz_nicht ?? null,
-    titel: Z[schluessel].titel, cent, nicht_cent: nicht, teile, anzahl: n,
+    titel: Z[schluessel].titel, cent, nicht_cent: nicht, minus: Boolean(Z[schluessel].minus), teile, anzahl: n,
   });
   const ausTopf = (s) => {
     if (s === "geschenke") {
@@ -177,7 +221,7 @@ export function euer(bh, jahr) {
   const ausgaben = AUSGABEN.map(ausTopf).filter(Boolean);
 
   const summeEin = einnahmen.filter((z) => IN_SUMME_EINNAHMEN.includes(z.schluessel)).reduce((s, z) => s + z.cent, 0);
-  const summeAus = ausgaben.reduce((s, z) => s + z.cent, 0);
+  const summeAus = ausgaben.reduce((s, z) => s + (z.minus ? -z.cent : z.cent), 0);
   const nicht = ausgaben.reduce((s, z) => s + z.nicht_cent, 0);
   const gewinnCent = summeEin - summeAus;
 
@@ -196,6 +240,14 @@ export function euer(bh, jahr) {
     ...(gesellschaft ? [zeile("gewinn_gesellschaft", gewinnCent)] : []),
   ];
 
+  // Entnahmen und Einlagen (Zeilen 107/108): nur Einzelunternehmen; null, solange die Frage offen ist.
+  let zusatz = null;
+  if (jahresangaben) {
+    const ee = entnahmenEinlagen(bh, j, jahresangaben.angaben, jahresangaben.pauschalen.km_privat);
+    if (ee) zusatz = [zeile("entnahmen", ee.entnahmen), zeile("einlagen", ee.einlagen, 0,
+      ee.nutzungseinlage ? [{ titel: "davon Kilometer mit dem privaten Auto (Zeile 72)", cent: ee.nutzungseinlage, anzahl: 0 }] : [])];
+  }
+
   return {
     jahr: j,
     vordruck: { jahr: vordruck.jahr, amtlich: vordruck.amtlich, hinweis: vordruck.hinweis, quelle: vordruck.quelle },
@@ -211,6 +263,8 @@ export function euer(bh, jahr) {
     zehn_tage: zehnTage(bh, j),
     pruefen: [...pruefen.values()].filter((p) => p.cent !== 0),
     anzahl,
+    jahresangaben,
+    zusatz,
   };
 }
 
@@ -238,6 +292,9 @@ export function zehnTage(bh, jahr) {
   }
   return treffer;
 }
+
+/** Kurzer Euro-Text für Hinweise (ohne geld.js, damit euer.js schlank bleibt). */
+const euro2 = (cent) => (cent / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 
 /** So will ELSTER den Betrag in der Anlage EÜR: Euro mit Komma und Cent, ohne Tausenderpunkte. */
 export function elsterBetrag(cent) {

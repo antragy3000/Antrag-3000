@@ -29,6 +29,7 @@
 import { RICHTUNGEN, UST_SCHLUESSEL, kettePruefen } from "./journal.js";
 import { KATEGORIEN, kategorieTitel } from "./kategorien.js";
 import { kontoName, RECHTSFORMEN, UST_ARTEN, FELDNAMEN, KONTO_ARTEN } from "./buchhaltung.js";
+import { protokollFeldName } from "./jahresangaben.js";
 import { sha256Hex, zuordnungsKarte, ARTEN, belegNummern } from "./belege.js";
 import { uebersichtDok, buchungslisteDok } from "./berichte.js";
 
@@ -230,7 +231,7 @@ export function tabellen(bh) {
       datei: "protokoll.csv", name: "Protokoll",
       beschreibung: "Änderungen an Stammdaten, Konten und Einstellungen, mit Programmversion.",
       spalten: [S("Wann"), S("Was"), S("Feld"), S("Alt"), S("Neu"), S("App_Version")],
-      zeilen: (bh.protokoll ?? []).map((p) => [p.wann, WAS[p.was] ?? p.was, p.feld === "konten" ? "Konten" : FELDNAMEN[p.feld] ?? p.feld ?? "", wert(p.alt), wert(p.neu), p.app_version]),
+      zeilen: (bh.protokoll ?? []).map((p) => [p.wann, WAS[p.was] ?? p.was, p.feld === "konten" ? "Konten" : FELDNAMEN[p.feld] ?? protokollFeldName(p) ?? p.feld ?? "", wert(p.alt), wert(p.neu), p.app_version]),
     },
   ];
 }
