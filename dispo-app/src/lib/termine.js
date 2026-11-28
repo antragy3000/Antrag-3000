@@ -510,21 +510,35 @@ export function serienPlan(daten, serieId, { vorlage = null, muster = null, ab, 
     }
     if (termine.some((t) => t.serie?.id === neueSerie.id)) serien.push(neueSerie);
   }
-  const wichtig = entfallen.filter((t) => t.status !== "entwurf" || abweichungen(daten, t).length);
-  return { daten: { ...daten, serien, termine }, neu, geaendert, entfallen, wichtig };
+  const wichtig = entfallen.filter((t) => t.status !== "entwurf" || abweichungen(daten, t).length || hatBericht(daten, t.id));
+  return { daten: berichteAufraeumen({ ...daten, serien, termine }), neu, geaendert, entfallen, wichtig };
 }
 
 /** Einen Tag einer Serie löschen: als Ausnahme merken; letzte Termin -> Serie weg. */
 export function serienTerminLoeschen(daten, id) {
   const t = (daten.termine ?? []).find((x) => x.id === id);
   if (!t) throw new Error("Diesen Termin gibt es nicht (mehr).");
-  const rest = { ...daten, termine: daten.termine.filter((x) => x.id !== id) };
+  const rest = berichteAufraeumen({ ...daten, termine: daten.termine.filter((x) => x.id !== id) });
   if (!t.serie) return rest;
   const nochDa = rest.termine.some((x) => x.serie?.id === t.serie.id);
   const serien = (daten.serien ?? [])
     .filter((s) => s.id !== t.serie.id || nochDa)
     .map((s) => (s.id === t.serie.id ? { ...s, ausnahmen: [...new Set([...(s.ausnahmen ?? []), t.serie.tag])].sort() } : s));
   return { ...rest, serien };
+}
+
+// ---- Berichte (D2c) ---------------------------------------------------------------
+// Berichte liegen in einer eigenen Liste (siehe berichte.js). Hier nur das
+// Nötigste, damit ein gelöschter Termin seinen Bericht mitnimmt.
+
+/** Gibt es einen Proben- oder Abendbericht zu diesem Termin? */
+export const hatBericht = (daten, id) => (daten.berichte ?? []).some((b) => b.termin_id === id);
+
+/** Berichte ohne Termin entfernen. */
+function berichteAufraeumen(daten) {
+  if (!daten.berichte?.length) return daten;
+  const ids = new Set((daten.termine ?? []).map((t) => t.id));
+  return { ...daten, berichte: daten.berichte.filter((b) => ids.has(b.termin_id)) };
 }
 
 // ---- Anzeigen -----------------------------------------------------------------------

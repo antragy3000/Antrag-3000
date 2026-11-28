@@ -13,6 +13,7 @@
   import SeiteTermine from "./lib/SeiteTermine.svelte";
   import SeiteWoche from "./lib/SeiteWoche.svelte";
   import SeiteSpielplan from "./lib/SeiteSpielplan.svelte";
+  import SeiteBerichte from "./lib/SeiteBerichte.svelte";
   import SicherungEinlesen from "./lib/SicherungEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
   import Sperrbildschirm from "./lib/Sperrbildschirm.svelte";
@@ -303,7 +304,7 @@
       ],
     },
     { titel: "Publikum", punkte: [{ text: "Spielplan", seite: "spielplan" }, { text: "Vorstellungen & Verkauf" }] },
-    { titel: "Team", punkte: [{ text: "Eingang" }, { text: "Berichte & PDFs" }] },
+    { titel: "Team", punkte: [{ text: "Eingang" }, { text: "Berichte", seite: "berichte" }] },
     { titel: "Daten", punkte: [{ text: "Sicherung", seite: "sicherung" }] },
   ];
 </script>
@@ -380,6 +381,8 @@
           <SeiteProduktionen {daten} aendern={speichern} zuPersonen={() => gehe("personen")} />
         {:else if seite === "spielplan"}
           <SeiteSpielplan {daten} heute={tresor.heute()} />
+        {:else if seite === "berichte"}
+          <SeiteBerichte {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "sicherung"}
           <SeiteSicherung org={{ id: aktiv.id, name: daten.name }} eintraege={orgEintraege} warten={() => warteschlange} einlesen={sicherungEinlesen} />
         {:else}

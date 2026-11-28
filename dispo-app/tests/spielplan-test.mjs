@@ -42,6 +42,11 @@ function beispiel() {
     T("h", "2027-01-20", { produktion_id: "q", raum_id: "r1" }),
   ];
   d.quittungen = [{ schluessel: "x", grund: `${G}-quittung`, wert: 1, am: "2027-01-01" }];
+  // Berichte (D2c) bleiben intern – auch Zuschauerzahlen und Vorkommnisse.
+  d.berichte = [
+    { id: "ba", termin_id: "a", art: "abend", einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:10", zuschauer: 98765, rollstuhl: 1, quelle: "hand", vorkommnisse: `${G}-vorkommnis`, geaendert_am: "" },
+    { id: "bf", termin_id: "f", art: "probe", von: "10:00", bis: "14:00", geprobt: `${G}-geprobt`, abwesend: [{ person_id: "lea", wie: "fehlte" }], punkte: [{ id: "x", text: `${G}-punkt`, erledigt: false }], geaendert_am: "" },
+  ];
   return d;
 }
 const ZEIT = { von: "2027-01-01", bis: "2027-01-31", stand: "2026-11-28" };

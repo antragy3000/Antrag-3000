@@ -28,6 +28,11 @@ function beispiel() {
     T("e", "2027-01-15", "20:00", "00:30", { art: "vorstellung" }),
   ];
   d.quittungen = [{ schluessel: "x", grund: `${GEHEIM}-quittung`, wert: 1, am: "2027-01-01" }];
+  // Berichte (D2c) gehören nicht in die Dispo.
+  d.berichte = [
+    { id: "ba", termin_id: "a", art: "probe", von: "10:00", bis: "14:00", geprobt: `${GEHEIM}-geprobt`, abwesend: [{ person_id: "kim", wie: "fehlte" }], punkte: [{ id: "x", text: `${GEHEIM}-punkt`, erledigt: false }], geaendert_am: "" },
+    { id: "be", termin_id: "e", art: "abend", einlass: "", beginn: "", pause_von: "", pause_bis: "", ende: "", zuschauer: 98765, rollstuhl: null, quelle: "hand", vorkommnisse: `${GEHEIM}-vorkommnis`, geaendert_am: "" },
+  ];
   return d;
 }
 const stand = { stand: "2026-11-28" };

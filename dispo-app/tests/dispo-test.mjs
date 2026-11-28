@@ -38,6 +38,7 @@ test("Neue Organisation hat Format, Version und Zeitpunkt", () => {
     termine: [],
     serien: [],
     quittungen: [],
+    berichte: [],
   });
 });
 

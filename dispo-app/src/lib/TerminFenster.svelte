@@ -97,7 +97,10 @@
       return null;
     }
   });
-  const kurz = (x) => `${t.tagText(x.serie.tag)}${x.status !== "entwurf" ? ` (${t.statusText(x.status)})` : " (eigens geändert)"}`;
+  const kurz = (x) => {
+    const was = [x.status !== "entwurf" ? t.statusText(x.status) : t.abweichungen(daten, x).length ? "eigens geändert" : "", t.hatBericht(daten, x.id) ? "mit Bericht" : ""];
+    return `${t.tagText(x.serie.tag)} (${was.filter(Boolean).join(", ")})`;
+  };
   const zahl = (n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`;
 
   function tagUmschalten(n, an) {
@@ -153,7 +156,10 @@
     schliessen();
   }
   let loeschFrage = $derived.by(() => {
-    if (!serienModus || !loeschPlan) return "Diesen Termin löschen? Das lässt sich nicht rückgängig machen.";
+    if (!serienModus || !loeschPlan) {
+      const bericht = !neu && t.hatBericht(daten, entwurf.id) ? " Der Proben- bzw. Abendbericht dazu wird mit gelöscht." : "";
+      return `Diesen Termin löschen?${bericht} Das lässt sich nicht rückgängig machen.`;
+    }
     const n = loeschPlan.entfallen.length;
     const w = loeschPlan.wichtig.length ? ` Darunter: ${loeschPlan.wichtig.map(kurz).join(", ")}.` : "";
     return `Diesen und alle folgenden Termine der Serie löschen (${zahl(n, "Termin", "Termine")})?${w} Das lässt sich nicht rückgängig machen.`;
