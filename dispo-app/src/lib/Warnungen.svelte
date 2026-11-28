@@ -7,6 +7,7 @@
   import { tick } from "svelte";
   import * as k from "./konflikte.js";
   import * as t from "./termine.js";
+  import RegelnFenster from "./RegelnFenster.svelte";
 
   let { daten, liste, aendern, heute, oeffnen = null, ueberschrift = "Warnungen", leer = "" } = $props();
 
@@ -55,6 +56,14 @@
     } catch (e) {
       fehler = e?.message ?? String(e);
     }
+  }
+  let rg = $derived(k.regeln(daten));
+  let regelnOffen = $state(false);
+  let regelnKnopf = $state(null);
+  async function regelnZu() {
+    regelnOffen = false;
+    await tick();
+    regelnKnopf?.focus();
   }
   const termin = (id) => daten.termine.find((x) => x.id === id);
   const oeffnenText = (id) => {
@@ -112,7 +121,14 @@
         </ul>
       </details>
     {/if}
+    <p class="grenzen">
+      Grenzwerte: mindestens {k.zahlText(rg.ruhezeit_h)} Std. Ruhezeit · höchstens {k.zahlText(rg.langer_tag_h)} Std. am Tag · höchstens {rg.tage_am_stueck} Tage am Stück.
+      <button class="textknopf" bind:this={regelnKnopf} onclick={() => (regelnOffen = true)}>Grenzwerte ändern …</button>
+    </p>
   </section>
+{/if}
+{#if regelnOffen}
+  <RegelnFenster {daten} {aendern} schliessen={regelnZu} />
 {/if}
 
 <style>
@@ -133,4 +149,5 @@
   summary{cursor:pointer;color:var(--n-text-2)}
   details ul{margin-top:8px}
   .still p{color:var(--n-text-2)}
+  .grenzen{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--n-flaeche-3);font-size:var(--fs-xs);color:var(--n-text-2)}
 </style>

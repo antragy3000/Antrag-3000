@@ -1,6 +1,10 @@
 <script>
   // Seite "Personen": alle Mitwirkenden, ob fest oder Gast.
+  // Sperrtermine = wann jemand nicht kann; Termine darin lösen im Plan die
+  // Warnung „Nicht verfügbar“ aus (verboten wird nichts).
+  import { tick } from "svelte";
   import * as b from "./bestand.js";
+  import * as t from "./termine.js";
   import Dialog from "./Dialog.svelte";
 
   let { daten, aendern } = $props();
@@ -18,8 +22,30 @@
     ff = {};
     entwurf = p
       ? JSON.parse(JSON.stringify(p))
-      : { id: b.neueId(), rufname: "", name: "", abteilungen: [], kontakt: { email: "", telefon: "" }, archiviert: false };
+      : { id: b.neueId(), rufname: "", name: "", abteilungen: [], kontakt: { email: "", telefon: "" }, sperrtermine: [], archiviert: false };
+    entwurf.sperrtermine ??= [];
   }
+
+  // ---- Sperrtermine ----
+  async function sperreDazu() {
+    entwurf.sperrtermine.push({ id: b.neueId(), von_datum: "", bis_datum: "", ganztags: true, von: "", bis: "", grund: "" });
+    await tick();
+    document.getElementById(`pe-sp-von-${entwurf.sperrtermine.length - 1}`)?.focus();
+  }
+  // Erster Tag gewählt: letzter Tag zieht mit, solange er leer oder früher ist.
+  function ersterTag(s) {
+    if (s.von_datum && (!s.bis_datum || s.bis_datum < s.von_datum)) s.bis_datum = s.von_datum;
+  }
+  // Entfernen: Fehler hängen an der Zeilennummer – nach dem Entfernen
+  // stimmen sie nicht mehr, darum weg (beim nächsten Speichern neu geprüft).
+  // Fokus danach auf "+ Sperrtermin", damit er nicht ins Leere fällt.
+  async function sperreWeg(i) {
+    entwurf.sperrtermine.splice(i, 1);
+    ff = Object.fromEntries(Object.entries(ff).filter(([key]) => !key.startsWith("sperre-")));
+    await tick();
+    document.getElementById("pe-sp-dazu")?.focus();
+  }
+  const sperrZahl = (p) => (p.sperrtermine ?? []).filter(t.sperreGueltig).length;
   const zu = () => (entwurf = null);
 
   async function speichern() {
@@ -51,7 +77,7 @@
           <tr class:archiviert={p.archiviert}>
             <td><button class="textknopf" onclick={() => oeffnen(p)}>{p.rufname}</button>{#if p.archiviert} <span class="chip">archiviert</span>{/if}</td>
             <td>{p.name}</td>
-            <td>{#each p.abteilungen as a (a)}<span class="chip">{a}</span>{/each}</td>
+            <td>{#each p.abteilungen as a (a)}<span class="chip">{a}</span>{/each}{#if sperrZahl(p)}<span class="chip">{sperrZahl(p) === 1 ? "1 Sperrtermin" : `${sperrZahl(p)} Sperrtermine`}</span>{/if}</td>
             <td>{p.kontakt.email}{#if p.kontakt.email && p.kontakt.telefon}<br />{/if}{p.kontakt.telefon}</td>
           </tr>
         {/each}
@@ -62,6 +88,7 @@
 
 {#if entwurf}
   <Dialog
+    breit
     titel={neu ? "Neue Person" : `${entwurf.rufname || "Person"} bearbeiten`}
     {speichern}
     schliessen={zu}
@@ -101,5 +128,56 @@
       </div>
     </div>
     <p class="leise klein">Kontaktdaten bleiben verschlüsselt auf diesem Computer. Mitwirkende sehen später nur Rufnamen.</p>
+
+    <fieldset class="feld sperren">
+      <legend>Nicht verfügbar (Sperrtermine)</legend>
+      {#if !entwurf.sperrtermine.length}
+        <p class="leise-text klein">Keine. Hier trägst du ein, wann {entwurf.rufname || "die Person"} nicht kann – z. B. Urlaub oder ein anderes Engagement. Termine in dieser Zeit bekommen eine Warnung.</p>
+      {/if}
+      {#each entwurf.sperrtermine as s, i (s.id)}
+        {@const fid = `pe-sp-f-${i}`}
+        <div class="sperre" role="group" aria-label={`Sperrtermin ${i + 1}`}>
+          <div class="feld">
+            <label for="pe-sp-von-{i}">Erster Tag</label>
+            <input id="pe-sp-von-{i}" type="date" bind:value={s.von_datum} oninput={() => ersterTag(s)} aria-invalid={!!ff[`sperre-${i}`]} aria-describedby={ff[`sperre-${i}`] ? fid : undefined} />
+          </div>
+          <div class="feld">
+            <label for="pe-sp-bis-{i}">Letzter Tag</label>
+            <input id="pe-sp-bis-{i}" type="date" bind:value={s.bis_datum} />
+          </div>
+          <label class="haken"><input type="checkbox" bind:checked={s.ganztags} /> <span>ganztägig</span></label>
+          {#if !s.ganztags}
+            <div class="feld">
+              <label for="pe-sp-ab-{i}">ab (erster Tag)</label>
+              <input id="pe-sp-ab-{i}" type="time" bind:value={s.von} />
+            </div>
+            <div class="feld">
+              <label for="pe-sp-ende-{i}">bis (letzter Tag)</label>
+              <input id="pe-sp-ende-{i}" type="time" bind:value={s.bis} />
+            </div>
+          {/if}
+          <div class="feld grund">
+            <label for="pe-sp-grund-{i}">Grund <span class="leise-text">(freiwillig, nur für Planende)</span></label>
+            <input id="pe-sp-grund-{i}" bind:value={s.grund} maxlength="120" autocomplete="off" placeholder="z. B. Urlaub" />
+          </div>
+          <button type="button" class="symbolknopf weg" aria-label={`Sperrtermin ${i + 1} entfernen`} onclick={() => sperreWeg(i)}>✕</button>
+          {#if ff[`sperre-${i}`]}<p class="fehlertext ganz" id={fid}>{ff[`sperre-${i}`]}</p>{/if}
+        </div>
+      {/each}
+      <button type="button" class="knopf-2" id="pe-sp-dazu" onclick={sperreDazu}>+ Sperrtermin</button>
+      <p class="leise-text klein">Mitwirkende sehen später (Web-Link) nur „nicht verfügbar“, nie den Grund.</p>
+    </fieldset>
   </Dialog>
 {/if}
+
+<style>
+  .sperren{margin-top:8px}
+  .sperre{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 12px;border:1px solid var(--n-rand);border-radius:var(--radius);padding:10px 12px 0;margin-bottom:10px}
+  .sperre .feld{flex:0 1 150px}
+  .sperre .grund{flex:1 1 200px}
+  .sperre .haken{display:flex;align-items:center;gap:6px;white-space:nowrap;margin-bottom:20px}
+  .sperre .weg{width:36px;height:36px;margin-bottom:12px;flex:none}
+  .sperre .ganz{flex-basis:100%;margin:-4px 0 10px}
+  .leise-text{color:var(--n-text-2);font-weight:400}
+  .klein{font-size:var(--fs-sm);margin:0 0 8px}
+</style>

@@ -8,7 +8,7 @@
 //                   Eine leere Zelle heißt dort: an diesem Tag frei.
 // In jeder Zelle stehen die Termine dieses Tages, nach Beginn sortiert.
 import { datumDeutsch, sichtbar } from "./bestand.js";
-import { tagNummer, tagPlus, wochentag, sortiert, raumFinden, beteiligteAufloesen, WOCHENTAGE } from "./termine.js";
+import { tagNummer, tagPlus, wochentag, sortiert, raumFinden, beteiligteAufloesen, sperrenAm, WOCHENTAGE } from "./termine.js";
 
 export const MODI = [
   { wert: "raeume", text: "Räume" },
@@ -66,7 +66,14 @@ export function raster(daten, start, modus, { entwuerfe = true, abgesagte = fals
     const wer = new Map(termine.map((t) => [t.id, new Set(beteiligteAufloesen(daten, t.beteiligte).personen.map((p) => p.id))]));
     const benutzt = new Set([...wer.values()].flatMap((s) => [...s]));
     for (const p of sichtbar(daten.personen.filter((x) => !x.archiviert || benutzt.has(x.id)), true, "rufname")) {
-      zeilen.push({ schluessel: p.id, titel: p.rufname, untertitel: (p.abteilungen ?? []).join(", "), passt: (t) => wer.get(t.id).has(p.id) });
+      zeilen.push({
+        schluessel: p.id,
+        titel: p.rufname,
+        untertitel: (p.abteilungen ?? []).join(", "),
+        passt: (t) => wer.get(t.id).has(p.id),
+        // Sperrtermine je Tag: ["ganztägig", "ab 14:00", …]
+        sperren: tage.map((d) => sperrenAm(p, d).map((x) => x.text)),
+      });
     }
   } else if (modus === "produktionen") {
     for (const p of sichtbar(daten.produktionen.filter((x) => !x.archiviert || termine.some((t) => t.produktion_id === x.id)), true, "titel")) {

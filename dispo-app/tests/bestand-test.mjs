@@ -31,7 +31,10 @@ test("Fehlende Unterlisten werden ergänzt, ohne das Original zu ändern", () =>
   assert.deepEqual(d.produktionen[0].besetzung, []);
   assert.deepEqual(d.produktionen[0].gruppen, []);
   assert.deepEqual(d.personen[0].kontakt, { email: "", telefon: "" });
+  assert.deepEqual(d.personen[0].sperrtermine, [], "Personen aus D1a–D1e-1 bekommen eine leere Sperrtermin-Liste");
+  assert.equal(d.regeln, undefined, "Grenzwerte bleiben ungesetzt (dann gelten die Vorschläge)");
   assert.equal(alt.spielstaetten[0].raeume, undefined);
+  assert.equal(alt.personen[0].sperrtermine, undefined);
 });
 
 console.log("\nbestand.js");
@@ -67,6 +70,25 @@ test("Person: Rufname Pflicht, Kontakt getrennt, nur bekannte Abteilungen", () =
   assert.deepEqual(fehler, {});
   assert.deepEqual(wert.abteilungen, ["Technik"]);
   assert.deepEqual(wert.kontakt, { email: "ana@example.org", telefon: "" });
+  assert.deepEqual(wert.sperrtermine, []);
+});
+
+test("Person: Sperrtermine prüfen (ganztägig, mit Uhrzeit, letzter Tag)", () => {
+  const p = (sperrtermine) => b.personPruefen({ id: "a", rufname: "Ana", sperrtermine });
+  // Nur erster Tag: letzter Tag = erster Tag; ganztägig ist Standard; Grund bereinigt
+  const { fehler, wert } = p([{ id: "s1", von_datum: "2027-01-12", grund: "  Urlaub  " }]);
+  assert.deepEqual(fehler, {});
+  assert.deepEqual(wert.sperrtermine, [{ id: "s1", von_datum: "2027-01-12", bis_datum: "2027-01-12", ganztags: true, von: "", bis: "", grund: "Urlaub" }]);
+  // Uhrzeiten werden bei ganztägig verworfen
+  assert.equal(p([{ id: "s", von_datum: "2027-01-12", ganztags: true, von: "10:00", bis: "12:00" }]).wert.sperrtermine[0].von, "");
+  assert.match(p([{ von_datum: "" }]).fehler["sperre-0"], /ersten Tag/);
+  assert.match(p([{ von_datum: "2027-01-12", bis_datum: "2027-01-10" }]).fehler["sperre-0"], /vor dem ersten/);
+  assert.match(p([{ von_datum: "2027-01-12", ganztags: false, von: "14:00" }]).fehler["sperre-0"], /beide Uhrzeiten/);
+  assert.match(p([{ von_datum: "2027-01-12", ganztags: false, von: "14:00", bis: "12:00" }]).fehler["sperre-0"], /Ende liegt vor/);
+  // über mehrere Tage darf das Ende früher am Tag liegen
+  assert.deepEqual(p([{ id: "s", von_datum: "2027-01-12", bis_datum: "2027-01-13", ganztags: false, von: "14:00", bis: "12:00" }]).fehler, {});
+  // Neue Sperrtermine bekommen eine Kennung
+  assert.ok(p([{ von_datum: "2027-01-12" }]).wert.sperrtermine[0].id);
 });
 
 test("Spielstätte: Räume brauchen Namen, Plätze als ganze Zahl, keine doppelten Namen", () => {

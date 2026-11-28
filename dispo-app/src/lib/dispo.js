@@ -67,8 +67,10 @@ export function normalisieren(daten) {
     gruppen: Array.isArray(p.gruppen) ? p.gruppen : [], // ab Version 3
   }));
   neu.termine = neu.termine.map((t) => (Array.isArray(t.beteiligte) ? t : { ...t, beteiligte: [] }));
-  neu.personen = neu.personen.map((p) =>
-    p.kontakt && typeof p.kontakt === "object" ? p : { ...p, kontakt: { email: "", telefon: "" } },
-  );
+  neu.personen = neu.personen.map((p) => ({
+    ...p,
+    kontakt: p.kontakt && typeof p.kontakt === "object" ? p.kontakt : { email: "", telefon: "" },
+    sperrtermine: Array.isArray(p.sperrtermine) ? p.sperrtermine : [], // ab D1e-2
+  }));
   return neu;
 }

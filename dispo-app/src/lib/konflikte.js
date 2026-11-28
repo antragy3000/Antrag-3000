@@ -23,6 +23,10 @@
 // - Langer Tag: mehr als 10 Std. Termine an einem Tag (Überschneidungen
 //   werden nur einmal gezählt; Pausen zählen nicht mit).
 // - Kein freier Tag: mehr als 6 Tage am Stück Termine.
+// - Nicht verfügbar: Termin fällt in einen Sperrtermin der Person (D1e-2).
+//   Später (Web-Link, D3) kommt „kann nicht“ als Meldung dazu.
+// Die Grenzwerte sind je Organisation einstellbar (daten.regeln) und gelten
+// für alle Produktionen.
 // Ein Termin, der über Mitternacht geht, gehört zu dem Tag, an dem er beginnt.
 import { datumGueltig, mehrzeilig } from "./bestand.js";
 import * as t from "./termine.js";
@@ -30,6 +34,7 @@ import * as t from "./termine.js";
 export const REGELN_STANDARD = { ruhezeit_h: 11, langer_tag_h: 10, tage_am_stueck: 6 };
 
 export const ARTEN = {
+  sperre: "Nicht verfügbar",
   person: "Doppelbelegung",
   raum: "Raum doppelt belegt",
   ruhe: "Ruhezeit zu kurz",
@@ -38,13 +43,36 @@ export const ARTEN = {
 };
 const REIHENFOLGE = Object.keys(ARTEN);
 
-/** Die geltenden Grenzwerte (einstellbar ab Etappe D1e-2 über daten.regeln). */
+/** Die geltenden Grenzwerte (einstellbar über daten.regeln, siehe regelnPruefen). */
 export function regeln(daten) {
   const r = { ...REGELN_STANDARD };
   for (const [k, v] of Object.entries(daten?.regeln ?? {})) if (k in r && Number.isFinite(v) && v > 0) r[k] = v;
   r.tage_am_stueck = Math.max(1, Math.floor(r.tage_am_stueck)); // ganze Tage
   return r;
 }
+
+// Erlaubte Bereiche fürs Einstellen.
+export const REGELN_GRENZEN = { ruhezeit_h: [1, 24], langer_tag_h: [1, 24], tage_am_stueck: [1, 14] };
+
+/** Formular -> {fehler, wert}. Kommazahlen wie „10,5“ sind erlaubt (außer bei Tagen). */
+export function regelnPruefen(f) {
+  const fehler = {};
+  const wert = {};
+  for (const [k, [min, max]] of Object.entries(REGELN_GRENZEN)) {
+    const roh = String(f?.[k] ?? "").trim().replace(",", ".");
+    const n = roh === "" ? NaN : Number(roh);
+    if (!Number.isFinite(n) || n < min || n > max) fehler[k] = `Bitte eine Zahl von ${min} bis ${max} eingeben.`;
+    else if (k === "tage_am_stueck" && !Number.isInteger(n)) fehler[k] = "Bitte ganze Tage angeben.";
+    else wert[k] = n;
+  }
+  return { fehler, wert };
+}
+
+/** Grenzwerte speichern. */
+export const regelnSetzen = (daten, wert) => ({ ...daten, regeln: { ...wert } });
+
+/** 10.5 -> "10,5" (für Anzeige und Formular) */
+export const zahlText = (n) => String(n).replace(".", ",");
 
 /** 570 -> "9 Std. 30 Min." */
 export function dauerText(min) {
@@ -151,6 +179,29 @@ export function konflikte(daten) {
       raum_id: null,
       wert: min,
     });
+  }
+
+  // Nicht verfügbar: Termin überschneidet einen Sperrtermin der Person.
+  for (const [pid, l] of jePerson) {
+    const p = (daten.personen ?? []).find((x) => x.id === pid);
+    for (const s of p?.sperrtermine ?? []) {
+      if (!t.sperreGueltig(s)) continue;
+      const sp = t.sperrSpanne(s);
+      for (const e of l) {
+        const min = Math.min(e.ende, sp.ende) - Math.max(e.beginn, sp.beginn);
+        if (min <= 0) continue;
+        liste.push({
+          schluessel: `sperre|${pid}|${s.id}|${e.t.id}`,
+          art: "sperre",
+          text: `${name(pid)} kann ${t.sperrText(s)} nicht${s.grund ? ` (${s.grund})` : ""}, ist aber bei „${titel(e.t)}“ am ${t.tagText(e.t.datum)} (${t.zeitText(e.t)}) eingeplant.`,
+          datum: e.t.datum,
+          termine: [e.t.id],
+          personen: [pid],
+          raum_id: null,
+          wert: min,
+        });
+      }
+    }
   }
 
   // Ruhezeit, langer Tag, freier Tag: je Person nach Tagen.

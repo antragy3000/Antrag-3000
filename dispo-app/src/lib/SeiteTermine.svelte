@@ -62,7 +62,7 @@
     <button class="knopf" onclick={neuerTermin}>{daten.termine.length ? "Termin anlegen" : "Ersten Termin anlegen"}</button>
   </div>
 {:else}
-  <Warnungen {daten} liste={sichtbar} {aendern} {heute} {oeffnen} ueberschrift="Warnungen in dieser Auswahl" />
+  <Warnungen {daten} liste={sichtbar} {aendern} {heute} {oeffnen} ueberschrift="Warnungen in dieser Auswahl" leer="Keine Warnungen in dieser Auswahl." />
   <div class="tabelle-rahmen">
     <table class="tabelle">
       <thead><tr><th scope="col">Zeit</th><th scope="col">Termin</th><th scope="col">Raum</th><th scope="col">Beteiligte</th><th scope="col">Status</th></tr></thead>

@@ -83,6 +83,34 @@ export function zeitraumPruefen(f) {
   return { fehler, wert };
 }
 
+// Sperrtermine: wann eine Person NICHT kann (Urlaub, anderes Engagement …).
+// - ganztägig: ganze Tage vom ersten bis zum letzten Tag;
+// - sonst: ab Uhrzeit am ersten Tag bis Uhrzeit am letzten Tag (am Stück).
+// Der Grund ist ein Abwesenheitsgrund: nur für Planende. Laut Konzept
+// Datenstufe 2 – später höchstens verschlüsselt im Team, nie lesbar auf
+// einem Server; Mitwirkende sehen nur „nicht verfügbar“.
+const zeitOk = (s) => typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+function sperrenPruefen(liste, fehler) {
+  return (Array.isArray(liste) ? liste : []).map((s, i) => {
+    const ganztags = s?.ganztags !== false;
+    const w = {
+      id: s?.id || neueId(),
+      von_datum: s?.von_datum ?? "",
+      bis_datum: s?.bis_datum || s?.von_datum || "",
+      ganztags,
+      von: ganztags ? "" : (s?.von ?? ""),
+      bis: ganztags ? "" : (s?.bis ?? ""),
+      grund: text(s?.grund, 120),
+    };
+    const nr = `Sperrtermin ${i + 1}`;
+    if (!datumGueltig(w.von_datum)) fehler[`sperre-${i}`] = `${nr}: Bitte den ersten Tag wählen.`;
+    else if (!datumGueltig(w.bis_datum) || w.bis_datum < w.von_datum) fehler[`sperre-${i}`] = `${nr}: Der letzte Tag liegt vor dem ersten.`;
+    else if (!ganztags && (!zeitOk(w.von) || !zeitOk(w.bis))) fehler[`sperre-${i}`] = `${nr}: Bitte beide Uhrzeiten eingeben – oder „ganztägig“ wählen.`;
+    else if (!ganztags && w.von_datum === w.bis_datum && w.bis <= w.von) fehler[`sperre-${i}`] = `${nr}: Das Ende liegt vor dem Beginn.`;
+    return w;
+  });
+}
+
 export function personPruefen(f) {
   const fehler = {};
   const wert = {
@@ -91,6 +119,7 @@ export function personPruefen(f) {
     name: text(f.name),
     abteilungen: ABTEILUNGEN.filter((a) => (f.abteilungen ?? []).includes(a)),
     kontakt: { email: text(f.kontakt?.email), telefon: text(f.kontakt?.telefon, 40) },
+    sperrtermine: sperrenPruefen(f.sperrtermine, fehler),
     archiviert: !!f.archiviert,
   };
   if (!wert.rufname) fehler.rufname = "Bitte einen Rufnamen eingeben – so erscheint die Person im Plan.";

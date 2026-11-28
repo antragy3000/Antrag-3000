@@ -77,6 +77,44 @@ export function zeitspanne(t) {
   return { beginn, ende };
 }
 
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+// ---- Sperrtermine (wann eine Person nicht kann; Prüfung in bestand.js) ----
+
+/** Gültiger Sperrtermin? (Halb ausgefüllte Daten zählen nicht.) */
+export const sperreGueltig = (s) =>
+  datumGueltig(s?.von_datum) && datumGueltig(s?.bis_datum) && s.bis_datum >= s.von_datum && (s.ganztags !== false || (zeitGueltig(s.von) && zeitGueltig(s.bis)));
+
+/** Minuten wie bei zeitspanne(): ganztägig = 00:00 am ersten bis 24:00 am letzten Tag. */
+export function sperrSpanne(s) {
+  const a = tagNummer(s.von_datum) * 1440;
+  const e = tagNummer(s.bis_datum) * 1440;
+  return s.ganztags !== false ? { beginn: a, ende: e + 1440 } : { beginn: a + minuten(s.von), ende: e + minuten(s.bis) };
+}
+
+/** "am Di 12.01.2027" · "vom … bis …" · mit Uhrzeiten, wenn nicht ganztägig */
+export function sperrText(s) {
+  const ein = s.von_datum === s.bis_datum;
+  if (s.ganztags !== false) return ein ? `am ${tagText(s.von_datum)}` : `vom ${tagText(s.von_datum)} bis ${tagText(s.bis_datum)}`;
+  return ein ? `am ${tagText(s.von_datum)}, ${s.von}–${s.bis}` : `vom ${tagText(s.von_datum)}, ${s.von} bis ${tagText(s.bis_datum)}, ${s.bis}`;
+}
+
+/** Sperren einer Person an einem Tag -> [{ sperre, text: "ganztägig" | "ab 14:00" | "bis 12:00" | "14:00–18:00" }] */
+export function sperrenAm(person, datum) {
+  const tag = tagNummer(datum) * 1440;
+  const liste = [];
+  for (const s of person?.sperrtermine ?? []) {
+    if (!sperreGueltig(s)) continue;
+    const { beginn, ende } = sperrSpanne(s);
+    if (ende <= tag || beginn >= tag + 1440) continue;
+    const a = Math.max(beginn, tag) - tag;
+    const e = Math.min(ende, tag + 1440) - tag;
+    const text = a === 0 && e === 1440 ? "ganztägig" : a === 0 ? `bis ${hhmm(e)}` : e === 1440 ? `ab ${hhmm(a)}` : `${hhmm(a)}–${hhmm(e)}`;
+    liste.push({ sperre: s, text });
+  }
+  return liste;
+}
+
 /** "10:00–14:00" bzw. "20:00–00:30 (+1 Tag)" */
 export const zeitText = (t) => `${t.von}–${t.bis}${ueberNacht(t) ? " (+1 Tag)" : ""}`;
 

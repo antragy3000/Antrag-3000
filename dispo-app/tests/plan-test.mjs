@@ -85,6 +85,18 @@ test("Personenplan: wer ist wann dabei, archivierte nur wenn eingeteilt", () => 
   assert.equal(tom.untertitel, "Technik");
 });
 
+test("Personenplan zeigt Sperrtermine je Tag", () => {
+  const d = beispiel();
+  d.personen[0].sperrtermine = [
+    { id: "s1", von_datum: "2027-01-12", bis_datum: "2027-01-13", ganztags: true, von: "", bis: "", grund: "" },
+    { id: "s2", von_datum: "2027-01-15", bis_datum: "2027-01-15", ganztags: false, von: "14:00", bis: "18:00", grund: "" },
+    { id: "s3", von_datum: "2027-01-16", bis_datum: "2027-01-17", ganztags: false, von: "20:00", bis: "09:00", grund: "" },
+  ];
+  const lea = p.raster(d, "2027-01-11", "personen").zeilen.find((z) => z.titel === "Lea");
+  assert.deepEqual(lea.sperren, [[], ["ganztägig"], ["ganztägig"], [], ["14:00–18:00"], ["ab 20:00"], ["bis 09:00"]]);
+  assert.equal(p.raster(d, "2027-01-11", "raeume").zeilen[0].sperren, undefined);
+});
+
 test("Tastatur: Pfeile wandern durchs Raster", () => {
   const r = p.raster(beispiel(), "2027-01-11", "raeume");
   const l = p.ziele(r);

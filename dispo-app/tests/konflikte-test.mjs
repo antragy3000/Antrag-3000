@@ -202,4 +202,41 @@ test("Grenzwerte aus daten.regeln; fuerEntwurf prüft einen ungespeicherten Term
   assert.equal(k.kurzText(k.konflikte({ ...d, termine: [...d.termine, entwurf] })), "Doppelbelegung");
 });
 
+test("Nicht verfügbar: Termin im Sperrtermin – ganztägig und mit Uhrzeit, über Mitternacht", () => {
+  const d = basis([
+    T("2027-01-12", "10:00", "14:00", { id: "a" }),
+    T("2027-01-14", "10:00", "13:00", { id: "b" }), // endet vor dem Sperrtermin ab 13:00
+    T("2027-01-14", "12:00", "15:00", { id: "c" }),
+    T("2027-01-15", "20:00", "00:30", { id: "d" }), // nach Mitternacht in den 16. hinein
+  ]);
+  d.personen[0].sperrtermine = [
+    { id: "s1", von_datum: "2027-01-12", bis_datum: "2027-01-12", ganztags: true, von: "", bis: "", grund: "Urlaub" },
+    { id: "s2", von_datum: "2027-01-14", bis_datum: "2027-01-14", ganztags: false, von: "13:00", bis: "18:00", grund: "" },
+    { id: "s3", von_datum: "2027-01-16", bis_datum: "2027-01-16", ganztags: true, von: "", bis: "", grund: "" },
+    { id: "kaputt", von_datum: "2027-01-12", bis_datum: "", ganztags: true }, // halb ausgefüllt: zählt nicht
+  ];
+  const l = k.konflikte(d).filter((x) => x.art === "sperre");
+  assert.deepEqual(l.map((x) => [x.termine[0], x.wert]), [["a", 240], ["c", 120], ["d", 30]]);
+  assert.equal(l[0].kurz, "Nicht verfügbar");
+  assert.match(l[0].text, /^Lea kann am Di 12\.01\.2027 nicht \(Urlaub\), ist aber bei „Probe · Salz“ am Di 12\.01\.2027 \(10:00–14:00\) eingeplant\.$/);
+  assert.match(l[1].text, /kann am Do 14\.01\.2027, 13:00–18:00 nicht,/);
+  // Wer nicht dabei ist, bekommt keine Warnung
+  d.termine = d.termine.map((x) => ({ ...x, beteiligte: [{ typ: "person", person_id: "kim" }] }));
+  assert.deepEqual(k.konflikte(d).filter((x) => x.art === "sperre"), []);
+});
+
+test("Grenzwerte einstellen: prüfen, Komma erlaubt, ganze Tage", () => {
+  assert.deepEqual(k.regelnPruefen({ ruhezeit_h: "12", langer_tag_h: "10,5", tage_am_stueck: "5" }), {
+    fehler: {},
+    wert: { ruhezeit_h: 12, langer_tag_h: 10.5, tage_am_stueck: 5 },
+  });
+  const f = k.regelnPruefen({ ruhezeit_h: "", langer_tag_h: "30", tage_am_stueck: "5,5" }).fehler;
+  assert.deepEqual(Object.keys(f).sort(), ["langer_tag_h", "ruhezeit_h", "tage_am_stueck"]);
+  assert.match(f.tage_am_stueck, /ganze Tage/);
+  const d = k.regelnSetzen(basis([T("2027-01-12", "09:00", "19:00")]), { ruhezeit_h: 11, langer_tag_h: 9.5, tage_am_stueck: 6 });
+  assert.deepEqual(arten(d), ["lang"]);
+  assert.match(k.konflikte(d)[0].text, /höchstens 9 Std\. 30 Min\./);
+  assert.equal(k.zahlText(10.5), "10,5");
+});
+
 console.log(`\n${n} Tests bestanden.`);
