@@ -28,6 +28,11 @@ zeroize = "1"
 # Wird nur aus Rust aufgerufen - das App-Fenster bekommt keine eigenen
 # Datei-Rechte.
 tauri-plugin-dialog = "2"
+# genpdf (seit D1f): zeichnet die Tages- und Wochendispo als PDF (Aushang,
+# Mail an alle). Keine neue Bibliothek fuers Projekt: gleiche Version wie in
+# Antrag 3000 und Papierkram 3000. Den Zeichen-Code (pdf.rs) teilen wir mit
+# Papierkram, darum genau wie dort ohne Bilder-Funktion.
+genpdf = "0.2"
 
 # Windows-Anmeldedatenschutz (DPAPI) – vom Tresor-Code fuer "Auf diesem
 # Geraet merken" verwendet (in D0 noch nicht freigeschaltet, aber der Code

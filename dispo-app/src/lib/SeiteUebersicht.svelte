@@ -26,7 +26,7 @@
     </li>
   {/each}
 </ol>
-<p class="leise">Warnungen (Doppelbelegung, Sperrtermine, Ruhezeit, lange Tage) stehen im Wochenplan und in der Terminliste. Als Nächstes kommt die Tages- und Wochendispo als PDF.</p>
+<p class="leise">Warnungen (Doppelbelegung, Sperrtermine, Ruhezeit, lange Tage) stehen im Wochenplan und in der Terminliste. Die Tages- und Wochendispo zum Aushängen gibt es im Wochenplan unter „Dispo als PDF …“.</p>
 <p class="leise klein">Version {version}</p>
 
 <style>

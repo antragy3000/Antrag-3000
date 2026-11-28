@@ -25,6 +25,18 @@ mod tresor;
 // Sicherung: Kopie der verschluesselten Tresor-Datei speichern und einlesen.
 mod sicherung;
 
+// PDF zeichnen: DERSELBE Code wie in Papierkram 3000 (papierkram-app/
+// src-tauri/src/pdf.rs). WARUM geteilt: eigene Tabellen mit sauberem
+// Zeilenumbruch, eingebettete Schrift fuer Umlaute – schon erprobt.
+// ACHTUNG fuer Aenderungen dort: Dispo baut mit. Den Befehl pdf_erzeugen
+// (Vorschau in Papierkram) braucht Dispo noch nicht.
+#[allow(dead_code)]
+#[path = "../../../papierkram-app/src-tauri/src/pdf.rs"]
+mod pdf;
+
+// Tages- und Wochendispo als PDF speichern.
+mod ausgabe;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -54,6 +66,7 @@ fn main() {
             sicherung::sicherung_alle_speichern,
             sicherung::sicherung_waehlen,
             sicherung::sicherung_lesen,
+            ausgabe::pdf_speichern,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");

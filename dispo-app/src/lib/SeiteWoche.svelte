@@ -19,6 +19,7 @@
   import * as k from "./konflikte.js";
   import TerminFenster from "./TerminFenster.svelte";
   import Warnungen from "./Warnungen.svelte";
+  import DispoPdfFenster from "./DispoPdfFenster.svelte";
 
   let { daten, aendern, heute, modusStart = "raeume" } = $props();
 
@@ -49,6 +50,10 @@
   let aktivGueltig = $derived(liste.some((x) => x.schluessel === aktiv) ? aktiv : (liste[0]?.schluessel ?? ""));
   let rahmen = $state(null);
   let meldung = $state(""); // für Vorleseprogramme (aria-live)
+
+  // Tages-/Wochendispo als PDF (D1f)
+  let pdfOffen = $state(false);
+  let pdfMeldung = $state("");
 
   async function fokus(schluessel) {
     aktiv = schluessel;
@@ -158,8 +163,12 @@
     <h1 tabindex="-1">{personenplan ? "Personenplan" : "Woche"}: {titel}</h1>
     <p class="leise">KW {p.kalenderwoche(start)}{zeitraum ? ` · ${zeitraum.name}` : ""}</p>
   </div>
-  <button class="knopf" onclick={() => neuIn(0, Math.max(0, r.tage.indexOf(heute)))}>+ Termin</button>
+  <div class="aktionen">
+    <button class="knopf-2" onclick={() => { pdfMeldung = ""; pdfOffen = true; }}>Dispo als PDF …</button>
+    <button class="knopf" onclick={() => neuIn(0, Math.max(0, r.tage.indexOf(heute)))}>+ Termin</button>
+  </div>
 </div>
+<p class="pdf-meldung">{pdfMeldung}</p>
 
 <div class="leiste">
   <div class="seg" role="group" aria-label="Zeilen zeigen nach">
@@ -245,11 +254,24 @@
 {/if}
 <p class="nur-vorleser" aria-live="polite">{meldung}</p>
 
+{#if pdfOffen}
+  <DispoPdfFenster
+    {daten}
+    {heute}
+    {start}
+    schliessen={() => (pdfOffen = false)}
+    gespeichert={(pfad) => { pdfOffen = false; pdfMeldung = meldung = `PDF gespeichert: ${pfad}`; }}
+  />
+{/if}
+
 {#if offen}
   <TerminFenster {daten} termin={offen.termin} neu={offen.neu} {aendern} schliessen={() => (offen = null)} />
 {/if}
 
 <style>
+  .aktionen{display:flex;gap:8px;flex-wrap:wrap}
+  .pdf-meldung{margin:-4px 0 10px;font-size:var(--fs-sm);color:var(--n-text-2)}
+  .pdf-meldung:empty{display:none}
   .kopf{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
   .blaettern{display:flex;gap:6px}
   .pfeil{min-width:40px;padding:9px 0;font-size:18px;line-height:1}

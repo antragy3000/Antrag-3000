@@ -125,3 +125,9 @@ export async function erstellenAus(passwort, daten) {
   const id = await invoke("tresor_erstellen", { passwort, daten: JSON.stringify(daten) });
   return { id, daten };
 }
+
+/**
+ * Tages- oder Wochendispo als PDF: Rust zeichnet die Beschreibung (aus
+ * ausgabe.js) und fragt mit "Speichern unter", wohin. -> Pfad oder null
+ */
+export const pdfSpeichern = (dok, name) => invoke("pdf_speichern", { dok: JSON.stringify(dok), name });
