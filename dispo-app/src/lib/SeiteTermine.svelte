@@ -1,10 +1,12 @@
 <script>
-  // Seite "Termine": alle Termine als Liste, nach Tagen gruppiert.
-  // Der Wochenplan als Raster kommt in Etappe D1d; diese Liste bleibt dann
-  // als einfache, gut vorlesbare Ansicht erhalten.
+  // Seite "Termine": alle Termine als Liste, nach Tagen gruppiert – die
+  // einfache, gut vorlesbare Ansicht neben dem Wochenplan. Oben stehen die
+  // Warnungen (Doppelbelegung, Ruhezeit …) für die gezeigte Auswahl.
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
+  import * as k from "./konflikte.js";
   import TerminFenster from "./TerminFenster.svelte";
+  import Warnungen from "./Warnungen.svelte";
 
   let { daten, aendern, heute } = $props();
 
@@ -16,6 +18,14 @@
   let zr = $derived(daten.zeitraeume.find((z) => z.id === zeitraumId) ?? null);
   let tage = $derived(t.nachTagen(daten.termine, { von: zr?.von, bis: zr?.bis, ab: vergangene ? null : heute }));
   let versteckt = $derived(vergangene ? 0 : t.nachTagen(daten.termine, { von: zr?.von, bis: zr?.bis }).reduce((n, x) => n + (x.datum < heute ? x.termine.length : 0), 0));
+
+  let alle = $derived(k.konflikte(daten));
+  let marken = $derived(k.jeTermin(k.offene(alle)));
+  let sichtbar = $derived(k.zuTerminen(alle, tage.flatMap((x) => x.termine.map((y) => y.id))));
+  const oeffnen = (id) => {
+    const termin = daten.termine.find((x) => x.id === id);
+    if (termin) offen = { termin, neu: false };
+  };
 
   let offen = $state(null); // {termin, neu}
   function neuerTermin() {
@@ -52,6 +62,7 @@
     <button class="knopf" onclick={neuerTermin}>{daten.termine.length ? "Termin anlegen" : "Ersten Termin anlegen"}</button>
   </div>
 {:else}
+  <Warnungen {daten} liste={sichtbar} {aendern} {heute} {oeffnen} ueberschrift="Warnungen in dieser Auswahl" />
   <div class="tabelle-rahmen">
     <table class="tabelle">
       <thead><tr><th scope="col">Zeit</th><th scope="col">Termin</th><th scope="col">Raum</th><th scope="col">Beteiligte</th><th scope="col">Status</th></tr></thead>
@@ -65,6 +76,7 @@
               <td>
                 <button class="textknopf" onclick={() => (offen = { termin, neu: false })}>{t.terminTitel(daten, termin)}</button>
                 {#if termin.serie}<span class="chip serie">Serie{t.abweichungen(daten, termin).length ? " · eigens geändert" : ""}</span>{/if}
+                {#if marken.get(termin.id)}<span class="chip warn">⚠ {k.kurzText(marken.get(termin.id))}</span>{/if}
               </td>
               <td>{t.raumText(daten, termin.raum_id) || "–"}</td>
               <td>

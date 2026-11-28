@@ -6,12 +6,16 @@
   // - Serien: Ein neuer Termin kann gleich als Serie angelegt werden
   //   ("Wiederholen"). Bei einem Tag einer Serie wählt man, ob nur dieser Tag
   //   oder auch alle folgenden geändert werden – mit Vorschau, was passiert.
-  // - Warnungen (Doppelbelegung, Ruhezeit …) kommen erst in Etappe D1e.
+  // - Warnungen (Doppelbelegung, Ruhezeit …) erscheinen schon beim
+  //   Bearbeiten, so als wäre der Termin gespeichert. Sie sind nur Hinweise:
+  //   Speichern geht trotzdem. „Bewusst so“ bestätigt man danach im
+  //   Wochenplan oder in der Terminliste.
   // - Datenstufen: Der Hinweis für Mitwirkende wird später (D3) im Web-Link
   //   gezeigt; die interne Notiz bleibt immer nur auf diesem Computer.
   import Dialog from "./Dialog.svelte";
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
+  import * as k from "./konflikte.js";
 
   let { daten, termin, neu, aendern, schliessen } = $props();
 
@@ -55,6 +59,33 @@
     }
   });
   let loeschPlan = $derived(serie && umfang === "folgende" ? t.serienPlan(daten, serie.id, { ab, loeschen: true }, probeId) : null);
+  // Warnungen für den ungespeicherten Stand (einzelner Termin).
+  let warnungen = $derived.by(() => {
+    if (serienModus) return [];
+    const { fehler, wert } = t.terminPruefen($state.snapshot(entwurf), daten);
+    return Object.keys(fehler).length ? [] : k.fuerEntwurf(daten, wert);
+  });
+  let offeneW = $derived(warnungen.filter((w) => !w.quittung));
+  // Bei Serien: Wie viele der (neuen bzw. ab hier geänderten) Termine hätten
+  // eine Warnung? Dieselbe Rechnung wie beim Speichern, mit Probe-Kennungen.
+  let serienWarnung = $derived.by(() => {
+    if (!serienModus || !mOk) return null;
+    try {
+      const { fehler, wert } = t.terminPruefen($state.snapshot(entwurf), daten);
+      if (fehler.von || fehler.bis || (neu && fehler.datum)) return null;
+      let i = 0;
+      const id = () => `vorschau-${i++}`;
+      const nd = neu ? t.serieAnlegen(daten, wert, mPruef.wert, id) : t.serienPlan(daten, serie.id, { vorlage: wert, muster: mPruef.wert, ab }, id).daten;
+      // Neue Serie: alle Probe-Termine. Serie ab hier: Tage ab „ab“ – in der
+      // bisherigen Serie oder (wenn sie geteilt wird) in der neuen.
+      const ids = nd.termine
+        .filter((x) => (neu ? x.id.startsWith("vorschau-") : x.serie && x.serie.tag >= ab && (x.serie.id === serie.id || x.serie.id.startsWith("vorschau-"))))
+        .map((x) => x.id);
+      return { n: k.terminMitWarnung(nd, ids), von: ids.length };
+    } catch {
+      return null;
+    }
+  });
   const kurz = (x) => `${t.tagText(x.serie.tag)}${x.status !== "entwurf" ? ` (${t.statusText(x.status)})` : " (eigens geändert)"}`;
   const zahl = (n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`;
 
@@ -231,6 +262,9 @@
               {#if plan.wichtig.length}<p class="achtung">Es fallen auch weg: {plan.wichtig.map(kurz).join(", ")}.</p>{/if}
               <p class="leise">Eigens geänderte Angaben einzelner Tage bleiben erhalten.{#if ab > serie.muster.von_datum} Tage vor dem {t.tagText(ab)} bleiben, wie sie sind.{/if}</p>
             {/if}
+            {#if serienWarnung?.n}
+              <p class="achtung"><span aria-hidden="true">⚠</span> {serienWarnung.n} von {serienWarnung.von} Terminen {serienWarnung.n === 1 ? "hätte" : "hätten"} eine Warnung (Doppelbelegung, Ruhezeit …). Speichern geht trotzdem; die Einzelheiten stehen danach im Wochenplan.</p>
+            {/if}
           </div>
         </div>
       {/if}
@@ -287,6 +321,20 @@
     </div>
   </div>
 
+  <div aria-live="polite">
+    {#if offeneW.length}
+      <div class="warnbox">
+        <p><b><span aria-hidden="true">⚠</span> {offeneW.length === 1 ? "1 Warnung" : `${offeneW.length} Warnungen`}</b> – nur ein Hinweis, Speichern geht trotzdem:</p>
+        <ul>
+          {#each offeneW as w (w.schluessel)}<li><b>{w.kurz}:</b> {w.text}</li>{/each}
+        </ul>
+      </div>
+    {/if}
+  </div>
+  {#if warnungen.length > offeneW.length}
+    <p class="leise klein">{warnungen.length - offeneW.length === 1 ? "1 weitere Warnung ist" : `${warnungen.length - offeneW.length} weitere Warnungen sind`} als „bewusst so“ bestätigt.</p>
+  {/if}
+
   <div class="zwei">
     <div class="feld">
       <label for="te-hinweis">Hinweis für Mitwirkende <span class="datenstufe">später im Web-Link</span></label>
@@ -325,5 +373,9 @@
   .klein-symbol{width:32px;height:32px;font-size:14px;flex:none}
   .wer{font-size:var(--fs-sm);margin-top:8px}
   .wer p{margin:0 0 6px}
+  .warnbox{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 12px;margin:4px 0 12px;font-size:var(--fs-sm)}
+  .warnbox p{margin:0 0 4px}
+  .warnbox ul{margin:0;padding-left:18px}
+  .warnbox li{margin:2px 0}
   .offen{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:6px 8px}
 </style>

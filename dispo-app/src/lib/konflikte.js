@@ -1,0 +1,290 @@
+// Konflikte und Regeln (Etappe D1e).
+//
+// Dispo WARNT nur – es verbietet nichts. Im Theater gibt es gute Gründe für
+// einen langen Tag oder eine knappe Pause; dann bestätigt man die Warnung als
+// „bewusst so“ (mit freiwilliger Begründung) und sie verschwindet aus der
+// Liste der offenen Warnungen.
+//
+// WARUM Warnungen nicht gespeichert, sondern jedes Mal ausgerechnet werden:
+// Sie hängen an allem (Besetzung, Gruppen, Abteilungen, Zeiten, Räumen).
+// Ändert sich etwas, stimmen sie sofort – ohne dass etwas veralten kann.
+// Gespeichert wird nur die Bestätigung „bewusst so“ (daten.quittungen).
+//
+// Geprüft wird über ALLE Termine (nicht nur die sichtbare Woche): Ruhezeit
+// von Sonntag auf Montag oder sieben Tage am Stück gehen über Wochen- und
+// Zeitraum-Grenzen. Abgesagte Termine zählen nicht, Entwürfe schon.
+//
+// Regeln (Werte aus dem Konzept, Vorschläge – keine Rechtsberatung):
+// - Doppelbelegung Person: eine Person in zwei Terminen gleichzeitig.
+// - Raum doppelt belegt: zwei Termine gleichzeitig im selben Raum.
+// - Ruhezeit: weniger als 11 Std. zwischen dem Ende eines Tages und dem
+//   Beginn des nächsten. Gemeint ist die Pause ZWISCHEN den Tagen – eine
+//   Mittagspause zwischen zwei Proben am selben Tag zählt nicht.
+// - Langer Tag: mehr als 10 Std. Termine an einem Tag (Überschneidungen
+//   werden nur einmal gezählt; Pausen zählen nicht mit).
+// - Kein freier Tag: mehr als 6 Tage am Stück Termine.
+// Ein Termin, der über Mitternacht geht, gehört zu dem Tag, an dem er beginnt.
+import { datumGueltig, mehrzeilig } from "./bestand.js";
+import * as t from "./termine.js";
+
+export const REGELN_STANDARD = { ruhezeit_h: 11, langer_tag_h: 10, tage_am_stueck: 6 };
+
+export const ARTEN = {
+  person: "Doppelbelegung",
+  raum: "Raum doppelt belegt",
+  ruhe: "Ruhezeit zu kurz",
+  lang: "Langer Tag",
+  frei: "Kein freier Tag",
+};
+const REIHENFOLGE = Object.keys(ARTEN);
+
+/** Die geltenden Grenzwerte (einstellbar ab Etappe D1e-2 über daten.regeln). */
+export function regeln(daten) {
+  const r = { ...REGELN_STANDARD };
+  for (const [k, v] of Object.entries(daten?.regeln ?? {})) if (k in r && Number.isFinite(v) && v > 0) r[k] = v;
+  r.tage_am_stueck = Math.max(1, Math.floor(r.tage_am_stueck)); // ganze Tage
+  return r;
+}
+
+/** 570 -> "9 Std. 30 Min." */
+export function dauerText(min) {
+  const h = Math.floor(min / 60);
+  const m = Math.round(min % 60);
+  if (!h) return `${m} Min.`;
+  return m ? `${h} Std. ${m} Min.` : `${h} Std.`;
+}
+
+// Minuten seit "Tag 0" -> "Di 12.01.2027, 23:30"
+function zeitpunkt(absMin) {
+  const datum = t.tagAusNummer(Math.floor(absMin / 1440));
+  const m = ((absMin % 1440) + 1440) % 1440;
+  return `${t.tagText(datum)}, ${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+// Alle (nicht überlappenden) Paare aus einer nach Beginn sortierten Liste.
+function ueberschneidungen(liste, fn) {
+  for (let i = 0; i < liste.length; i++) {
+    for (let j = i + 1; j < liste.length && liste[j].beginn < liste[i].ende; j++) {
+      fn(liste[i], liste[j], Math.min(liste[i].ende, liste[j].ende) - liste[j].beginn);
+    }
+  }
+}
+
+// Summe der Zeit, ohne Überschneidungen doppelt zu zählen.
+function vereinigt(liste) {
+  let summe = 0;
+  let bis = -Infinity;
+  for (const e of liste) {
+    if (e.ende <= bis) continue;
+    summe += e.ende - Math.max(e.beginn, bis);
+    bis = e.ende;
+  }
+  return summe;
+}
+
+const nachBeginn = (a, b) => a.beginn - b.beginn || a.ende - b.ende || a.t.id.localeCompare(b.t.id);
+
+/**
+ * Alle Warnungen.
+ * -> [{ schluessel, art, kurz, text, datum, termine: [ids], personen: [ids],
+ *       raum_id, wert, quittung: {grund, am} | null, schlimmer: bool }]
+ * schluessel: bleibt gleich, solange es um dieselben Termine/Personen geht –
+ *   daran hängt die Bestätigung „bewusst so“.
+ * wert: die gemessene Größe (Minuten bzw. Tage). Wird es schlimmer als beim
+ *   Bestätigen, ist die Warnung wieder offen (schlimmer: true).
+ */
+export function konflikte(daten) {
+  const rg = regeln(daten);
+  const titel = (x) => t.terminTitel(daten, x);
+  const name = (id) => (daten.personen ?? []).find((p) => p.id === id)?.rufname ?? "?";
+  const liste = [];
+
+  const eintraege = (daten.termine ?? [])
+    .filter((x) => x.status !== "abgesagt" && datumGueltig(x.datum) && t.zeitGueltig(x.von) && t.zeitGueltig(x.bis))
+    .map((x) => ({ t: x, ...t.zeitspanne(x) }))
+    .sort(nachBeginn);
+
+  // ---- Räume ----
+  const jeRaum = new Map();
+  for (const e of eintraege) if (e.t.raum_id) jeRaum.set(e.t.raum_id, [...(jeRaum.get(e.t.raum_id) ?? []), e]);
+  for (const [raum, l] of jeRaum) {
+    ueberschneidungen(l, (a, b, min) => {
+      liste.push({
+        schluessel: `raum|${raum}|${[a.t.id, b.t.id].sort().join("|")}`,
+        art: "raum",
+        text: `${t.raumText(daten, raum) || "Ein Raum"} ist am ${t.tagText(b.t.datum)} doppelt belegt: „${titel(a.t)}“ (${t.zeitText(a.t)}) und „${titel(b.t)}“ (${t.zeitText(b.t)}).`,
+        datum: a.t.datum,
+        termine: [a.t.id, b.t.id],
+        personen: [],
+        raum_id: raum,
+        wert: min,
+      });
+    });
+  }
+
+  // ---- Personen ----
+  const jePerson = new Map();
+  for (const e of eintraege) {
+    for (const p of t.beteiligteAufloesen(daten, e.t.beteiligte).personen) jePerson.set(p.id, [...(jePerson.get(p.id) ?? []), e]);
+  }
+
+  // Doppelbelegung: EINE Warnung je Terminpaar, mit allen betroffenen Personen.
+  const paare = new Map();
+  for (const [pid, l] of jePerson) {
+    ueberschneidungen(l, (a, b, min) => {
+      const k = [a.t.id, b.t.id].sort().join("|");
+      if (!paare.has(k)) paare.set(k, { a, b, min, personen: [] });
+      paare.get(k).personen.push(pid);
+    });
+  }
+  for (const [k, { a, b, min, personen }] of paare) {
+    const ids = [...personen].sort();
+    const namen = ids.map(name).sort((x, y) => x.localeCompare(y, "de"));
+    const wer = namen.length > 4 ? `${namen.slice(0, 4).join(", ")} und ${namen.length - 4} weitere` : namen.join(", ");
+    liste.push({
+      schluessel: `person|${k}|${ids.join(",")}`,
+      art: "person",
+      text: `${wer} ${namen.length === 1 ? "ist" : "sind"} am ${t.tagText(b.t.datum)} gleichzeitig eingeplant: „${titel(a.t)}“ (${t.zeitText(a.t)}) und „${titel(b.t)}“ (${t.zeitText(b.t)}).`,
+      datum: a.t.datum,
+      termine: [a.t.id, b.t.id],
+      personen: ids,
+      raum_id: null,
+      wert: min,
+    });
+  }
+
+  // Ruhezeit, langer Tag, freier Tag: je Person nach Tagen.
+  for (const [pid, l] of jePerson) {
+    const tage = new Map();
+    for (const e of l) tage.set(e.t.datum, [...(tage.get(e.t.datum) ?? []), e]);
+    const folge = [...tage.keys()].sort().map((datum) => {
+      const es = tage.get(datum);
+      const letzter = es.reduce((x, y) => (y.ende > x.ende ? y : x));
+      return { datum, es, erster: es[0], letzter, beginn: es[0].beginn, ende: letzter.ende };
+    });
+
+    for (const g of folge) {
+      const summe = vereinigt(g.es);
+      if (summe > rg.langer_tag_h * 60) {
+        liste.push({
+          schluessel: `lang|${pid}|${g.datum}`,
+          art: "lang",
+          text: `${name(pid)} ist am ${t.tagText(g.datum)} ${dauerText(summe)} eingeplant (Vorschlag: höchstens ${dauerText(rg.langer_tag_h * 60)}).`,
+          datum: g.datum,
+          termine: g.es.map((e) => e.t.id),
+          personen: [pid],
+          raum_id: null,
+          wert: summe,
+        });
+      }
+    }
+
+    for (let i = 1; i < folge.length; i++) {
+      const vor = folge[i - 1];
+      const nach = folge[i];
+      const luecke = nach.beginn - vor.ende;
+      // Negativ = Überschneidung; das ist schon eine Doppelbelegung.
+      if (luecke < 0 || luecke >= rg.ruhezeit_h * 60) continue;
+      liste.push({
+        schluessel: `ruhe|${pid}|${vor.letzter.t.id}|${nach.erster.t.id}`,
+        art: "ruhe",
+        text: `${name(pid)} hat nur ${dauerText(luecke)} Pause zwischen „${titel(vor.letzter.t)}“ (Ende ${zeitpunkt(vor.ende)}) und „${titel(nach.erster.t)}“ (${zeitpunkt(nach.beginn)}). Vorschlag: mindestens ${dauerText(rg.ruhezeit_h * 60)}`, // dauerText endet schon mit „Std.“/„Min.“
+        datum: nach.datum,
+        termine: [vor.letzter.t.id, nach.erster.t.id],
+        personen: [pid],
+        raum_id: null,
+        wert: luecke,
+      });
+    }
+
+    // Läufe aufeinanderfolgender Tage; EINE Warnung je Lauf.
+    let s = 0;
+    for (let i = 1; i <= folge.length; i++) {
+      const weiter = i < folge.length && t.tagNummer(folge[i].datum) === t.tagNummer(folge[i - 1].datum) + 1;
+      if (weiter) continue;
+      const lauf = folge.slice(s, i);
+      s = i;
+      if (lauf.length <= rg.tage_am_stueck) continue;
+      const erst = lauf[0].datum;
+      const letzt = lauf[lauf.length - 1].datum;
+      liste.push({
+        schluessel: `frei|${pid}|${erst}`,
+        art: "frei",
+        text: `${name(pid)} hat ${lauf.length} Tage am Stück Termine (${t.tagText(erst)} bis ${t.tagText(letzt)}), ohne freien Tag. Vorschlag: höchstens ${rg.tage_am_stueck}.`,
+        datum: lauf[rg.tage_am_stueck].datum,
+        // Markiert werden die Termine ab dem Tag, an dem es zu viel wird.
+        termine: lauf.slice(rg.tage_am_stueck).flatMap((g) => g.es.map((e) => e.t.id)),
+        personen: [pid],
+        raum_id: null,
+        wert: lauf.length,
+      });
+    }
+  }
+
+  // Bestätigungen „bewusst so“ zuordnen.
+  const q = new Map((daten.quittungen ?? []).map((x) => [x.schluessel, x]));
+  for (const k of liste) {
+    k.kurz = ARTEN[k.art];
+    const b = q.get(k.schluessel);
+    const schlimmer = b ? (k.art === "ruhe" ? k.wert < b.wert : k.wert > b.wert) : false;
+    k.quittung = b && !schlimmer ? { grund: b.grund ?? "", am: b.am ?? "" } : null;
+    k.schlimmer = schlimmer;
+  }
+  return liste.sort((a, b) => a.datum.localeCompare(b.datum) || REIHENFOLGE.indexOf(a.art) - REIHENFOLGE.indexOf(b.art) || a.schluessel.localeCompare(b.schluessel));
+}
+
+export const offene = (liste) => liste.filter((k) => !k.quittung);
+
+/** Termin-Id -> [Warnungen] (für Markierungen im Plan und in der Liste). */
+export function jeTermin(liste) {
+  const m = new Map();
+  for (const k of liste) for (const id of k.termine) m.set(id, [...(m.get(id) ?? []), k]);
+  return m;
+}
+
+/** Nur Warnungen, die einen dieser Termine betreffen. */
+export function zuTerminen(liste, ids) {
+  const s = new Set(ids);
+  return liste.filter((k) => k.termine.some((id) => s.has(id)));
+}
+
+/** "Doppelbelegung, Langer Tag" – kurz, für Markierungen und Vorleseprogramme. */
+export const kurzText = (ks) => [...new Set(ks.map((k) => k.kurz))].join(", ");
+
+/**
+ * Warnungen für einen Termin, der noch nicht gespeichert ist (Termin-Fenster):
+ * so, als wäre er schon gespeichert.
+ */
+export function fuerEntwurf(daten, termin) {
+  if (!termin?.id) return [];
+  return zuTerminen(konflikte(t.terminSetzen(daten, termin)), [termin.id]);
+}
+
+/**
+ * Warnungen nach einer Änderung an mehreren Terminen (Vorschau einer Serie):
+ * Wie viele der gegebenen Termine hätten eine offene Warnung?
+ */
+export function terminMitWarnung(daten, ids) {
+  const m = jeTermin(offene(konflikte(daten)));
+  return ids.filter((id) => m.has(id)).length;
+}
+
+/**
+ * Warnung als „bewusst so“ bestätigen.
+ * Die Begründung ist interne Planungs-Information (Datenstufe 1: nur dieser
+ * Computer) – sie kann Persönliches enthalten („krank gewesen“) und darf nie
+ * in den Web-Link oder auf einen Server.
+ * Bestätigungen zu Warnungen, die es nicht mehr gibt, räumt diese Funktion
+ * gleich mit auf.
+ */
+export function quittieren(daten, k, grund, am) {
+  const da = new Set(konflikte(daten).map((x) => x.schluessel));
+  const quittungen = (daten.quittungen ?? []).filter((x) => x.schluessel !== k.schluessel && da.has(x.schluessel));
+  quittungen.push({ schluessel: k.schluessel, grund: mehrzeilig(grund, 300), wert: k.wert, am });
+  return { ...daten, quittungen };
+}
+
+/** Bestätigung zurücknehmen: Die Warnung ist wieder offen. */
+export function quittungAufheben(daten, schluessel) {
+  return { ...daten, quittungen: (daten.quittungen ?? []).filter((x) => x.schluessel !== schluessel) };
+}

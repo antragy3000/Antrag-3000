@@ -9,12 +9,16 @@
   //   durchs Raster, Enter öffnet bzw. legt an, N legt in der aktuellen Zelle
   //   einen Termin an, Alt+Pfeil verschiebt den Termin (← → um einen Tag,
   //   ↑ ↓ in den Raum darüber/darunter). Strg+Z macht es rückgängig (App.svelte).
-  // - Warnungen (Doppelbelegung …) kommen in Etappe D1e dazu.
+  // - Warnungen (Doppelbelegung, Ruhezeit …, Etappe D1e): Termine mit offener
+  //   Warnung tragen ein ⚠ mit Text (nicht nur Farbe); darunter die Liste
+  //   der Warnungen dieser Woche mit „Bewusst so“.
   import { tick } from "svelte";
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
   import * as p from "./plan.js";
+  import * as k from "./konflikte.js";
   import TerminFenster from "./TerminFenster.svelte";
+  import Warnungen from "./Warnungen.svelte";
 
   let { daten, aendern, heute, modusStart = "raeume" } = $props();
 
@@ -27,6 +31,18 @@
   let titel = $derived(p.wochenTitel(start));
   let zeitraum = $derived(daten.zeitraeume.find((z) => !z.archiviert && z.von <= r.tage[6] && z.bis >= r.tage[0]) ?? null);
   let personenplan = $derived(modus === "personen");
+
+  // Warnungen: über ALLE Termine gerechnet, angezeigt für diese Woche.
+  let alle = $derived(k.konflikte(daten));
+  let marken = $derived(k.jeTermin(k.offene(alle)));
+  let wochenIds = $derived(daten.termine.filter((x) => x.datum >= r.tage[0] && x.datum <= r.tage[6]).map((x) => x.id));
+  let wochenWarnungen = $derived(k.zuTerminen(alle, wochenIds));
+  // Im Personenplan steht ein Termin in der Zeile JEDER beteiligten Person –
+  // dort nur Warnungen zeigen, die diese Person (oder den Raum) betreffen.
+  const markenFuer = (termin, zeile) => {
+    const w = (marken.get(termin.id) ?? []).filter((x) => !personenplan || x.raum_id || x.personen.includes(zeile.schluessel));
+    return w.length ? w : null;
+  };
 
   // Welches Ziel hat gerade den Tab-Stopp (nur eines – "roving tabindex").
   let aktiv = $state("");
@@ -76,9 +92,10 @@
       return;
     }
     if (datum < r.tage[0] || datum > r.tage[6]) start = p.wochenStart(datum);
-    const ort = t.raumText(daten, neu.raum_id);
-    meldung = `Verschoben auf ${p.tagLang(datum)}${ort ? `, ${ort}` : ""}. Strg+Z macht es rückgängig.`;
     await tick();
+    const ort = t.raumText(daten, neu.raum_id);
+    const w = marken.get(id) ?? [];
+    meldung = `Verschoben auf ${p.tagLang(datum)}${ort ? `, ${ort}` : ""}.${w.length ? ` Achtung, Warnung: ${k.kurzText(w)}.` : ""} Strg+Z macht es rückgängig.`;
     const ziel = p.ziele(r).find((x) => x.id === id);
     if (ziel) fokus(ziel.schluessel);
   }
@@ -127,8 +144,8 @@
     if (modus === "raeume") return daten.produktionen.find((x) => x.id === termin.produktion_id)?.titel ?? "";
     return t.raumFinden(daten, termin.raum_id)?.raum.name ?? "";
   };
-  const beschreibung = (termin) =>
-    [t.terminTitel(daten, termin), t.zeitText(termin), t.raumText(daten, termin.raum_id), t.statusText(termin.status), termin.serie ? "Serie" : ""].filter(Boolean).join(", ");
+  const beschreibung = (termin, w) =>
+    [t.terminTitel(daten, termin), t.zeitText(termin), t.raumText(daten, termin.raum_id), t.statusText(termin.status), termin.serie ? "Serie" : "", w ? `Warnung: ${k.kurzText(w)}` : ""].filter(Boolean).join(", ");
 </script>
 
 <div class="kopf">
@@ -180,35 +197,38 @@
             {#each zeile.zellen as zelle, s (r.tage[s])}
               <td class:heute={r.tage[s] === heute} class:ziel={ziehen && darfAblegen(z)} ondragover={(e) => darfAblegen(z) && e.preventDefault()} ondrop={(e) => ablegen(e, z, s)}>
                 {#each zelle as termin (termin.id)}
-                  {@const k = `t:${termin.id}:${z}`}
+                  {@const ks = `t:${termin.id}:${z}`}
+                  {@const w = markenFuer(termin, zeile)}
                   <button
                     class="t {artKlasse(termin.art)}"
                     class:entwurf={termin.status === "entwurf"}
                     class:abgesagt={termin.status === "abgesagt"}
-                    data-k={k}
-                    tabindex={aktivGueltig === k ? 0 : -1}
-                    aria-label={beschreibung(termin)}
+                    class:warn={!!w}
+                    data-k={ks}
+                    tabindex={aktivGueltig === ks ? 0 : -1}
+                    aria-label={beschreibung(termin, w)}
                     draggable="true"
                     ondragstart={() => (ziehen = { id: termin.id, z })}
                     ondragend={() => (ziehen = null)}
-                    onfocus={() => (aktiv = k)}
+                    onfocus={() => (aktiv = ks)}
                     onclick={() => oeffnen(termin.id)}
-                    onkeydown={(e) => taste(e, { schluessel: k, z, s, id: termin.id })}
+                    onkeydown={(e) => taste(e, { schluessel: ks, z, s, id: termin.id })}
                   >
                     <span class="z">{t.zeitText(termin)}</span>
                     <span class="n1">{termin.titel || t.artText(termin.art)}</span>
                     {#if zeile2(termin)}<span class="n2">{zeile2(termin)}</span>{/if}
+                    {#if w}<span class="wz" aria-hidden="true" title={k.kurzText(w)}>⚠ {w.length === 1 ? "Warnung" : `${w.length} Warnungen`}</span>{/if}
                   </button>
                 {:else}
-                  {@const k = `leer:${z}:${s}`}
+                  {@const ks = `leer:${z}:${s}`}
                   <button
                     class="frei"
-                    data-k={k}
-                    tabindex={aktivGueltig === k ? 0 : -1}
+                    data-k={ks}
+                    tabindex={aktivGueltig === ks ? 0 : -1}
                     aria-label={`${zeile.titel}, ${p.tagLang(r.tage[s])}: ${personenplan ? "frei" : "nichts geplant"} – Enter legt einen Termin an`}
-                    onfocus={() => (aktiv = k)}
+                    onfocus={() => (aktiv = ks)}
                     onclick={() => neuIn(z, s)}
-                    onkeydown={(e) => taste(e, { schluessel: k, z, s, id: null })}
+                    onkeydown={(e) => taste(e, { schluessel: ks, z, s, id: null })}
                   ><span aria-hidden="true">+</span></button>
                 {/each}
               </td>
@@ -219,6 +239,7 @@
     </table>
   </div>
   <p class="leise klein">Termin anklicken öffnet ihn · leere Stelle anklicken legt einen an · Termine ziehen zum Verschieben. Tastatur: Pfeiltasten wandern, Enter öffnet, N legt an, Alt+Pfeil verschiebt, Strg+Z macht rückgängig.</p>
+  <Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift="Warnungen dieser Woche" leer={wochenIds.length ? "Keine Warnungen in dieser Woche." : ""} />
 {/if}
 <p class="nur-vorleser" aria-live="polite">{meldung}</p>
 
@@ -260,6 +281,8 @@
   .t.entwurf,.legende i.entwurf{border-style:dotted;border-width:2px;background:transparent}
   .t.abgesagt{text-decoration:line-through;color:var(--n-text-2)}
   .t:hover{border-color:var(--marke-beere-dunkel)}
+  .t.warn{box-shadow:inset 3px 0 0 var(--sig-warnung)}
+  .t .wz{margin-top:2px;align-self:flex-start;max-width:100%;overflow-wrap:anywhere;background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:4px;padding:0 4px;font-weight:600}
   .frei{display:block;width:100%;min-height:44px;border:1px dashed transparent;border-radius:6px;background:none;color:transparent;font:inherit;cursor:pointer}
   .frei:hover,.frei:focus-visible{border-color:var(--n-muted);color:var(--n-text-2)}
   .klein{font-size:var(--fs-xs);margin:8px 0 0}

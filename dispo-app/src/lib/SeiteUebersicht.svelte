@@ -26,7 +26,7 @@
     </li>
   {/each}
 </ol>
-<p class="leise">Als Nächstes kommen Warnungen bei Doppelbelegung und zu langen Tagen, danach die Tages- und Wochendispo als PDF.</p>
+<p class="leise">Warnungen (Doppelbelegung, Ruhezeit, lange Tage) stehen im Wochenplan und in der Terminliste. Als Nächstes kommen Sperrtermine der Personen, einstellbare Grenzwerte und die Tages- und Wochendispo als PDF.</p>
 <p class="leise klein">Version {version}</p>
 
 <style>
