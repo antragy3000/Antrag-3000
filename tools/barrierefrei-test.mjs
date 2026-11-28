@@ -163,16 +163,20 @@ pruefe(fund("<button>+ Frist</button>") === 0, "Knopf mit Text ok");
 pruefe(blasseSchrift(".a { color: var(--grau-4); }").length === 1, "Linien-Grau als Schrift erkannt");
 pruefe(blasseSchrift(".a { color: var(--text-leise); background-color: var(--grau-3); border-color: var(--grau-4); }").length === 0, "leise Schrift, Hintergrund und Rahmen ok");
 
+// Geprüfte Oberflächen: die Nutzer-App und Dispo 3000 (von Anfang an
+// nach diesen Regeln gebaut). Papierkram 3000 ist (noch) nicht dabei.
+const ORDNER = ["src", "dispo-app/src"];
 const dateien = [];
-(function lauf(d) {
+function lauf(d) {
   for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
     if (e.isDirectory()) lauf(p);
     else if (/\.(svelte|css)$/.test(p)) dateien.push(p);
   }
-})("src");
+}
+ORDNER.forEach(lauf);
 
-console.log("\nAlle Svelte-Dateien unter src/:");
+console.log(`\nAlle Svelte-Dateien unter ${ORDNER.map((o) => o + "/").join(" und ")}:`);
 for (const p of dateien) {
   const text = readFileSync(p, "utf8");
   const funde = [

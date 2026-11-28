@@ -1,0 +1,23 @@
+{
+  "name": "dispo-3000",
+  "version": "0.1.0",
+  "description": "Dispo 3000 – Theaterdisposition für freie Gruppen, Häuser und Festivals (Antrag-3000-Familie)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node tests/dispo-test.mjs",
+    "tauri": "tauri"
+  },
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "@tauri-apps/api": "^2"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "@tauri-apps/cli": "^2",
+    "svelte": "^5.0.0",
+    "vite": "^6.0.3"
+  }
+}

@@ -1,0 +1,35 @@
+[package]
+name = "dispo-3000"
+version = "0.1.0"
+description = "Dispo 3000 – Theaterdisposition für freie Gruppen, Häuser und Festivals"
+authors = ["Antrag 3000 Team"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Bewusst schlank (CLAUDE.md: Rust nur fuer Datei, Krypto, PDF, Netz).
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Den Tresor uebernehmen wir 1:1 aus Antrag 3000 (src-tauri/src/tresor.rs,
+# per #[path] eingebunden) – wie Papierkram 3000. Er braucht genau diese
+# Krypto-Bausteine in denselben Versionen, also nichts Neues:
+# argon2 (Passwort -> Schluessel), aes-gcm (Verschluesselung mit
+# Echtheits-Siegel), zeroize (Schluessel im Speicher sicher loeschen).
+argon2 = "0.5"
+aes-gcm = { version = "0.10", features = ["stream"] }
+zeroize = "1"
+
+# Windows-Anmeldedatenschutz (DPAPI) – vom Tresor-Code fuer "Auf diesem
+# Geraet merken" verwendet (in D0 noch nicht freigeschaltet, aber der Code
+# muss kompilieren).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_Memory"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

@@ -43,6 +43,11 @@
   --marke-violett-dunkel: #4a2fa6;  /* Hover, Text auf Violett-Tint */
   --marke-violett-tint: #f0ecfe;    /* helle Flaeche: aktive Navigation, Chips */
 
+  /* --- Rollenfarbe Dispo 3000 (Disposition): Beere --- */
+  --marke-beere: #a3266f;           /* Akzente, Logo-Flaeche, Knopf (weisse Schrift 6.85:1) */
+  --marke-beere-dunkel: #7d1d55;    /* Hover, Text auf Beere-Tint (8.34:1) */
+  --marke-beere-tint: #fbeaf3;      /* helle Flaeche: aktive Navigation, Chips */
+
   /* --- Neutrale (kuehl, navy-getoent) --- */
   --n-weiss: #ffffff;
   --n-text: #123a5e;                /* = Navy: Haupttext */

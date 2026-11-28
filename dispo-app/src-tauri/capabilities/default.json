@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Berechtigungen des Dispo-Fensters (D0: nur das Noetigste)",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

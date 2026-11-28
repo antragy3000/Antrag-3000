@@ -1,0 +1,25 @@
+/* Grundstil von Dispo 3000. Farben kommen aus tokens.css (gemeinsame
+   Quelle: design/tokens.css). Akzent = Beere. */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--schrift-sans);color:var(--n-text);background:var(--n-flaeche-2);font-size:15px;line-height:1.45}
+.knopf{background:var(--marke-beere);color:#fff;border:1px solid var(--marke-beere);border-radius:var(--radius);padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.knopf:hover:not(:disabled){background:var(--marke-beere-dunkel);border-color:var(--marke-beere-dunkel)}
+.knopf:disabled{opacity:.5;cursor:default}
+.knopf-2{background:#fff;color:var(--marke-beere-dunkel);border:1px solid var(--n-muted);border-radius:var(--radius);padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.knopf-2:hover:not(:disabled){background:var(--marke-beere-tint)}
+.textknopf{background:none;border:0;padding:0;font:inherit;color:var(--marke-beere-dunkel);text-decoration:underline;cursor:pointer}
+:focus-visible{outline:3px solid var(--marke-beere);outline-offset:2px}
+.feld{margin-bottom:12px}
+.feld label{display:block;font-size:var(--fs-xs);color:var(--n-text-2);font-weight:600;margin-bottom:4px}
+/* Rahmen in --n-muted: Felder brauchen mind. 3 : 1 zum Hintergrund, damit
+   man sie auch mit schwacher Sicht als Feld erkennt. */
+.feld input{width:100%;padding:9px 10px;border:1px solid var(--n-muted);border-radius:var(--radius);font:inherit;color:var(--n-text);background:#fff}
+.fehler{background:var(--sig-gefahr-bg);border:1px solid var(--sig-gefahr-rand);color:var(--sig-gefahr-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin-bottom:12px}
+.hinweis{background:var(--marke-beere-tint);color:var(--marke-beere-dunkel);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:14px}
+.leise{color:var(--n-muted)}
+/* Dialog-Fenster (immer mit use:alsDialog, siehe CLAUDE.md) */
+.schleier{position:fixed;inset:0;background:rgba(18,58,94,.45);display:grid;place-items:center;padding:20px;z-index:50}
+.fenster{background:#fff;border-radius:var(--radius-gross);padding:22px 24px;width:100%;max-width:520px;max-height:calc(100vh - 40px);overflow:auto;box-shadow:var(--schatten-3)}
+.fenster h2{margin:0 0 12px;font-size:var(--fs-lg)}
+.knoepfe{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;flex-wrap:wrap}

@@ -1,0 +1,86 @@
+/* >>> TOKENS (generiert von: npm run tokens · Quelle: design/tokens.css · NICHT von Hand aendern) */
+:root{
+  /* --- Marke: Tuerkis (Logo) --- */
+  --marke-tuerkis: #14b7a8;         /* helles Logo-Tuerkis: Akzente, Punkt, Logo */
+  --marke-tuerkis-knopf: #0b8175;   /* Knopf-Fuellung (weisse Schrift lesbar, 4.76:1) */
+  --marke-tuerkis-dunkel: #0a7167;  /* Hover */
+  --marke-tuerkis-tief: #075048;    /* gedrueckt/tief */
+  --marke-tuerkis-link: #0b7568;    /* Links auf Weiss (5.6:1) */
+  --marke-tuerkis-tint: #e4f5f2;    /* helle Flaeche: aktive Reiter, Chips */
+
+  /* --- Marke: Navy (Logo-Wortmarke) --- */
+  --marke-navy: #123a5e;            /* Text, Ueberschriften, Tiefton */
+
+  /* --- Rollenfarbe Foerderer: Gold --- */
+  --marke-gold: #f5a623;
+  --marke-gold-dunkel: #d98c0f;
+  --marke-gold-tint: #fff7e9;
+
+  /* --- Rollenfarbe Admin: Blau --- */
+  --marke-blau: #4f6df5;
+  --marke-blau-dunkel: #3d5bf0;
+
+  /* --- Rollenfarbe Papierkram (Buchhaltung): Violett --- */
+  --marke-violett: #7c5cf5;         /* Akzente, Logo-Flaeche */
+  --marke-violett-knopf: #5b3cc4;   /* Knopf-Fuellung (weisse Schrift gut lesbar) */
+  --marke-violett-dunkel: #4a2fa6;  /* Hover, Text auf Violett-Tint */
+  --marke-violett-tint: #f0ecfe;    /* helle Flaeche: aktive Navigation, Chips */
+
+  /* --- Rollenfarbe Dispo 3000 (Disposition): Beere --- */
+  --marke-beere: #a3266f;           /* Akzente, Logo-Flaeche, Knopf (weisse Schrift 6.85:1) */
+  --marke-beere-dunkel: #7d1d55;    /* Hover, Text auf Beere-Tint (8.34:1) */
+  --marke-beere-tint: #fbeaf3;      /* helle Flaeche: aktive Navigation, Chips */
+
+  /* --- Neutrale (kuehl, navy-getoent) --- */
+  --n-weiss: #ffffff;
+  --n-text: #123a5e;                /* = Navy: Haupttext */
+  --n-text-2: #35536b;              /* Fliesstext weicher */
+  --n-muted: #586c78;               /* Meta, Hinweise (4.5:1 auch auf flaeche-3) */
+  --n-leise: #5d717d;               /* leise Nebeninfo (4.5:1 auf weiss/flaeche/flaeche-2) */
+  --n-flaeche: #f6faf9;             /* helle Flaeche */
+  --n-flaeche-2: #eef4f3;           /* App-Hintergrund */
+  --n-flaeche-3: #e1ebe9;           /* Trenn-Flaeche */
+  --n-rand: #d9e4e2;               /* Linien, Karten-Rand */
+  --n-rand-2: #dee8e6;
+
+  /* --- Signalfarben (fuer alle gleich) --- */
+  --sig-gefahr: #ca3521;
+  --sig-gefahr-text: #ae2e24;
+  --sig-gefahr-bg: #ffeceb;
+  --sig-gefahr-rand: #f4b1a8;
+  --sig-erfolg: #22a06b;
+  --sig-erfolg-text: #216e4e;
+  --sig-erfolg-bg: #dcfff1;
+  --sig-warnung: #ffab00;
+  --sig-warnung-text: #7f5f01;
+  --sig-warnung-bg: #fff7d6;
+  --sig-warnung-rand: #f0c36d;
+
+  /* --- Schrift (System-Schriften, keine Web-Fonts) --- */
+  --schrift-sans: system-ui, "Segoe UI", Roboto, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  --schrift-serif: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+  /* Groessen-Skala (rem, Basis 16px) */
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.86rem;
+  --fs-basis: 1rem;
+  --fs-md: 1.12rem;
+  --fs-lg: 1.3rem;
+  --fs-xl: 1.6rem;
+  --fs-2xl: 2rem;
+  --fs-3xl: 2.6rem;
+  /* Gewichte */
+  --fw-normal: 400;
+  --fw-halb: 600;
+  --fw-fett: 700;
+  /* Zeilenhoehe */
+  --lh-eng: 1.15;
+  --lh-normal: 1.55;
+
+  /* --- Form: Radien & Schatten --- */
+  --radius: 8px;
+  --radius-gross: 12px;
+  --schatten-1: 0 1px 2px rgba(18, 58, 94, 0.06);
+  --schatten-2: 0 8px 24px rgba(18, 58, 94, 0.08);
+  --schatten-3: 0 8px 28px rgba(18, 58, 94, 0.18);
+}
+/* <<< TOKENS */
