@@ -12,6 +12,10 @@
   //   Wochenplan oder in der Terminliste.
   // - Datenstufen: Der Hinweis für Mitwirkende wird später (D3) im Web-Link
   //   gezeigt; die interne Notiz bleibt immer nur auf diesem Computer.
+  // - Version (D2f): Mit `version` (Name) bearbeitet man einen Termin einer
+  //   Dispoplan-Version. Dann gibt es keine Serien („Wiederholen“) – in einer
+  //   Version ist jeder Termin ein einzelner –, und Löschen heißt „aus der
+  //   Version entfernen“. daten ist dabei die Sicht der Version (versionen.js).
   import Dialog from "./Dialog.svelte";
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
@@ -19,7 +23,7 @@
   import * as pub from "./publikum.js";
   import * as gs from "./gastspiele.js";
 
-  let { daten, termin, neu, aendern, schliessen } = $props();
+  let { daten, termin, neu, aendern, schliessen, version = null } = $props();
 
   // Arbeitskopie: Änderungen zählen erst nach "Speichern".
   let entwurf = $state(JSON.parse(JSON.stringify({ ...termin, oeffentlich: termin.oeffentlich !== false, gastspiel_id: termin.gastspiel_id ?? null, barrierefrei: { ...pub.leerVorstellung(), ...termin.barrierefrei } })));
@@ -159,6 +163,7 @@
     schliessen();
   }
   let loeschFrage = $derived.by(() => {
+    if (version) return `Diesen Termin aus der Version „${version}“ entfernen? Der gültige Plan bleibt, wie er ist.`;
     if (!serienModus || !loeschPlan) {
       const bericht = !neu && t.hatBericht(daten, entwurf.id) ? " Der Proben- bzw. Abendbericht dazu wird mit gelöscht." : "";
       return `Diesen Termin löschen?${bericht} Das lässt sich nicht rückgängig machen.`;
@@ -167,7 +172,9 @@
     const w = loeschPlan.wichtig.length ? ` Darunter: ${loeschPlan.wichtig.map(kurz).join(", ")}.` : "";
     return `Diesen und alle folgenden Termine der Serie löschen (${zahl(n, "Termin", "Termine")})?${w} Das lässt sich nicht rückgängig machen.`;
   });
-  let titel = $derived(neu ? (wiederholen ? "Neue Terminserie" : "Neuer Termin") : serienModus ? "Serie ab hier ändern" : "Termin bearbeiten");
+  let titel = $derived(
+    version ? (neu ? `Neuer Termin in „${version}“` : `Termin in „${version}“`) : neu ? (wiederholen ? "Neue Terminserie" : "Neuer Termin") : serienModus ? "Serie ab hier ändern" : "Termin bearbeiten",
+  );
   let knopf = $derived(neu && wiederholen && anzahl ? `${zahl(anzahl, "Termin", "Termine")} anlegen` : "Speichern");
   const beschr = (feld, id) => (ff[feld] ? id : undefined);
 </script>
@@ -180,9 +187,13 @@
   {schliessen}
   archiviert={neu ? undefined : false}
   loeschen={neu ? null : loeschen}
-  loeschText={serienModus ? "Ab hier löschen …" : "Termin löschen …"}
+  loeschText={version ? "Aus der Version entfernen …" : serienModus ? "Ab hier löschen …" : "Termin löschen …"}
   {loeschFrage}
+  loeschJa={version ? "Ja, entfernen" : undefined}
 >
+  {#if version}
+    <p class="hinweis klein">Nur in der Version „{version}“ – der gültige Plan ändert sich erst, wenn ihr die Version festlegt.</p>
+  {/if}
   {#if serie}
     <div class="hinweis serie">
       <p>Teil einer Serie: {t.musterText(serie.muster)}.</p>
@@ -250,7 +261,7 @@
         </div>
       </div>
 
-      {#if neu}
+      {#if neu && !version}
         <label class="haken"><input type="checkbox" bind:checked={wiederholen} /> <span>Wiederholen – als Serie an mehreren Tagen anlegen</span></label>
       {/if}
       {#if serienModus}

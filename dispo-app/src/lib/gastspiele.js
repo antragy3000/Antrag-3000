@@ -12,7 +12,7 @@
 // Datenstufe: Kontakt, Unterkunft und Notiz sind „nur für Planende“. Sie
 // liegen als eigene Unterobjekte (kontakt, unterkunft) vor, damit sie mit
 // dem Team-Abgleich (D3) als Ganzes verschlüsselt werden können.
-import { text, mehrzeilig, datumDeutsch } from "./bestand.js";
+import { text, mehrzeilig, datumDeutsch, versionStellen } from "./bestand.js";
 import { sortiert } from "./termine.js";
 
 // Richtung (vorbereitet für den Gastgeber-/Festival-Modus, D6):
@@ -83,6 +83,7 @@ export function gastspielVerweise(daten, id) {
   for (const s of daten.serien ?? []) {
     if (s.vorlage?.gastspiel_id === id) stellen.push(`Vorlage einer Terminserie ab ${datumDeutsch(s.muster?.von_datum)}`);
   }
+  stellen.push(...versionStellen(daten, (t) => t.gastspiel_id === id));
   // Gage (D2e-2, nur dieser Rechner) – genannt wird nur, DASS es eine gibt.
   if ((daten.gagen ?? []).some((x) => x.gastspiel_id === id)) stellen.push("Gage-Vereinbarung");
   return stellen;

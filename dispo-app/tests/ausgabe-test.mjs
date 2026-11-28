@@ -37,6 +37,8 @@ function beispiel() {
     { id: "ba", termin_id: "a", art: "probe", von: "10:00", bis: "14:00", geprobt: `${GEHEIM}-geprobt`, abwesend: [{ person_id: "kim", wie: "fehlte" }], punkte: [{ id: "x", text: `${GEHEIM}-punkt`, erledigt: false }], geaendert_am: "" },
     { id: "be", termin_id: "e", art: "abend", einlass: "", beginn: "", pause_von: "", pause_bis: "", ende: "", zuschauer: 98765, rollstuhl: null, quelle: "hand", vorkommnisse: `${GEHEIM}-vorkommnis`, geaendert_am: "" },
   ];
+  // Versionen (D2f) sind Gedankenspiele: nichts davon darf in eine Ausgabe.
+  d.versionen = [{ id: "vx", name: `${GEHEIM}-version`, ausschnitt: { von: "2027-01-01", bis: "2027-03-31", produktionen: [], raeume: [] }, grundlage: "leer", angelegt_am: "", status: "offen", archiviert: false, basis: [], termine: [{ ...d.termine[0], id: "vt", art: "vorstellung", titel: `${GEHEIM}-versionstermin`, hinweis: `${GEHEIM}-vhinweis`, status: "fest", oeffentlich: true, von: "19:30", bis: "21:00" }] }];
   return d;
 }
 const stand = { stand: "2026-11-28" };

@@ -250,6 +250,21 @@ function terminStelle(daten, passt) {
   for (const s of daten.serien ?? []) {
     if (s.vorlage && passt(s.vorlage)) stellen.push(`Vorlage der Terminserie${s.vorlage.titel ? ` „${s.vorlage.titel}“` : ""} ab ${datumDeutsch(s.muster?.von_datum)}`);
   }
+  stellen.push(...versionStellen(daten, passt));
+  return stellen;
+}
+
+/**
+ * Termine in Dispoplan-Versionen (D2f) zählen beim Löschschutz mit: Sonst
+ * könnte man etwas löschen, das beim Festlegen wieder im Plan stünde.
+ * -> ["Version „B“ (2 Termine)"]
+ */
+export function versionStellen(daten, passt) {
+  const stellen = [];
+  for (const v of daten.versionen ?? []) {
+    const n = (v.termine ?? []).filter(passt).length;
+    if (n) stellen.push(`Version „${v.name}“ (${n} ${n === 1 ? "Termin" : "Termine"})`);
+  }
   return stellen;
 }
 // Gastspiele (D2d), ebenfalls roh gelesen.

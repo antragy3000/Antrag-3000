@@ -44,6 +44,8 @@ function beispiel() {
   d.quittungen = [{ schluessel: "x", grund: `${G}-quittung`, wert: 1, am: "2027-01-01" }];
   d.honorare = [{ id: "hx", person_id: d.personen[0].id, produktion_id: d.produktionen[0].id, posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654, menge: null }], vertrag: { status: "unterschrieben", am: "2027-01-01" }, von: "", bis: "", notiz: `${G}-honorar`, geaendert_am: "" }];
   d.gagen = [{ id: "gx", gastspiel_id: "g1", betrag_cent: 987654, reisekosten: { art: "pauschal", betrag_cent: 987654 }, vertrag: { status: "keiner", am: "" }, notiz: `${G}-gage`, geaendert_am: "" }];
+  // Versionen (D2f) sind Gedankenspiele: nichts davon darf in eine Ausgabe.
+  d.versionen = [{ id: "vx", name: `${G}-version`, ausschnitt: { von: "2027-01-01", bis: "2027-03-31", produktionen: [], raeume: [] }, grundlage: "leer", angelegt_am: "", status: "offen", archiviert: false, basis: [], termine: [{ ...d.termine[0], id: "vt", art: "vorstellung", titel: `${G}-versionstermin`, hinweis: `${G}-vhinweis`, status: "fest", oeffentlich: true, von: "19:30", bis: "21:00" }] }];
   return d;
 }
 const STAND = { stand: "2027-01-15" };

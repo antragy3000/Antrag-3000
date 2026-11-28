@@ -38,6 +38,8 @@ function beispiel() {
     { id: "ga2", gastspiel_id: "g2", betrag_cent: 200000, reisekosten: { art: "beleg", betrag_cent: 0 }, vertrag: { status: "keiner", am: "" }, notiz: "", geaendert_am: "" },
   ];
   d.quittungen = [{ schluessel: "x", grund: `${G}-quittung`, wert: 1, am: "2027-01-01" }];
+  // Versionen (D2f) sind Gedankenspiele: nichts davon darf in eine Ausgabe.
+  d.versionen = [{ id: "vx", name: `${G}-version`, ausschnitt: { von: "2027-01-01", bis: "2027-03-31", produktionen: [], raeume: [] }, grundlage: "leer", angelegt_am: "", status: "offen", archiviert: false, basis: [], termine: [{ ...d.termine[0], id: "vt", art: "vorstellung", titel: `${G}-versionstermin`, hinweis: `${G}-vhinweis`, status: "fest", oeffentlich: true, von: "19:30", bis: "21:00" }] }];
   return d;
 }
 const STAND = { stand: "2027-01-15" };
