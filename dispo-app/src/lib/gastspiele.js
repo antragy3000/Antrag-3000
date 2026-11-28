@@ -15,12 +15,24 @@
 import { text, mehrzeilig, datumDeutsch } from "./bestand.js";
 import { sortiert } from "./termine.js";
 
+// Richtung (vorbereitet für den Gastgeber-/Festival-Modus, D6):
+//   "auswaerts" = wir gastieren woanders (bisher die einzige Art),
+//   "zu_uns"    = eine andere Gruppe kommt zu uns (kommt mit D6).
+// Daraus folgt u. a., ob die Gage eine Einnahme oder eine Ausgabe ist
+// (gagen.js) – die Gage selbst speichert keine Richtung, damit beides nie
+// auseinanderlaufen kann.
+export const RICHTUNGEN = [
+  { wert: "auswaerts", text: "Wir gastieren" },
+  { wert: "zu_uns", text: "Gruppe kommt zu uns" },
+];
+export const richtungGueltig = (w) => (RICHTUNGEN.some((r) => r.wert === w) ? w : "auswaerts");
+
 export const leerKontakt = () => ({ name: "", rolle: "", telefon: "", email: "" });
 export const leerUnterkunft = () => ({ name: "", adresse: "", telefon: "", hinweise: "" });
 
 /** Neues, leeres Gastspiel. */
 export function leerGastspiel(id) {
-  return { id, name: "", produktion_id: null, spielstaette_id: null, kontakt: leerKontakt(), unterkunft: leerUnterkunft(), anreise: "", rider: "", notiz: "", archiviert: false };
+  return { id, name: "", richtung: "auswaerts", produktion_id: null, spielstaette_id: null, kontakt: leerKontakt(), unterkunft: leerUnterkunft(), anreise: "", rider: "", notiz: "", archiviert: false };
 }
 
 const mailOk = (s) => !s || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
@@ -33,6 +45,7 @@ export function gastspielPruefen(f, daten) {
   const wert = {
     id: f.id,
     name: text(f.name),
+    richtung: richtungGueltig(f.richtung),
     produktion_id: (daten.produktionen ?? []).some((p) => p.id === f.produktion_id) ? f.produktion_id : null,
     spielstaette_id: (daten.spielstaetten ?? []).some((s) => s.id === f.spielstaette_id) ? f.spielstaette_id : null,
     kontakt: { name: text(k.name, 80), rolle: text(k.rolle, 80), telefon: text(k.telefon, 40), email: text(k.email) },
@@ -70,6 +83,8 @@ export function gastspielVerweise(daten, id) {
   for (const s of daten.serien ?? []) {
     if (s.vorlage?.gastspiel_id === id) stellen.push(`Vorlage einer Terminserie ab ${datumDeutsch(s.muster?.von_datum)}`);
   }
+  // Gage (D2e-2, nur dieser Rechner) – genannt wird nur, DASS es eine gibt.
+  if ((daten.gagen ?? []).some((x) => x.gastspiel_id === id)) stellen.push("Gage-Vereinbarung");
   return stellen;
 }
 

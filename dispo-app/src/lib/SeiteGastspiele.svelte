@@ -11,6 +11,8 @@
   import GastspielFenster from "./GastspielFenster.svelte";
   import TerminFenster from "./TerminFenster.svelte";
   import MappeFenster from "./MappeFenster.svelte";
+  import GageFenster from "./GageFenster.svelte";
+  import * as ga from "./gagen.js";
 
   let { daten, aendern, heute } = $props();
 
@@ -28,6 +30,8 @@
   let fenster = $state(null); // { gastspiel, neu }
   let terminOffen = $state(null); // { termin, neu }
   let mappeOffen = $state(false);
+  let gageOffen = $state(null); // { gage, neu }
+  let gage = $derived(aktiv ? ga.gageFuer(daten, aktiv.id) : null);
   let meldung = $state("");
   // Reise knapp – nur offene (nicht „bewusst so“) dieses Gastspiels.
   let reiseWarnungen = $derived(aktiv ? k.offene(k.konflikte(daten)).filter((x) => x.art === "reise" && x.schluessel.startsWith(`reise|${aktiv.id}|`)) : []);
@@ -171,6 +175,18 @@
             {/if}
           </div>
           <div class="karte">
+            <h3>Gage <span class="datenstufe">nur dieser Rechner</span></h3>
+            {#if gage}
+              <p><b>{ga.euro(gage.betrag_cent)}</b> – {ga.richtungText(ga.richtung(daten, gage))}</p>
+              <p>{ga.reisekostenText(gage.reisekosten)}</p>
+              <p>{gage.vertrag?.status === "keiner" ? ga.vertragText(gage.vertrag) : `Vertrag ${ga.vertragText(gage.vertrag)}`}</p>
+              <button class="knopf-2 klein-knopf" onclick={() => (gageOffen = { gage, neu: false })}>Gage bearbeiten …</button>
+            {:else}
+              <p>noch nicht eingetragen</p>
+              <button class="knopf-2 klein-knopf" onclick={() => (gageOffen = { gage: ga.leerGage(b.neueId(), aktiv.id), neu: true })}>Gage eintragen …</button>
+            {/if}
+          </div>
+          <div class="karte">
             <h3>Anreise, Rider, Absprachen</h3>
             {#if aktiv.anreise}<p class="zeilen"><b>Anreise:</b> {aktiv.anreise}</p>{/if}
             {#if aktiv.rider}<p class="zeilen"><b>Rider:</b> {aktiv.rider}</p>{/if}
@@ -184,6 +200,9 @@
 
 {#if fenster}
   <GastspielFenster {daten} gastspiel={fenster.gastspiel} neu={fenster.neu} {aendern} schliessen={fensterZu} />
+{/if}
+{#if gageOffen && aktiv}
+  <GageFenster {daten} gastspiel={aktiv} gage={gageOffen.gage} neu={gageOffen.neu} {aendern} schliessen={() => (gageOffen = null)} />
 {/if}
 {#if mappeOffen && aktiv}
   <MappeFenster {daten} gastspiel={aktiv} {heute} schliessen={() => (mappeOffen = false)} gespeichert={(pfad) => { mappeOffen = false; meldung = `PDF gespeichert: ${pfad}`; }} />
@@ -213,6 +232,7 @@
   .karte h3{margin:0 0 6px;font-size:var(--fs-sm)}
   .karte p{margin:0 0 6px;font-size:var(--fs-sm)}
   .zeilen{white-space:pre-line}
+  .klein-knopf{padding:2px 10px;font-size:var(--fs-sm)}
   .meldung-text{font-size:var(--fs-sm);color:var(--n-text-2);margin:4px 0}
   .meldung-text:empty{margin:0}
   .reise-warnung{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 12px;margin:0 0 10px}

@@ -1,11 +1,15 @@
 <script>
   // Seite "Honorare" (Etappe D2e-1): Vereinbarungen je Person und
   // Produktion, Summen und Vertragsstand. Nur dieser Rechner (Stufe 1).
+  // D2e-2: Gagen der Gastspiele (bekommen / zahlen) und alles als PDF.
   import * as b from "./bestand.js";
   import * as h from "./honorare.js";
   import HonorarFenster from "./HonorarFenster.svelte";
+  import * as ga from "./gagen.js";
+  import * as hp from "./honorarPdf.js";
+  import { pdfSpeichern } from "./tresor.js";
 
-  let { daten, aendern } = $props();
+  let { daten, aendern, heute } = $props();
 
   let produktionId = $state(null);
   let mitArchiv = $state(false);
@@ -18,12 +22,35 @@
   function neu(personId = null, prodId = null) {
     fenster = { honorar: { ...h.leerHonorar(b.neueId()), person_id: personId, produktion_id: prodId ?? produktionId }, neu: true };
   }
+  // Gagen (D2e-2) – eingetragen werden sie beim Gastspiel.
+  let gagen = $derived(hp.geldModell(daten, { produktionId, stand: heute }).gagen);
+
+  let meldung = $state("");
+  let fehler = $state("");
+  let arbeitet = $state(false);
+  async function alsPdf() {
+    meldung = "";
+    fehler = "";
+    arbeitet = true;
+    try {
+      const m = hp.geldModell(daten, { produktionId, stand: heute });
+      const pfad = await pdfSpeichern(hp.geldDok(m), hp.geldDateiname(m, heute));
+      if (pfad) meldung = `PDF gespeichert: ${pfad}`;
+    } catch (e) {
+      fehler = e?.message ?? String(e);
+    } finally {
+      arbeitet = false;
+    }
+  }
   const zeitraum = (r) => (r.von && r.bis ? (r.von === r.bis ? b.datumDeutsch(r.von) : `${b.datumDeutsch(r.von)} – ${b.datumDeutsch(r.bis)}`) : "–");
 </script>
 
 <div class="seitenkopf">
   <h1 tabindex="-1">Honorare <span class="datenstufe">nur dieser Rechner</span></h1>
-  <button class="knopf" onclick={() => neu()}>+ Vereinbarung</button>
+  <div class="kopf-knoepfe">
+    <button class="knopf-2" disabled={arbeitet} onclick={alsPdf}>Übersicht als PDF …</button>
+    <button class="knopf" onclick={() => neu()}>+ Vereinbarung</button>
+  </div>
 </div>
 <p class="einl leise">
   Je Person und Produktion eine Vereinbarung – aus Posten wie „Pauschale“ oder „je Vorstellung“. Tage, Vorstellungen und Stunden zählt Dispo aus den festen
@@ -40,6 +67,9 @@
   </div>
   <label class="haken"><input type="checkbox" bind:checked={mitArchiv} /> <span>Archivierte Produktionen zeigen</span></label>
 </div>
+
+<p class="meldung-text" role="status">{meldung}</p>
+{#if fehler}<p class="fehlertext" role="alert">{fehler}</p>{/if}
 
 {#if gruppen.length}
   <p class="stand" role="status">
@@ -86,12 +116,33 @@
   </div>
 {/if}
 
+{#if gagen.length}
+  <section class="gruppe" aria-labelledby="hon-gagen">
+    <h2 id="hon-gagen">Gagen aus Gastspielen</h2>
+    <div class="tabelle-rahmen">
+      <table class="tabelle">
+        <caption class="nur-vorleser">Gagen aus Gastspielen</caption>
+        <thead><tr><th scope="col">Gastspiel</th><th scope="col">Zeitraum</th><th scope="col">Richtung</th><th scope="col">Reisekosten</th><th scope="col">Vertrag</th><th scope="col" class="zahl">Gage</th></tr></thead>
+        <tbody>
+          {#each gagen as x, i (i)}
+            <tr><td>{x.gastspiel}</td><td>{x.zeitraum}</td><td>{ga.richtungText(x.richtung)}</td><td>{x.reise}</td><td>{x.vertrag}</td><td class="zahl">{h.euro(x.gage)}</td></tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    <p class="leise klein">Gagen tragt ihr beim Gastspiel ein (Bestand → Gastspiele).</p>
+  </section>
+{/if}
+
 {#if fenster}
   <HonorarFenster {daten} honorar={fenster.honorar} neu={fenster.neu} {aendern} schliessen={() => (fenster = null)} />
 {/if}
 
 <style>
   .einl{max-width:760px;margin:0 0 14px}
+  .kopf-knoepfe{display:flex;gap:8px;flex-wrap:wrap}
+  .meldung-text{font-size:var(--fs-sm);color:var(--n-text-2);margin:4px 0}
+  .meldung-text:empty{margin:0}
   .filter{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:flex-end;max-width:900px}
   .filter .feld{min-width:240px}
   .haken{display:flex;align-items:center;gap:8px;margin-bottom:12px}

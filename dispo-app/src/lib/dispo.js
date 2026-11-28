@@ -10,6 +10,7 @@
 
 import { leerSpielstaette, leerVorstellung } from "./publikum.js";
 import { leerVorOrt } from "./bestand.js";
+import { richtungGueltig } from "./gastspiele.js";
 
 export const FORMAT = "dispo-organisation";
 // Version 1 = D0 (nur Name). Version 2 = D1a (Bestand: Zeiträume, Personen,
@@ -17,10 +18,10 @@ export const FORMAT = "dispo-organisation";
 // Produktionen, Terminserien; D1e ergänzt die Liste "quittungen" = als
 // „bewusst so“ bestätigte Warnungen, ohne Versionssprung; D2c die Liste
 // "berichte" = Proben- und Abendberichte, ebenfalls ohne; D2d die Liste
-// "gastspiele", D2e die Liste "honorare" – beide ebenfalls ohne). Ältere Daten
+// "gastspiele", D2e die Listen "honorare" und "gagen" – alle ebenfalls ohne). Ältere Daten
 // werden beim Öffnen ergänzt.
 export const FORMAT_VERSION = 3;
-const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare"];
+const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare", "gagen"];
 export const NAME_MAX = 80;
 
 /** Name bereinigen: Leerraum zusammenfassen, Laenge begrenzen. */
@@ -51,6 +52,7 @@ export function neueOrganisation(name, jetzt, appVersion) {
     berichte: [],
     gastspiele: [],
     honorare: [],
+    gagen: [],
   };
 }
 
@@ -88,6 +90,7 @@ export function normalisieren(daten) {
     oeffentlich: t.oeffentlich !== false, // ab D2b
     gastspiel_id: t.gastspiel_id ?? null, // ab D2d
   }));
+  neu.gastspiele = neu.gastspiele.map((g) => ({ ...g, richtung: richtungGueltig(g.richtung) })); // ab D2e
   neu.personen = neu.personen.map((p) => ({
     ...p,
     kontakt: p.kontakt && typeof p.kontakt === "object" ? p.kontakt : { email: "", telefon: "" },

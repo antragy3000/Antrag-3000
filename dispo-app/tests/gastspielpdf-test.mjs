@@ -43,6 +43,7 @@ function beispiel() {
   d.berichte = [{ id: "br", termin_id: "c", art: "abend", einlass: "", beginn: "", pause_von: "", pause_bis: "", ende: "", zuschauer: 99, rollstuhl: null, quelle: "hand", vorkommnisse: `${G}-vorkommnis`, geaendert_am: "" }];
   d.quittungen = [{ schluessel: "x", grund: `${G}-quittung`, wert: 1, am: "2027-01-01" }];
   d.honorare = [{ id: "hx", person_id: d.personen[0].id, produktion_id: d.produktionen[0].id, posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654, menge: null }], vertrag: { status: "unterschrieben", am: "2027-01-01" }, von: "", bis: "", notiz: `${G}-honorar`, geaendert_am: "" }];
+  d.gagen = [{ id: "gx", gastspiel_id: "g1", betrag_cent: 987654, reisekosten: { art: "pauschal", betrag_cent: 987654 }, vertrag: { status: "keiner", am: "" }, notiz: `${G}-gage`, geaendert_am: "" }];
   return d;
 }
 const STAND = { stand: "2027-01-15" };

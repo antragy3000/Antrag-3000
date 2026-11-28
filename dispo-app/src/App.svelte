@@ -389,7 +389,7 @@
         {:else if seite === "berichte"}
           <SeiteBerichte {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "honorare"}
-          <SeiteHonorare {daten} aendern={speichern} />
+          <SeiteHonorare {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "sicherung"}
           <SeiteSicherung org={{ id: aktiv.id, name: daten.name }} eintraege={orgEintraege} warten={() => warteschlange} einlesen={sicherungEinlesen} />
         {:else}
