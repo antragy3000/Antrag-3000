@@ -2,13 +2,15 @@
   // Seite "Gastspiele" (Etappe D2d; Vorlage: UI-Entwurf, Bildschirm 10).
   // Links die Gastspiele, rechts das gewählte mit seinem Ablauf (alle
   // zugeordneten Termine) und den Angaben für unterwegs.
-  // Die Gastspiel-Mappe als PDF folgt in Etappe D2d-2.
+  // Dazu die Gastspiel-Mappe als PDF und offene „Reise knapp“-Warnungen (D2d-2).
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
   import * as g from "./gastspiele.js";
+  import * as k from "./konflikte.js";
   import { tagLang } from "./plan.js";
   import GastspielFenster from "./GastspielFenster.svelte";
   import TerminFenster from "./TerminFenster.svelte";
+  import MappeFenster from "./MappeFenster.svelte";
 
   let { daten, aendern, heute } = $props();
 
@@ -25,6 +27,10 @@
 
   let fenster = $state(null); // { gastspiel, neu }
   let terminOffen = $state(null); // { termin, neu }
+  let mappeOffen = $state(false);
+  let meldung = $state("");
+  // Reise knapp – nur offene (nicht „bewusst so“) dieses Gastspiels.
+  let reiseWarnungen = $derived(aktiv ? k.offene(k.konflikte(daten)).filter((x) => x.art === "reise" && x.schluessel.startsWith(`reise|${aktiv.id}|`)) : []);
 
   const produktion = (id) => daten.produktionen.find((p) => p.id === id) ?? null;
   const spielstaette = (id) => daten.spielstaetten.find((s) => s.id === id) ?? null;
@@ -78,7 +84,7 @@
       <ul>
         {#each liste as { g: x, s } (x.id)}
           <li>
-            <button class="eintrag" class:an={aktiv?.id === x.id} aria-current={aktiv?.id === x.id ? "true" : undefined} onclick={() => (gewaehlt = x.id)}>
+            <button class="eintrag" class:an={aktiv?.id === x.id} aria-current={aktiv?.id === x.id ? "true" : undefined} onclick={() => { gewaehlt = x.id; meldung = ""; }}>
               <span class="name">{x.name}{#if x.archiviert} <span class="chip">archiviert</span>{/if}</span>
               <span class="leise">{[spielstaette(x.spielstaette_id)?.name, g.spanneText(s)].filter(Boolean).join(" · ")}</span>
             </button>
@@ -98,11 +104,21 @@
           </div>
           <div class="knoepfe-kopf">
             <button class="knopf-2" onclick={() => (fenster = { gastspiel: aktiv, neu: false })}>Bearbeiten …</button>
+            <button class="knopf-2" onclick={() => (mappeOffen = true)}>Gastspiel-Mappe (PDF) …</button>
             <button class="knopf" onclick={neuerTermin}>+ Termin</button>
           </div>
         </div>
 
+        <p class="meldung-text" role="status">{meldung}</p>
+
         <h3>Ablauf</h3>
+        {#if reiseWarnungen.length}
+          <div class="reise-warnung">
+            <p><b>Reise knapp</b></p>
+            {#each reiseWarnungen as w (w.schluessel)}<p>{w.text}</p>{/each}
+            <p class="klein">Bestätigen („bewusst so“) könnt ihr die Warnung in der Woche oder unter Termine.</p>
+          </div>
+        {/if}
         {#if tage.length}
           <div class="tabelle-rahmen">
             <table class="tabelle">
@@ -169,6 +185,9 @@
 {#if fenster}
   <GastspielFenster {daten} gastspiel={fenster.gastspiel} neu={fenster.neu} {aendern} schliessen={fensterZu} />
 {/if}
+{#if mappeOffen && aktiv}
+  <MappeFenster {daten} gastspiel={aktiv} {heute} schliessen={() => (mappeOffen = false)} gespeichert={(pfad) => { mappeOffen = false; meldung = `PDF gespeichert: ${pfad}`; }} />
+{/if}
 {#if terminOffen}
   <TerminFenster {daten} termin={terminOffen.termin} neu={terminOffen.neu} {aendern} schliessen={() => (terminOffen = null)} />
 {/if}
@@ -194,4 +213,9 @@
   .karte h3{margin:0 0 6px;font-size:var(--fs-sm)}
   .karte p{margin:0 0 6px;font-size:var(--fs-sm)}
   .zeilen{white-space:pre-line}
+  .meldung-text{font-size:var(--fs-sm);color:var(--n-text-2);margin:4px 0}
+  .meldung-text:empty{margin:0}
+  .reise-warnung{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 12px;margin:0 0 10px}
+  .reise-warnung p{margin:0 0 4px;font-size:var(--fs-sm)}
+  .reise-warnung .klein{margin:0}
 </style>

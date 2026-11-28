@@ -25,6 +25,8 @@
 // - Kein freier Tag: mehr als 6 Tage am Stück Termine.
 // - Nicht verfügbar: Termin fällt in einen Sperrtermin der Person (D1e-2).
 //   Später (Web-Link, D3) kommt „kann nicht“ als Meldung dazu.
+// - Reise knapp (D2d-2): Bei einem Gastspiel endet eine Anreise erst, wenn
+//   der Aufbau am Gastspielort schon begonnen hat.
 // Die Grenzwerte sind je Organisation einstellbar (daten.regeln) und gelten
 // für alle Produktionen.
 // Ein Termin, der über Mitternacht geht, gehört zu dem Tag, an dem er beginnt.
@@ -40,6 +42,7 @@ export const ARTEN = {
   ruhe: "Ruhezeit zu kurz",
   lang: "Langer Tag",
   frei: "Kein freier Tag",
+  reise: "Reise knapp",
 };
 const REIHENFOLGE = Object.keys(ARTEN);
 
@@ -268,6 +271,38 @@ export function konflikte(daten) {
         personen: [pid],
         raum_id: null,
         wert: lauf.length,
+      });
+    }
+  }
+
+  // ---- Reise knapp (Gastspiele) ----
+  // Anker = erster Aufbau des Gastspiels (gibt es keinen: der erste Termin,
+  // der keine Reise ist). Jede Reise, die VOR dem Anker beginnt, ist eine
+  // Anreise; endet sie erst nach seinem Beginn, kommt man zu spät.
+  // Reisen Technik und Ensemble getrennt (keine gemeinsamen Personen), ist
+  // das kein Problem – dann keine Warnung.
+  const jeGastspiel = new Map();
+  for (const e of eintraege) if (e.t.gastspiel_id) jeGastspiel.set(e.t.gastspiel_id, [...(jeGastspiel.get(e.t.gastspiel_id) ?? []), e]);
+  const ids = (x) => t.beteiligteAufloesen(daten, x.beteiligte).personen.map((p) => p.id);
+  for (const [gid, l] of jeGastspiel) {
+    const anker = l.find((e) => e.t.art === "aufbau") ?? l.find((e) => e.t.art !== "reise");
+    if (!anker) continue;
+    const vorOrt = ids(anker.t);
+    for (const r of l) {
+      if (r.t.art !== "reise" || r.beginn >= anker.beginn || r.ende <= anker.beginn) continue;
+      const reisende = ids(r.t);
+      if (reisende.length && vorOrt.length && !reisende.some((p) => vorOrt.includes(p))) continue;
+      const betroffen = (reisende.length ? reisende.filter((p) => !vorOrt.length || vorOrt.includes(p)) : vorOrt).sort();
+      const spaet = r.ende - anker.beginn;
+      liste.push({
+        schluessel: `reise|${gid}|${r.t.id}|${anker.t.id}`,
+        art: "reise",
+        text: `Ankunft laut Reise „${titel(r.t)}“: ${zeitpunkt(r.ende)}. „${titel(anker.t)}“ beginnt am Gastspielort aber schon ${zeitpunkt(anker.beginn)} – ${dauerText(spaet)} zu spät.`,
+        datum: anker.t.datum,
+        termine: [r.t.id, anker.t.id],
+        personen: betroffen,
+        raum_id: null,
+        wert: spaet,
       });
     }
   }

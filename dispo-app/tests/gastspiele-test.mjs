@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as g from "../src/lib/gastspiele.js";
 import * as t from "../src/lib/termine.js";
 import * as b from "../src/lib/bestand.js";
+import * as k from "../src/lib/konflikte.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 
 let n = 0;
@@ -93,6 +94,53 @@ test("Spielstätte „vor Ort“: geprüft, alte Daten ergänzt; Bestand weiß v
   assert.deepEqual(norm.gastspiele, []);
   assert.deepEqual(norm.spielstaetten[0].vor_ort, b.leerVorOrt());
   assert.equal(norm.termine[0].gastspiel_id, null);
+});
+
+test("Reise knapp: Anreise endet nach Aufbau-Beginn; Abreise, Abgesagtes, getrennte Reisen zählen nicht", () => {
+  const reise = (d) => k.konflikte(d).filter((x) => x.art === "reise");
+  const d = beispiel();
+  assert.deepEqual(reise(d), [], "08–13 Uhr Reise, 14 Uhr Aufbau: passt");
+  d.termine.find((x) => x.id === "a").bis = "15:00";
+  const w = reise(d);
+  assert.equal(w.length, 1);
+  assert.equal(w[0].wert, 60);
+  assert.deepEqual(w[0].termine, ["a", "b"]);
+  assert.match(w[0].text, /Ankunft laut Reise „Reise · Salz im Wind“: Fr 22\.01\.2027, 15:00\. „Aufbau · Salz im Wind“ beginnt am Gastspielort aber schon Fr 22\.01\.2027, 14:00 – 1 Std\. zu spät\./);
+  // Bewusst so: still, bis es schlimmer wird
+  const q = k.quittieren(d, w[0], "", "2027-01-01");
+  assert.ok(reise(q)[0].quittung);
+  q.termine.find((x) => x.id === "a").bis = "16:00";
+  assert.equal(reise(q)[0].schlimmer, true);
+  // Abgesagt zählt nicht
+  const ab = beispiel();
+  ab.termine.find((x) => x.id === "a").bis = "15:00";
+  ab.termine.find((x) => x.id === "a").status = "abgesagt";
+  assert.deepEqual(reise(ab), []);
+  // Über Mitternacht: Nachtzug 22:00–07:00 kommt zu spät zu einem Aufbau um 06:00 am Folgetag
+  const nacht = beispiel();
+  nacht.termine = nacht.termine.filter((x) => x.id !== "a");
+  nacht.termine.push({ ...t.neuerTermin("n", "2027-01-21", "p"), art: "reise", status: "fest", gastspiel_id: "g1", von: "22:00", bis: "07:00" });
+  nacht.termine.find((x) => x.id === "b").von = "06:00";
+  assert.equal(reise(nacht)[0]?.wert, 60);
+  // Getrennte Reisen: Technik früh, Ensemble später – keine gemeinsamen Personen
+  const P = (id) => ({ id, rufname: id, name: id, abteilungen: [], kontakt: {}, sperrtermine: [], archiviert: false });
+  const tr = beispiel();
+  tr.personen = [P("ben"), P("lea")];
+  const a = tr.termine.find((x) => x.id === "a");
+  a.bis = "15:00";
+  a.beteiligte = [{ typ: "person", person_id: "lea" }];
+  tr.termine.find((x) => x.id === "b").beteiligte = [{ typ: "person", person_id: "ben" }];
+  assert.deepEqual(reise(tr), []);
+  tr.termine.find((x) => x.id === "b").beteiligte.push({ typ: "person", person_id: "lea" });
+  assert.deepEqual(reise(tr)[0].personen, ["lea"], "betroffen sind nur, die reisen UND aufbauen");
+  // Rückreise nach dem Aufbau ist keine Anreise
+  const rueck = beispiel();
+  rueck.termine.push({ ...t.neuerTermin("r", "2027-01-24", "p"), art: "reise", status: "fest", gastspiel_id: "g1", von: "09:00", bis: "15:00" });
+  assert.deepEqual(reise(rueck), []);
+  // Termine ohne Gastspiel bleiben außen vor
+  const ohne = beispiel();
+  ohne.termine = ohne.termine.map((x) => ({ ...x, gastspiel_id: undefined, bis: x.id === "a" ? "15:00" : x.bis }));
+  assert.deepEqual(reise(ohne), []);
 });
 
 console.log(`\n${n} Tests bestanden.`);

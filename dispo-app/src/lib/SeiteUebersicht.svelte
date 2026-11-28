@@ -26,7 +26,7 @@
     </li>
   {/each}
 </ol>
-<p class="leise">Warnungen (Doppelbelegung, Sperrtermine, Ruhezeit, lange Tage) stehen im Wochenplan und in der Terminliste. Die Tages- und Wochendispo zum Aushängen gibt es im Wochenplan unter „Dispo als PDF …“. Barrierefreiheit tragt ihr bei Spielstätten, Produktionen (Inhaltshinweise) und in jeder Vorstellung ein. Den öffentlichen Spielplan für Website und Presse findet ihr unter Publikum → Spielplan. Proben- und Abendberichte schreibt ihr unter Team → Berichte. Reisen an fremde Orte bündelt ihr unter Bestand → Gastspiele.</p>
+<p class="leise">Warnungen (Doppelbelegung, Sperrtermine, Ruhezeit, lange Tage, knappe Anreise zum Gastspiel) stehen im Wochenplan und in der Terminliste. Die Tages- und Wochendispo zum Aushängen gibt es im Wochenplan unter „Dispo als PDF …“. Barrierefreiheit tragt ihr bei Spielstätten, Produktionen (Inhaltshinweise) und in jeder Vorstellung ein. Den öffentlichen Spielplan für Website und Presse findet ihr unter Publikum → Spielplan. Proben- und Abendberichte schreibt ihr unter Team → Berichte. Reisen an fremde Orte bündelt ihr unter Bestand → Gastspiele – dort gibt es auch die Gastspiel-Mappe als PDF.</p>
 <p class="leise klein">Version {version}</p>
 
 <style>
