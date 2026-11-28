@@ -19,9 +19,14 @@
 //   (Anleitung zu Zeilen 63–68, § 15 Abs. 1a UStG). Je Buchung geprüft, siehe
 //   geschenkUeberGrenze() in ust.js.
 // - Geräte über 800 € netto sind keine „geringwertigen Wirtschaftsgüter“
-//   (Zeile 37). Sie gehören ins Anlagenverzeichnis (Anlage AVEÜR) – das baut
-//   eine spätere Etappe. Bis dahin stehen sie in einer eigenen Liste und
-//   zählen NICHT in die Summe (sonst stünde dort still eine falsche Zahl).
+//   (Zeile 37). Ihre Buchung zählt NICHT als Ausgabe; stattdessen werden sie
+//   im Anlagenverzeichnis (anlagen.js, Anlage AVEÜR) über die Jahre
+//   abgesetzt: AfA in Zeile 33/34, Restwert beim Ausscheiden in Zeile 39.
+//   Solange zu so einer Buchung noch kein Anlagegut angelegt ist, steht sie
+//   in einer eigenen Liste („anlage“) – still verschwinden darf sie nicht.
+// - Verkauf eines Geräts (Kategorie „Verkauf von Geräten“) und private
+//   Übernahme: Zeile 19, ohne Umsatzsteuer – auch bei Kleinunternehmer:innen
+//   nicht in Zeile 12 (Anleitung zu Zeilen 12 und 19).
 //
 // - Jahresangaben (P8c, jahresangaben.js): Pauschalen ohne Buchung –
 //   Verpflegung (Zeile 65), Arbeitszimmer (66), Homeoffice-Tage (67),
@@ -38,14 +43,15 @@ import { kategorie, kategorieTitel } from "./kategorien.js";
 import { SAETZE, netto, geschenkUeberGrenze } from "./ust.js";
 import { stornoKarte } from "./journal.js";
 import { jahresangabenFuer, pauschalen as pauschalenRechnen, entnahmenEinlagen, mitJahresangaben } from "./jahresangaben.js";
+import { anlagenJahr, anlagenNachBuchung } from "./anlagen.js";
 
 /** Einnahmen-Kategorien, die für Kleinunternehmer:innen „nicht steuerbar“ sind (Zeile 13, nachrichtlich). */
 const KU_NICHT_STEUERBAR = new Set(["zuschuss", "preis", "spende", "mitgliedsbeitrag"]);
 
 /** Reihenfolge der Zeilen auf dem Vordruck. */
-const EINNAHMEN = ["ku_einnahmen", "ku_nicht_steuerbar", "ust_pflichtig", "ust_frei", "ust_vereinnahmt", "ust_erstattet"];
-const IN_SUMME_EINNAHMEN = ["ku_einnahmen", "ust_pflichtig", "ust_frei", "ust_vereinnahmt", "ust_erstattet"]; // Zeile 13 ist „davon“
-const AUSGABEN = ["waren", "fremdleistungen", "gwg", "miete", "telekommunikation", "reisenebenkosten", "fortbildung", "beratung",
+const EINNAHMEN = ["ku_einnahmen", "ku_nicht_steuerbar", "ust_pflichtig", "ust_frei", "ust_vereinnahmt", "ust_erstattet", "anlage_verkauf"];
+const IN_SUMME_EINNAHMEN = ["ku_einnahmen", "ust_pflichtig", "ust_frei", "ust_vereinnahmt", "ust_erstattet", "anlage_verkauf"]; // Zeile 13 ist „davon“
+const AUSGABEN = ["waren", "fremdleistungen", "afa_immateriell", "afa_beweglich", "gwg", "restbuchwerte", "miete", "telekommunikation", "reisenebenkosten", "fortbildung", "beratung",
   "beitraege", "edv", "arbeitsmittel", "werbung", "vorsteuer", "ust_gezahlt", "uebrige", "geschenke", "bewirtung",
   "verpflegung", "arbeitszimmer", "homeoffice", "fahrtkosten", "km_privat", "atelier_tatsaechlich", "atelier_pauschale"];
 
@@ -69,7 +75,7 @@ const imJahr = (b, jahr) => String(b.zahlungsdatum ?? "").startsWith(String(jahr
  *   jahr, vordruck, koerperschaft, gesellschaft,
  *   einnahmen: Zeile[], ausgaben: Zeile[], gewinn: Zeile[],
  *   summe_einnahmen_cent, summe_ausgaben_cent, nicht_abziehbar_cent, gewinn_cent,
- *   anlage: {cent, buchungen}, gwg_pruefen, zehn_tage, pruefen, anzahl,
+ *   anlage: {cent, buchungen}, gwg_pruefen, preis_anders, zehn_tage, pruefen, anzahl,
  *   jahresangaben: null | {angaben, pauschalen, summe_cent, hinweise: string[]},
  *   zusatz: Zeile[] | null   (Entnahmen/Einlagen; null = Frage zum Geschäftskonto offen)
  * }}
@@ -98,6 +104,10 @@ export function euer(bh, jahr) {
   const storni = new Set((bh.journal ?? []).filter((b) => b.storno_von).map((b) => b.lfdnr));
   const gilt = (x) => !storniert[x.lfdnr] && !storni.has(x.lfdnr);
   const anlage = { cent: 0, buchungen: [] };
+  // Buchungen, zu denen ein Anlagegut gehört (auch nach Korrektur der Buchung):
+  // Sie zählen nie als Ausgabe – das Gerät wird über die AfA abgesetzt.
+  const verknuepft = anlagenNachBuchung(bh);
+  const preisAnders = [];
   const gwgPruefen = [];
   const pruefen = new Map(); // Kategorie -> {titel, text, cent}
   let anzahl = 0;
@@ -110,6 +120,13 @@ export function euer(bh, jahr) {
     if (b.richtung === "einnahme") {
       if (b.kategorie === "ust_erstattung") { dazu("ust_erstattet", b.betrag_cent, katTitel); continue; }
       const k = b.ust_schluessel;
+      if (b.kategorie === "anlage_verkauf") {
+        // Zeile 19 ohne Umsatzsteuer; die Steuer gehört in Zeile 17.
+        const { netto: n, steuer } = aufteilen(b);
+        dazu("anlage_verkauf", n, katTitel);
+        if (steuer) dazu("ust_vereinnahmt", steuer, `Steuer ${k} %`);
+        continue;
+      }
       if (!k || k === "ku") {
         dazu("ku_einnahmen", b.betrag_cent, katTitel);
         if (KU_NICHT_STEUERBAR.has(b.kategorie)) dazu("ku_nicht_steuerbar", b.betrag_cent, katTitel);
@@ -140,6 +157,13 @@ export function euer(bh, jahr) {
     if (geschenkNicht) { dazu("geschenke_nicht", b.betrag_cent, katTitel); continue; }
     if (steuer) dazu("vorsteuer", steuer, katTitel);
 
+    const gut = verknuepft.get(b.lfdnr);
+    if (gut) {
+      // Kaufpreis im Verzeichnis anders als die Buchung? Nicht still übergehen.
+      if (Math.abs(n) !== gut.ak_cent) preisAnders.push({ lfdnr: b.lfdnr, datum: b.zahlungsdatum, text: b.text, cent: n, ak_cent: gut.ak_cent, bezeichnung: gut.bezeichnung });
+      continue;
+    }
+
     if (ziel === "gwg") {
       // Grenze gilt netto (ohne Vorsteuer) – auch für Kleinunternehmer:innen.
       // Deren Buchung kennt den Steuersatz nicht: über 800 € brutto, aber
@@ -147,6 +171,7 @@ export function euer(bh, jahr) {
       const ohneSatz = !SAETZE[b.ust_schluessel] && (b.ust_schluessel === "ku" || !b.ust_schluessel);
       const nettoGeschaetzt = ohneSatz ? Math.abs(netto(b.betrag_cent, 19)) : Math.abs(n);
       if (nettoGeschaetzt > GRENZE) {
+        // Zählt nie als Ausgabe; offen, solange kein Anlagegut dazu angelegt ist.
         anlage.cent += n;
         anlage.buchungen.push({ lfdnr: b.lfdnr, datum: b.zahlungsdatum, text: b.text, cent: n });
         continue;
@@ -190,8 +215,24 @@ export function euer(bh, jahr) {
     jahresangaben = { angaben: a, pauschalen: p, summe_cent: p.summe, hinweise };
   }
 
+  // ---- Anlagenverzeichnis: AfA, Restwerte, private Übernahme (anlagen.js) ----
+  const anlagen = anlagenJahr(bh, j, vordruck.aveur);
+  const ohneBuchung = (schluessel, cent, teilTitel) => {
+    if (!cent) return;
+    const t = (topf[schluessel] ??= { cent: 0, anzahl: 0, teile: new Map() });
+    t.cent += cent;
+    const teil = t.teile.get(teilTitel) ?? { titel: teilTitel, cent: 0, anzahl: 0 };
+    teil.cent += cent;
+    t.teile.set(teilTitel, teil);
+  };
+  for (const { anlage: a, werte: w } of anlagen.gueter) {
+    ohneBuchung(a.gruppe === "immateriell" ? "afa_immateriell" : "afa_beweglich", w.afa, `AfA: ${a.bezeichnung}`);
+    ohneBuchung("restbuchwerte", w.abgang, `Restwert: ${a.bezeichnung}`);
+    ohneBuchung("anlage_verkauf", w.entnahme, `Privat übernommen: ${a.bezeichnung}`);
+  }
+
   // Zeilen bauen
-  const zeile = (schluessel, cent, nicht = 0, teile = [], n = 0) => ({
+  const zeile =(schluessel, cent, nicht = 0, teile = [], n = 0) => ({
     schluessel, zeile: Z[schluessel].zeile, kz: Z[schluessel].kz, kz_nicht: Z[schluessel].kz_nicht ?? null,
     titel: Z[schluessel].titel, cent, nicht_cent: nicht, minus: Boolean(Z[schluessel].minus), teile, anzahl: n,
   });
@@ -244,7 +285,9 @@ export function euer(bh, jahr) {
   let zusatz = null;
   if (jahresangaben) {
     const ee = entnahmenEinlagen(bh, j, jahresangaben.angaben, jahresangaben.pauschalen.km_privat);
-    if (ee) zusatz = [zeile("entnahmen", ee.entnahmen), zeile("einlagen", ee.einlagen, 0,
+    // Ein Gerät, das du privat übernimmst, ist eine Sachentnahme (mit dem angegebenen Wert).
+    if (ee) zusatz = [zeile("entnahmen", ee.entnahmen + anlagen.entnahmen, 0,
+      anlagen.entnahmen ? [{ titel: "davon Geräte privat übernommen (Zeile 19)", cent: anlagen.entnahmen, anzahl: 0 }] : []), zeile("einlagen", ee.einlagen, 0,
       ee.nutzungseinlage ? [{ titel: "davon Kilometer mit dem privaten Auto (Zeile 72)", cent: ee.nutzungseinlage, anzahl: 0 }] : [])];
   }
 
@@ -258,8 +301,10 @@ export function euer(bh, jahr) {
     nicht_abziehbar_cent: nicht,
     gewinn_cent: gewinnCent,
     // Aufgehobene Buchungen (Storno) und ihr Storno stehen nicht in den Listen – sie heben sich auf.
-    anlage: { cent: anlage.cent, buchungen: anlage.buchungen.filter(gilt) },
+    anlage: { cent: anlage.buchungen.filter(gilt).reduce((s, x) => s + x.cent, 0), buchungen: anlage.buchungen.filter(gilt) },
+    anlagen,
     gwg_pruefen: gwgPruefen.filter(gilt),
+    preis_anders: preisAnders.filter(gilt),
     zehn_tage: zehnTage(bh, j),
     pruefen: [...pruefen.values()].filter((p) => p.cent !== 0),
     anzahl,

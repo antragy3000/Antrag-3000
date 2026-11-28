@@ -124,11 +124,16 @@ export const ANLAGE_EUER = {
       ust_frei: { zeile: 16, kz: "103", titel: "Betriebseinnahmen, die umsatzsteuerfrei oder nicht umsatzsteuerbar sind (oder § 13b)" },
       ust_vereinnahmt: { zeile: 17, kz: "140", titel: "Vereinnahmte Umsatzsteuer" },
       ust_erstattet: { zeile: 18, kz: "141", titel: "Vom Finanzamt erstattete Umsatzsteuer" },
+      anlage_verkauf: { zeile: 19, kz: "102", titel: "Veräußerung oder Entnahme von Anlagevermögen" },
       summe_einnahmen: { zeile: 23, kz: "159", titel: "Summe Betriebseinnahmen" },
       // 2. Betriebsausgaben
       waren: { zeile: 29, kz: "100", titel: "Waren, Rohstoffe und Hilfsstoffe" },
       fremdleistungen: { zeile: 30, kz: "110", titel: "Bezogene Fremdleistungen" },
+      // seit AfA-Etappe (anlagen.js), am Vordruck-Bild geprüft (28.11.2026):
+      afa_immateriell: { zeile: 33, kz: "131", titel: "AfA auf immaterielle Wirtschaftsgüter (z. B. Software)" },
+      afa_beweglich: { zeile: 34, kz: "130", titel: "AfA auf bewegliche Wirtschaftsgüter" },
       gwg: { zeile: 37, kz: "132", titel: "Aufwendungen für geringwertige Wirtschaftsgüter" },
+      restbuchwerte: { zeile: 39, kz: "135", titel: "Restbuchwerte der ausgeschiedenen Anlagegüter" },
       miete: { zeile: 40, kz: "150", titel: "Miete/Pacht für Geschäftsräume" },
       telekommunikation: { zeile: 44, kz: "280", titel: "Aufwendungen für Telekommunikation" },
       reisenebenkosten: { zeile: 45, kz: "221", titel: "Übernachtungs- und Reisenebenkosten bei Geschäftsreisen" },
@@ -180,6 +185,28 @@ export const ANLAGE_EUER = {
     bewirtung_abziehbar_prozent: 70,
     // GWG: netto höchstens 800 € (§ 6 Abs. 2 EStG; Anleitung zu Zeile 37)
     gwg_grenze_cent: 80_000,
+    // Anlage AVEÜR 2026 (Anlageverzeichnis, Teil des Vordrucks Anlage EÜR):
+    // die Gruppen, die Papierkram ausfüllt – je Feld [Zeile, Kennzahl].
+    // Am Vordruck-Bild geprüft (Seiten 2026AnlAVEÜR812/813, 28.11.2026).
+    // Nicht dabei: Grundstücke, Kfz, Sammelposten, Finanzanlagen (siehe anlagen.js).
+    aveur: {
+      gruppen: {
+        immateriell: {
+          titel: "Immaterielle Wirtschaftsgüter",
+          felder: { ahk: [34, "320"], beginn: [35, "321"], zugang: [36, "322"], afa: [37, "324"], abgang: [38, "325"], ende: [39, "326"] },
+        },
+        buero: {
+          titel: "Bewegliche Wirtschaftsgüter: Büroausstattung",
+          felder: { ahk: [48, "410"], beginn: [49, "411"], zugang: [50, "412"], afa: [52, "414"], abgang: [53, "415"], ende: [54, "416"] },
+        },
+        andere: {
+          titel: "Bewegliche Wirtschaftsgüter: Andere",
+          felder: { ahk: [55, "420"], beginn: [56, "421"], zugang: [57, "422"], afa: [59, "424"], abgang: [60, "425"], ende: [61, "426"] },
+        },
+      },
+      // Zeile 63: Summe AfA aller beweglichen Wirtschaftsgüter -> Zeile 34 der Anlage EÜR
+      summe_afa_beweglich: [63, "490"],
+    },
   },
 };
 
@@ -222,7 +249,7 @@ export const JAHRESWERTE = [
     titel: "Vordruck Anlage EÜR (Zeilen und Kennzahlen)",
     erscheint: "August/September des Jahres selbst",
     quelle: "bundesfinanzministerium.de → Service → Publikationen → BMF-Schreiben → „Anlage EÜR {jahr}“ (PDF selbst speichern)",
-    wo: "werte.js → ANLAGE_EUER: neuen Jahres-Block dazuschreiben",
+    wo: "werte.js → ANLAGE_EUER: neuen Jahres-Block dazuschreiben (auch `aveur`: Kennzahlen der Anlage AVEÜR, gleiche PDF)",
     geprueft: (j) => Boolean(ANLAGE_EUER[j]?.geprueft),
     faellig: (j) => `${j}-10-01`, // gebraucht wird er erst für die Erklärung im Folgejahr
   },

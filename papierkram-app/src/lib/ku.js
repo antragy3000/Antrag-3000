@@ -26,7 +26,10 @@
 import { KLEINUNTERNEHMER } from "./werte.js";
 
 /** Kategorien, deren Einnahmen NICHT zum Umsatz zählen. */
-export const KEIN_UMSATZ = new Set(["zuschuss", "preis", "spende", "mitgliedsbeitrag", "ust_erstattung"]);
+// „anlage_verkauf“: Verkäufe von Geräten aus dem Geschäft (Anlagevermögen) bleiben
+// beim Gesamtumsatz außer Ansatz (§ 19 Abs. 2 Satz 2 UStG) – sie sind zwar ein
+// Umsatz, zählen aber nicht zur Grenze.
+export const KEIN_UMSATZ = new Set(["zuschuss", "preis", "spende", "mitgliedsbeitrag", "ust_erstattung", "anlage_verkauf"]);
 
 /** Zählt diese Buchung zum Umsatz für die Kleinunternehmer-Grenze? */
 export function zaehltZumUmsatz(b) {

@@ -23,6 +23,7 @@ import { zuordnungsKarte, groesse, ARTEN, belegNummern } from "./belege.js";
 import { euro, datumDE, heute } from "./geld.js";
 import { euer, euerEintraege, elsterBetrag } from "./euer.js";
 import { LEER as LEERE_ANGABEN, JAHRESANGABEN_NAMEN, jahresangabenFuer, jahresangabeLesbar } from "./jahresangaben.js";
+import { anlagenJahre, GRUPPEN, ABGANG_ARTEN } from "./anlagen.js";
 
 /** Betrag als Text, der nie zwischen Zahl und € umbricht (geschütztes Leerzeichen). */
 const betrag = (cent, vorzeichen = false) => euro(cent, vorzeichen).replace(" €", " €");
@@ -206,9 +207,15 @@ const mitAngaben = (bh, jahr) => {
   return Boolean(a) && Object.keys(LEERE_ANGABEN).some((k) => a[k] !== undefined && a[k] !== LEERE_ANGABEN[k]);
 };
 
-/** Jahre, für die es eine EÜR gibt: mit Buchungen (Zahlungsdatum) oder mit Jahresangaben. Aufsteigend. */
-export function euerJahre(bh) {
-  const js = new Set(jahre(bh.journal ?? []));
+/**
+ * Jahre, für die es eine EÜR gibt: mit Buchungen (Zahlungsdatum), Jahresangaben
+ * oder AfA. Aufsteigend. AfA allein zählt nur ab dem ersten Papierkram-Jahr
+ * (erste Buchung bzw. Anlegen der Buchhaltung) bis zum Jahr von `jetzt`.
+ */
+export function euerJahre(bh, jetzt = new Date().toISOString()) {
+  const gebucht = jahre(bh.journal ?? []);
+  const erstes = Math.min(...gebucht, Number(String(bh.angelegt_am ?? jetzt).slice(0, 4)) || Infinity);
+  const js = new Set([...gebucht, ...anlagenJahre(bh, erstes, Number(heute(new Date(jetzt)).slice(0, 4)))]);
   for (const j of Object.keys(bh.jahresangaben ?? {})) if (mitAngaben(bh, j)) js.add(Number(j));
   return [...js].filter(Boolean).sort((a, b) => a - b);
 }
@@ -284,6 +291,32 @@ export function euerDok(bh, jahr, { jetzt }) {
     T([{ titel: "Angabe", breite: 115 }, { titel: "Wert", breite: 45, rechts: true }], zeilen);
   }
 
+  // Anlagenverzeichnis und Anlage AVEÜR
+  const an = e.anlagen;
+  if (an.gueter.length) {
+    bloecke.push({ art: "zwischen", text: "Anlage AVEÜR (Anlageverzeichnis)" });
+    K("Gehört zur Anlage EÜR und wird in ELSTER mit ihr abgegeben. Leere Felder leer lassen.");
+    const zeilen = [];
+    for (const g of an.felder) {
+      zeilen.push(Z(["", "", g.titel, ""], { fett: true }));
+      for (const z of g.zeilen) zeilen.push(Z([String(z.zeile), z.kz, z.titel, z.cent ? `${elsterBetrag(z.cent)} €` : "leer lassen"]));
+    }
+    if (an.summe_afa_beweglich) {
+      const s = an.summe_afa_beweglich;
+      zeilen.push(Z([String(s.zeile), s.kz, s.titel, `${elsterBetrag(s.cent)} €`], { fett: true }));
+    }
+    T(SPALTEN, zeilen);
+    bloecke.push({ art: "zwischen", text: `Anlagenverzeichnis ${e.jahr} (Geräte über 800 €)` });
+    K("Das laufend zu führende Verzeichnis (§ 4 Abs. 3 Satz 5 EStG): je Gerät Kaufdatum, Kaufpreis, Nutzungsdauer, AfA und Restwert. Linear, im Kaufjahr ab dem Kaufmonat.");
+    T([{ titel: "Gerät", breite: 52 }, { titel: "Gekauft", breite: 20 }, { titel: "Kaufpreis", breite: 24, rechts: true }, { titel: "Jahre", breite: 12, rechts: true },
+      { titel: `AfA ${e.jahr}`, breite: 26, rechts: true }, { titel: "Restwert", breite: 26, rechts: true }],
+      an.gueter.map(({ anlage: a, werte: w, buchung }) => Z([
+        [a.bezeichnung, GRUPPEN[a.gruppe]?.titel, buchung ? `Buchung Nr. ${buchung}${buchung !== a.quelle_lfdnr ? ` (korrigiert, vorher Nr. ${a.quelle_lfdnr})` : ""}` : "ohne Buchung in Papierkram",
+          a.abgang ? `${ABGANG_ARTEN[a.abgang.art]} am ${datumDE(a.abgang.datum)}${w.abgang ? `, Restwert ${betrag(w.abgang)} in Zeile 39` : ""}` : ""].filter(Boolean).join("\n"),
+        datumDE(a.anschaffung), betrag(a.ak_cent), a.sofort ? "1 (ganz)" : String(a.nutzungsdauer), betrag(w.afa), betrag(w.ende),
+      ])));
+  }
+
   // Hinweise
   const liste = (ueberschrift, text, buchungen) => {
     bloecke.push({ art: "zwischen", text: ueberschrift });
@@ -291,9 +324,17 @@ export function euerDok(bh, jahr, { jetzt }) {
     T([{ titel: "Nr", breite: 13, rechts: true }, { titel: "Datum", breite: 22 }, { titel: "Was", breite: 95 }, { titel: "Betrag", breite: 30, rechts: true }],
       buchungen.map((x) => Z([String(x.lfdnr), datumDE(x.datum), x.text ?? "", betrag(x.cent)])));
   };
-  if (e.anlage.buchungen.length) liste("Geräte über 800 € (ohne Umsatzsteuer)",
-    `Sie zählen oben noch NICHT in die Ausgaben (${betrag(e.anlage.cent)}). Solche Geräte gehören ins Anlagenverzeichnis (Anlage AVEÜR) und werden meist über mehrere Jahre abgesetzt; Computer, Zubehör und Software dürfen im Kaufjahr ganz abgesetzt werden. Bitte selbst eintragen oder die Steuerberatung fragen.`,
+  if (e.anlage.buchungen.length) liste("Geräte über 800 € – noch nicht im Anlagenverzeichnis",
+    `Sie zählen oben NICHT in die Ausgaben (${betrag(e.anlage.cent)}): Solche Geräte werden über mehrere Jahre abgesetzt. Bitte auf der Seite „EÜR“ als Anlagegut erfassen – dann rechnet Papierkram die AfA aus.`,
     e.anlage.buchungen);
+  if (an.aufgehoben.length) {
+    bloecke.push({ art: "zwischen", text: "Anlagegüter zu aufgehobenen Buchungen" });
+    K(`Die Buchung zu diesen Anlagegütern wurde aufgehoben (Storno); sie zählen darum nicht mehr: ${an.aufgehoben.map((a) => `${a.bezeichnung} (Buchung Nr. ${a.quelle_lfdnr})`).join(", ")}. Bitte auf der Seite „EÜR“ löschen.`);
+  }
+  if (e.preis_anders.length) {
+    bloecke.push({ art: "zwischen", text: "Kaufpreis im Anlagenverzeichnis anders als in der Buchung" });
+    K(`${e.preis_anders.map((x) => `${x.bezeichnung}: im Verzeichnis ${betrag(x.ak_cent)}, Buchung Nr. ${x.lfdnr} ${betrag(Math.abs(x.cent))}`).join("; ")}. Ist das gewollt (z. B. Lieferung dazugerechnet), ist alles gut. Die Buchung selbst zählt nicht als Ausgabe – ist der Kaufpreis im Verzeichnis niedriger, wird der Unterschied nirgends abgesetzt.`);
+  }
   if (e.gwg_pruefen.length) liste("Bitte prüfen: Technik über 800 €",
     "Liegt der Preis OHNE Umsatzsteuer (steht auf der Rechnung) über 800 €, gehört sie nicht in Zeile 37, sondern ins Anlagenverzeichnis.", e.gwg_pruefen);
   if (e.zehn_tage.length) liste("Umsatzsteuer Anfang Januar",
@@ -309,7 +350,8 @@ export function euerDok(bh, jahr, { jetzt }) {
   }
 
   bloecke.push({ art: "abstand" });
-  K("Nicht eingetragen: steuerfreie Stipendien (Zeile 80), Ausgaben-Pauschale für Schreibende oder Nebentätigkeit (Zeile 24), Verpflegung im Ausland." +
+  K("Nicht eingetragen: steuerfreie Stipendien (Zeile 80), Ausgaben-Pauschale für Schreibende oder Nebentätigkeit (Zeile 24), Verpflegung im Ausland; " +
+    "beim Anlagenverzeichnis: Auto im Betriebsvermögen, Sammelposten, degressive AfA, Sonderabschreibungen, Gebäude." +
     (e.gesellschaft ? " Bei einer GbR gibt jede:r Beteiligte Homeoffice, Fahrten mit dem privaten Auto, den Weg zum Atelier sowie Entnahmen und Einlagen selbst an (Anlage SE bzw. Feststellungserklärung)." : ""));
   K(`Quelle der Zeilen und Kennzahlen: ${e.vordruck.quelle}${fremd ? ` – das ist der Vordruck ${e.vordruck.jahr}, nicht ${e.jahr}` : ""}.`);
   return { titel, kopfzeile: kopfzeile(bh, titel, jetzt), quer: false, bloecke };

@@ -31,6 +31,7 @@ import { RICHTUNGEN, UST_SCHLUESSEL, kettePruefen } from "./journal.js";
 import { KATEGORIEN, kategorieTitel } from "./kategorien.js";
 import { kontoName, RECHTSFORMEN, UST_ARTEN, FELDNAMEN, KONTO_ARTEN } from "./buchhaltung.js";
 import { protokollFeldName } from "./jahresangaben.js";
+import { ANLAGE_WAS } from "./anlagen.js";
 import { sha256Hex, zuordnungsKarte, ARTEN, belegNummern } from "./belege.js";
 import { uebersichtDok, buchungslisteDok, euerDok, euerJahre } from "./berichte.js";
 
@@ -232,7 +233,7 @@ export function tabellen(bh) {
       datei: "protokoll.csv", name: "Protokoll",
       beschreibung: "Änderungen an Stammdaten, Konten und Einstellungen, mit Programmversion.",
       spalten: [S("Wann"), S("Was"), S("Feld"), S("Alt"), S("Neu"), S("App_Version")],
-      zeilen: (bh.protokoll ?? []).map((p) => [p.wann, WAS[p.was] ?? p.was, p.feld === "konten" ? "Konten" : FELDNAMEN[p.feld] ?? protokollFeldName(p) ?? p.feld ?? "", wert(p.alt), wert(p.neu), p.app_version]),
+      zeilen: (bh.protokoll ?? []).map((p) => [p.wann, WAS[p.was] ?? ANLAGE_WAS[p.was] ?? p.was, p.feld === "konten" ? "Konten" : p.feld === "anlagen" ? "Anlagenverzeichnis" : FELDNAMEN[p.feld] ?? protokollFeldName(p) ?? p.feld ?? "", wert(p.alt), wert(p.neu), p.app_version]),
     },
   ];
 }
@@ -459,7 +460,7 @@ export async function archivErstellen(bh, { jetzt, appVersion, ordner, schreiben
     ["Uebersicht.pdf", await pdf(uebersichtDok(bh, { jetzt, kette, archiv: ordner }))],
     ["Buchungen.pdf", await pdf(buchungslisteDok(bh, { jetzt }))],
   ];
-  for (const j of euerJahre(bh)) pdfs.push([`EUER_${j}.pdf`, await pdf(euerDok(bh, j, { jetzt }))]);
+  for (const j of euerJahre(bh, jetzt)) pdfs.push([`EUER_${j}.pdf`, await pdf(euerDok(bh, j, { jetzt }))]);
 
   const summen = [];
   const ablegen = async (pfad, inhalt) => {

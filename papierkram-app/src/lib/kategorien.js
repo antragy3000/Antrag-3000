@@ -28,12 +28,13 @@ export const KATEGORIEN = [
   { id: "mitgliedsbeitrag", richtung: "einnahme", titel: "Mitgliedsbeiträge", nur: ["verein"] },
   { id: "spende", richtung: "einnahme", titel: "Spenden", nur: ["verein"] },
   { id: "ust_erstattung", richtung: "einnahme", titel: "Umsatzsteuer-Erstattung vom Finanzamt" },
+  { id: "anlage_verkauf", richtung: "einnahme", titel: "Verkauf von Geräten aus dem Geschäft", hilfe: "Wenn du ein Gerät verkaufst, das du für deine Arbeit gekauft hast (z. B. die alte Kamera). Bei Geräten über 800 € trägst du auf der Seite EÜR im Anlagenverzeichnis ein, dass es verkauft ist." },
   { id: "sonstige_ein", richtung: "einnahme", titel: "Sonstige Einnahmen" },
 
   // ---- Ausgaben ----
   { id: "honorar_aus", richtung: "ausgabe", euer: "fremdleistungen", titel: "Honorare an andere", hilfe: "Bezahlung an Mitwirkende, Technik, Grafik usw." },
   { id: "material", richtung: "ausgabe", euer: "waren", titel: "Material und Ausstattung", hilfe: "Farben, Stoffe, Holz, Requisiten, Verbrauchsmaterial." },
-  { id: "technik", richtung: "ausgabe", euer: "gwg", titel: "Technik und Geräte", hilfe: "Kleinere Anschaffungen. Teure Geräte werden über mehrere Jahre verteilt – das kommt in einer späteren Etappe." },
+  { id: "technik", richtung: "ausgabe", euer: "gwg", titel: "Technik und Geräte", hilfe: "Geräte, Instrumente, Computer, Werkzeug. Bis 800 € (ohne Umsatzsteuer) zählt der ganze Preis sofort. Teurere Geräte verteilt Papierkram über mehrere Jahre – das richtest du auf der Seite EÜR im Anlagenverzeichnis ein. Kaufst du mehrere Teile, buche jedes einzeln." },
   { id: "raum", richtung: "ausgabe", euer: "miete", titel: "Miete für Räume", hilfe: "Atelier, Probenraum, Veranstaltungsort." },
   { id: "fahrten", richtung: "ausgabe", euer: "fahrtkosten", titel: "Fahrten", hilfe: "Bahn, Bus, Flug, Taxi, Mietwagen, Carsharing zu Gastspielen und Terminen. Fahrten mit deinem privaten Auto buchst du nicht hier (keine Tankquittungen) – die rechnest du mit 0,30 € pro Kilometer ab, das kommt in einer der nächsten Etappen." },
   { id: "uebernachtung", richtung: "ausgabe", euer: "reisenebenkosten", titel: "Übernachtung und Reisenebenkosten", hilfe: "Hotel, Pension, Gepäck, Parken bei Gastspielen und Terminen. Essen auf Reisen gehört nicht hierher." },

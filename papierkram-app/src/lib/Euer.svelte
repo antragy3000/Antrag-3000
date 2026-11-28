@@ -8,6 +8,7 @@
   import { euerDok, euerJahre } from "./berichte.js";
   import * as tresor from "./tresor.js";
   import JahresangabenFormular from "./JahresangabenFormular.svelte";
+  import Anlagen from "./Anlagen.svelte";
   import BelegAnsicht from "./BelegAnsicht.svelte";
   import { untrack } from "svelte";
   import { euro, datumDE, heute } from "./geld.js";
@@ -45,6 +46,14 @@
     ansicht = { name: `EUER_${j}.pdf`, laden: () => tresor.pdfErzeugen(euerDok(daten, j, { jetzt })) };
   }
   const anzahlText = (n) => `${n} ${n === 1 ? "Buchung" : "Buchungen"}`;
+  // Anlage AVEÜR als Zeilen wie auf der Anlage EÜR (für dieselbe Tabelle mit Kopier-Knöpfen).
+  const aveurZeilen = $derived.by(() => {
+    const z = (zeile, kz, titel, cent) => ({ schluessel: "aveur", zeile, kz, kz_nicht: null, titel, cent, nicht_cent: 0, minus: false, teile: [], anzahl: 0 });
+    const r = e.anlagen.felder.flatMap((g) => g.zeilen.map((x) => z(x.zeile, x.kz, `${g.titel}: ${x.titel}`, x.cent)));
+    const s = e.anlagen.summe_afa_beweglich;
+    if (s) r.push(z(s.zeile, s.kz, s.titel, s.cent));
+    return r;
+  });
 </script>
 
 <div class="kopf">
@@ -81,17 +90,14 @@
 
 {#if e.anlage.buchungen.length}
   <div class="warnung block" role="note">
-    <b>Geräte über 800 € (ohne Umsatzsteuer):</b> Sie zählen hier noch <b>nicht</b> in die Ausgaben ({euro(e.anlage.cent)}).
-    Solche Geräte gehören in ein Verzeichnis („Anlage AVEÜR“) und werden meist über mehrere Jahre abgesetzt.
-    Ausnahme: Computer, Zubehör und Software darfst du im Kaufjahr ganz absetzen – auch sie gehören aber in das Verzeichnis.
-    Das baut Papierkram in einer späteren Etappe; bis dahin trag sie bitte selbst ein oder frag deine Steuerberatung.
-    <ul>{#each e.anlage.buchungen as a (a.lfdnr)}<li>Nr. {a.lfdnr} · {datumDE(a.datum)} · {a.text} · {euro(a.cent)}</li>{/each}</ul>
+    <b>{e.anlage.buchungen.length === 1 ? "Ein Gerät" : `${e.anlage.buchungen.length} Geräte`} über 800 € noch nicht im Anlagenverzeichnis</b> ({euro(e.anlage.cent)}):
+    {e.anlage.buchungen.length === 1 ? "Es zählt" : "Sie zählen"} erst, wenn du {e.anlage.buchungen.length === 1 ? "es" : "sie"} unten im Anlagenverzeichnis erfasst – dann verteilt Papierkram den Preis über die Jahre.
   </div>
 {/if}
 {#if e.gwg_pruefen.length}
   <div class="warnung block" role="note">
     <b>Bitte prüfen:</b> Diese Technik hat mehr als 800 € gekostet. Liegt der Preis <b>ohne</b> Umsatzsteuer (steht auf der Rechnung) über 800 €,
-    gehört sie nicht in Zeile 37, sondern ins Geräte-Verzeichnis (siehe oben).
+    gehört sie nicht in Zeile 37, sondern ins Anlagenverzeichnis – unten mit „Erfassen“ aufnehmen (frag im Zweifel deine Steuerberatung).
     <ul>{#each e.gwg_pruefen as a (a.lfdnr)}<li>Nr. {a.lfdnr} · {datumDE(a.datum)} · {a.text} · {euro(a.cent)}</li>{/each}</ul>
   </div>
 {/if}
@@ -147,7 +153,7 @@
   </div>
 {/snippet}
 
-{#if e.anzahl === 0 && !e.jahresangaben?.summe_cent && !e.zusatz?.some((z) => z.cent)}
+{#if e.anzahl === 0 && !e.jahresangaben?.summe_cent && !e.zusatz?.some((z) => z.cent) && !e.anlagen.gueter.length}
   <div class="karte block"><p>Für {jahr} gibt es noch keine Einnahmen oder Ausgaben. <button class="link" onclick={zuBuchungen}>Zu den Buchungen</button></p></div>
 {:else}
   {#if !e.koerperschaft}
@@ -181,6 +187,11 @@
   {#if !e.koerperschaft}
     {@render tabelle("3. Ermittlung des Gewinns", e.gewinn, true)}
   {/if}
+  {#if aveurZeilen.length}
+    {@render tabelle("Anlage AVEÜR (Anlageverzeichnis)", aveurZeilen, e.koerperschaft)}
+    <p class="klein leise block">Die Anlage AVEÜR gehört zur Anlage EÜR – in ELSTER fügst du sie dazu. Was „leer lassen“ heißt, bleibt frei.
+      Wie sich die Zahlen ergeben, steht unten im Anlagenverzeichnis.</p>
+  {/if}
   {#if e.zusatz}
     {@render tabelle("5. Zusätzliche Angaben: Entnahmen und Einlagen", e.zusatz, false)}
     <p class="klein leise block">Entnahme = Geld, das vom Geschäft zu dir privat ging; Einlage = Geld, das du privat ins Geschäft gesteckt hast
@@ -205,6 +216,8 @@
     <p class="klein leise">Quelle: {e.vordruck.quelle}.</p>
   </details>
 {/if}
+
+<Anlagen {bh} {jahr} {e} {aendern} {appVersion} />
 
 {#if ansicht}<BelegAnsicht {...ansicht} schliessen={() => (ansicht = null)} />{/if}
 
