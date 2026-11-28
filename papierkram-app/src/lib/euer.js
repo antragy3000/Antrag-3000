@@ -293,6 +293,30 @@ export function zehnTage(bh, jahr) {
   return treffer;
 }
 
+/** Summen und Gewinn rechnet ELSTER selbst – die zeigen Seite und PDF nur zum Vergleichen. */
+export const NUR_VERGLEICH = new Set(["summe_einnahmen", "summe_ausgaben", "gewinn_einnahmen", "gewinn_ausgaben", "uebertrag", "korrigiert", "vor_4_4a", "gewinn", "gewinn_gesellschaft"]);
+
+/**
+ * Was man in ELSTER einträgt (EÜR-Seite und EÜR-PDF): Zeilen mit zwei
+ * Spalten (abziehbar / nicht abziehbar, z. B. Bewirtung) werden zu zwei
+ * Einträgen mit je eigener Kennzahl.
+ * @returns {Zeile & {id, spalte: null|"abziehbar"|"nicht abziehbar", vergleich: boolean}}[]
+ */
+export function euerEintraege(zeilen) {
+  const r = [];
+  for (const z of zeilen) {
+    if (z.kz_nicht) {
+      // Teile mit `seite` (Geschenke, Pauschalen) gehören nur zu ihrer Spalte; ohne (Bewirtung) zu beiden.
+      const nur = (spalte) => z.teile.filter((t) => !t.seite || t.seite === spalte);
+      r.push({ ...z, id: z.kz_nicht, kz: z.kz_nicht, cent: z.nicht_cent, spalte: "nicht abziehbar", vergleich: false, teile: nur("nicht abziehbar") });
+      r.push({ ...z, id: z.kz, spalte: "abziehbar", vergleich: false, teile: nur("abziehbar") });
+    } else {
+      r.push({ ...z, id: z.kz ?? "z" + z.zeile, spalte: null, vergleich: NUR_VERGLEICH.has(z.schluessel) });
+    }
+  }
+  return r;
+}
+
 /** Kurzer Euro-Text für Hinweise (ohne geld.js, damit euer.js schlank bleibt). */
 const euro2 = (cent) => (cent / 100).toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 

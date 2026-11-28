@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { neueBuchhaltung } from "../src/lib/buchhaltung.js";
 import { buchen, korrigieren, stornieren, summen } from "../src/lib/journal.js";
 import { belegeEintragen, zuordnen } from "../src/lib/belege.js";
-import { uebersichtDok, buchungslisteDok, nachKategorie, kontoBewegungen, wirkung } from "../src/lib/berichte.js";
+import { uebersichtDok, buchungslisteDok, nachKategorie, kontoBewegungen, wirkung, euerDok, euerJahre } from "../src/lib/berichte.js";
+import { euer, euerEintraege, elsterBetrag } from "../src/lib/euer.js";
+import { jahresangabenSetzen } from "../src/lib/jahresangaben.js";
+import { normalisieren } from "../src/lib/buchhaltung.js";
 import { tabellen } from "../src/lib/archiv.js";
 
 let ok = 0;
@@ -115,6 +118,91 @@ await test("Leere Buchhaltung: Berichte entstehen trotzdem, ohne leere Tabellen"
   assert.equal(tabellenVon(li).length, 0);
   for (const t of [...tabellenVon(ue), ...tabellenVon(li)]) assert.ok(t.zeilen.length > 0);
   assert.ok(li.bloecke.some((b) => b.text?.includes("lässt sich nicht wieder einlesen")));
+});
+
+// ---------- EÜR je Jahr (P8d) ----------
+
+/** Selbständige Person mit Umsatzsteuer, Buchungen 2025 und 2026, Jahresangaben 2026. */
+async function euerBeispiel(angaben = { homeoffice_tage: 100, arbeitszimmer_monate: 4, km_privatauto: 1000, atelier_km: 10, atelier_tage: 100, atelier_tickets_cent: 4900, geschaeftskonto: true }) {
+  let bh = neueBuchhaltung({ name: "Atelier Beispiel" }, T, "0.1.0");
+  bh = normalisieren({ ...bh, ust: { ...bh.ust, art: "regel" } });
+  bh = await buchen(bh, E("einnahme", 119000, "2026-03-01", "Honorar", "honorar_ein", { ust_schluessel: "19" }), T);
+  bh = await buchen(bh, E("ausgabe", 11900, "2026-03-02", "Essen mit Kurator", "bewirtung", { ust_schluessel: "19" }), T);
+  bh = await buchen(bh, E("ausgabe", 5243, "2026-03-03", "Monatskarte", "fahrten", { ust_schluessel: "7" }), T);
+  bh = await buchen(bh, E("ausgabe", 107100, "2026-03-04", "Kamera", "technik", { ust_schluessel: "19" }), T); // über 800 € netto
+  bh = await buchen(bh, E("umbuchung", 50000, "2026-04-01", "an mich", null, { gegenkonto: "privat", ust_schluessel: null }), T);
+  bh = await buchen(bh, E("einnahme", 30000, "2025-05-01", "Gage", "honorar_ein", { ust_schluessel: "19" }), T);
+  if (angaben) bh = jahresangabenSetzen(bh, 2026, angaben, T, "0.1.0").bh;
+  return bh;
+}
+const tabellenVonDok = (d) => d.bloecke.filter((b) => b.art === "tabelle");
+const feldZeilen = (d) => tabellenVonDok(d).filter((t) => t.spalten[1]?.titel === "Kz").flatMap((t) => t.zeilen);
+
+await test("EÜR-PDF: jede Kennzahl und jeder Betrag wie auf der Seite (gleiche Rechnung)", async () => {
+  const bh = await euerBeispiel();
+  const d = euerDok(bh, 2026, { jetzt: "2027-02-01T10:00:00.000Z" });
+  const e = euer(bh, 2026);
+  const erwartet = euerEintraege([...e.einnahmen, ...e.ausgaben, ...e.gewinn, ...e.zusatz]);
+  const zeilen = feldZeilen(d);
+  assert.equal(zeilen.length, erwartet.length);
+  for (const z of erwartet) {
+    const p = zeilen.find((x) => x.zellen[1] === (z.kz ?? "") && x.zellen[0] === String(z.zeile) && x.zellen[2].startsWith(z.titel + (z.spalte ? ` – ${z.spalte}` : "")));
+    assert.ok(p, `Zeile ${z.zeile} Kz ${z.kz}`);
+    if (z.cent) assert.equal(p.zellen[3], `${elsterBetrag(z.cent)} €`, `Betrag Kz ${z.kz}`);
+  }
+  const text = JSON.stringify(d);
+  assert.ok(text.includes("selbst eintragen"), "Kz 162 Arbeitszimmer");
+  assert.ok(text.includes("ohne Minus eintragen"), "Zeile 73");
+  assert.ok(text.includes("Kamera"), "Gerät über 800 € in der Liste");
+  assert.ok(text.includes("Homeoffice-Tage"), "Jahresangaben stehen drin");
+  assert.ok(feldZeilen(d).some((z) => z.zellen[1] === "122" && z.zellen[3] === "500,00 €"), "Entnahme 500 €");
+  assert.equal(d.titel, "EÜR 2026");
+  assert.equal(d.quer, false);
+  // Spaltenbreiten wie die Übersicht (160 mm, A4 hoch); jede Zeile so viele Zellen wie Spalten
+  for (const t of tabellenVonDok(d)) assert.equal(t.spalten.reduce((s, x) => s + x.breite, 0), 160);
+  for (const t of tabellenVonDok(d)) for (const z of t.zeilen) assert.equal(z.zellen.length, t.spalten.length);
+});
+
+await test("EÜR-PDF: laufendes Jahr vorläufig, abgeschlossenes nicht", async () => {
+  const bh = await euerBeispiel();
+  const lauf = euerDok(bh, 2026, { jetzt: T });
+  assert.equal(lauf.titel, "EÜR 2026 (vorläufig)");
+  assert.ok(lauf.bloecke.some((b) => b.art === "zwischen" && b.text.startsWith("Vorläufig")));
+  const fertig = euerDok(bh, 2025, { jetzt: T });
+  assert.ok(!JSON.stringify(fertig).includes("Vorläufig"));
+});
+
+await test("EÜR-PDF: Jahr ohne eigenen Vordruck – Warnung im Titel, oben und bei der Quelle (nie still)", async () => {
+  const bh = await euerBeispiel();
+  assert.equal(euerDok(bh, 2026, { jetzt: "2027-02-01T10:00:00.000Z" }).titel, "EÜR 2026", "2026 ist geprüft");
+  const alt = euerDok(bh, 2025, { jetzt: T }); // 2025 hat keinen eigenen Block -> Zeilen aus 2026
+  assert.equal(alt.titel, "EÜR 2025 (Zeilen aus Vordruck 2026)");
+  assert.ok(alt.bloecke.some((b) => b.art === "zwischen" && b.text === "Achtung: Zeilen und Pauschalen aus dem Vordruck 2026"));
+  assert.ok(alt.bloecke.at(-1).text.includes("das ist der Vordruck 2026, nicht 2025"));
+  assert.equal(euerDok(bh, 2027, { jetzt: T }).titel, "EÜR 2027 (vorläufig) (Zeilen aus Vordruck 2026)");
+});
+
+await test("EÜR-Jahre: mit Buchungen oder Jahresangaben, leere Angaben zählen nicht", async () => {
+  let bh = await euerBeispiel();
+  assert.deepEqual(euerJahre(bh), [2025, 2026]);
+  bh = jahresangabenSetzen(bh, 2024, { homeoffice_tage: 5 }, T, "0.1.0").bh;
+  bh = jahresangabenSetzen(bh, 2023, { homeoffice_tage: 0 }, T, "0.1.0").bh; // nichts eingetragen
+  assert.deepEqual(euerJahre(bh), [2024, 2025, 2026]);
+  assert.deepEqual(euerJahre(neueBuchhaltung({ name: "leer" }, T, "0.1.0")), []);
+});
+
+await test("EÜR-PDF: offene Bankkonto-Frage, Verein und GbR mit eigenem Hinweis", async () => {
+  const offen = euerDok(await euerBeispiel({ homeoffice_tage: 10 }), 2026, { jetzt: T });
+  assert.ok(JSON.stringify(offen).includes("Frage zum Bankkonto"));
+  assert.ok(!feldZeilen(offen).some((z) => z.zellen[1] === "122"));
+  const verein = euerDok(await beispiel(), 2026, { jetzt: T });
+  assert.ok(JSON.stringify(verein).includes("ACHTUNG, Verein"));
+  assert.ok(!verein.bloecke.some((b) => b.text === "3. Ermittlung des Gewinns"));
+  let gbr = neueBuchhaltung({ name: "Duo", rechtsform: "gbr" }, T, "0.1.0");
+  gbr = await buchen(gbr, E("einnahme", 10000, "2026-02-01", "Gage", "honorar_ein"), T);
+  const g = JSON.stringify(euerDok(gbr, 2026, { jetzt: T }));
+  assert.ok(g.includes("Anlage SE"));
+  assert.ok(!g.includes("Angaben ohne Buchung"));
 });
 
 console.log(`\n${ok} Tests bestanden.`);

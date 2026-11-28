@@ -100,7 +100,7 @@ await test("Archiv erstellen: alle Dateien, Prüfsummen stimmen, Belege Byte fü
   const z = await archivErstellen(bh, { jetzt: T, appVersion: "0.1.0", ordner: "Papierkram-Archiv_X", schreiben: async (p, b) => { assert.ok(!dateien.has(p), "doppelt: " + p); dateien.set(p, b); }, belegLesen: lesen, pdf, fortschritt: (m) => meldungen.push(m) });
   const pfade = [...dateien.keys()].sort();
   assert.deepEqual(pfade, [
-    "Buchungen.pdf", "LIESMICH.txt", "Uebersicht.pdf", "belege/B0001_Rechnung-Holz-Maerz.pdf", "belege/B0002_foto",
+    "Buchungen.pdf", "EUER_2026.pdf", "LIESMICH.txt", "Uebersicht.pdf", "belege/B0001_Rechnung-Holz-Maerz.pdf", "belege/B0002_foto",
     "daten/belege.csv", "daten/buchungen.csv", "daten/gdpdu-01-08-2002.dtd", "daten/index.xml", "daten/kategorien.csv",
     "daten/konten.csv", "daten/papierkram.json", "daten/protokoll.csv", "daten/stammdaten.csv", "daten/ust_meldungen.csv", "daten/zuordnungen.csv",
     "pruefsummen.sha256",
@@ -128,6 +128,9 @@ await test("Archiv erstellen: alle Dateien, Prüfsummen stimmen, Belege Byte fü
   assert.ok(JSON.stringify(ue).includes("geprüft – keine Buchung wurde verändert"));
   assert.ok(JSON.stringify(ue).includes("Papierkram-Archiv_X"));
   assert.equal(JSON.parse(dec.decode(dateien.get("Buchungen.pdf")).slice(17)).quer, true);
+  // EÜR je Jahr mit Buchungen (P8d); das laufende Jahr ist vorläufig
+  assert.equal(JSON.parse(dec.decode(dateien.get("EUER_2026.pdf")).slice(17)).titel, "EÜR 2026 (vorläufig)");
+  assert.match(dec.decode(dateien.get("LIESMICH.txt")), /EUER_<Jahr>\.pdf/);
 });
 
 await test("Scheitert die PDF, wird keine einzige Datei geschrieben", async () => {

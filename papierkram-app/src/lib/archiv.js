@@ -13,6 +13,7 @@
 //     LIESMICH.txt          was das ist, wie man es prüft, Aufbewahrung
 //     Uebersicht.pdf        Zusammenfassung zum Lesen und Ausdrucken (P4c)
 //     Buchungen.pdf         alle Buchungen + Belegliste als Tabelle (P4c)
+//     EUER_<Jahr>.pdf       Einnahmen-Überschuss-Rechnung je Jahr (P8d)
 //     daten/*.csv           Tabellen (Excel, Prüfsoftware des Finanzamts)
 //     daten/index.xml       Beschreibung der Tabellen im Format, das die
 //                           Prüfsoftware der Finanzverwaltung liest
@@ -31,7 +32,7 @@ import { KATEGORIEN, kategorieTitel } from "./kategorien.js";
 import { kontoName, RECHTSFORMEN, UST_ARTEN, FELDNAMEN, KONTO_ARTEN } from "./buchhaltung.js";
 import { protokollFeldName } from "./jahresangaben.js";
 import { sha256Hex, zuordnungsKarte, ARTEN, belegNummern } from "./belege.js";
-import { uebersichtDok, buchungslisteDok } from "./berichte.js";
+import { uebersichtDok, buchungslisteDok, euerDok, euerJahre } from "./berichte.js";
 
 export const ARCHIV_FORMAT = "papierkram-archiv";
 export const ARCHIV_VERSION = 1;
@@ -388,6 +389,8 @@ export function liesmich(bh, { jetzt, appVersion, anzahlBelege, ordner }) {
     "WAS STEHT WO?",
     "  Uebersicht.pdf          Zusammenfassung: Zahlen je Jahr, Bewegungen je Konto",
     "  Buchungen.pdf           alle Buchungen und Belege als Tabelle (zum Ausdrucken)",
+    "  EUER_<Jahr>.pdf         Einnahmen-Überschuss-Rechnung je Jahr: Ausfüllhilfe",
+    "                          für die Anlage EÜR (das laufende Jahr ist vorläufig)",
     "  daten/buchungen.csv     alle Buchungen (mit Excel oder LibreOffice öffnen)",
     "  daten/belege.csv        Liste der Belege: welche Datei zu welcher Buchung",
     "  daten/zuordnungen.csv   wann ein Beleg einer Buchung zugeordnet wurde",
@@ -400,7 +403,7 @@ export function liesmich(bh, { jetzt, appVersion, anzahlBelege, ordner }) {
     "  pruefsummen.sha256      Prüfsumme jeder Datei",
     "",
     "AUSDRUCKEN",
-    "Die beiden PDF-Dateien kannst du ausdrucken und abheften. Wichtig: Papier",
+    "Die PDF-Dateien kannst du ausdrucken und abheften. Wichtig: Papier",
     "lässt sich nicht wieder einlesen. Um die Buchhaltung auf einem Computer",
     "wiederherzustellen, brauchst du diesen Ordner.",
     "",
@@ -450,12 +453,13 @@ export function pruefsummenText(eintraege) {
 export async function archivErstellen(bh, { jetzt, appVersion, ordner, schreiben, belegLesen, pdf, fortschritt = () => {} }) {
   // Die PDFs ZUERST erzeugen (pdf = Rust, Beschreibung -> Bytes): Scheitert
   // das, ist noch keine Datei geschrieben und kein halbes Archiv entstanden.
-  fortschritt("Übersicht und Buchungsliste (PDF) …");
+  fortschritt("Übersicht, Buchungsliste und EÜR (PDF) …");
   const kette = await kettePruefen(bh.journal ?? []);
   const pdfs = [
     ["Uebersicht.pdf", await pdf(uebersichtDok(bh, { jetzt, kette, archiv: ordner }))],
     ["Buchungen.pdf", await pdf(buchungslisteDok(bh, { jetzt }))],
   ];
+  for (const j of euerJahre(bh)) pdfs.push([`EUER_${j}.pdf`, await pdf(euerDok(bh, j, { jetzt }))]);
 
   const summen = [];
   const ablegen = async (pfad, inhalt) => {

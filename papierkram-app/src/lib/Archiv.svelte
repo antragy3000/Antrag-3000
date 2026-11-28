@@ -8,7 +8,7 @@
   // trügerische Sicherung.
   import * as tresor from "./tresor.js";
   import { archivName, archivErstellen, archivStatus } from "./archiv.js";
-  import { uebersichtDok, buchungslisteDok } from "./berichte.js";
+  import { uebersichtDok, buchungslisteDok, euerDok, euerJahre } from "./berichte.js";
   import { kettePruefen } from "./journal.js";
   import BelegAnsicht from "./BelegAnsicht.svelte";
   import { datumDE } from "./geld.js";
@@ -28,6 +28,9 @@
   let ansicht = $state(null); // geöffneter Bericht zum Ansehen/Drucken
 
   let status = $derived(archivStatus(bh));
+  // EÜR je Jahr (P8d): dieselben Jahre wie im Archiv; vorgewählt das neueste.
+  const euerJahreListe = $derived(euerJahre(bh));
+  let euerJahr = $state(untrack(() => euerJahre(bh).at(-1) ?? null));
   let bisher = $derived([...(bh.archive ?? [])].reverse());
   let anzahl = $derived({ buchungen: (bh.journal ?? []).length, belege: (bh.belege ?? []).length });
 
@@ -85,10 +88,12 @@
   function bericht(art) {
     const daten = bh;
     const jetzt = new Date().toISOString();
+    const j = euerJahr;
     ansicht = {
-      name: art === "uebersicht" ? "Übersicht.pdf" : "Buchungsliste.pdf",
+      name: art === "uebersicht" ? "Übersicht.pdf" : art === "euer" ? `EUER_${j}.pdf` : "Buchungsliste.pdf",
       laden: async () => tresor.pdfErzeugen(art === "uebersicht"
         ? uebersichtDok(daten, { jetzt, kette: await kettePruefen(daten.journal ?? []) })
+        : art === "euer" ? euerDok(daten, j, { jetzt })
         : buchungslisteDok(daten, { jetzt })),
     };
   }
@@ -137,6 +142,7 @@
         <dt>LIESMICH.txt</dt><dd>was das ist und wie man es prüft</dd>
         <dt>Uebersicht.pdf</dt><dd>Zahlen je Jahr, zum Lesen und Ausdrucken</dd>
         <dt>Buchungen.pdf</dt><dd>alle Buchungen und Belege als Liste</dd>
+        <dt>EUER_&lt;Jahr&gt;.pdf</dt><dd>Einnahmen-Überschuss-Rechnung je Jahr{euerJahreListe.length ? ` (${euerJahreListe.join(", ")})` : ""}</dd>
         <dt>📁 daten</dt><dd>Tabellen für Excel und für das Finanzamt</dd>
         <dt>📁 belege</dt><dd>alle Original-Belege</dd>
         <dt>pruefsummen.sha256</dt><dd>Prüfsumme jeder Datei</dd>
@@ -150,6 +156,13 @@
       <button class="knopf-2" onclick={() => bericht("uebersicht")}>Übersicht ansehen / drucken</button>
       <button class="knopf-2" onclick={() => bericht("liste")}>Buchungsliste ansehen / drucken</button>
     </div>
+    {#if euerJahreListe.length}
+      <div class="knoepfe-zeile">
+        <label class="euer-jahr">EÜR für
+          <select bind:value={euerJahr}>{#each euerJahreListe as j}<option value={j}>{j}</option>{/each}</select></label>
+        <button class="knopf-2" onclick={() => bericht("euer")}>EÜR {euerJahr} ansehen / drucken</button>
+      </div>
+    {/if}
     <p class="leise klein">Belege druckst du einzeln: unter „Buchungen“ den Beleg öffnen.</p>
 
     <h3>Bisherige Archive</h3>
@@ -192,6 +205,9 @@
   .umfang{font-size:var(--fs-sm);margin:0 0 12px}
   .breit{width:100%}
   .knoepfe-zeile{display:flex;gap:8px;flex-wrap:wrap}
+  .knoepfe-zeile + .knoepfe-zeile{margin-top:8px}
+  .euer-jahr{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--n-text-2)}
+  .euer-jahr select{width:auto}
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm);margin-bottom:12px;line-height:1.45}
   .pfad{font-family:ui-monospace,monospace;font-size:var(--fs-xs);word-break:break-all}
   .baum{background:var(--n-flaeche-2);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm)}

@@ -8,9 +8,12 @@
 // WARUM getrennt: Der Inhalt lässt sich so ohne PDF testen (stimmen die
 // Summen? fehlt eine Buchung?), und Rust bleibt klein.
 //
-// Ehrliche Begriffe: Es gibt (noch) keine Einnahmen-Überschuss-Rechnung und
-// keine Kontostände (kein Anfangsbestand) – deshalb heißt es hier
-// „Einnahmen und Ausgaben nach Kategorie“ und „Bewegungen je Konto“.
+//   EUER_<Jahr>.pdf – Einnahmen-Überschuss-Rechnung je Jahr als Ausfüllhilfe
+//                     für die Anlage EÜR (P8d; Rechnung in euer.js)
+//
+// Ehrliche Begriffe: Die Übersicht ist keine EÜR (die steht je Jahr in einer
+// eigenen Datei) und kennt keine Kontostände (kein Anfangsbestand) – deshalb
+// heißt es dort „Einnahmen und Ausgaben nach Kategorie“ und „Bewegungen je Konto“.
 // ============================================================
 
 import { RECHTSFORMEN, UST_ARTEN, kontoName } from "./buchhaltung.js";
@@ -18,6 +21,8 @@ import { RICHTUNGEN, jahre, summen, stornoKarte } from "./journal.js";
 import { kategorieTitel } from "./kategorien.js";
 import { zuordnungsKarte, groesse, ARTEN, belegNummern } from "./belege.js";
 import { euro, datumDE, heute } from "./geld.js";
+import { euer, euerEintraege, elsterBetrag } from "./euer.js";
+import { LEER as LEERE_ANGABEN, JAHRESANGABEN_NAMEN, jahresangabenFuer, jahresangabeLesbar } from "./jahresangaben.js";
 
 /** Betrag als Text, der nie zwischen Zahl und € umbricht (geschütztes Leerzeichen). */
 const betrag = (cent, vorzeichen = false) => euro(cent, vorzeichen).replace(" €", " €");
@@ -121,7 +126,7 @@ export function uebersichtDok(bh, { jetzt, kette = null, archiv = "" }) {
   }
 
   bloecke.push({ art: "abstand" });
-  bloecke.push({ art: "klein", text: "Diese Übersicht ist keine Steuererklärung und keine Einnahmen-Überschuss-Rechnung (EÜR)." });
+  bloecke.push({ art: "klein", text: "Diese Übersicht ist keine Steuererklärung. Die Einnahmen-Überschuss-Rechnung (EÜR) steht je Jahr in einer eigenen Datei (EUER_<Jahr>.pdf)." });
   bloecke.push({ art: "klein", text: HINWEIS_PAPIER });
   return { titel: "Übersicht", kopfzeile: kopfzeile(bh, "Übersicht", jetzt), quer: false, bloecke };
 }
@@ -191,4 +196,121 @@ export function buchungslisteDok(bh, { jetzt }) {
   bloecke.push({ art: "abstand" });
   bloecke.push({ art: "klein", text: HINWEIS_PAPIER });
   return { titel: "Buchungsliste", kopfzeile: kopfzeile(bh, "Buchungsliste", jetzt), quer: true, bloecke };
+}
+
+// ---------- EÜR je Jahr (P8d) ----------
+
+/** Hat ein Jahr Jahresangaben (irgendein Feld nicht leer)? */
+const mitAngaben = (bh, jahr) => {
+  const a = bh.jahresangaben?.[String(jahr)];
+  return Boolean(a) && Object.keys(LEERE_ANGABEN).some((k) => a[k] !== undefined && a[k] !== LEERE_ANGABEN[k]);
+};
+
+/** Jahre, für die es eine EÜR gibt: mit Buchungen (Zahlungsdatum) oder mit Jahresangaben. Aufsteigend. */
+export function euerJahre(bh) {
+  const js = new Set(jahre(bh.journal ?? []));
+  for (const j of Object.keys(bh.jahresangaben ?? {})) if (mitAngaben(bh, j)) js.add(Number(j));
+  return [...js].filter(Boolean).sort((a, b) => a - b);
+}
+
+/**
+ * EÜR eines Jahres als Ausfüllhilfe für die Anlage EÜR – derselbe Inhalt wie
+ * die Seite „EÜR“ (gleiche Rechnung euer.js, gleiche Einträge euerEintraege).
+ * Läuft das Jahr noch (laut `jetzt`), steht oben „vorläufig“.
+ */
+export function euerDok(bh, jahr, { jetzt }) {
+  const e = euer(bh, jahr);
+  const bloecke = [];
+  const K = (text) => bloecke.push({ art: "klein", text });
+  const T = (spalten, zeilen) => bloecke.push({ art: "tabelle", spalten, zeilen });
+  const Z = (zellen, extra = {}) => ({ zellen, ...extra });
+  const laufend = Number(heute(new Date(jetzt)).slice(0, 4)) <= e.jahr;
+  // Kein geprüfter Vordruck für dieses Jahr: Zeilen/Sätze aus einem anderen Jahr – so deutlich wie „vorläufig“.
+  const fremd = !e.vordruck.amtlich;
+  const titel = `EÜR ${e.jahr}${[laufend && "vorläufig", fremd && `Zeilen aus Vordruck ${e.vordruck.jahr}`].filter(Boolean).map((x) => ` (${x})`).join("")}`;
+
+  bloecke.push({ art: "ueberschrift", text: `Einnahmen-Überschuss-Rechnung ${e.jahr}` });
+  bloecke.push({ art: "text", text: `${bh.name || "Buchhaltung"} · ${RECHTSFORMEN[bh.rechtsform]?.titel ?? ""} · Umsatzsteuer: ${UST_ARTEN[bh.ust?.art]?.titel ?? ""}` });
+  if (laufend) bloecke.push({ art: "zwischen", text: `Vorläufig – das Jahr ${e.jahr} läuft noch (Stand ${standText(jetzt)})` });
+  if (fremd) {
+    bloecke.push({ art: "zwischen", text: `Achtung: Zeilen und Pauschalen aus dem Vordruck ${e.vordruck.jahr}` });
+    K(`Für ${e.jahr} ist in Papierkram noch kein geprüfter Vordruck hinterlegt. ${e.vordruck.hinweis} Auch die Pauschalen (z. B. je Kilometer oder Homeoffice-Tag) sind die von ${e.vordruck.jahr} – bitte mit der Anleitung ${e.jahr} vergleichen.`);
+  }
+  K("Ausfüllhilfe für die „Anlage EÜR“: Zeilen und Kennzahlen (Kz) wie auf dem Vordruck, Beträge so, wie ELSTER sie will. " +
+    "Es zählt das Datum, an dem das Geld geflossen ist. Maßgeblich ist, was du in ELSTER abgegeben hast – heb dessen Ausdruck mit auf. Papierkram ist keine Steuerberatung.");
+  if (e.koerperschaft) K("ACHTUNG, Verein: nur zur Übersicht. Ein gemeinnütziger Verein füllt die Anlage EÜR nur für seinen steuerpflichtigen wirtschaftlichen Geschäftsbetrieb aus – getrennt nach Bereichen. Diese Zahlen bitte nicht so in ELSTER übertragen.");
+
+  const blick = [
+    Z(["Einnahmen", betrag(e.summe_einnahmen_cent)]),
+    Z(["Ausgaben (abziehbar)", betrag(-e.summe_ausgaben_cent)]),
+    Z([e.koerperschaft ? "Überschuss" : e.gewinn_cent >= 0 ? "Gewinn" : "Verlust", betrag(e.gewinn_cent)], { fett: true }),
+    Z(["Buchungen in diesem Jahr", String(e.anzahl)]),
+  ];
+  T([{ titel: "Auf einen Blick", breite: 115 }, { titel: "", breite: 45, rechts: true }], blick);
+
+  // Felder wie auf dem Vordruck
+  const was = (z) => [
+    z.titel + (z.spalte ? ` – ${z.spalte}` : ""),
+    z.vergleich ? "rechnet ELSTER selbst aus – zum Vergleichen" : z.teile.length ? "aus: " + z.teile.map((t) => `${t.titel} (${betrag(t.cent)})`).join(" · ") : "",
+    z.schluessel === "bewirtung" && z.spalte === "abziehbar" ? "70 % abziehbar, 30 % nicht (Gesetz)." : "",
+    z.schluessel === "arbeitszimmer" && z.spalte === "nicht abziehbar" ? "Deine echten Kosten für das Arbeitszimmer (Anteil an Miete, Nebenkosten, Strom …) – die kennt Papierkram nicht." : "",
+    z.minus ? "Wird abgezogen – in ELSTER ohne Minus eintragen." : "",
+  ].filter(Boolean).join("\n");
+  const eintrag = (z) =>
+    z.schluessel === "arbeitszimmer" && z.spalte === "nicht abziehbar" && !z.cent ? "selbst eintragen"
+      : z.cent || z.vergleich ? `${elsterBetrag(z.cent)} €` : "leer lassen";
+  const SPALTEN = [{ titel: "Zeile", breite: 13, rechts: true }, { titel: "Kz", breite: 13 }, { titel: "Was", breite: 104 }, { titel: "Eintragen", breite: 30, rechts: true }];
+  const felder = (ueberschrift, zeilen) => {
+    bloecke.push({ art: "zwischen", text: ueberschrift });
+    T(SPALTEN, euerEintraege(zeilen).map((z) => Z([String(z.zeile), z.kz ?? "", was(z), eintrag(z)], { fett: z.vergleich })));
+  };
+  felder("1. Betriebseinnahmen", e.einnahmen);
+  felder("2. Betriebsausgaben", e.ausgaben);
+  if (!e.koerperschaft) felder("3. Ermittlung des Gewinns", e.gewinn);
+  if (e.zusatz) felder("5. Zusätzliche Angaben: Entnahmen und Einlagen", e.zusatz);
+  else if (e.jahresangaben) {
+    bloecke.push({ art: "zwischen", text: "5. Zusätzliche Angaben: Entnahmen und Einlagen" });
+    K("Noch offen: Papierkram rechnet die Zeilen 107 und 108 aus, sobald auf der Seite „EÜR“ die Frage zum Bankkonto beantwortet ist.");
+  }
+
+  // Angaben ohne Buchung
+  if (e.jahresangaben) {
+    const a = jahresangabenFuer(bh, e.jahr);
+    const zeilen = Object.keys(LEERE_ANGABEN)
+      .filter((k) => k === "geschaeftskonto" || a[k] !== LEERE_ANGABEN[k])
+      .map((k) => Z([JAHRESANGABEN_NAMEN[k] ?? k, jahresangabeLesbar(k, a[k])]));
+    bloecke.push({ art: "zwischen", text: "Angaben ohne Buchung" });
+    K("Auf der Seite „EÜR“ eingetragen; daraus stammen die Pauschalen oben. Nachweise (Kalender, Fahrtenliste, Reisebelege) bitte aufheben.");
+    T([{ titel: "Angabe", breite: 115 }, { titel: "Wert", breite: 45, rechts: true }], zeilen);
+  }
+
+  // Hinweise
+  const liste = (ueberschrift, text, buchungen) => {
+    bloecke.push({ art: "zwischen", text: ueberschrift });
+    K(text);
+    T([{ titel: "Nr", breite: 13, rechts: true }, { titel: "Datum", breite: 22 }, { titel: "Was", breite: 95 }, { titel: "Betrag", breite: 30, rechts: true }],
+      buchungen.map((x) => Z([String(x.lfdnr), datumDE(x.datum), x.text ?? "", betrag(x.cent)])));
+  };
+  if (e.anlage.buchungen.length) liste("Geräte über 800 € (ohne Umsatzsteuer)",
+    `Sie zählen oben noch NICHT in die Ausgaben (${betrag(e.anlage.cent)}). Solche Geräte gehören ins Anlagenverzeichnis (Anlage AVEÜR) und werden meist über mehrere Jahre abgesetzt; Computer, Zubehör und Software dürfen im Kaufjahr ganz abgesetzt werden. Bitte selbst eintragen oder die Steuerberatung fragen.`,
+    e.anlage.buchungen);
+  if (e.gwg_pruefen.length) liste("Bitte prüfen: Technik über 800 €",
+    "Liegt der Preis OHNE Umsatzsteuer (steht auf der Rechnung) über 800 €, gehört sie nicht in Zeile 37, sondern ins Anlagenverzeichnis.", e.gwg_pruefen);
+  if (e.zehn_tage.length) liste("Umsatzsteuer Anfang Januar",
+    `Zahlungen an das Finanzamt (oder Erstattungen) vom 1. bis 10. Januar gehören ins Vorjahr, wenn sie für das Vorjahr waren und in diesen 10 Tagen fällig waren. Papierkram verschiebt das nicht selbst.`,
+    e.zehn_tage.map((z) => ({ ...z, text: `${z.text ?? ""} – ${z.gehoert === "vorjahr" ? `steht in ${e.jahr}, gehört vielleicht zu ${e.jahr - 1}` : `steht in ${e.jahr + 1}, gehört vielleicht noch zu ${e.jahr}`}` })));
+  const pruefen = [
+    ...e.pruefen.map((p) => `${p.titel} (Zeile ${p.zeile}, ${betrag(p.cent)}): ${p.text}`),
+    ...(e.jahresangaben?.hinweise ?? []),
+  ];
+  if (pruefen.length) {
+    bloecke.push({ art: "zwischen", text: "Bitte prüfen" });
+    for (const p of pruefen) K("• " + p);
+  }
+
+  bloecke.push({ art: "abstand" });
+  K("Nicht eingetragen: steuerfreie Stipendien (Zeile 80), Ausgaben-Pauschale für Schreibende oder Nebentätigkeit (Zeile 24), Verpflegung im Ausland." +
+    (e.gesellschaft ? " Bei einer GbR gibt jede:r Beteiligte Homeoffice, Fahrten mit dem privaten Auto, den Weg zum Atelier sowie Entnahmen und Einlagen selbst an (Anlage SE bzw. Feststellungserklärung)." : ""));
+  K(`Quelle der Zeilen und Kennzahlen: ${e.vordruck.quelle}${fremd ? ` – das ist der Vordruck ${e.vordruck.jahr}, nicht ${e.jahr}` : ""}.`);
+  return { titel, kopfzeile: kopfzeile(bh, titel, jetzt), quer: false, bloecke };
 }

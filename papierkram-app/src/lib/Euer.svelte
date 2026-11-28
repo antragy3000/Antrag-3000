@@ -4,37 +4,21 @@
   // Papierkram sendet nichts. Gespeichert werden hier nur die
   // Jahresangaben (P8c, JahresangabenFormular.svelte), mit Protokoll.
   // Die Rechnung steht in euer.js (getestet mit Handrechnung).
-  import { euer, elsterBetrag } from "./euer.js";
+  import { euer, elsterBetrag, euerEintraege as eintraege } from "./euer.js";
+  import { euerDok, euerJahre } from "./berichte.js";
+  import * as tresor from "./tresor.js";
   import JahresangabenFormular from "./JahresangabenFormular.svelte";
+  import BelegAnsicht from "./BelegAnsicht.svelte";
   import { untrack } from "svelte";
   import { euro, datumDE, heute } from "./geld.js";
-  import { jahre as buchungsJahre } from "./journal.js";
 
   let { bh, zuBuchungen, aendern, appVersion } = $props();
 
   const tag = heute();
-  const jahre = $derived([...new Set([Number(tag.slice(0, 4)), ...buchungsJahre(bh.journal ?? [])])].sort((a, b) => b - a));
+  // Dieselben Jahre wie im Archiv (Buchungen oder Jahresangaben) plus das laufende.
+  const jahre = $derived([...new Set([Number(tag.slice(0, 4)), ...euerJahre(bh)])].sort((a, b) => b - a));
   let jahr = $state(Number(tag.slice(0, 4)));
   const e = $derived(euer(bh, jahr));
-
-  // Summen und Gewinn rechnet ELSTER selbst – die zeigen wir nur zum Vergleichen.
-  const NUR_VERGLEICH = new Set(["summe_einnahmen", "summe_ausgaben", "gewinn_einnahmen", "gewinn_ausgaben", "uebertrag", "korrigiert", "vor_4_4a", "gewinn", "gewinn_gesellschaft"]);
-
-  /** Tabellenzeilen: Zeilen mit zwei Spalten (Bewirtung) werden zu zwei Einträgen. */
-  function eintraege(zeilen) {
-    const r = [];
-    for (const z of zeilen) {
-      if (z.kz_nicht) {
-        // Teile mit `seite` (Geschenke) gehören nur zu ihrer Zeile; ohne (Bewirtung) zu beiden.
-        const nur = (spalte) => z.teile.filter((t) => !t.seite || t.seite === spalte);
-        r.push({ ...z, id: z.kz_nicht, kz: z.kz_nicht, cent: z.nicht_cent, spalte: "nicht abziehbar", teile: nur("nicht abziehbar") });
-        r.push({ ...z, id: z.kz, spalte: "abziehbar", teile: nur("abziehbar") });
-      } else {
-        r.push({ ...z, id: z.kz ?? "z" + z.zeile, spalte: null, vergleich: NUR_VERGLEICH.has(z.schluessel) });
-      }
-    }
-    return r;
-  }
 
   let kopiert = $state("");
   let kopierFehler = $state(false);
@@ -54,6 +38,12 @@
   function angabenOffen(j) {
     return (offenBeimAnzeigen[j] ??= !untrack(() => bh.jahresangaben?.[String(j)]));
   }
+  // EÜR des gewählten Jahres als PDF (wie im Archiv) – Vorschau mit Drucker-Knopf.
+  let ansicht = $state(null);
+  function drucken() {
+    const daten = bh, j = jahr, jetzt = new Date().toISOString();
+    ansicht = { name: `EUER_${j}.pdf`, laden: () => tresor.pdfErzeugen(euerDok(daten, j, { jetzt })) };
+  }
   const anzahlText = (n) => `${n} ${n === 1 ? "Buchung" : "Buchungen"}`;
 </script>
 
@@ -62,6 +52,7 @@
     <h1>EÜR <span class="leise klein-titel">Einnahmen-Überschuss-Rechnung</span></h1>
     <label class="jahr">Jahr
       <select bind:value={jahr}>{#each jahre as j}<option value={j}>{j}</option>{/each}</select></label>
+    <button class="knopf-2 klein-knopf" onclick={drucken}>EÜR {jahr} ansehen / drucken</button>
   </div>
   <p class="unter leise">Was du {jahr} eingenommen und ausgegeben hast – sortiert nach den Zeilen der „Anlage EÜR“ zum Abtippen in „Mein ELSTER“.</p>
 </div>
@@ -215,6 +206,8 @@
   </details>
 {/if}
 
+{#if ansicht}<BelegAnsicht {...ansicht} schliessen={() => (ansicht = null)} />{/if}
+
 <style>
   h1{font-size:var(--fs-xl);margin:6px 0 4px}
   h3{margin:0 0 8px;font-size:var(--fs-lg)}
@@ -224,6 +217,7 @@
   .zeile{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
   .jahr{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--n-text-2)}
   .jahr select{width:auto}
+  .kopf .zeile .jahr{margin-left:auto}
   .karte{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);padding:14px 16px}
   .block{margin-bottom:14px;max-width:820px}
   .warnung{background:var(--sig-warnung-bg);border:1px solid var(--sig-warnung-rand);color:var(--sig-warnung-text);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm);line-height:1.45}
