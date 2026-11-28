@@ -1,0 +1,234 @@
+// Bestand von Dispo 3000 (Etappe D1a): Zeiträume, Personen, Spielstätten mit
+// Räumen, Produktionen mit Besetzung. Reine Logik ohne Fenster und Tresor,
+// darum mit `npm test` prüfbar.
+//
+// Grundregeln:
+// - Jeder Eintrag hat eine feste, zufällige Kennung (id). Andere Einträge
+//   verweisen nur über diese Kennung, nie über eine Kopie. WARUM: Ändert sich
+//   z. B. die Besetzung, ziehen später alle Termine automatisch mit.
+// - Nichts wird still gelöscht, auf das noch etwas verweist. Dann gibt es nur
+//   "Archivieren" (ausblenden, jederzeit zurückholbar).
+// - Alle Funktionen geben NEUE Daten zurück und ändern die alten nicht. So
+//   wird erst gespeichert und dann angezeigt (siehe aendern() in App.svelte).
+// - Datenstufen (Konzept „Datenebenen“): Rufname ist Stufe 3 (später im
+//   Web-Link sichtbar), Kontakt Stufe 2 (später nur team-verschlüsselt).
+//   Darum steht der Kontakt in einem eigenen Unterobjekt.
+
+/** Neue zufällige Kennung (16 Zeichen, a–z0–9). */
+export function neueId() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(b, (x) => "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]).join("");
+}
+
+export const ZEITRAUM_ARTEN = [
+  { wert: "saison", text: "Saison / Spielzeit" },
+  { wert: "projekt", text: "Projekt" },
+];
+
+export const ABTEILUNGEN = [
+  "Ensemble",
+  "Musik",
+  "Regie & Dramaturgie",
+  "Ausstattung & Kostüm",
+  "Technik",
+  "Produktion & Leitung",
+  "Kasse & Einlass",
+];
+
+// ---- kleine Helfer ------------------------------------------------------
+
+/** Text bereinigen: Leerraum zusammenfassen, Länge begrenzen. */
+export const text = (v, max = 120) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+/** Mehrzeiliger Text (Adresse): Zeilen behalten, sonst wie text(). */
+const mehrzeilig = (v, max = 400) =>
+  String(v ?? "")
+    .split(/\r?\n/)
+    .map((z) => z.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n")
+    .slice(0, max);
+
+/** Kalendertag als "JJJJ-MM-TT" – und den Tag muss es wirklich geben. */
+export function datumGueltig(s) {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + "T00:00:00Z");
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+/** Ganze Zahl aus einem Feld: "" -> null, ungültig -> NaN. */
+function ganzzahl(v, min, max) {
+  if (v === "" || v === null || v === undefined) return null;
+  const n = Number(String(v).trim());
+  return Number.isInteger(n) && n >= min && n <= max ? n : NaN;
+}
+
+// ---- Prüfen: Formular-Felder -> {fehler, wert} -----------------------------
+// fehler ist ein Objekt {feld: "Satz für Menschen"}; leer = alles gut.
+
+export function zeitraumPruefen(f) {
+  const fehler = {};
+  const wert = {
+    id: f.id,
+    name: text(f.name),
+    art: ZEITRAUM_ARTEN.some((a) => a.wert === f.art) ? f.art : "saison",
+    von: f.von ?? "",
+    bis: f.bis ?? "",
+    archiviert: !!f.archiviert,
+  };
+  if (!wert.name) fehler.name = "Bitte gib dem Zeitraum einen Namen, z. B. „Spielzeit 2026/27“.";
+  if (!datumGueltig(wert.von)) fehler.von = "Bitte ein Anfangsdatum wählen.";
+  if (!datumGueltig(wert.bis)) fehler.bis = "Bitte ein Enddatum wählen.";
+  if (!fehler.von && !fehler.bis && wert.bis < wert.von) fehler.bis = "Das Ende liegt vor dem Anfang.";
+  return { fehler, wert };
+}
+
+export function personPruefen(f) {
+  const fehler = {};
+  const wert = {
+    id: f.id,
+    rufname: text(f.rufname, 40),
+    name: text(f.name),
+    abteilungen: ABTEILUNGEN.filter((a) => (f.abteilungen ?? []).includes(a)),
+    kontakt: { email: text(f.kontakt?.email), telefon: text(f.kontakt?.telefon, 40) },
+    archiviert: !!f.archiviert,
+  };
+  if (!wert.rufname) fehler.rufname = "Bitte einen Rufnamen eingeben – so erscheint die Person im Plan.";
+  if (wert.kontakt.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(wert.kontakt.email))
+    fehler.email = "Diese E-Mail-Adresse sieht nicht vollständig aus.";
+  return { fehler, wert };
+}
+
+export function spielstaettePruefen(f) {
+  const fehler = {};
+  const raeume = (f.raeume ?? []).map((r) => ({
+    id: r.id,
+    name: text(r.name),
+    kapazitaet: ganzzahl(r.kapazitaet, 0, 100000),
+    archiviert: !!r.archiviert,
+  }));
+  const wert = { id: f.id, name: text(f.name), adresse: mehrzeilig(f.adresse), raeume, archiviert: !!f.archiviert };
+  if (!wert.name) fehler.name = "Bitte gib der Spielstätte einen Namen.";
+  raeume.forEach((r, i) => {
+    if (!r.name) fehler[`raum-${i}`] = `Raum ${i + 1}: Bitte einen Namen eingeben (oder den Raum entfernen).`;
+    else if (Number.isNaN(r.kapazitaet)) fehler[`raum-${i}`] = `Raum „${r.name}“: Die Plätze bitte als ganze Zahl angeben.`;
+  });
+  const namen = raeume.map((r) => r.name.toLowerCase()).filter(Boolean);
+  if (new Set(namen).size !== namen.length) fehler.raeume = "Zwei Räume heißen gleich – bitte unterscheidbar benennen.";
+  return { fehler, wert };
+}
+
+export function produktionPruefen(f, personen = []) {
+  const fehler = {};
+  const besetzung = (f.besetzung ?? []).map((b) => ({
+    id: b.id,
+    rolle: text(b.rolle),
+    person_id: personen.some((p) => p.id === b.person_id) ? b.person_id : null,
+  }));
+  const wert = {
+    id: f.id,
+    titel: text(f.titel),
+    dauer_min: ganzzahl(f.dauer_min, 1, 24 * 60),
+    pause_min: ganzzahl(f.pause_min, 0, 240),
+    besetzung,
+    archiviert: !!f.archiviert,
+  };
+  if (!wert.titel) fehler.titel = "Bitte einen Titel eingeben.";
+  if (Number.isNaN(wert.dauer_min)) fehler.dauer_min = "Die Dauer bitte in ganzen Minuten angeben (1 bis 1440).";
+  if (Number.isNaN(wert.pause_min)) fehler.pause_min = "Die Pause bitte in ganzen Minuten angeben (0 bis 240).";
+  besetzung.forEach((b, i) => {
+    if (!b.rolle && !b.person_id) fehler[`besetzung-${i}`] = `Zeile ${i + 1} ist leer – ausfüllen oder entfernen.`;
+  });
+  return { fehler, wert };
+}
+
+// ---- Ändern: geben neue Daten zurück ---------------------------------------
+
+/** Die Listen, die es gibt (Räume hängen an ihrer Spielstätte). */
+export const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen"];
+
+function listePruefen(liste) {
+  if (!LISTEN.includes(liste)) throw new Error(`Unbekannte Liste: ${liste}`);
+}
+
+/** Neuen Eintrag hinzufügen oder vorhandenen (gleiche id) ersetzen. */
+export function eintragSetzen(daten, liste, eintrag) {
+  listePruefen(liste);
+  if (!eintrag?.id) throw new Error("Eintrag ohne Kennung.");
+  const alt = daten[liste] ?? [];
+  if (liste === "spielstaetten") entfernteRaeumePruefen(daten, alt.find((s) => s.id === eintrag.id), eintrag);
+  const neu = alt.some((e) => e.id === eintrag.id) ? alt.map((e) => (e.id === eintrag.id ? eintrag : e)) : [...alt, eintrag];
+  return { ...daten, [liste]: neu };
+}
+
+/** Aus- oder wieder einblenden. */
+export function archivieren(daten, liste, id, archiviert = true) {
+  listePruefen(liste);
+  if (!(daten[liste] ?? []).some((e) => e.id === id)) throw new Error("Diesen Eintrag gibt es nicht (mehr).");
+  return { ...daten, [liste]: daten[liste].map((e) => (e.id === id ? { ...e, archiviert } : e)) };
+}
+
+/**
+ * Wo wird dieser Eintrag noch gebraucht? -> Liste lesbarer Stellen.
+ * Leer = darf gelöscht werden. (Termine kommen in D1c dazu.)
+ */
+export function verweise(daten, liste, id) {
+  listePruefen(liste);
+  const stellen = [];
+  if (liste === "personen") {
+    for (const p of daten.produktionen ?? []) {
+      const rollen = p.besetzung.filter((b) => b.person_id === id).map((b) => b.rolle || "ohne Rolle");
+      if (rollen.length) stellen.push(`Besetzung „${p.titel}“ (${rollen.join(", ")})`);
+    }
+  }
+  if (liste === "spielstaetten") {
+    const s = (daten.spielstaetten ?? []).find((x) => x.id === id);
+    for (const r of s?.raeume ?? []) stellen.push(...raumVerweise(daten, r.id));
+  }
+  return stellen;
+}
+
+/** Verweise auf einen einzelnen Raum (ab D1c: Termine). */
+export function raumVerweise(_daten, _raumId) {
+  return [];
+}
+
+/** Löschen – nur, wenn nichts mehr darauf verweist. Sonst Fehler mit Begründung. */
+export function loeschen(daten, liste, id) {
+  const stellen = verweise(daten, liste, id);
+  if (stellen.length) {
+    throw new Error(`Wird noch gebraucht: ${stellen.join("; ")}. Du kannst den Eintrag stattdessen archivieren.`);
+  }
+  return { ...daten, [liste]: (daten[liste] ?? []).filter((e) => e.id !== id) };
+}
+
+/** Beim Bearbeiten einer Spielstätte dürfen gebrauchte Räume nicht verschwinden. */
+function entfernteRaeumePruefen(daten, alt, neu) {
+  if (!alt) return;
+  for (const r of alt.raeume) {
+    if (neu.raeume.some((n) => n.id === r.id)) continue;
+    const stellen = raumVerweise(daten, r.id);
+    if (stellen.length) throw new Error(`Raum „${r.name}“ wird noch gebraucht: ${stellen.join("; ")}. Bitte archivieren statt entfernen.`);
+  }
+}
+
+// ---- Anzeigen ---------------------------------------------------------------
+
+/** Nach Name sortiert, archivierte nur auf Wunsch. */
+export function sichtbar(eintraege, mitArchiv, feld = "name") {
+  return (eintraege ?? [])
+    .filter((e) => mitArchiv || !e.archiviert)
+    .slice()
+    .sort((a, b) => String(a[feld]).localeCompare(String(b[feld]), "de"));
+}
+
+/** "28.11.2026" aus "2026-11-28". */
+export const datumDeutsch = (s) => (datumGueltig(s) ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : "");
+
+/** Nur Ziffern -> "1 h 45 min". */
+export function dauerText(min) {
+  if (!Number.isInteger(min)) return "";
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  return [h ? `${h} h` : "", m ? `${m} min` : ""].filter(Boolean).join(" ") || "0 min";
+}

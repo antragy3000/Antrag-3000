@@ -31,6 +31,10 @@ test("Neue Organisation hat Format, Version und Zeitpunkt", () => {
     name: "Freie Bühne",
     angelegt_am: "2026-11-28T10:00:00.000Z",
     app_version: "0.1.0",
+    zeitraeume: [],
+    personen: [],
+    spielstaetten: [],
+    produktionen: [],
   });
 });
 

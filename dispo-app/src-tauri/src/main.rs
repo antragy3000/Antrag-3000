@@ -16,8 +16,8 @@
 // Unter Windows im fertigen Programm kein schwarzes Konsolenfenster zeigen.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-// Nicht alle Tresor-Funktionen werden schon gebraucht (z. B. "merken",
-// Passwort aendern) – das ist gewollt, darum keine Warnungen dafuer.
+// Nicht alle Tresor-Funktionen werden schon gebraucht (z. B. Passwort
+// aendern) – das ist gewollt, darum keine Warnungen dafuer.
 #[allow(dead_code)]
 #[path = "../../../src-tauri/src/tresor.rs"]
 mod tresor;
@@ -32,8 +32,20 @@ fn main() {
             tresor::tresor_speichern,
             tresor::tresor_sperren,
             tresor::tresor_liste,
+            // Mehrere Organisationen: "dasselbe Passwort" kontrollieren,
+            // eine entfernen (beiseitelegen, nicht loeschen).
+            tresor::tresor_passwort_pruefen,
+            tresor::tresor_entfernen,
             // Passwort vergessen: Tresor-Dateien beiseitelegen, nie loeschen.
             tresor::tresor_neu_aufsetzen,
+            tresor::tresor_gesperrte_neu_aufsetzen,
+            // "Auf diesem Computer merken": Schluessel an das Windows-Konto
+            // gebunden ablegen (DPAPI), dann oeffnet es ohne Passwort.
+            tresor::merken_moeglich,
+            tresor::merken_liste,
+            tresor::merken_anlegen,
+            tresor::merken_entsperren,
+            tresor::merken_vergessen,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");

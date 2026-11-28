@@ -33,6 +33,18 @@ export function merken(speicher, organisationen) {
   }
 }
 
+/** Namen EINER Organisation vergessen (entfernt oder einzeln neu aufgesetzt). */
+export function vergessenFuer(speicher, id) {
+  const namen = lesen(speicher);
+  if (!(id in namen)) return;
+  delete namen[id];
+  try {
+    speicher?.setItem(SCHLUESSEL, JSON.stringify(namen));
+  } catch {
+    // siehe merken()
+  }
+}
+
 /** Namensschild ganz entfernen (nach "Neu aufsetzen"). */
 export function vergessen(speicher) {
   try {

@@ -1,0 +1,95 @@
+<script>
+  // Gemeinsames Bearbeiten-Fenster für den Bestand.
+  //
+  // - Tastatur und Vorleseprogramm: use:alsDialog (CLAUDE.md, Regel 1).
+  // - "Speichern" ruft speichern() auf. Wirft es einen Fehler, bleibt das
+  //   Fenster offen und zeigt den Satz an (z. B. "Speichern fehlgeschlagen").
+  // - Für vorhandene Einträge: Archivieren/Zurückholen und Löschen. Löschen
+  //   fragt nach und ist nur möglich, wenn nichts mehr darauf verweist
+  //   (gebrauchtIn ist leer) – sonst steht dort, wo es gebraucht wird.
+  import { alsDialog } from "../../../src/lib/dialog.js";
+
+  let {
+    titel,
+    speichern,
+    schliessen,
+    children,
+    knopf = "Speichern",
+    archiviert = undefined, // undefined = neuer Eintrag (keine Zusatz-Knöpfe)
+    archivieren = null,
+    loeschen = null,
+    gebrauchtIn = [],
+    // Texte fürs Löschen; die Organisation sagt hier z. B. "Entfernen".
+    loeschText = "Löschen …",
+    loeschFrage = "Endgültig löschen? Das lässt sich nicht rückgängig machen.",
+    loeschJa = "Ja, löschen",
+  } = $props();
+
+  let arbeitet = $state(false);
+  let fehler = $state("");
+  let loeschFragen = $state(false);
+
+  async function ausfuehren(fn) {
+    fehler = "";
+    arbeitet = true;
+    try {
+      await fn();
+    } catch (e) {
+      fehler = e?.message ?? String(e);
+    } finally {
+      arbeitet = false;
+    }
+  }
+
+  function absenden(e) {
+    e.preventDefault();
+    ausfuehren(speichern);
+  }
+</script>
+
+<div class="schleier">
+  <form class="fenster" use:alsDialog={{ schliessen: arbeitet ? null : schliessen }} onsubmit={absenden} novalidate>
+    <h2>{titel}</h2>
+    {@render children()}
+
+    {#if archiviert !== undefined}
+      <div class="verwalten">
+        {#if archiviert}<p class="hinweis klein">Dieser Eintrag ist archiviert und wird in Listen ausgeblendet.</p>{/if}
+        {#if gebrauchtIn.length}
+          <p class="leise klein">Wird gebraucht in: {gebrauchtIn.join("; ")}. Darum lässt er sich nur archivieren, nicht löschen.</p>
+        {/if}
+        <div class="zeile">
+          {#if archivieren}
+            <button type="button" class="knopf-2" disabled={arbeitet} onclick={() => ausfuehren(archivieren)}>
+              {archiviert ? "Zurückholen" : "Archivieren"}
+            </button>
+          {/if}
+          {#if loeschen && !gebrauchtIn.length}
+            {#if !loeschFragen}
+              <button type="button" class="knopf-2" disabled={arbeitet} onclick={() => (loeschFragen = true)}>{loeschText}</button>
+            {:else}
+              <span class="frage" role="alert">{loeschFrage}</span>
+              <button type="button" class="knopf gefahr" disabled={arbeitet} onclick={() => ausfuehren(loeschen)}>{loeschJa}</button>
+              <button type="button" class="knopf-2" disabled={arbeitet} onclick={() => (loeschFragen = false)}>Nein</button>
+            {/if}
+          {/if}
+        </div>
+      </div>
+    {/if}
+
+    {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
+    <div class="knoepfe">
+      <button type="button" class="knopf-2" onclick={schliessen} disabled={arbeitet}>Abbrechen</button>
+      <button class="knopf" disabled={arbeitet}>{arbeitet ? "Bitte warten …" : knopf}</button>
+    </div>
+  </form>
+</div>
+
+<style>
+  .verwalten{border-top:1px solid var(--n-rand);margin-top:14px;padding-top:12px;margin-bottom:12px}
+  .zeile{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+  .klein{font-size:var(--fs-sm)}
+  p{margin:0 0 10px}
+  .frage{font-size:var(--fs-sm);color:var(--sig-gefahr-text);font-weight:600}
+  .gefahr{background:var(--sig-gefahr-text);border-color:var(--sig-gefahr-text)}
+</style>

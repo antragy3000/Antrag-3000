@@ -10,10 +10,17 @@
   //
   // In D0 gibt es noch keine Sicherung zum Einlesen – nach dem Neu-Aufsetzen
   // fängt man leer an. Das sagt der Text ehrlich.
+  //
+  // Zwei Fälle:
+  //  - ohne `ziel` (vom Sperrbildschirm): ALLE Organisationen auf diesem
+  //    Computer werden beiseitegelegt – auch die mit eigenem Passwort, denn
+  //    welche zu welchem Passwort gehört, weiß die App ohne Passwort nicht.
+  //  - mit `ziel` (eine gesperrte Organisation, die anderen sind offen): nur
+  //    diese eine.
   import * as tresor from "./tresor.js";
   import { alsDialog } from "../../../src/lib/dialog.js";
 
-  let { fertig, abbrechen } = $props();
+  let { fertig, abbrechen, ziel = null, anzahl = 1 } = $props();
 
   const WORT = "neu aufsetzen";
   let verstanden = $state(false);
@@ -22,11 +29,6 @@
   let fehler = $state("");
   let bereit = $derived(verstanden && eingabe.trim().toLowerCase() === WORT && !arbeitet);
 
-  const heute = () => {
-    const d = new Date();
-    const zwei = (n) => String(n).padStart(2, "0");
-    return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
-  };
 
   async function los(e) {
     e.preventDefault();
@@ -34,7 +36,8 @@
     fehler = "";
     arbeitet = true;
     try {
-      await tresor.neuAufsetzen(heute());
+      if (ziel) await tresor.gesperrteNeuAufsetzen(ziel.id, tresor.heute());
+      else await tresor.neuAufsetzen(tresor.heute());
       fertig();
     } catch (e) {
       fehler = e?.message ?? String(e);
@@ -46,16 +49,24 @@
 
 <div class="schleier">
   <form class="fenster" use:alsDialog={{ schliessen: arbeitet ? null : abbrechen }} onsubmit={los}>
-    <h2>Passwort vergessen?</h2>
-    <p>Ohne Passwort kann niemand deine Planung öffnen – auch Dispo 3000 nicht. Das ist Absicht: So bleiben Honorare, Kontakte und Verträge geschützt.</p>
+    <h2>{ziel ? `Passwort von „${ziel.name}“ vergessen?` : "Passwort vergessen?"}</h2>
+    <p>Ohne Passwort kann niemand {ziel ? "diese Organisation" : "deine Planung"} öffnen – auch Dispo 3000 nicht. Das ist Absicht: So bleiben Honorare, Kontakte und Verträge geschützt.</p>
 
     <div class="warnung">
-      <b>Neu aufsetzen heißt: Du fängst leer an.</b>
-      Eine Sicherung zum Einlesen gibt es in dieser Version noch nicht. Alles, was du bisher in Dispo 3000 eingetragen hast, ist danach nicht mehr in der App.
+      {#if ziel}
+        <b>Neu aufsetzen heißt: „{ziel.name}“ fängt leer an.</b>
+        Nur diese Organisation ist betroffen, deine anderen bleiben, wie sie sind.
+      {:else if anzahl > 1}
+        <b>Neu aufsetzen heißt: Du fängst leer an – mit allen {anzahl} Organisationen auf diesem Computer.</b>
+        Auch die mit einem eigenen Passwort sind betroffen. Weißt du dein Passwort für eine davon noch, öffne sie lieber damit und setze die andere dort einzeln neu auf.
+      {:else}
+        <b>Neu aufsetzen heißt: Du fängst leer an.</b>
+      {/if}
+      Eine Sicherung zum Einlesen gibt es in dieser Version noch nicht. Was dort eingetragen war, ist danach nicht mehr in der App.
     </div>
     <p class="leise klein">Gelöscht wird nichts: Die verschlüsselten Dateien werden nur beiseitegelegt. Fällt dir das Passwort doch wieder ein, lassen sie sich von Hand zurückholen.</p>
 
-    <label class="haken"><input type="checkbox" bind:checked={verstanden} /> Ich habe verstanden: Meine bisherigen Einträge sind danach nicht mehr in Dispo 3000.</label>
+    <label class="haken"><input type="checkbox" bind:checked={verstanden} /> Ich habe verstanden: {ziel ? `Die Einträge von „${ziel.name}“ sind` : "Meine bisherigen Einträge sind"} danach nicht mehr in Dispo 3000.</label>
     <div class="feld"><label for="na-wort">Zur Sicherheit tippe: <b>{WORT}</b></label><input id="na-wort" bind:value={eingabe} autocomplete="off" /></div>
 
     {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}

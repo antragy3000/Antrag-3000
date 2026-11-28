@@ -9,7 +9,10 @@
 // statt an fehlenden Feldern zu scheitern.
 
 export const FORMAT = "dispo-organisation";
-export const FORMAT_VERSION = 1;
+// Version 1 = D0 (nur Name). Version 2 = D1a (Bestand: Zeiträume, Personen,
+// Spielstätten, Produktionen). Ältere Daten werden beim Öffnen ergänzt.
+export const FORMAT_VERSION = 2;
+const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen"];
 export const NAME_MAX = 80;
 
 /** Name bereinigen: Leerraum zusammenfassen, Laenge begrenzen. */
@@ -30,6 +33,10 @@ export function neueOrganisation(name, jetzt, appVersion) {
     name: nameBereinigen(name),
     angelegt_am: jetzt,
     app_version: appVersion,
+    zeitraeume: [],
+    personen: [],
+    spielstaetten: [],
+    produktionen: [],
   };
 }
 
@@ -44,5 +51,13 @@ export function normalisieren(daten) {
   if (!Number.isInteger(daten.version) || daten.version > FORMAT_VERSION) {
     throw new Error("Diese Daten stammen aus einer neueren Dispo-Version. Bitte Dispo 3000 aktualisieren.");
   }
-  return { ...daten, name: nameBereinigen(daten.name) || "Ohne Namen" };
+  const neu = { ...daten, version: FORMAT_VERSION, name: nameBereinigen(daten.name) || "Ohne Namen" };
+  // Ab Version 2: Listen des Bestands (fehlen in D0-Daten).
+  for (const l of LISTEN) if (!Array.isArray(neu[l])) neu[l] = [];
+  neu.spielstaetten = neu.spielstaetten.map((s) => (Array.isArray(s.raeume) ? s : { ...s, raeume: [] }));
+  neu.produktionen = neu.produktionen.map((p) => (Array.isArray(p.besetzung) ? p : { ...p, besetzung: [] }));
+  neu.personen = neu.personen.map((p) =>
+    p.kontakt && typeof p.kontakt === "object" ? p : { ...p, kontakt: { email: "", telefon: "" } },
+  );
+  return neu;
 }

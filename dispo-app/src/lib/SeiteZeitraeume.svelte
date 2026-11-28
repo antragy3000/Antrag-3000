@@ -1,0 +1,100 @@
+<script>
+  // Seite "Zeiträume": der Rahmen, in dem geplant wird (Spielzeit, Projekt).
+  // Festivals kommen als eigene Art in Etappe D6.
+  import * as b from "./bestand.js";
+  import Dialog from "./Dialog.svelte";
+
+  let { daten, aendern } = $props();
+
+  let mitArchiv = $state(false);
+  let entwurf = $state(null);
+  let neu = $state(false);
+  let ff = $state({});
+
+  // Neueste zuerst: nach Anfangsdatum absteigend.
+  let liste = $derived(daten.zeitraeume.filter((z) => mitArchiv || !z.archiviert).slice().sort((x, y) => y.von.localeCompare(x.von)));
+  let archivZahl = $derived(daten.zeitraeume.filter((z) => z.archiviert).length);
+  const artText = (w) => b.ZEITRAUM_ARTEN.find((a) => a.wert === w)?.text ?? w;
+
+  function oeffnen(z) {
+    neu = !z;
+    ff = {};
+    entwurf = z ? { ...z } : { id: b.neueId(), name: "", art: "saison", von: "", bis: "", archiviert: false };
+  }
+  const zu = () => (entwurf = null);
+
+  async function speichern() {
+    const { fehler, wert } = b.zeitraumPruefen(entwurf);
+    ff = fehler;
+    if (Object.keys(fehler).length) throw new Error("Bitte die markierten Angaben prüfen.");
+    await aendern((d) => b.eintragSetzen(d, "zeitraeume", wert));
+    zu();
+  }
+</script>
+
+<div class="seitenkopf">
+  <h1 tabindex="-1">Zeiträume</h1>
+  {#if archivZahl}<label class="archiv-schalter"><input type="checkbox" bind:checked={mitArchiv} /> Archivierte zeigen ({archivZahl})</label>{/if}
+  <button class="knopf" onclick={() => oeffnen(null)}>+ Zeitraum</button>
+</div>
+
+{#if !liste.length}
+  <div class="leer">
+    <p>Ein Zeitraum ist der Rahmen deiner Planung: eine Spielzeit (z. B. September bis Juli) oder ein einzelnes Projekt.</p>
+    <button class="knopf" onclick={() => oeffnen(null)}>Ersten Zeitraum anlegen</button>
+  </div>
+{:else}
+  <div class="tabelle-rahmen">
+    <table class="tabelle">
+      <thead><tr><th scope="col">Name</th><th scope="col">Art</th><th scope="col">Von</th><th scope="col">Bis</th></tr></thead>
+      <tbody>
+        {#each liste as z (z.id)}
+          <tr class:archiviert={z.archiviert}>
+            <td><button class="textknopf" onclick={() => oeffnen(z)}>{z.name}</button>{#if z.archiviert} <span class="chip">archiviert</span>{/if}</td>
+            <td>{artText(z.art)}</td>
+            <td>{b.datumDeutsch(z.von)}</td>
+            <td>{b.datumDeutsch(z.bis)}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+{/if}
+
+{#if entwurf}
+  <Dialog
+    titel={neu ? "Neuer Zeitraum" : `${entwurf.name || "Zeitraum"} bearbeiten`}
+    {speichern}
+    schliessen={zu}
+    archiviert={neu ? undefined : entwurf.archiviert}
+    archivieren={async () => { await aendern((d) => b.archivieren(d, "zeitraeume", entwurf.id, !entwurf.archiviert)); zu(); }}
+    loeschen={async () => { await aendern((d) => b.loeschen(d, "zeitraeume", entwurf.id)); zu(); }}
+    gebrauchtIn={neu ? [] : b.verweise(daten, "zeitraeume", entwurf.id)}
+  >
+    <div class="feld">
+      <label for="zr-name">Name</label>
+      <input id="zr-name" bind:value={entwurf.name} placeholder="z. B. Spielzeit 2026/27" autocomplete="off" aria-invalid={!!ff.name} aria-describedby={ff.name ? "zr-name-f" : undefined} />
+      {#if ff.name}<p class="fehlertext" id="zr-name-f">{ff.name}</p>{/if}
+    </div>
+    <fieldset class="feld">
+      <legend>Art</legend>
+      <div class="haken-liste">
+        {#each b.ZEITRAUM_ARTEN as a (a.wert)}
+          <label><input type="radio" name="zr-art" value={a.wert} bind:group={entwurf.art} /> {a.text}</label>
+        {/each}
+      </div>
+    </fieldset>
+    <div class="zwei">
+      <div class="feld">
+        <label for="zr-von">Von</label>
+        <input id="zr-von" type="date" bind:value={entwurf.von} aria-invalid={!!ff.von} aria-describedby={ff.von ? "zr-von-f" : undefined} />
+        {#if ff.von}<p class="fehlertext" id="zr-von-f">{ff.von}</p>{/if}
+      </div>
+      <div class="feld">
+        <label for="zr-bis">Bis</label>
+        <input id="zr-bis" type="date" bind:value={entwurf.bis} aria-invalid={!!ff.bis} aria-describedby={ff.bis ? "zr-bis-f" : undefined} />
+        {#if ff.bis}<p class="fehlertext" id="zr-bis-f">{ff.bis}</p>{/if}
+      </div>
+    </div>
+  </Dialog>
+{/if}

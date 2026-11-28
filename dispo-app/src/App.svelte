@@ -1,9 +1,21 @@
 <script>
-  // Dispo 3000 – Etappe D0: Grundgerüst.
-  // Ablauf: laden -> einrichten (noch kein Tresor) | sperre (Tresor da) -> offen
+  // Dispo 3000 – Rahmen der App (Etappe D0, seit D1a mit Bestand und
+  // mehreren Organisationen).
+  // Ablauf: laden -> sperre (Sperrbildschirm mit Auswahl) -> offen
+  import { tick } from "svelte";
   import * as tresor from "./lib/tresor.js";
-  import { namePruefen } from "./lib/dispo.js";
+  import SeiteUebersicht from "./lib/SeiteUebersicht.svelte";
+  import SeiteZeitraeume from "./lib/SeiteZeitraeume.svelte";
+  import SeitePersonen from "./lib/SeitePersonen.svelte";
+  import SeiteSpielstaetten from "./lib/SeiteSpielstaetten.svelte";
+  import SeiteProduktionen from "./lib/SeiteProduktionen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
+  import Sperrbildschirm from "./lib/Sperrbildschirm.svelte";
+  import OrgAuswahl from "./lib/OrgAuswahl.svelte";
+  import OrgNeu from "./lib/OrgNeu.svelte";
+  import OrgOeffnen from "./lib/OrgOeffnen.svelte";
+  import OrgBearbeiten from "./lib/OrgBearbeiten.svelte";
+  import { orgListe, dazunehmen } from "./lib/organisationen.js";
   import * as sperrname from "./lib/sperrname.js";
   import { version } from "../package.json";
 
@@ -15,184 +27,308 @@
       return null;
     }
   })();
-  let sperrNamen = $state([]);
+  // Alle Organisationen auf diesem Computer (Kennungen, auch gesperrte) und
+  // die gemerkten Namen dazu – für Sperrbildschirm und Seitenleiste.
+  let alleIds = $state([]);
+  let gemerkt = $state({});
 
-  async function sperrNamenLaden() {
+  async function geraetLaden() {
     try {
-      sperrNamen = sperrname.namenFuer(sperrname.lesen(speicher), await tresor.liste());
+      alleIds = await tresor.liste();
     } catch {
-      sperrNamen = [];
+      // alte Liste behalten
     }
+    gemerkt = sperrname.lesen(speicher);
   }
 
-  let phase = $state("laden");
-  let fehler = $state("");
-  let arbeitet = $state(false);
-  let name = $state("");
-  let pw = $state("");
-  let pw2 = $state("");
-  let organisationen = $state([]);
-  let aktiv = $derived(organisationen[0] ?? null);
-  let neuAufsetzenOffen = $state(false);
-
-  tresor
-    .status()
-    .then(async (s) => {
-      if (s !== "fehlt") await sperrNamenLaden();
-      phase = s === "fehlt" ? "einrichten" : "sperre";
-    })
-    .catch((e) => {
-      fehler = String(e);
-      phase = "sperre";
-    });
-
-  async function los(fn) {
-    fehler = "";
-    arbeitet = true;
+  // Welche Organisation zuletzt offen war: nur die Zufalls-Kennung, unverschlüsselt
+  // im App-Fenster – damit der Sperrbildschirm sie gleich vorauswählt.
+  const ZULETZT = "dispo.zuletzt";
+  function zuletztLesen() {
     try {
-      organisationen = await fn();
-      sperrname.merken(speicher, organisationen);
-      pw = pw2 = "";
-      phase = "offen";
-    } catch (e) {
-      fehler = e?.message ?? String(e);
-    } finally {
-      arbeitet = false;
+      return speicher?.getItem(ZULETZT) ?? null;
+    } catch {
+      return null;
+    }
+  }
+  function zuletztMerken(id) {
+    try {
+      speicher?.setItem(ZULETZT, id);
+    } catch {
+      // egal: dann eben die erste
     }
   }
 
-  function einrichten(e) {
-    e.preventDefault();
-    const nameFehler = namePruefen(name);
-    if (nameFehler) return (fehler = nameFehler);
-    if (pw.length < 8) return (fehler = "Das Passwort muss mindestens 8 Zeichen haben.");
-    if (pw !== pw2) return (fehler = "Die beiden Passwörter sind nicht gleich.");
-    los(async () => [await tresor.erstellen(pw, name, version)]);
-  }
+  // laden -> sperre (Sperrbildschirm, auch der Willkommens-Fall) -> offen
+  let phase = $state("laden");
+  let startFehler = $state("");
+  let organisationen = $state([]);
+  let aktivId = $state(null);
+  let aktiv = $derived(organisationen.find((o) => o.id === aktivId) ?? organisationen[0] ?? null);
+  let orgEintraege = $derived(orgListe(organisationen, alleIds, gemerkt, aktiv?.id ?? null));
+  // Für den Sperrbildschirm: alle, wie sie ohne offenen Tresor bekannt sind.
+  let sperrEintraege = $derived(orgListe([], alleIds, gemerkt, null));
+  let neuAufsetzenOffen = $state(false);
+  // Offene Fenster rund um Organisationen:
+  // null | "neu" | "bearbeiten" | {oeffnen: eintrag} | {vergessen: eintrag}
+  let orgFenster = $state(null);
+  let merkenMoeglich = $state(false);
 
-  function entsperren(e) {
-    e.preventDefault();
-    if (!pw) return (fehler = "Bitte gib dein Passwort ein.");
-    los(() => tresor.entsperren(pw));
+  // Beim Start immer der Sperrbildschirm – auch wenn etwas gemerkt ist: Man
+  // wählt erst, welche Organisation man öffnen will.
+  (async () => {
+    try {
+      merkenMoeglich = await tresor.merkenMoeglich();
+      await geraetLaden();
+      phase = "sperre";
+    } catch (e) {
+      startFehler = e?.message ?? String(e);
+    }
+  })();
+
+  // Vom Sperrbildschirm: geöffnet sind `offen`, gewählt war `id`.
+  async function angemeldet(offen, id) {
+    organisationen = offen;
+    sperrname.merken(speicher, organisationen);
+    await geraetLaden();
+    aktivId = id;
+    zuletztMerken(id);
+    phase = "offen";
   }
 
   async function sperren() {
+    await warteschlange; // erst laufende Speichervorgänge abschließen
     await tresor.sperren();
-    await sperrNamenLaden();
+    await geraetLaden();
     organisationen = [];
+    aktivId = null;
+    orgFenster = null;
+    seite = "uebersicht";
     phase = "sperre";
   }
 
-  function nachNeuAufsetzen() {
-    neuAufsetzenOffen = false;
-    sperrname.vergessen(speicher);
-    sperrNamen = [];
-    fehler = "";
-    pw = pw2 = name = "";
-    phase = "einrichten";
+  /**
+   * Die offene Organisation ändern und speichern. `fn(alteDaten)` liefert die
+   * neuen Daten. WARUM eine Warteschlange (wie in Papierkram 3000): Alle
+   * Änderungen laufen nacheinander, jede baut auf dem zuletzt GESPEICHERTEN
+   * Stand auf. Angezeigt wird der neue Stand erst, wenn das Speichern im
+   * Tresor geklappt hat – schlägt es fehl, kommt der Fehler beim Aufrufer an
+   * (das Fenster bleibt offen und zeigt ihn) und nichts geht still verloren.
+   */
+  let warteschlange = Promise.resolve();
+  function aendern(id, fn) {
+    const auftrag = warteschlange.then(async () => {
+      const alt = organisationen.find((o) => o.id === id);
+      if (!alt) throw new Error("Diese Planung ist nicht mehr geöffnet.");
+      const daten = await fn(alt.daten);
+      try {
+        await tresor.speichern(id, daten);
+      } catch (e) {
+        throw new Error(`Speichern fehlgeschlagen: ${e?.message ?? e}`);
+      }
+      organisationen = organisationen.map((o) => (o.id === id ? { id, daten } : o));
+      if (alt.daten.name !== daten.name) {
+        // umbenannt: Namensschild für den Sperrbildschirm nachziehen
+        sperrname.merken(speicher, organisationen);
+        gemerkt = sperrname.lesen(speicher);
+      }
+      return daten;
+    });
+    warteschlange = auftrag.catch(() => {});
+    return auftrag;
   }
 
-  // Seitenleiste wie im UI-Entwurf. In D0 ist nur die Übersicht da; die
-  // übrigen Bereiche entstehen ab D1 und sind darum noch nicht anklickbar.
+  // ---- Seiten ----
+  let seite = $state("uebersicht");
+  let hauptbereich = $state(null);
+  async function gehe(ziel) {
+    seite = ziel;
+    // Nach dem Wechsel den Fokus auf die Überschrift setzen: So hören
+    // Vorleseprogramme, wo man jetzt ist, und Tab geht im Inhalt weiter.
+    await tick();
+    hauptbereich?.querySelector("h1")?.focus();
+  }
+
+  // ---- Organisationen ----
+  // Wechseln: Die Seite bleibt (z. B. Personen), zeigt aber die andere
+  // Organisation. Ein offenes Bearbeiten-Fenster gibt es dabei nie – die
+  // Seitenleiste liegt dann unter dem Schleier.
+  async function orgWechseln(id) {
+    aktivId = id;
+    zuletztMerken(id);
+    await gehe(seite);
+  }
+
+  async function orgAnlegen(name, passwort, merken) {
+    await warteschlange;
+    const neu = await tresor.erstellen(passwort, name, version);
+    if (merken) await tresor.merkenAnlegen([neu.id]).catch(() => {}); // Komfort, kein harter Fehler
+    organisationen = [...organisationen, neu];
+    sperrname.merken(speicher, organisationen);
+    await geraetLaden();
+    orgFenster = null;
+    await orgWechseln(neu.id);
+  }
+
+  // Gesperrte Organisation mit ihrem Passwort öffnen. Schon offene werden
+  // dabei nie mit dem Stand aus der Datei überschrieben.
+  async function orgOeffnen(ziel, passwort, merken) {
+    const { alle, neu } = dazunehmen(organisationen, await tresor.entsperren(passwort));
+    if (!neu.length) throw new Error("Dieses Passwort öffnet keine weitere Organisation.");
+    if (merken) await tresor.merkenAnlegen(neu.map((o) => o.id)).catch(() => {});
+    organisationen = alle;
+    sperrname.merken(speicher, organisationen);
+    await geraetLaden();
+    orgFenster = null;
+    await orgWechseln((neu.find((o) => o.id === ziel.id) ?? neu[0]).id);
+  }
+
+  async function orgUmbenennen(name) {
+    await aendern(aktiv.id, (d) => ({ ...d, name }));
+    orgFenster = null;
+  }
+
+  async function orgEntfernen() {
+    await warteschlange;
+    const weg = aktiv.id;
+    await tresor.entfernen(weg, tresor.heute());
+    organisationen = organisationen.filter((o) => o.id !== weg);
+    sperrname.vergessenFuer(speicher, weg);
+    await geraetLaden();
+    orgFenster = null;
+    // Ist keine mehr offen (die übrigen haben ein eigenes Passwort), zurück
+    // zum Sperrbildschirm.
+    if (!organisationen.length) return sperren();
+    await orgWechseln(orgListe(organisationen, [], {}, null)[0].id);
+  }
+
+  async function nachGesperrteNeu(ziel) {
+    sperrname.vergessenFuer(speicher, ziel.id);
+    await geraetLaden();
+    orgFenster = null;
+  }
+
+  async function nachNeuAufsetzen() {
+    neuAufsetzenOffen = false;
+    sperrname.vergessen(speicher);
+    await geraetLaden(); // jetzt leer -> Willkommens-Bildschirm
+  }
+
+  // Seitenleiste wie im UI-Entwurf. Punkte mit `seite` sind fertig und
+  // anklickbar; die übrigen entstehen in späteren Etappen ("bald").
   const GRUPPEN = [
-    { titel: "Planen", punkte: ["Woche", "Personenplan", "Versionen"] },
-    { titel: "Bestand", punkte: ["Produktionen", "Spielstätten", "Personen"] },
-    { titel: "Publikum", punkte: ["Vorstellungen & Verkauf"] },
-    { titel: "Team", punkte: ["Eingang", "Berichte & PDFs"] },
+    { titel: "Planen", punkte: [{ text: "Woche" }, { text: "Personenplan" }, { text: "Versionen" }] },
+    {
+      titel: "Bestand",
+      punkte: [
+        { text: "Zeiträume", seite: "zeitraeume" },
+        { text: "Produktionen", seite: "produktionen" },
+        { text: "Spielstätten", seite: "spielstaetten" },
+        { text: "Personen", seite: "personen" },
+      ],
+    },
+    { titel: "Publikum", punkte: [{ text: "Vorstellungen & Verkauf" }] },
+    { titel: "Team", punkte: [{ text: "Eingang" }, { text: "Berichte & PDFs" }] },
   ];
 </script>
 
 {#if phase === "laden"}
-  <div class="mitte" aria-live="polite">Einen Moment …</div>
+  <div class="mitte" aria-live="polite">
+    {#if startFehler}<div class="fehler" role="alert">Dispo 3000 konnte nicht starten: {startFehler}</div>{:else}Einen Moment …{/if}
+  </div>
 {:else if phase !== "offen"}
-  <main class="mitte">
-    <form class="karte" onsubmit={phase === "einrichten" ? einrichten : entsperren}>
-      <div class="logo"><span class="marke" aria-hidden="true">D</span>Dispo 3000</div>
-      {#if phase === "einrichten"}
-        <h1>Willkommen!</h1>
-        <div class="hinweis">
-          Deine Planung wird mit deinem Passwort verschlüsselt und bleibt auf diesem Computer.
-          <b>Vergisst du das Passwort, kann sie niemand wiederherstellen</b> – auch wir nicht.
-        </div>
-        <p class="leise klein">Nur der Name steht zusätzlich unverschlüsselt auf diesem Computer, damit der Sperrbildschirm zeigt, wessen Planung hier liegt.</p>
-        <div class="feld"><label for="n">Name deiner Gruppe oder deines Hauses</label><input id="n" bind:value={name} autocomplete="organization" /></div>
-        <div class="feld"><label for="p1">Passwort (mindestens 8 Zeichen)</label><input id="p1" type="password" bind:value={pw} autocomplete="new-password" /></div>
-        <div class="feld"><label for="p2">Passwort wiederholen</label><input id="p2" type="password" bind:value={pw2} autocomplete="new-password" /></div>
-      {:else}
-        {#if sperrNamen.length}
-          <h1 class="orgname">{sperrNamen.join(" · ")}</h1>
-          <p class="leise gesperrt">Gesperrt – gib dein Passwort ein.</p>
-        {:else}
-          <h1>Entsperren</h1>
-        {/if}
-        <div class="feld"><label for="p">Passwort</label><input id="p" type="password" bind:value={pw} autocomplete="current-password" /></div>
-      {/if}
-      {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
-      <button class="knopf breit" disabled={arbeitet}>
-        {arbeitet ? "Bitte warten …" : phase === "einrichten" ? "Planung anlegen" : "Entsperren"}
-      </button>
-      {#if phase === "sperre"}
-        <p class="vergessen"><button type="button" class="textknopf" onclick={() => (neuAufsetzenOffen = true)}>Passwort vergessen?</button></p>
-      {/if}
-    </form>
-  </main>
+  <!-- Neu aufbauen, wenn sich die Organisationen ändern (z. B. nach Neu aufsetzen). -->
+  {#key alleIds.join()}
+    <Sperrbildschirm eintraege={sperrEintraege} vorwahl={zuletztLesen()} {angemeldet} vergessen={() => (neuAufsetzenOffen = true)} />
+  {/key}
   {#if neuAufsetzenOffen}
-    <NeuAufsetzen fertig={nachNeuAufsetzen} abbrechen={() => (neuAufsetzenOffen = false)} />
+    <NeuAufsetzen fertig={nachNeuAufsetzen} abbrechen={() => (neuAufsetzenOffen = false)} anzahl={alleIds.length} />
   {/if}
 {:else}
   <div class="rahmen">
     <aside class="seite">
       <div class="logo"><span class="marke" aria-hidden="true">D</span><div>Dispo 3000<small>Disposition</small></div></div>
-      <div class="org"><div class="art">Organisation</div><b>{aktiv?.daten.name}</b></div>
+      <OrgAuswahl
+        liste={orgEintraege}
+        wechseln={orgWechseln}
+        oeffnen={(e) => (orgFenster = { oeffnen: e })}
+        neu={() => (orgFenster = "neu")}
+        bearbeiten={() => (orgFenster = "bearbeiten")}
+      />
       <nav aria-label="Hauptnavigation">
         <ul>
-          <li><span class="punkt an" aria-current="page">Übersicht</span></li>
+          <li>
+            <button class="punkt" class:an={seite === "uebersicht"} aria-current={seite === "uebersicht" ? "page" : undefined} onclick={() => gehe("uebersicht")}>Übersicht</button>
+          </li>
         </ul>
         {#each GRUPPEN as g (g.titel)}
           <h2 class="gruppe">{g.titel}</h2>
           <ul>
-            {#each g.punkte as p (p)}
-              <li><span class="punkt bald">{p}<span class="nb">ab D1</span></span></li>
+            {#each g.punkte as p (p.text)}
+              <li>
+                {#if p.seite}
+                  <button class="punkt" class:an={seite === p.seite} aria-current={seite === p.seite ? "page" : undefined} onclick={() => gehe(p.seite)}>{p.text}</button>
+                {:else}
+                  <span class="punkt bald">{p.text}<span class="nb">bald</span></span>
+                {/if}
+              </li>
             {/each}
           </ul>
         {/each}
       </nav>
       <button class="knopf-2 sperr" onclick={sperren}>Sperren</button>
     </aside>
-    <main class="inhalt">
-      <h1>Übersicht</h1>
-      <p>Deine Planung für <b>{aktiv?.daten.name}</b> ist angelegt und verschlüsselt gespeichert.</p>
-      <p class="leise">
-        Das ist das Grundgerüst (Etappe D0). Als Nächstes kommen Zeiträume, Produktionen, Spielstätten, Personen
-        und Termine mit Warnungen bei Doppelbelegung (Etappe D1).
-      </p>
-      <p class="leise klein">Version {version}</p>
+    <main class="inhalt" bind:this={hauptbereich}>
+      {#if aktiv}
+        {@const daten = aktiv.daten}
+        {@const speichern = (fn) => aendern(aktiv.id, fn)}
+        <!-- Je Organisation frisch aufbauen: Nichts (Filter, Entwürfe) springt mit über. -->
+        {#key aktiv.id}
+        {#if seite === "zeitraeume"}
+          <SeiteZeitraeume {daten} aendern={speichern} />
+        {:else if seite === "personen"}
+          <SeitePersonen {daten} aendern={speichern} />
+        {:else if seite === "spielstaetten"}
+          <SeiteSpielstaetten {daten} aendern={speichern} />
+        {:else if seite === "produktionen"}
+          <SeiteProduktionen {daten} aendern={speichern} zuPersonen={() => gehe("personen")} />
+        {:else}
+          <SeiteUebersicht {daten} {version} {gehe} />
+        {/if}
+        {/key}
+      {/if}
     </main>
   </div>
+  {#if orgFenster === "neu" && aktiv}
+    <OrgNeu {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} anlegen={orgAnlegen} schliessen={() => (orgFenster = null)} />
+  {:else if orgFenster === "bearbeiten" && aktiv}
+    <OrgBearbeiten org={{ id: aktiv.id, name: aktiv.daten.name }} liste={orgEintraege} umbenennen={orgUmbenennen} entfernen={orgEntfernen} schliessen={() => (orgFenster = null)} />
+  {:else if orgFenster?.oeffnen}
+    {@const ziel = orgFenster.oeffnen}
+    <OrgOeffnen {ziel} {merkenMoeglich} oeffnen={(p, m) => orgOeffnen(ziel, p, m)} vergessen={() => (orgFenster = { vergessen: ziel })} schliessen={() => (orgFenster = null)} />
+  {:else if orgFenster?.vergessen}
+    {@const ziel = orgFenster.vergessen}
+    <NeuAufsetzen {ziel} fertig={() => nachGesperrteNeu(ziel)} abbrechen={() => (orgFenster = { oeffnen: ziel })} />
+  {/if}
 {/if}
 
 <style>
   .mitte{min-height:100vh;display:grid;place-items:center;padding:20px}
-  .karte{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);padding:24px;width:100%;max-width:420px;box-shadow:var(--schatten-2)}
-  h1{font-size:var(--fs-xl);margin:6px 0 14px}
   .logo{display:flex;align-items:center;gap:8px;font-weight:700}
   .logo small{display:block;font-weight:400;color:var(--n-muted);font-size:var(--fs-xs)}
   .marke{width:28px;height:28px;border-radius:7px;background:var(--marke-beere);color:#fff;display:grid;place-items:center;flex:none}
-  .breit{width:100%}
-  .orgname{margin-bottom:2px;overflow-wrap:anywhere}
-  .gesperrt{margin:0 0 14px;font-size:var(--fs-sm)}
-  .vergessen{margin:14px 0 0;text-align:center;font-size:var(--fs-sm)}
   .rahmen{display:flex;min-height:100vh}
   .seite{width:236px;flex:none;background:#fff;border-right:1px solid var(--n-rand);padding:12px 10px;display:flex;flex-direction:column;gap:12px}
-  .org{background:var(--marke-beere-tint);border:1px solid var(--n-rand);border-radius:var(--radius);padding:8px 10px}
-  .org .art{font-size:var(--fs-xs);color:var(--marke-beere-dunkel);text-transform:uppercase;font-weight:600;letter-spacing:.04em}
   nav ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
   .gruppe{margin:12px 10px 4px;font-size:var(--fs-xs);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--n-muted)}
   .punkt{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 10px;border-radius:var(--radius);color:var(--n-text-2)}
+  button.punkt{width:100%;border:0;background:none;font:inherit;text-align:left;cursor:pointer}
+  button.punkt:hover:not(.an){background:var(--n-flaeche-2)}
   .punkt.an{background:var(--marke-beere-tint);color:var(--marke-beere-dunkel);font-weight:600}
   .punkt.bald{color:var(--n-muted)}
   .nb{font-size:var(--fs-xs);color:var(--n-muted);white-space:nowrap}
   .sperr{margin-top:auto}
   .inhalt{flex:1;min-width:0;padding:24px 28px}
-  .klein{font-size:var(--fs-sm)}
+  .inhalt :global(h1:focus){outline:none}
+  .seite{overflow-y:auto;max-height:100vh;position:sticky;top:0}
 </style>
