@@ -134,6 +134,13 @@ export function personPruefen(f) {
   return { fehler, wert };
 }
 
+/**
+ * „Vor Ort“ (D2d): was man braucht, wenn man dort gastiert – Ansprechperson
+ * der Spielstätte, Technik, Laden und Parken. Nur für Planende (anders als
+ * die Ansprechperson für Barrierefreiheit, die öffentlich ist).
+ */
+export const leerVorOrt = () => ({ name: "", telefon: "", email: "", technik: "", laden: "" });
+
 export function spielstaettePruefen(f) {
   const fehler = {};
   const raeume = (f.raeume ?? []).map((r) => ({
@@ -146,8 +153,11 @@ export function spielstaettePruefen(f) {
   }));
   const bf = pub.spielstaetteBf(f.barrierefrei);
   Object.assign(fehler, bf.fehler);
-  const wert = { id: f.id, name: text(f.name), adresse: mehrzeilig(f.adresse), raeume, barrierefrei: bf.wert, archiviert: !!f.archiviert };
+  const v = f.vor_ort ?? {};
+  const vor_ort = { name: text(v.name, 80), telefon: text(v.telefon, 40), email: text(v.email), technik: mehrzeilig(v.technik, 2000), laden: mehrzeilig(v.laden, 1000) };
+  const wert = { id: f.id, name: text(f.name), adresse: mehrzeilig(f.adresse), raeume, barrierefrei: bf.wert, vor_ort, archiviert: !!f.archiviert };
   if (!wert.name) fehler.name = "Bitte gib der Spielstätte einen Namen.";
+  if (vor_ort.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vor_ort.email)) fehler["vo-email"] = "Die Mailadresse sieht unvollständig aus.";
   raeume.forEach((r, i) => {
     if (!r.name) fehler[`raum-${i}`] = `Raum ${i + 1}: Bitte einen Namen eingeben (oder den Raum entfernen).`;
     else if (Number.isNaN(r.kapazitaet)) fehler[`raum-${i}`] = `Raum „${r.name}“: Die Plätze bitte als ganze Zahl angeben.`;
@@ -242,6 +252,11 @@ function terminStelle(daten, passt) {
   }
   return stellen;
 }
+// Gastspiele (D2d), ebenfalls roh gelesen.
+function gastspielStelle(daten, passt) {
+  const namen = (daten.gastspiele ?? []).filter(passt).map((g) => `„${g.name}“`);
+  return namen.length ? [`${namen.length === 1 ? "Gastspiel" : "Gastspiele"} ${namen.join(", ")}`] : [];
+}
 const beteiligt = (t, pruefe) => (t.beteiligte ?? []).some(pruefe);
 
 /**
@@ -267,11 +282,13 @@ export function verweise(daten, liste, id) {
   }
   if (liste === "produktionen") {
     stellen.push(...terminStelle(daten, (t) => t.produktion_id === id || beteiligt(t, (e) => e.produktion_id === id)));
+    stellen.push(...gastspielStelle(daten, (g) => g.produktion_id === id));
   }
   if (liste === "spielstaetten") {
     const s = (daten.spielstaetten ?? []).find((x) => x.id === id);
     const raeume = new Set((s?.raeume ?? []).map((r) => r.id));
     stellen.push(...terminStelle(daten, (t) => raeume.has(t.raum_id)));
+    stellen.push(...gastspielStelle(daten, (g) => g.spielstaette_id === id));
   }
   return stellen;
 }

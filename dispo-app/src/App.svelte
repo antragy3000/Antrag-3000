@@ -14,6 +14,7 @@
   import SeiteWoche from "./lib/SeiteWoche.svelte";
   import SeiteSpielplan from "./lib/SeiteSpielplan.svelte";
   import SeiteBerichte from "./lib/SeiteBerichte.svelte";
+  import SeiteGastspiele from "./lib/SeiteGastspiele.svelte";
   import SicherungEinlesen from "./lib/SicherungEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
   import Sperrbildschirm from "./lib/Sperrbildschirm.svelte";
@@ -301,6 +302,7 @@
         { text: "Produktionen", seite: "produktionen" },
         { text: "Spielstätten", seite: "spielstaetten" },
         { text: "Personen", seite: "personen" },
+        { text: "Gastspiele", seite: "gastspiele" },
       ],
     },
     { titel: "Publikum", punkte: [{ text: "Spielplan", seite: "spielplan" }, { text: "Vorstellungen & Verkauf" }] },
@@ -381,6 +383,8 @@
           <SeiteProduktionen {daten} aendern={speichern} zuPersonen={() => gehe("personen")} />
         {:else if seite === "spielplan"}
           <SeiteSpielplan {daten} heute={tresor.heute()} />
+        {:else if seite === "gastspiele"}
+          <SeiteGastspiele {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "berichte"}
           <SeiteBerichte {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "sicherung"}

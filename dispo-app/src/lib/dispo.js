@@ -9,16 +9,18 @@
 // statt an fehlenden Feldern zu scheitern.
 
 import { leerSpielstaette, leerVorstellung } from "./publikum.js";
+import { leerVorOrt } from "./bestand.js";
 
 export const FORMAT = "dispo-organisation";
 // Version 1 = D0 (nur Name). Version 2 = D1a (Bestand: Zeiträume, Personen,
 // Spielstätten, Produktionen). Version 3 = D1c (Termine, Gruppen in
 // Produktionen, Terminserien; D1e ergänzt die Liste "quittungen" = als
 // „bewusst so“ bestätigte Warnungen, ohne Versionssprung; D2c die Liste
-// "berichte" = Proben- und Abendberichte, ebenfalls ohne). Ältere Daten
+// "berichte" = Proben- und Abendberichte, ebenfalls ohne; D2d die Liste
+// "gastspiele", ebenfalls ohne). Ältere Daten
 // werden beim Öffnen ergänzt.
 export const FORMAT_VERSION = 3;
-const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte"];
+const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele"];
 export const NAME_MAX = 80;
 
 /** Name bereinigen: Leerraum zusammenfassen, Laenge begrenzen. */
@@ -47,6 +49,7 @@ export function neueOrganisation(name, jetzt, appVersion) {
     serien: [],
     quittungen: [],
     berichte: [],
+    gastspiele: [],
   };
 }
 
@@ -68,6 +71,7 @@ export function normalisieren(daten) {
     ...s,
     raeume: Array.isArray(s.raeume) ? s.raeume : [],
     barrierefrei: s.barrierefrei && typeof s.barrierefrei === "object" ? s.barrierefrei : leerSpielstaette(), // ab D2a
+    vor_ort: s.vor_ort && typeof s.vor_ort === "object" ? s.vor_ort : leerVorOrt(), // ab D2d
   }));
   neu.produktionen = neu.produktionen.map((p) => ({
     ...p,
@@ -81,6 +85,7 @@ export function normalisieren(daten) {
     beteiligte: Array.isArray(t.beteiligte) ? t.beteiligte : [],
     barrierefrei: t.barrierefrei && typeof t.barrierefrei === "object" ? t.barrierefrei : leerVorstellung(), // ab D2a
     oeffentlich: t.oeffentlich !== false, // ab D2b
+    gastspiel_id: t.gastspiel_id ?? null, // ab D2d
   }));
   neu.personen = neu.personen.map((p) => ({
     ...p,

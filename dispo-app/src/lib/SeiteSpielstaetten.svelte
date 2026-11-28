@@ -23,8 +23,8 @@
     ff = {};
     const alsFeld = (r) => ({ ...r, kapazitaet: r.kapazitaet ?? "", rollstuhl: r.rollstuhl ?? "", begleitung: r.begleitung ?? "" });
     entwurf = s
-      ? JSON.parse(JSON.stringify({ ...s, raeume: s.raeume.map(alsFeld), barrierefrei: { ...pub.leerSpielstaette(), ...s.barrierefrei } }))
-      : { id: b.neueId(), name: "", adresse: "", raeume: [neuerRaum()], barrierefrei: pub.leerSpielstaette(), archiviert: false };
+      ? JSON.parse(JSON.stringify({ ...s, raeume: s.raeume.map(alsFeld), barrierefrei: { ...pub.leerSpielstaette(), ...s.barrierefrei }, vor_ort: { ...b.leerVorOrt(), ...s.vor_ort } }))
+      : { id: b.neueId(), name: "", adresse: "", raeume: [neuerRaum()], barrierefrei: pub.leerSpielstaette(), vor_ort: b.leerVorOrt(), archiviert: false };
   }
   const zu = () => (entwurf = null);
 
@@ -151,6 +151,35 @@
           <input id="sp-k-mail" bind:value={entwurf.barrierefrei.kontakt.email} inputmode="email" autocomplete="off" aria-invalid={!!ff["bf-email"]} aria-describedby={ff["bf-email"] ? "sp-k-mail-f" : undefined} />
           {#if ff["bf-email"]}<p class="fehlertext" id="sp-k-mail-f">{ff["bf-email"]}</p>{/if}
         </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="feld">
+      <legend>Vor Ort – für Gastspiele <span class="datenstufe">nur für Planende</span></legend>
+      <p class="leise klein">Was ihr braucht, wenn ihr hier gastiert. Erscheint nicht im Spielplan; in die Gastspiel-Mappe kommt es nur, wenn ihr sie ausdruckt.</p>
+      <p class="unterkopf" id="sp-vo-k">Ansprechperson vor Ort (z. B. Technische Leitung)</p>
+      <div class="drei" role="group" aria-labelledby="sp-vo-k">
+        <div class="feld">
+          <label for="sp-vo-name">Name</label>
+          <input id="sp-vo-name" bind:value={entwurf.vor_ort.name} autocomplete="off" />
+        </div>
+        <div class="feld">
+          <label for="sp-vo-tel">Telefon</label>
+          <input id="sp-vo-tel" bind:value={entwurf.vor_ort.telefon} inputmode="tel" autocomplete="off" />
+        </div>
+        <div class="feld">
+          <label for="sp-vo-mail">Mail</label>
+          <input id="sp-vo-mail" bind:value={entwurf.vor_ort.email} inputmode="email" autocomplete="off" aria-invalid={!!ff["vo-email"]} aria-describedby={ff["vo-email"] ? "sp-vo-mail-f" : undefined} />
+          {#if ff["vo-email"]}<p class="fehlertext" id="sp-vo-mail-f">{ff["vo-email"]}</p>{/if}
+        </div>
+      </div>
+      <div class="feld">
+        <label for="sp-vo-technik">Technik</label>
+        <textarea id="sp-vo-technik" bind:value={entwurf.vor_ort.technik} rows="3" placeholder="z. B. Bühne 8 × 6 m, Zug 7 m, 24 Dimmerkreise, Tonpult vorhanden"></textarea>
+      </div>
+      <div class="feld">
+        <label for="sp-vo-laden">Laden und Parken</label>
+        <textarea id="sp-vo-laden" bind:value={entwurf.vor_ort.laden} rows="2" placeholder="z. B. Laderampe Hof, Einfahrt über Seitenstraße, Transporter darf bis 23 Uhr stehen"></textarea>
       </div>
     </fieldset>
   </Dialog>

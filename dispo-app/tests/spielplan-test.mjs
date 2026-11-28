@@ -42,6 +42,9 @@ function beispiel() {
     T("h", "2027-01-20", { produktion_id: "q", raum_id: "r1" }),
   ];
   d.quittungen = [{ schluessel: "x", grund: `${G}-quittung`, wert: 1, am: "2027-01-01" }];
+  // Gastspiele + „vor Ort“ (D2d): nur für Planende.
+  for (const s of d.spielstaetten) s.vor_ort = { name: `${G}-vo-name`, telefon: `${G}-vo-tel`, email: `${G}@vorort.de`, technik: `${G}-technik`, laden: `${G}-laden` };
+  d.gastspiele = [{ id: "gx", name: "Tour", produktion_id: null, spielstaette_id: "s1", kontakt: { name: `${G}-gk`, rolle: "", telefon: `${G}-gt`, email: `${G}@gast.de` }, unterkunft: { name: `${G}-hotel`, adresse: "", telefon: "", hinweise: `${G}-zimmer` }, anreise: `${G}-anreise`, rider: `${G}-rider`, notiz: `${G}-gnotiz`, archiviert: false }];
   // Berichte (D2c) bleiben intern – auch Zuschauerzahlen und Vorkommnisse.
   d.berichte = [
     { id: "ba", termin_id: "a", art: "abend", einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:10", zuschauer: 98765, rollstuhl: 1, quelle: "hand", vorkommnisse: `${G}-vorkommnis`, geaendert_am: "" },

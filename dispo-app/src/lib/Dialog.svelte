@@ -57,7 +57,7 @@
       <div class="verwalten">
         {#if archiviert}<p class="hinweis klein">Dieser Eintrag ist archiviert und wird in Listen ausgeblendet.</p>{/if}
         {#if gebrauchtIn.length}
-          <p class="leise klein">Wird gebraucht in: {gebrauchtIn.join("; ")}. Darum lässt er sich nur archivieren, nicht löschen.</p>
+          <p class="leise klein">Wird gebraucht in: {gebrauchtIn.join("; ")}. Darum lässt sich der Eintrag nur archivieren, nicht löschen.</p>
         {/if}
         <div class="zeile">
           {#if archivieren}

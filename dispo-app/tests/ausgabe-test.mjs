@@ -28,6 +28,9 @@ function beispiel() {
     T("e", "2027-01-15", "20:00", "00:30", { art: "vorstellung" }),
   ];
   d.quittungen = [{ schluessel: "x", grund: `${GEHEIM}-quittung`, wert: 1, am: "2027-01-01" }];
+  // Gastspiele + „vor Ort“ (D2d): nur für Planende.
+  for (const s of d.spielstaetten) s.vor_ort = { name: `${GEHEIM}-vo-name`, telefon: `${GEHEIM}-vo-tel`, email: `${GEHEIM}@vorort.de`, technik: `${GEHEIM}-technik`, laden: `${GEHEIM}-laden` };
+  d.gastspiele = [{ id: "gx", name: "Tour", produktion_id: null, spielstaette_id: "s1", kontakt: { name: `${GEHEIM}-gk`, rolle: "", telefon: `${GEHEIM}-gt`, email: `${GEHEIM}@gast.de` }, unterkunft: { name: `${GEHEIM}-hotel`, adresse: "", telefon: "", hinweise: `${GEHEIM}-zimmer` }, anreise: `${GEHEIM}-anreise`, rider: `${GEHEIM}-rider`, notiz: `${GEHEIM}-gnotiz`, archiviert: false }];
   // Berichte (D2c) gehören nicht in die Dispo.
   d.berichte = [
     { id: "ba", termin_id: "a", art: "probe", von: "10:00", bis: "14:00", geprobt: `${GEHEIM}-geprobt`, abwesend: [{ person_id: "kim", wie: "fehlte" }], punkte: [{ id: "x", text: `${GEHEIM}-punkt`, erledigt: false }], geaendert_am: "" },

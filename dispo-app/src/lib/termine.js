@@ -288,6 +288,7 @@ export function neuerTermin(id, datum, produktionId = null) {
     notiz: "",
     barrierefrei: leerVorstellung(),
     oeffentlich: true,
+    gastspiel_id: null, // seit D2d: gehört der Termin zu einem Gastspiel?
     serie: null,
   };
 }
@@ -320,6 +321,8 @@ export function terminPruefen(f, daten) {
     // aus z. B. für eine geschlossene Schulvorstellung. Nur bei Vorstellungen.
     oeffentlich: art === "vorstellung" ? f.oeffentlich !== false : true,
     // Zugehörigkeit zu einer Serie nur, wenn es die Serie gibt.
+    // Gastspiel (D2d): nur, wenn es das Gastspiel gibt.
+    gastspiel_id: (daten.gastspiele ?? []).some((g) => g.id === f.gastspiel_id) ? f.gastspiel_id : null,
     serie: (daten.serien ?? []).some((s) => s.id === f.serie?.id) && datumGueltig(f.serie?.tag) ? { id: f.serie.id, tag: f.serie.tag } : null,
   };
   if (!datumGueltig(wert.datum)) fehler.datum = "Bitte ein Datum wählen.";
@@ -357,7 +360,7 @@ export const terminLoeschen = (daten, id) => serienTerminLoeschen(daten, id);
 //   unberührt – die Serie wird dafür geteilt.
 // - Einen Tag löschen: Er wird als Ausnahme gemerkt und kommt nicht wieder.
 
-export const VORLAGE_FELDER = ["art", "titel", "von", "bis", "produktion_id", "raum_id", "status", "beteiligte", "hinweis", "notiz", "barrierefrei", "oeffentlich"];
+export const VORLAGE_FELDER = ["art", "titel", "von", "bis", "produktion_id", "raum_id", "status", "beteiligte", "hinweis", "notiz", "barrierefrei", "oeffentlich", "gastspiel_id"];
 const FELD_NAMEN = {
   art: "Art",
   titel: "Titel",
@@ -371,13 +374,14 @@ const FELD_NAMEN = {
   notiz: "Notiz",
   barrierefrei: "Barrierefreiheit",
   oeffentlich: "öffentlich ja/nein",
+  gastspiel_id: "Gastspiel",
 };
 export const MAX_SERIE = 400;
 const gleich = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 // Felder, die es erst seit einer späteren Etappe gibt: Fehlt eines (alte
 // Serie, alter Termin), zählt es als leer – sonst gälte jeder alte Tag
 // plötzlich als „eigens geändert“.
-const FELD_STANDARD = { barrierefrei: leerVorstellung, oeffentlich: () => true };
+const FELD_STANDARD = { barrierefrei: leerVorstellung, oeffentlich: () => true, gastspiel_id: () => null };
 const feld = (x, f) => x?.[f] ?? FELD_STANDARD[f]?.() ?? null;
 
 /** Nur die Felder der Vorlage, als Kopie. */

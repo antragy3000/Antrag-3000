@@ -17,11 +17,12 @@
   import * as t from "./termine.js";
   import * as k from "./konflikte.js";
   import * as pub from "./publikum.js";
+  import * as gs from "./gastspiele.js";
 
   let { daten, termin, neu, aendern, schliessen } = $props();
 
   // Arbeitskopie: Änderungen zählen erst nach "Speichern".
-  let entwurf = $state(JSON.parse(JSON.stringify({ ...termin, oeffentlich: termin.oeffentlich !== false, barrierefrei: { ...pub.leerVorstellung(), ...termin.barrierefrei } })));
+  let entwurf = $state(JSON.parse(JSON.stringify({ ...termin, oeffentlich: termin.oeffentlich !== false, gastspiel_id: termin.gastspiel_id ?? null, barrierefrei: { ...pub.leerVorstellung(), ...termin.barrierefrei } })));
 
   // Barrierefreiheit (D2a): nur bei Vorstellungen. Was Spielstätte, Raum
   // und Produktion schon mitbringen, steht zur Information darunter.
@@ -36,6 +37,8 @@
 
   let produktionen = $derived(b.sichtbar(daten.produktionen.filter((p) => !p.archiviert || p.id === entwurf.produktion_id), true, "titel"));
   let raeume = $derived(t.raumAuswahl(daten, entwurf.raum_id));
+  // Gastspiele (D2d): Auswahl nur, wenn es welche gibt.
+  let gastspiele = $derived(gs.gastspielAuswahl(daten, entwurf.gastspiel_id));
   let auswahl = $derived(t.beteiligteAuswahl(daten, entwurf.produktion_id, entwurf.beteiligte));
   let aufgeloest = $derived(t.beteiligteAufloesen(daten, entwurf.beteiligte));
   let nacht = $derived(t.ueberNacht(entwurf));
@@ -298,6 +301,15 @@
         </select>
         {#if !raeume.length}<p class="leise klein">Noch keine Räume angelegt (Seite Spielstätten).</p>{/if}
       </div>
+      {#if gastspiele.length}
+        <div class="feld">
+          <label for="te-gast">Gehört zum Gastspiel</label>
+          <select id="te-gast" bind:value={entwurf.gastspiel_id}>
+            <option value={null}>– kein Gastspiel –</option>
+            {#each gastspiele as g (g.id)}<option value={g.id}>{g.name}{g.archiviert ? " (archiviert)" : ""}</option>{/each}
+          </select>
+        </div>
+      {/if}
     </div>
 
     <div>

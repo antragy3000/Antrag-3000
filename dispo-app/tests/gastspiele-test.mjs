@@ -1,0 +1,98 @@
+// Tests für Gastspiele (src/lib/gastspiele.js). Start: npm test
+import assert from "node:assert/strict";
+import * as g from "../src/lib/gastspiele.js";
+import * as t from "../src/lib/termine.js";
+import * as b from "../src/lib/bestand.js";
+import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
+
+let n = 0;
+const test = (titel, fn) => {
+  fn();
+  n++;
+  console.log("  ✓ " + titel);
+};
+console.log("gastspiele.js");
+
+function beispiel() {
+  const d = neueOrganisation("Freie Bühne", "2026-11-28T10:00:00Z", "0.2.0");
+  d.spielstaetten = [{ id: "s1", name: "Kulturfabrik", adresse: "Markt 5\n04177 Leipzig", raeume: [{ id: "r1", name: "Saal" }], barrierefrei: { merkmale: [], anfahrt: "", kontakt: { name: "", telefon: "", email: "" } }, vor_ort: b.leerVorOrt() }];
+  d.produktionen = [{ id: "p", titel: "Salz im Wind", besetzung: [], gruppen: [] }];
+  d.gastspiele = [{ ...g.leerGastspiel("g1"), name: "Leipzig", produktion_id: "p", spielstaette_id: "s1" }];
+  const T = (id, datum, extra = {}) => ({ ...t.neuerTermin(id, datum, "p"), status: "fest", gastspiel_id: "g1", ...extra });
+  d.termine = [
+    T("a", "2027-01-22", { art: "reise", von: "08:00", bis: "13:00" }),
+    T("b", "2027-01-22", { art: "aufbau", von: "14:00", bis: "19:00", raum_id: "r1" }),
+    T("c", "2027-01-23", { art: "vorstellung", von: "20:00", bis: "22:15", raum_id: "r1" }),
+    T("d", "2027-01-25", { art: "reise", status: "abgesagt" }),
+    T("x", "2027-01-10", { gastspiel_id: null }),
+  ];
+  return d;
+}
+
+test("Prüfen: Name nötig, Mail geprüft, unbekannte Produktion/Spielstätte fallen weg", () => {
+  const d = beispiel();
+  const leer = g.gastspielPruefen(g.leerGastspiel("neu"), d);
+  assert.ok(leer.fehler.name);
+  const r = g.gastspielPruefen({ ...g.leerGastspiel("neu"), name: "  Wien  ", produktion_id: "weg", spielstaette_id: "s1", kontakt: { name: "Inês", email: "ines@" } }, d);
+  assert.equal(r.wert.name, "Wien");
+  assert.equal(r.wert.produktion_id, null);
+  assert.equal(r.wert.spielstaette_id, "s1");
+  assert.ok(r.fehler.email);
+});
+
+test("Termine und Zeitspanne kommen aus den zugeordneten Terminen (ohne abgesagte)", () => {
+  const d = beispiel();
+  assert.deepEqual(g.gastspielTermine(d, "g1").map((x) => x.id), ["a", "b", "c", "d"]);
+  assert.deepEqual(g.gastspielSpanne(d, "g1"), { von: "2027-01-22", bis: "2027-01-23" });
+  assert.equal(g.spanneText(g.gastspielSpanne(d, "g1")), "22.01.2027 – 23.01.2027");
+  assert.equal(g.spanneText(null), "noch keine Termine");
+});
+
+test("Löschen nur ohne Termine; Archivieren geht immer; Auswahl ohne Archivierte", () => {
+  let d = beispiel();
+  assert.throws(() => g.gastspielLoeschen(d, "g1"), /4 Termine \(ab 22\.01\.2027\)/);
+  d = g.gastspielArchivieren(d, "g1");
+  assert.deepEqual(g.gastspielAuswahl(d).map((x) => x.id), []);
+  assert.deepEqual(g.gastspielAuswahl(d, "g1").map((x) => x.id), ["g1"], "die gewählte bleibt sichtbar");
+  d.termine = d.termine.map((x) => ({ ...x, gastspiel_id: null }));
+  assert.equal(g.gastspielLoeschen(d, "g1").gastspiele.length, 0);
+});
+
+test("Termin: gastspiel_id nur, wenn es das Gastspiel gibt; Serien zählen sie mit", () => {
+  const d = beispiel();
+  assert.equal(t.terminPruefen({ ...d.termine[0], gastspiel_id: "weg" }, d).wert.gastspiel_id, null);
+  assert.equal(t.terminPruefen(d.termine[0], d).wert.gastspiel_id, "g1");
+  // Alte Serie ohne das Feld gilt nicht als „eigens geändert“
+  let s = beispiel();
+  s = t.serieAnlegen(s, t.neuerTermin("v", "2027-02-01", "p"), { wochentage: [1], von_datum: "2027-02-01", bis_datum: "2027-02-15" }, b.neueId);
+  const serie = s.serien.at(-1);
+  delete serie.vorlage.gastspiel_id;
+  for (const x of s.termine) if (x.serie) delete x.gastspiel_id;
+  const tag = s.termine.find((x) => x.serie);
+  assert.deepEqual(t.abweichungen(s, tag), []);
+  // Serie mit Gastspiel: Vorlage zählt im Löschschutz
+  const mit = beispiel();
+  mit.termine = mit.termine.map((x) => ({ ...x, gastspiel_id: null }));
+  mit.serien = [{ id: "se", vorlage: { gastspiel_id: "g1" }, muster: { wochentage: [1], von_datum: "2027-03-01", bis_datum: "2027-03-08" }, ausnahmen: [] }];
+  assert.throws(() => g.gastspielLoeschen(mit, "g1"), /Vorlage einer Terminserie/);
+});
+
+test("Spielstätte „vor Ort“: geprüft, alte Daten ergänzt; Bestand weiß von Gastspielen", () => {
+  const d = beispiel();
+  const sp = b.spielstaettePruefen({ ...d.spielstaetten[0], vor_ort: { name: " Ben ", email: "ben@", technik: "Bühne 8 × 6 m" } });
+  assert.equal(sp.wert.vor_ort.name, "Ben");
+  assert.equal(sp.wert.vor_ort.technik, "Bühne 8 × 6 m");
+  assert.ok(sp.fehler["vo-email"]);
+  assert.ok(b.verweise(d, "spielstaetten", "s1").includes("Gastspiel „Leipzig“"));
+  assert.ok(b.verweise(d, "produktionen", "p").includes("Gastspiel „Leipzig“"));
+  const alt = neueOrganisation("Alt", "2026-01-01T00:00:00Z", "0.1.0");
+  delete alt.gastspiele;
+  alt.spielstaetten = [{ id: "s", name: "S", raeume: [] }];
+  alt.termine = [{ id: "t", art: "probe", datum: "2027-01-01", von: "10:00", bis: "12:00", beteiligte: [] }];
+  const norm = normalisieren(alt);
+  assert.deepEqual(norm.gastspiele, []);
+  assert.deepEqual(norm.spielstaetten[0].vor_ort, b.leerVorOrt());
+  assert.equal(norm.termine[0].gastspiel_id, null);
+});
+
+console.log(`\n${n} Tests bestanden.`);

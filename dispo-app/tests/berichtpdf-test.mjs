@@ -30,6 +30,9 @@ function beispiel() {
     T("v5", "2027-02-20", { art: "vorstellung" }),
   ];
   d.quittungen = [{ schluessel: "x", grund: `${G}-quittung`, wert: 1, am: "2027-01-01" }];
+  // Gastspiele + „vor Ort“ (D2d): nur für Planende.
+  for (const s of d.spielstaetten) s.vor_ort = { name: `${G}-vo-name`, telefon: `${G}-vo-tel`, email: `${G}@vorort.de`, technik: `${G}-technik`, laden: `${G}-laden` };
+  d.gastspiele = [{ id: "gx", name: "Tour", produktion_id: null, spielstaette_id: "s1", kontakt: { name: `${G}-gk`, rolle: "", telefon: `${G}-gt`, email: `${G}@gast.de` }, unterkunft: { name: `${G}-hotel`, adresse: "", telefon: "", hinweise: `${G}-zimmer` }, anreise: `${G}-anreise`, rider: `${G}-rider`, notiz: `${G}-gnotiz`, archiviert: false }];
   d.berichte = [
     { id: "b1", termin_id: "p1", art: "probe", von: "10:05", bis: "14:10", geprobt: "Szene 3", abwesend: [{ person_id: "kim", wie: "fehlte" }, { person_id: "ole", wie: "spaeter" }], punkte: [{ id: "a", text: "Koffer besorgen", erledigt: false }, { id: "b", text: "Licht 12", erledigt: true }], geaendert_am: "2027-01-10T15:00:00Z" },
     { id: "b2", termin_id: "v1", art: "abend", einlass: "19:00", beginn: "19:32", pause_von: "", pause_bis: "", ende: "21:15", zuschauer: 112, rollstuhl: 3, quelle: "hand", vorkommnisse: "", geaendert_am: "" },
