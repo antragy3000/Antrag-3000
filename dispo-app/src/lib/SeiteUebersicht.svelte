@@ -26,7 +26,7 @@
     </li>
   {/each}
 </ol>
-<p class="leise">Als Nächstes kommen Terminserien, der Wochen- und Personenplan und Warnungen bei Doppelbelegung.</p>
+<p class="leise">Als Nächstes kommen der Wochen- und Personenplan und Warnungen bei Doppelbelegung.</p>
 <p class="leise klein">Version {version}</p>
 
 <style>

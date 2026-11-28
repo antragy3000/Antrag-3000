@@ -62,7 +62,10 @@
             {@const w = wer(termin)}
             <tr class:abgesagt={termin.status === "abgesagt"}>
               <td class="zeit">{t.zeitText(termin)}</td>
-              <td><button class="textknopf" onclick={() => (offen = { termin, neu: false })}>{t.terminTitel(daten, termin)}</button></td>
+              <td>
+                <button class="textknopf" onclick={() => (offen = { termin, neu: false })}>{t.terminTitel(daten, termin)}</button>
+                {#if termin.serie}<span class="chip serie">Serie{t.abweichungen(daten, termin).length ? " · eigens geändert" : ""}</span>{/if}
+              </td>
               <td>{t.raumText(daten, termin.raum_id) || "–"}</td>
               <td>
                 {#if w.personen.length}{t.namenKurz(w.personen)}{:else if !w.offen.length}<span class="leise">–</span>{/if}
@@ -87,6 +90,7 @@
   .tag th{background:var(--n-flaeche-2);color:var(--n-text);font-size:var(--fs-sm);padding:8px 12px}
   .zeit{white-space:nowrap;font-variant-numeric:tabular-nums}
   .abgesagt td:not(:last-child){text-decoration:line-through;color:var(--n-text-2)}
+  .serie{margin:0 0 0 6px}
   .warn{background:var(--sig-warnung-bg);color:var(--sig-warnung-text)}
   .st-fest{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text)}
   .st-entwurf{background:var(--marke-beere-tint);color:var(--marke-beere-dunkel)}

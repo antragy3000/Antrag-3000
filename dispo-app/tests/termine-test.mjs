@@ -1,6 +1,7 @@
 // Tests für Termine (src/lib/termine.js). Start: npm test
 import assert from "node:assert/strict";
 import * as t from "../src/lib/termine.js";
+import * as b from "../src/lib/bestand.js";
 import { neueOrganisation } from "../src/lib/dispo.js";
 
 let n = 0;
@@ -190,6 +191,133 @@ test("Titel und Namen kurz", () => {
   const p = ["A", "B", "C", "D", "E", "F"].map((r) => ({ rufname: r }));
   assert.equal(t.namenKurz(p), "A, B, C, D und 2 weitere");
   assert.equal(t.namenKurz(p.slice(0, 2)), "A, B");
+});
+
+console.log("\nSerien");
+
+let zaehler = 0;
+const neueId = () => `id${++zaehler}`;
+const vorlage = (extra = {}) => ({ art: "probe", titel: "", von: "10:00", bis: "14:00", produktion_id: "p", raum_id: "r1", status: "entwurf", beteiligte: [{ typ: "besetzung", produktion_id: "p" }], hinweis: "", notiz: "", ...extra });
+const moFr = { wochentage: [1, 2, 3, 4, 5], von_datum: "2027-01-11", bis_datum: "2027-01-29" };
+function mitSerie() {
+  zaehler = 0;
+  return t.serieAnlegen(beispiel(), vorlage(), moFr, neueId);
+}
+const tageVon = (d, id) => d.termine.filter((x) => x.serie?.id === id).map((x) => x.serie.tag).sort();
+
+test("Muster: Tage nur an gewählten Wochentagen, auch über die Zeitumstellung", () => {
+  assert.equal(t.serienTage(moFr).length, 15);
+  const sommer = t.serienTage({ wochentage: [7], von_datum: "2027-03-21", bis_datum: "2027-04-04" });
+  assert.deepEqual(sommer, ["2027-03-21", "2027-03-28", "2027-04-04"]);
+  const herbst = t.serienTage({ wochentage: [7], von_datum: "2027-10-24", bis_datum: "2027-11-07" });
+  assert.deepEqual(herbst, ["2027-10-24", "2027-10-31", "2027-11-07"]);
+  assert.equal(t.wochentageText([1, 2, 3, 4, 5]), "Mo–Fr");
+  assert.equal(t.wochentageText([1, 3, 5]), "Mo, Mi, Fr");
+  assert.equal(t.wochentageText([1, 2, 4, 5, 6, 7]), "Mo, Di, Do–So");
+});
+
+test("Muster prüfen: Wochentag Pflicht, Ende nicht vor Anfang, nicht zu lang", () => {
+  assert.ok(t.musterPruefen({ wochentage: [], von_datum: "2027-01-11", bis_datum: "2027-01-29" }).fehler.wochentage);
+  assert.ok(t.musterPruefen({ wochentage: [1], von_datum: "2027-01-11", bis_datum: "2027-01-01" }).fehler.bis_datum);
+  assert.ok(t.musterPruefen({ wochentage: [6], von_datum: "2027-01-11", bis_datum: "2027-01-12" }).fehler.wochentage, "kein Samstag dazwischen");
+  assert.match(t.musterPruefen({ wochentage: [1, 2, 3, 4, 5, 6, 7], von_datum: "2027-01-01", bis_datum: "2028-12-31" }).fehler.bis_datum, /mehr als 400/);
+  assert.deepEqual(t.musterPruefen({ wochentage: ["5", 1, 1, 9], von_datum: "2027-01-11", bis_datum: "2027-01-29" }).wert.wochentage, [1, 5]);
+});
+
+test("Serie anlegen: ein Termin je Tag, alle mit Verweis auf die Serie", () => {
+  const d = mitSerie();
+  assert.equal(d.serien.length, 1);
+  assert.equal(d.termine.length, 15);
+  const s = d.serien[0];
+  assert.ok(d.termine.every((x) => x.serie.id === s.id && x.datum === x.serie.tag && x.von === "10:00"));
+  assert.deepEqual(t.abweichungen(d, d.termine[0]), []);
+});
+
+test("Einen Tag ändern: nur er weicht ab – öffnen und speichern ohne Änderung nicht", () => {
+  const d0 = mitSerie();
+  const x = d0.termine[2];
+  const unveraendert = t.terminPruefen({ ...x }, d0).wert;
+  assert.deepEqual(t.abweichungen(d0, unveraendert), []);
+  const d = t.terminSetzen(d0, { ...x, von: "11:00", datum: "2027-01-16" });
+  assert.deepEqual(t.abweichungen(d, d.termine[2]), ["Datum", "Beginn"]);
+});
+
+test("Serie ab einem Tag ändern: frühere bleiben, eigene Änderungen bleiben, Rest folgt", () => {
+  let d = mitSerie();
+  const sId = d.serien[0].id;
+  // Mi 13.01. eigens auf 11:00 gelegt
+  const mi = d.termine.find((x) => x.serie.tag === "2027-01-13");
+  d = t.terminSetzen(d, { ...mi, von: "11:00" });
+  // Ab Di 19.01.: neuer Raum, nur noch Mo–Mi, aber bis 05.02.
+  const plan = t.serienPlan(d, sId, { vorlage: vorlage({ raum_id: "r2", von: "09:00" }), muster: { ...moFr, wochentage: [1, 2, 3], bis_datum: "2027-02-05" }, ab: "2027-01-19" }, neueId);
+  const n = plan.daten;
+  // Erste Woche + Mo 18.01. unberührt, alte Serie geteilt
+  const alt = n.serien.find((s) => s.id === sId);
+  assert.equal(alt.muster.bis_datum, "2027-01-18");
+  assert.deepEqual(tageVon(n, sId), ["2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-15", "2027-01-18"]);
+  assert.ok(n.termine.filter((x) => x.serie.id === sId).every((x) => x.raum_id === "r1"));
+  // Neuer Teil: Di/Mi 19./20., Mo–Mi 25.–27., Mo–Mi 01.–03.02.
+  const neuS = n.serien.find((s) => s.id !== sId);
+  assert.equal(neuS.muster.von_datum, "2027-01-19");
+  assert.deepEqual(tageVon(n, neuS.id), ["2027-01-19", "2027-01-20", "2027-01-25", "2027-01-26", "2027-01-27", "2027-02-01", "2027-02-02", "2027-02-03"]);
+  assert.ok(n.termine.filter((x) => x.serie.id === neuS.id).every((x) => x.raum_id === "r2" && x.von === "09:00"));
+  assert.equal(plan.neu, 3); // 01.–03.02.
+  assert.equal(plan.geaendert.length, 5);
+  assert.deepEqual(plan.entfallen.map((x) => x.serie.tag), ["2027-01-21", "2027-01-22", "2027-01-28", "2027-01-29"]);
+  // Mi 13.01. (eigens geändert) liegt vor "ab" und bleibt
+  assert.equal(n.termine.find((x) => x.serie.tag === "2027-01-13").von, "11:00");
+});
+
+test("Serie ändern: eigens geänderte Felder bleiben, wegfallende wichtige werden genannt", () => {
+  let d = mitSerie();
+  const sId = d.serien[0].id;
+  const di = d.termine.find((x) => x.serie.tag === "2027-01-19");
+  const fr = d.termine.find((x) => x.serie.tag === "2027-01-22");
+  d = t.terminSetzen(d, { ...di, von: "12:00" });
+  d = t.terminSetzen(d, { ...fr, status: "fest" });
+  const plan = t.serienPlan(d, sId, { vorlage: vorlage({ von: "09:00", raum_id: "r2" }), muster: { ...moFr, wochentage: [1, 2, 3, 4] }, ab: "2027-01-11" }, neueId);
+  const neuDi = plan.daten.termine.find((x) => x.serie.tag === "2027-01-19");
+  assert.equal(neuDi.von, "12:00", "eigene Uhrzeit bleibt");
+  assert.equal(neuDi.raum_id, "r2", "Raum folgt der Serie");
+  assert.equal(plan.daten.serien.length, 1, "ab erstem Tag: nicht geteilt");
+  assert.equal(plan.daten.serien[0].id, sId);
+  assert.deepEqual(plan.wichtig.map((x) => x.serie.tag), ["2027-01-22"]);
+  assert.equal(plan.entfallen.length, 3);
+});
+
+test("Einzelnen Tag löschen: kommt beim Ändern der Serie nicht wieder", () => {
+  let d = mitSerie();
+  const sId = d.serien[0].id;
+  const mo = d.termine.find((x) => x.serie.tag === "2027-01-18");
+  d = t.terminLoeschen(d, mo.id);
+  assert.deepEqual(d.serien[0].ausnahmen, ["2027-01-18"]);
+  const plan = t.serienPlan(d, sId, { vorlage: vorlage({ von: "09:00" }), muster: moFr, ab: "2027-01-11" }, neueId);
+  assert.ok(!tageVon(plan.daten, sId).includes("2027-01-18"));
+  assert.equal(plan.neu, 0);
+});
+
+test("Serie ab einem Tag löschen; letzter Termin weg -> Serie weg", () => {
+  let d = mitSerie();
+  const sId = d.serien[0].id;
+  const plan = t.serienPlan(d, sId, { ab: "2027-01-18", loeschen: true }, neueId);
+  assert.equal(plan.entfallen.length, 10);
+  assert.deepEqual(plan.wichtig, []);
+  assert.equal(plan.daten.termine.length, 5);
+  assert.equal(plan.daten.serien[0].muster.bis_datum, "2027-01-17");
+  const alles = t.serienPlan(d, sId, { ab: "2027-01-11", loeschen: true }, neueId).daten;
+  assert.equal(alles.termine.length, 0);
+  assert.equal(alles.serien.length, 0);
+  // einzeln bis zum letzten löschen
+  let e = t.serieAnlegen(beispiel(), vorlage(), { wochentage: [1], von_datum: "2027-01-11", bis_datum: "2027-01-18" }, neueId);
+  for (const x of [...e.termine]) e = t.terminLoeschen(e, x.id);
+  assert.equal(e.serien.length, 0);
+});
+
+test("Serien-Vorlage schützt Raum vor dem Löschen", () => {
+  const d = mitSerie();
+  // Alle Termine in anderen Raum verlegt – die Vorlage braucht r1 trotzdem
+  const verlegt = { ...d, termine: d.termine.map((x) => ({ ...x, raum_id: "r2" })) };
+  assert.deepEqual(b.raumVerweise(verlegt, "r1"), ["Vorlage der Terminserie ab 11.01.2027"]);
 });
 
 console.log(`\n${n} Tests bestanden.`);

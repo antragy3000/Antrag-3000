@@ -36,6 +36,7 @@ test("Neue Organisation hat Format, Version und Zeitpunkt", () => {
     spielstaetten: [],
     produktionen: [],
     termine: [],
+    serien: [],
   });
 });
 

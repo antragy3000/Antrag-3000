@@ -3,6 +3,9 @@
   //
   // - Beteiligte werden gewählt, nicht getippt: ganze Besetzung, Gruppe,
   //   Abteilung oder einzelne Personen. Darunter steht, wer das gerade ist.
+  // - Serien: Ein neuer Termin kann gleich als Serie angelegt werden
+  //   ("Wiederholen"). Bei einem Tag einer Serie wählt man, ob nur dieser Tag
+  //   oder auch alle folgenden geändert werden – mit Vorschau, was passiert.
   // - Warnungen (Doppelbelegung, Ruhezeit …) kommen erst in Etappe D1e.
   // - Datenstufen: Der Hinweis für Mitwirkende wird später (D3) im Web-Link
   //   gezeigt; die interne Notiz bleibt immer nur auf diesem Computer.
@@ -21,6 +24,52 @@
   let auswahl = $derived(t.beteiligteAuswahl(daten, entwurf.produktion_id, entwurf.beteiligte));
   let aufgeloest = $derived(t.beteiligteAufloesen(daten, entwurf.beteiligte));
   let nacht = $derived(t.ueberNacht(entwurf));
+
+  // ---- Serie ----
+  const serie = termin.serie ? t.serieFinden(daten, termin.serie.id) : null;
+  const ab = termin.serie?.tag ?? null; // "ab diesem Tag" beim Ändern der Serie
+  const abweichend = neu ? [] : t.abweichungen(daten, termin);
+  let wiederholen = $state(false); // nur bei neuen Terminen
+  let umfang = $state("tag"); // "tag" | "folgende" (nur bei Tagen einer Serie)
+  let muster = $state(
+    serie
+      ? { wochentage: [...serie.muster.wochentage], bis_datum: serie.muster.bis_datum }
+      : { wochentage: [t.wochentag(termin.datum)], bis_datum: t.tagPlus(termin.datum, 27) },
+  );
+  let serienModus = $derived(neu ? wiederholen : !!serie && umfang === "folgende");
+  let mPruef = $derived(
+    t.musterPruefen({ wochentage: muster.wochentage, von_datum: neu ? entwurf.datum : serie?.muster.von_datum, bis_datum: muster.bis_datum }),
+  );
+  let mOk = $derived(!Object.keys(mPruef.fehler).length);
+  let anzahl = $derived(neu && wiederholen && mOk ? t.serienTage(mPruef.wert).length : 0);
+
+  // Vorschau beim Ändern der Serie: dieselbe Rechnung wie beim Speichern.
+  const probeId = () => "vorschau";
+  let plan = $derived.by(() => {
+    if (neu || !serie || umfang !== "folgende" || !mOk) return null;
+    try {
+      const { wert } = t.terminPruefen($state.snapshot(entwurf), daten);
+      return t.serienPlan(daten, serie.id, { vorlage: wert, muster: mPruef.wert, ab }, probeId);
+    } catch {
+      return null;
+    }
+  });
+  let loeschPlan = $derived(serie && umfang === "folgende" ? t.serienPlan(daten, serie.id, { ab, loeschen: true }, probeId) : null);
+  const kurz = (x) => `${t.tagText(x.serie.tag)}${x.status !== "entwurf" ? ` (${t.statusText(x.status)})` : " (eigens geändert)"}`;
+  const zahl = (n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`;
+
+  function tagUmschalten(n, an) {
+    musterSelbst = true;
+    muster.wochentage = an ? [...muster.wochentage, n] : muster.wochentage.filter((x) => x !== n);
+  }
+  // Neue Serie: Wochentag und letzter Tag folgen dem ersten Tag, solange man
+  // sie nicht selbst geändert hat (sonst passten sie nach einer Datumsänderung nicht).
+  let musterSelbst = $state(false);
+  function datumGeaendert() {
+    if (!neu || musterSelbst || !b.datumGueltig(entwurf.datum)) return;
+    muster.wochentage = [t.wochentag(entwurf.datum)];
+    muster.bis_datum = t.tagPlus(entwurf.datum, 27);
+  }
 
   // Bei einem NEUEN Termin ohne Beteiligte: mit der Produktion gleich ihre
   // ganze Besetzung vorschlagen (sichtbar und mit ✕ entfernbar).
@@ -41,28 +90,62 @@
 
   async function speichern() {
     const { fehler, wert } = t.terminPruefen($state.snapshot(entwurf), daten);
-    ff = fehler;
-    if (Object.keys(fehler).length) throw new Error("Bitte die markierten Angaben prüfen.");
-    await aendern((d) => t.terminSetzen(d, wert));
+    // Im Serien-Modus zählt das Datum-Feld nicht (bei bestehenden Serien) –
+    // dafür das Muster.
+    const alle = { ...fehler, ...(serienModus ? mPruef.fehler : {}) };
+    if (serienModus && !neu) delete alle.datum;
+    ff = alle;
+    if (Object.keys(alle).length) throw new Error("Bitte die markierten Angaben prüfen.");
+    if (neu && wiederholen) {
+      await aendern((d) => t.serieAnlegen(d, wert, mPruef.wert, b.neueId));
+    } else if (serienModus) {
+      await aendern((d) => t.serienPlan(d, serie.id, { vorlage: wert, muster: mPruef.wert, ab }, b.neueId).daten);
+    } else {
+      await aendern((d) => t.terminSetzen(d, wert));
+    }
     schliessen();
   }
   async function loeschen() {
-    await aendern((d) => t.terminLoeschen(d, entwurf.id));
+    if (serienModus) await aendern((d) => t.serienPlan(d, serie.id, { ab, loeschen: true }, b.neueId).daten);
+    else await aendern((d) => t.terminLoeschen(d, entwurf.id));
     schliessen();
   }
+  let loeschFrage = $derived.by(() => {
+    if (!serienModus || !loeschPlan) return "Diesen Termin löschen? Das lässt sich nicht rückgängig machen.";
+    const n = loeschPlan.entfallen.length;
+    const w = loeschPlan.wichtig.length ? ` Darunter: ${loeschPlan.wichtig.map(kurz).join(", ")}.` : "";
+    return `Diesen und alle folgenden Termine der Serie löschen (${zahl(n, "Termin", "Termine")})?${w} Das lässt sich nicht rückgängig machen.`;
+  });
+  let titel = $derived(neu ? (wiederholen ? "Neue Terminserie" : "Neuer Termin") : serienModus ? "Serie ab hier ändern" : "Termin bearbeiten");
+  let knopf = $derived(neu && wiederholen && anzahl ? `${zahl(anzahl, "Termin", "Termine")} anlegen` : "Speichern");
   const beschr = (feld, id) => (ff[feld] ? id : undefined);
 </script>
 
 <Dialog
-  titel={neu ? "Neuer Termin" : "Termin bearbeiten"}
+  {titel}
+  {knopf}
   breit
   {speichern}
   {schliessen}
   archiviert={neu ? undefined : false}
   loeschen={neu ? null : loeschen}
-  loeschText="Termin löschen …"
-  loeschFrage="Diesen Termin löschen? Das lässt sich nicht rückgängig machen."
+  loeschText={serienModus ? "Ab hier löschen …" : "Termin löschen …"}
+  {loeschFrage}
 >
+  {#if serie}
+    <div class="hinweis serie">
+      <p>Teil einer Serie: {t.musterText(serie.muster)}.</p>
+      {#if abweichend.length}<p>Dieser Tag ist eigens geändert: {abweichend.join(", ")}.</p>{/if}
+      <fieldset class="feld umfang">
+        <legend>Was soll sich ändern?</legend>
+        <div class="haken-liste">
+          <label><input type="radio" name="te-umfang" value="tag" bind:group={umfang} /> Nur dieser Tag ({t.tagText(ab)})</label>
+          <label><input type="radio" name="te-umfang" value="folgende" bind:group={umfang} /> Dieser und alle folgenden Tage der Serie</label>
+        </div>
+      </fieldset>
+    </div>
+  {/if}
+
   <fieldset class="feld">
     <legend>Status</legend>
     <div class="haken-liste status">
@@ -96,12 +179,14 @@
         <label for="te-titel">Titel <span class="leise">(freiwillig)</span></label>
         <input id="te-titel" bind:value={entwurf.titel} placeholder={`z. B. ${t.artText(entwurf.art)} Szene 4–6`} autocomplete="off" />
       </div>
-      <div class="drei">
-        <div class="feld">
-          <label for="te-datum">Datum</label>
-          <input id="te-datum" type="date" bind:value={entwurf.datum} aria-invalid={!!ff.datum} aria-describedby={beschr("datum", "te-datum-f")} />
-          {#if ff.datum}<p class="fehlertext" id="te-datum-f">{ff.datum}</p>{/if}
-        </div>
+      <div class="drei" class:ohne-datum={serienModus && !neu}>
+        {#if !(serienModus && !neu)}
+          <div class="feld">
+            <label for="te-datum">{neu && wiederholen ? "Erster Tag" : "Datum"}</label>
+            <input id="te-datum" type="date" bind:value={entwurf.datum} oninput={datumGeaendert} aria-invalid={!!ff.datum} aria-describedby={beschr("datum", "te-datum-f")} />
+            {#if ff.datum}<p class="fehlertext" id="te-datum-f">{ff.datum}</p>{/if}
+          </div>
+        {/if}
         <div class="feld">
           <label for="te-von">Beginn</label>
           <input id="te-von" type="time" bind:value={entwurf.von} aria-invalid={!!ff.von} aria-describedby={beschr("von", "te-von-f")} />
@@ -113,6 +198,43 @@
           {#if ff.bis}<p class="fehlertext" id="te-bis-f">{ff.bis}</p>{:else if nacht}<p class="leise klein" id="te-bis-h">endet am Folgetag</p>{/if}
         </div>
       </div>
+
+      {#if neu}
+        <label class="haken"><input type="checkbox" bind:checked={wiederholen} /> <span>Wiederholen – als Serie an mehreren Tagen anlegen</span></label>
+      {/if}
+      {#if serienModus}
+        <div class="muster">
+          <fieldset class="feld">
+            <legend>An diesen Wochentagen</legend>
+            <div class="haken-liste tage">
+              {#each t.WOCHENTAGE as w, i (w)}
+                <label><input type="checkbox" checked={muster.wochentage.includes(i + 1)} onchange={(e) => tagUmschalten(i + 1, e.currentTarget.checked)} /> <span aria-hidden="true">{w}</span><span class="nur-vorleser">{LANG[i]}</span></label>
+              {/each}
+            </div>
+            {#if ff.wochentage}<p class="fehlertext" role="alert">{ff.wochentage}</p>{/if}
+          </fieldset>
+          <div class="feld">
+            <label for="te-serie-bis">Letzter Tag der Serie</label>
+            <input id="te-serie-bis" type="date" bind:value={muster.bis_datum} oninput={() => (musterSelbst = true)} aria-invalid={!!ff.bis_datum} aria-describedby={beschr("bis_datum", "te-sb-f")} />
+            {#if ff.bis_datum}<p class="fehlertext" id="te-sb-f">{ff.bis_datum}</p>{/if}
+          </div>
+          <div class="vorschau" aria-live="polite">
+            {#if neu}
+              {#if anzahl}Ergibt {zahl(anzahl, "Termin", "Termine")}: {t.musterText(mPruef.wert)}.{/if}
+            {:else if plan}
+              <p>
+                <b>Beim Speichern:</b>
+                {#if !plan.geaendert.length && !plan.neu && !plan.entfallen.length}keine Änderung an den Terminen.{:else}
+                  {zahl(plan.geaendert.length, "Termin wird", "Termine werden")} angepasst, {zahl(plan.neu, "kommt", "kommen")} dazu, {zahl(plan.entfallen.length, "fällt", "fallen")} weg.
+                {/if}
+              </p>
+              {#if plan.wichtig.length}<p class="achtung">Es fallen auch weg: {plan.wichtig.map(kurz).join(", ")}.</p>{/if}
+              <p class="leise">Eigens geänderte Angaben einzelner Tage bleiben erhalten.{#if ab > serie.muster.von_datum} Tage vor dem {t.tagText(ab)} bleiben, wie sie sind.{/if}</p>
+            {/if}
+          </div>
+        </div>
+      {/if}
+
       <div class="feld">
         <label for="te-raum">Raum</label>
         <select id="te-raum" bind:value={entwurf.raum_id}>
@@ -177,13 +299,27 @@
   </div>
 </Dialog>
 
+<script module>
+  const LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+</script>
+
 <style>
   .spalten{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 22px}
   .drei{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:0 10px}
+  .drei.ohne-datum{grid-template-columns:1fr 1fr}
   @media (max-width:560px){.drei{grid-template-columns:1fr}}
   .status label{border:1px solid var(--n-muted);border-radius:var(--radius);padding:6px 12px}
   .status label.an{background:var(--marke-beere-tint);color:var(--marke-beere-dunkel);font-weight:600}
   .klein{margin:6px 0 0}
+  .serie p{margin:0 0 6px}
+  .umfang{margin:8px 0 0}
+  .umfang legend{color:var(--marke-beere-dunkel)}
+  .umfang label{color:var(--marke-beere-dunkel)}
+  .muster{border:1px solid var(--n-rand);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px}
+  .tage label{min-width:44px}
+  .vorschau{font-size:var(--fs-sm)}
+  .vorschau p{margin:0 0 6px}
+  .achtung{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:6px 8px}
   .beteiligte{list-style:none;margin:0 0 8px;padding:0;display:flex;flex-direction:column;gap:6px}
   .beteiligte li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 4px 4px 10px;border:1px solid var(--n-rand);border-radius:var(--radius);font-size:var(--fs-sm)}
   .klein-symbol{width:32px;height:32px;font-size:14px;flex:none}

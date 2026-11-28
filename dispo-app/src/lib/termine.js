@@ -271,7 +271,8 @@ export function terminPruefen(f, daten) {
     beteiligte: beteiligteBereinigen(f.beteiligte, daten),
     hinweis: mehrzeilig(f.hinweis, 500),
     notiz: mehrzeilig(f.notiz, 1000),
-    serie: f.serie ?? null,
+    // Zugehörigkeit zu einer Serie nur, wenn es die Serie gibt.
+    serie: (daten.serien ?? []).some((s) => s.id === f.serie?.id) && datumGueltig(f.serie?.tag) ? { id: f.serie.id, tag: f.serie.tag } : null,
   };
   if (!datumGueltig(wert.datum)) fehler.datum = "Bitte ein Datum wählen.";
   if (!zeitGueltig(wert.von)) fehler.von = "Bitte eine Uhrzeit für den Beginn eingeben, z. B. 10:00.";
@@ -290,9 +291,179 @@ export function terminSetzen(daten, termin) {
   return { ...daten, termine };
 }
 
-export function terminLoeschen(daten, id) {
-  if (!(daten.termine ?? []).some((t) => t.id === id)) throw new Error("Diesen Termin gibt es nicht (mehr).");
-  return { ...daten, termine: daten.termine.filter((t) => t.id !== id) };
+/** Einen Termin löschen (gehört er zu einer Serie, siehe serienTerminLoeschen). */
+export const terminLoeschen = (daten, id) => serienTerminLoeschen(daten, id);
+
+// ---- Serien ---------------------------------------------------------------------------
+// Eine SERIE ist eine Vorlage (alles außer dem Datum) plus ein Muster
+// (Wochentage, erster und letzter Tag). Daraus entstehen echte Einzeltermine,
+// jeder mit dem Vermerk serie: {id, tag} – "tag" ist der Tag laut Muster.
+// WARUM echte Termine statt "Regel, die beim Anzeigen ausgerechnet wird":
+// So geht jede Prüfung (Konflikte, Liste, PDF) mit einfachen Terminen um.
+//
+// - Einen Tag allein ändern: nur dieser Termin ändert sich.
+// - "Abweichend" wird NICHT gespeichert, sondern verglichen (Termin ↔
+//   Vorlage). Wer einen Tag nur öffnet und speichert, ändert also nichts.
+// - Serie ab einem Tag ändern: Felder, die noch wie die alte Vorlage waren,
+//   bekommen den neuen Wert; eigens geänderte bleiben. Frühere Tage bleiben
+//   unberührt – die Serie wird dafür geteilt.
+// - Einen Tag löschen: Er wird als Ausnahme gemerkt und kommt nicht wieder.
+
+export const VORLAGE_FELDER = ["art", "titel", "von", "bis", "produktion_id", "raum_id", "status", "beteiligte", "hinweis", "notiz"];
+const FELD_NAMEN = {
+  art: "Art",
+  titel: "Titel",
+  von: "Beginn",
+  bis: "Ende",
+  produktion_id: "Produktion",
+  raum_id: "Raum",
+  status: "Status",
+  beteiligte: "Beteiligte",
+  hinweis: "Hinweis",
+  notiz: "Notiz",
+};
+export const MAX_SERIE = 400;
+const gleich = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Nur die Felder der Vorlage, als Kopie. */
+export function vorlageAus(t) {
+  return Object.fromEntries(VORLAGE_FELDER.map((f) => [f, JSON.parse(JSON.stringify(t[f] ?? null))]));
+}
+
+/** Alle Tage des Musters (höchstens MAX_SERIE + 1, damit "zu viele" erkennbar bleibt). */
+export function serienTage(muster) {
+  const tage = [];
+  const ende = tagNummer(muster.bis_datum);
+  for (let n = tagNummer(muster.von_datum); n <= ende && tage.length <= MAX_SERIE; n++) {
+    const d = tagAusNummer(n);
+    if (muster.wochentage.includes(wochentag(d))) tage.push(d);
+  }
+  return tage;
+}
+
+/** Muster aus dem Formular -> {fehler, wert}. */
+export function musterPruefen(m) {
+  const fehler = {};
+  const wert = {
+    wochentage: [...new Set((m?.wochentage ?? []).map(Number))].filter((w) => Number.isInteger(w) && w >= 1 && w <= 7).sort(),
+    von_datum: m?.von_datum ?? "",
+    bis_datum: m?.bis_datum ?? "",
+  };
+  if (!wert.wochentage.length) fehler.wochentage = "Bitte mindestens einen Wochentag wählen.";
+  if (!datumGueltig(wert.von_datum)) fehler.von_datum = "Bitte den ersten Tag wählen.";
+  if (!datumGueltig(wert.bis_datum)) fehler.bis_datum = "Bitte den letzten Tag der Serie wählen.";
+  else if (!fehler.von_datum && wert.bis_datum < wert.von_datum) fehler.bis_datum = "Der letzte Tag liegt vor dem ersten.";
+  if (!Object.keys(fehler).length) {
+    const n = serienTage(wert).length;
+    if (!n) fehler.wochentage = "Zwischen erstem und letztem Tag liegt keiner der gewählten Wochentage.";
+    else if (n > MAX_SERIE) fehler.bis_datum = `Das wären mehr als ${MAX_SERIE} Termine – bitte einen früheren letzten Tag wählen.`;
+  }
+  return { fehler, wert };
+}
+
+/** "Mo–Fr" bzw. "Mo, Mi, Fr" */
+export function wochentageText(tage) {
+  const s = [...tage].sort();
+  const teile = [];
+  for (let i = 0; i < s.length; i++) {
+    let j = i;
+    while (j + 1 < s.length && s[j + 1] === s[j] + 1) j++;
+    teile.push(j - i >= 2 ? `${WOCHENTAGE[s[i] - 1]}–${WOCHENTAGE[s[j] - 1]}` : s.slice(i, j + 1).map((x) => WOCHENTAGE[x - 1]).join(", "));
+    i = j;
+  }
+  return teile.join(", ");
+}
+
+/** "Mo–Fr, 11.01.2027 bis 29.01.2027" */
+export const musterText = (m) => `${wochentageText(m.wochentage)}, ${datumDeutsch(m.von_datum)} bis ${datumDeutsch(m.bis_datum)}`;
+
+export const serieFinden = (daten, id) => (daten.serien ?? []).find((s) => s.id === id) ?? null;
+
+/** Worin weicht dieser Termin von seiner Serie ab? -> ["Beginn", "Raum", …] */
+export function abweichungen(daten, t) {
+  const s = t.serie && serieFinden(daten, t.serie.id);
+  if (!s) return [];
+  const liste = VORLAGE_FELDER.filter((f) => !gleich(t[f], s.vorlage[f])).map((f) => FELD_NAMEN[f]);
+  if (t.datum !== t.serie.tag) liste.unshift("Datum");
+  return liste;
+}
+
+/** Neue Serie anlegen: Vorlage aus dem (geprüften) Termin, ein Termin je Tag. */
+export function serieAnlegen(daten, termin, muster, neueId) {
+  const serie = { id: neueId(), vorlage: vorlageAus(termin), muster, ausnahmen: [] };
+  const neue = serienTage(muster).map((tag) => ({ ...vorlageAus(termin), id: neueId(), datum: tag, serie: { id: serie.id, tag } }));
+  if (!neue.length) throw new Error("Diese Serie ergibt keinen einzigen Termin.");
+  return { ...daten, serien: [...(daten.serien ?? []), serie], termine: [...(daten.termine ?? []), ...neue] };
+}
+
+/**
+ * Serie ab dem Tag `ab` ändern (oder mit loeschen: true ab dort löschen).
+ * Gibt die neuen Daten UND eine Vorschau zurück – das Fenster ruft es erst
+ * zum Anzeigen ("Das passiert …"), dann zum Speichern auf.
+ * -> { daten, neu: Zahl, geaendert: [Termine], entfallen: [Termine], wichtig: [Termine] }
+ *    wichtig = wegfallende Termine, die fest/abgesagt oder eigens geändert sind.
+ */
+export function serienPlan(daten, serieId, { vorlage = null, muster = null, ab, loeschen = false }, neueId) {
+  const serie = serieFinden(daten, serieId);
+  if (!serie) throw new Error("Diese Serie gibt es nicht (mehr).");
+  const eigene = (daten.termine ?? []).filter((t) => t.serie?.id === serieId);
+  const frueher = eigene.filter((t) => t.serie.tag < ab);
+  const betroffen = eigene.filter((t) => t.serie.tag >= ab);
+  const termine = (daten.termine ?? []).filter((t) => t.serie?.id !== serieId).concat(frueher);
+  const serien = (daten.serien ?? []).filter((s) => s.id !== serieId);
+  const ausnahmen = serie.ausnahmen ?? [];
+
+  // Frühere Tage behalten den alten Teil der Serie (mit gekürztem Muster).
+  const teilen = frueher.length > 0;
+  if (teilen) serien.push({ ...serie, muster: { ...serie.muster, bis_datum: tagPlus(ab, -1) }, ausnahmen: ausnahmen.filter((a) => a < ab) });
+
+  const geaendert = [];
+  const entfallen = [];
+  let neu = 0;
+  if (loeschen) {
+    entfallen.push(...betroffen);
+  } else {
+    const neueSerie = {
+      id: teilen ? neueId() : serie.id,
+      vorlage: vorlageAus(vorlage),
+      muster: { ...muster, von_datum: teilen && muster.von_datum < ab ? ab : muster.von_datum },
+      ausnahmen: ausnahmen.filter((a) => a >= ab),
+    };
+    const tage = serienTage(neueSerie.muster).filter((d) => d >= ab && !neueSerie.ausnahmen.includes(d));
+    const vorhanden = new Map(betroffen.map((t) => [t.serie.tag, t]));
+    for (const t of betroffen) {
+      if (!tage.includes(t.serie.tag)) {
+        entfallen.push(t);
+        continue;
+      }
+      const n = { ...t, serie: { id: neueSerie.id, tag: t.serie.tag } };
+      // Nur Felder, die noch wie die alte Vorlage waren, folgen der neuen.
+      for (const f of VORLAGE_FELDER) if (gleich(t[f], serie.vorlage[f])) n[f] = JSON.parse(JSON.stringify(neueSerie.vorlage[f]));
+      if (!gleich({ ...n, serie: null }, { ...t, serie: null })) geaendert.push(n);
+      termine.push(n);
+    }
+    for (const tag of tage) {
+      if (vorhanden.has(tag)) continue;
+      termine.push({ ...vorlageAus(neueSerie.vorlage), id: neueId(), datum: tag, serie: { id: neueSerie.id, tag } });
+      neu++;
+    }
+    if (termine.some((t) => t.serie?.id === neueSerie.id)) serien.push(neueSerie);
+  }
+  const wichtig = entfallen.filter((t) => t.status !== "entwurf" || abweichungen(daten, t).length);
+  return { daten: { ...daten, serien, termine }, neu, geaendert, entfallen, wichtig };
+}
+
+/** Einen Tag einer Serie löschen: als Ausnahme merken; letzte Termin -> Serie weg. */
+export function serienTerminLoeschen(daten, id) {
+  const t = (daten.termine ?? []).find((x) => x.id === id);
+  if (!t) throw new Error("Diesen Termin gibt es nicht (mehr).");
+  const rest = { ...daten, termine: daten.termine.filter((x) => x.id !== id) };
+  if (!t.serie) return rest;
+  const nochDa = rest.termine.some((x) => x.serie?.id === t.serie.id);
+  const serien = (daten.serien ?? [])
+    .filter((s) => s.id !== t.serie.id || nochDa)
+    .map((s) => (s.id === t.serie.id ? { ...s, ausnahmen: [...new Set([...(s.ausnahmen ?? []), t.serie.tag])].sort() } : s));
+  return { ...rest, serien };
 }
 
 // ---- Anzeigen -----------------------------------------------------------------------

@@ -183,13 +183,19 @@ export function archivieren(daten, liste, id, archiviert = true) {
   return { ...daten, [liste]: daten[liste].map((e) => (e.id === id ? { ...e, archiviert } : e)) };
 }
 
-// Termine liest diese Datei nur roh (termine.js baut auf bestand.js auf,
-// nicht umgekehrt). -> "3 Termine (ab 12.01.2027)" oder nichts.
+// Termine und Serien liest diese Datei nur roh (termine.js baut auf
+// bestand.js auf, nicht umgekehrt). -> "3 Termine (ab 12.01.2027)" und ggf.
+// "Vorlage der Terminserie ab 11.01.2027" – die Vorlage zählt mit, weil aus
+// ihr beim Ändern der Serie neue Termine entstehen.
 function terminStelle(daten, passt) {
+  const stellen = [];
   const treffer = (daten.termine ?? []).filter(passt).map((t) => t.datum).sort();
-  if (!treffer.length) return [];
   const n = treffer.length;
-  return [`${n} ${n === 1 ? "Termin" : "Termine"} (${n === 1 ? "am" : "ab"} ${datumDeutsch(treffer[0])})`];
+  if (n) stellen.push(`${n} ${n === 1 ? "Termin" : "Termine"} (${n === 1 ? "am" : "ab"} ${datumDeutsch(treffer[0])})`);
+  for (const s of daten.serien ?? []) {
+    if (s.vorlage && passt(s.vorlage)) stellen.push(`Vorlage der Terminserie${s.vorlage.titel ? ` „${s.vorlage.titel}“` : ""} ab ${datumDeutsch(s.muster?.von_datum)}`);
+  }
+  return stellen;
 }
 const beteiligt = (t, pruefe) => (t.beteiligte ?? []).some(pruefe);
 
