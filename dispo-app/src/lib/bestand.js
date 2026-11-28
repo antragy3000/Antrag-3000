@@ -16,6 +16,9 @@
 // - Barrierefreiheit (D2a, publikum.js): Spielstätte, Räume (Rollstuhl- und
 //   Begleitplätze) und Inhaltshinweise der Produktion – alles öffentlich.
 import * as pub from "./publikum.js";
+// Ticketlink (D2b): nur gewöhnliche Web-Adressen – dieselbe Prüfung wie in
+// Antrag 3000 (geteilt), weil der Link später in einer Webseite steht.
+import { sichereWebUrl } from "../../../src/lib/sicherheit.js";
 
 /** Neue zufällige Kennung (16 Zeichen, a–z0–9). */
 export function neueId() {
@@ -179,9 +182,11 @@ export function produktionPruefen(f, personen = []) {
     besetzung,
     gruppen,
     inhaltshinweise: inhalt.wert,
+    ticketlink: text(f.ticketlink, 300) ? sichereWebUrl(text(f.ticketlink, 300)) ?? "" : "",
     archiviert: !!f.archiviert,
   };
   Object.assign(fehler, inhalt.fehler);
+  if (text(f.ticketlink, 300) && !wert.ticketlink) fehler.ticketlink = "Das ist keine gültige Web-Adresse (sie sollte mit https:// beginnen).";
   if (!wert.titel) fehler.titel = "Bitte einen Titel eingeben.";
   if (Number.isNaN(wert.dauer_min)) fehler.dauer_min = "Die Dauer bitte in ganzen Minuten angeben (1 bis 1440).";
   if (Number.isNaN(wert.pause_min)) fehler.pause_min = "Die Pause bitte in ganzen Minuten angeben (0 bis 240).";

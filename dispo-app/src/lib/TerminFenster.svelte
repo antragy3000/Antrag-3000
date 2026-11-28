@@ -21,7 +21,7 @@
   let { daten, termin, neu, aendern, schliessen } = $props();
 
   // Arbeitskopie: Änderungen zählen erst nach "Speichern".
-  let entwurf = $state(JSON.parse(JSON.stringify({ ...termin, barrierefrei: { ...pub.leerVorstellung(), ...termin.barrierefrei } })));
+  let entwurf = $state(JSON.parse(JSON.stringify({ ...termin, oeffentlich: termin.oeffentlich !== false, barrierefrei: { ...pub.leerVorstellung(), ...termin.barrierefrei } })));
 
   // Barrierefreiheit (D2a): nur bei Vorstellungen. Was Spielstätte, Raum
   // und Produktion schon mitbringen, steht zur Information darunter.
@@ -348,8 +348,10 @@
 
   {#if entwurf.art === "vorstellung"}
     <fieldset class="feld bf">
-      <legend>Barrierefreiheit dieser Vorstellung <span class="datenstufe">öffentlich im Spielplan</span></legend>
-      <div class="haken-liste">
+      <legend>Publikum <span class="datenstufe">öffentlich im Spielplan</span></legend>
+      <label class="haken"><input type="checkbox" bind:checked={entwurf.oeffentlich} /> <span>Öffentlich – erscheint im Spielplan (aus z. B. für eine geschlossene Schulvorstellung)</span></label>
+      <p class="unterkopf" id="te-bf-k">Barrierefreiheit dieser Vorstellung</p>
+      <div class="haken-liste" role="group" aria-labelledby="te-bf-k">
         {#each pub.ANGEBOTE as a (a.k)}
           <label><input type="checkbox" checked={entwurf.barrierefrei.angebote.includes(a.k)} onchange={(e) => angebot(a.k, e.currentTarget.checked)} /> {a.text}</label>
         {/each}
@@ -421,6 +423,7 @@
   .warnbox ul{margin:0;padding-left:18px}
   .warnbox li{margin:2px 0}
   .zusatz{margin-top:10px}
+  .unterkopf{font-weight:600;font-size:var(--fs-sm);margin:4px 0 6px}
   .bf-info{font-size:var(--fs-sm);color:var(--n-text-2);margin-top:8px}
   .bf-info p{margin:0 0 4px}
   .offen{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:6px 8px}

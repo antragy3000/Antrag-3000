@@ -72,11 +72,13 @@ export function normalisieren(daten) {
     besetzung: Array.isArray(p.besetzung) ? p.besetzung : [],
     gruppen: Array.isArray(p.gruppen) ? p.gruppen : [], // ab Version 3
     inhaltshinweise: Array.isArray(p.inhaltshinweise) ? p.inhaltshinweise : [], // ab D2a
+    ticketlink: typeof p.ticketlink === "string" ? p.ticketlink : "", // ab D2b
   }));
   neu.termine = neu.termine.map((t) => ({
     ...t,
     beteiligte: Array.isArray(t.beteiligte) ? t.beteiligte : [],
     barrierefrei: t.barrierefrei && typeof t.barrierefrei === "object" ? t.barrierefrei : leerVorstellung(), // ab D2a
+    oeffentlich: t.oeffentlich !== false, // ab D2b
   }));
   neu.personen = neu.personen.map((p) => ({
     ...p,

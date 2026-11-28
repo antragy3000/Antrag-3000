@@ -15,6 +15,11 @@ use tauri_plugin_dialog::DialogExt;
 
 /// Zeichen, die Windows in Dateinamen nicht erlaubt, werden zu "-".
 fn dateiname(name: &str) -> String {
+    dateiname_mit(name, "pdf")
+}
+
+/// Wie dateiname(), aber mit beliebiger (fester) Endung.
+fn dateiname_mit(name: &str, endung: &str) -> String {
     let mut n: String = name
         .chars()
         .map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '-' } else { c })
@@ -25,10 +30,23 @@ fn dateiname(name: &str) -> String {
     if n.is_empty() {
         n = "Dispo".into();
     }
-    if !n.to_lowercase().ends_with(".pdf") {
-        n.push_str(".pdf");
+    let punkt_endung = format!(".{endung}");
+    if !n.to_lowercase().ends_with(&punkt_endung) {
+        n.push_str(&punkt_endung);
     }
     n
+}
+
+/// Endung anhaengen, falls die gewaehlte Datei eine andere hat ("Plan.v2"
+/// wird "Plan.v2.html", nicht "Plan.html" – sonst wuerde still eine andere
+/// Datei ueberschrieben).
+fn endung_sichern(mut ziel: PathBuf, endung: &str) -> PathBuf {
+    if ziel.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()).as_deref() != Some(endung) {
+        let mut n = ziel.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+        n.push(format!(".{endung}"));
+        ziel.set_file_name(n);
+    }
+    ziel
 }
 
 /// PDF zeichnen, dann mit "Speichern unter" fragen, wohin, und schreiben.
@@ -47,16 +65,33 @@ pub async fn pdf_speichern(app: tauri::AppHandle, dok: String, name: String) -> 
         .add_filter("PDF", &["pdf"])
         .blocking_save_file();
     let Some(fp) = gewaehlt else { return Ok(None) };
-    let mut ziel: PathBuf = fp.into_path().map_err(|e| format!("Speicherort ungueltig: {e}"))?;
-    // ".pdf" ANHAENGEN statt ersetzen: aus "Plan.v2" wird "Plan.v2.pdf" –
-    // sonst koennte still eine andere Datei "Plan.pdf" ueberschrieben werden.
-    if ziel.extension().and_then(|e| e.to_str()).map(|e| e.to_lowercase()) != Some("pdf".into()) {
-        let mut n = ziel.file_name().map(|n| n.to_os_string()).unwrap_or_default();
-        n.push(".pdf");
-        ziel.set_file_name(n);
-    }
+    let ziel = endung_sichern(fp.into_path().map_err(|e| format!("Speicherort ungueltig: {e}"))?, "pdf");
     // Windows hat schon nachgefragt, ob eine vorhandene Datei ersetzt werden soll.
     std::fs::write(&ziel, bytes).map_err(|e| format!("Die Datei konnte nicht geschrieben werden: {e}"))?;
+    Ok(Some(ziel.display().to_string()))
+}
+
+/// Text-Datei speichern (seit D2b: oeffentlicher Spielplan als Webseite
+/// oder Tabelle). Den Inhalt baut die Oberflaeche (spielplan.js); Rust fragt
+/// nur, wohin, und schreibt. NUR die Endungen html und csv – so kann die
+/// Oberflaeche keine anderen Dateiarten (z. B. .exe) anlegen.
+#[tauri::command]
+pub async fn text_speichern(app: tauri::AppHandle, inhalt: String, name: String, endung: String) -> Result<Option<String>, String> {
+    let (filter, endung) = match endung.as_str() {
+        "html" => ("Webseite", "html"),
+        "csv" => ("Tabelle (CSV)", "csv"),
+        _ => return Err("Diese Dateiart wird nicht unterstuetzt.".into()),
+    };
+    let gewaehlt = app
+        .dialog()
+        .file()
+        .set_title("Speichern unter")
+        .set_file_name(dateiname_mit(&name, endung))
+        .add_filter(filter, &[endung])
+        .blocking_save_file();
+    let Some(fp) = gewaehlt else { return Ok(None) };
+    let ziel = endung_sichern(fp.into_path().map_err(|e| format!("Speicherort ungueltig: {e}"))?, endung);
+    std::fs::write(&ziel, inhalt.as_bytes()).map_err(|e| format!("Die Datei konnte nicht geschrieben werden: {e}"))?;
     Ok(Some(ziel.display().to_string()))
 }
 
@@ -69,6 +104,15 @@ mod tests {
         assert_eq!(dateiname("Wochendispo KW 48: Salz/Wind"), "Wochendispo KW 48- Salz-Wind.pdf");
         assert_eq!(dateiname("Tagesdispo.pdf"), "Tagesdispo.pdf");
         assert_eq!(dateiname("  ...  "), "Dispo.pdf");
+        assert_eq!(dateiname_mit("Spielplan Januar", "html"), "Spielplan Januar.html");
+        assert_eq!(dateiname_mit("Spielplan.CSV", "csv"), "Spielplan.CSV");
+    }
+
+    #[test]
+    fn endung_wird_angehaengt_nicht_ersetzt() {
+        assert_eq!(endung_sichern(PathBuf::from("C:/x/Plan.v2"), "html"), PathBuf::from("C:/x/Plan.v2.html"));
+        assert_eq!(endung_sichern(PathBuf::from("C:/x/Plan.HTML"), "html"), PathBuf::from("C:/x/Plan.HTML"));
+        assert_eq!(endung_sichern(PathBuf::from("C:/x/Plan"), "pdf"), PathBuf::from("C:/x/Plan.pdf"));
     }
 
     /// Probe-PDF fuer den Augenschein: cargo test dispo_probe_pdf -- --ignored

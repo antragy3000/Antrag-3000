@@ -131,3 +131,6 @@ export async function erstellenAus(passwort, daten) {
  * ausgabe.js) und fragt mit "Speichern unter", wohin. -> Pfad oder null
  */
 export const pdfSpeichern = (dok, name) => invoke("pdf_speichern", { dok: JSON.stringify(dok), name });
+
+/** Webseite (endung "html") oder Tabelle ("csv") speichern. -> Pfad oder null */
+export const textSpeichern = (inhalt, name, endung) => invoke("text_speichern", { inhalt, name, endung });

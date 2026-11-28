@@ -34,7 +34,7 @@ mod sicherung;
 #[path = "../../../papierkram-app/src-tauri/src/pdf.rs"]
 mod pdf;
 
-// Tages- und Wochendispo als PDF speichern.
+// Tages- und Wochendispo als PDF speichern; Spielplan auch als Webseite/CSV.
 mod ausgabe;
 
 fn main() {
@@ -67,6 +67,7 @@ fn main() {
             sicherung::sicherung_waehlen,
             sicherung::sicherung_lesen,
             ausgabe::pdf_speichern,
+            ausgabe::text_speichern,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");

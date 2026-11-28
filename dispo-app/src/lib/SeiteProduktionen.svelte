@@ -25,8 +25,8 @@
     neu = !p;
     ff = {};
     entwurf = p
-      ? JSON.parse(JSON.stringify({ ...p, dauer_min: p.dauer_min ?? "", pause_min: p.pause_min ?? "", gruppen: p.gruppen ?? [], inhaltshinweise: p.inhaltshinweise ?? [] }))
-      : { id: b.neueId(), titel: "", dauer_min: "", pause_min: "", besetzung: [], gruppen: [], inhaltshinweise: [], archiviert: false };
+      ? JSON.parse(JSON.stringify({ ...p, dauer_min: p.dauer_min ?? "", pause_min: p.pause_min ?? "", gruppen: p.gruppen ?? [], inhaltshinweise: p.inhaltshinweise ?? [], ticketlink: p.ticketlink ?? "" }))
+      : { id: b.neueId(), titel: "", dauer_min: "", pause_min: "", besetzung: [], gruppen: [], inhaltshinweise: [], ticketlink: "", archiviert: false };
   }
   // Rolle in einer Gruppe an- oder abhaken.
   function rolleUmschalten(g, rolleId, an) {
@@ -103,6 +103,11 @@
         <input id="pr-pause" bind:value={entwurf.pause_min} inputmode="numeric" aria-invalid={!!ff.pause_min} aria-describedby={ff.pause_min ? "pr-pause-f" : undefined} />
         {#if ff.pause_min}<p class="fehlertext" id="pr-pause-f">{ff.pause_min}</p>{/if}
       </div>
+    </div>
+    <div class="feld">
+      <label for="pr-ticket">Ticketlink <span class="leise">(freiwillig)</span> <span class="datenstufe">öffentlich im Spielplan</span></label>
+      <input id="pr-ticket" bind:value={entwurf.ticketlink} inputmode="url" placeholder="https://…" autocomplete="off" aria-invalid={!!ff.ticketlink} aria-describedby={ff.ticketlink ? "pr-ticket-f" : undefined} />
+      {#if ff.ticketlink}<p class="fehlertext" id="pr-ticket-f">{ff.ticketlink}</p>{/if}
     </div>
     <fieldset class="feld">
       <legend>Besetzung</legend>

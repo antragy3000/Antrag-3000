@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 // Er liegt ausserhalb dieses Ordners; der Entwicklungs-Server darf darum
 // genau DIESE eine Datei zusaetzlich ausliefern (sonst nichts von aussen).
 const dialogDatei = fileURLToPath(new URL("../src/lib/dialog.js", import.meta.url));
+// Ebenso die Link-Pruefung (nur http/https), seit D2b fuer Ticketlinks.
+const sicherheitDatei = fileURLToPath(new URL("../src/lib/sicherheit.js", import.meta.url));
 
 export default defineConfig({
   plugins: [svelte()],
@@ -21,7 +23,7 @@ export default defineConfig({
     // des Bauens, unter Windows sind die Dateien dann gesperrt (EBUSY) und
     // Vite wuerde abstuerzen.
     watch: { ignored: ["**/src-tauri/**"] },
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei] },
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei, sicherheitDatei] },
   },
   build: { outDir: "dist", emptyOutDir: true },
 });

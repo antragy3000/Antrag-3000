@@ -287,6 +287,7 @@ export function neuerTermin(id, datum, produktionId = null) {
     hinweis: "",
     notiz: "",
     barrierefrei: leerVorstellung(),
+    oeffentlich: true,
     serie: null,
   };
 }
@@ -315,6 +316,9 @@ export function terminPruefen(f, daten) {
     notiz: mehrzeilig(f.notiz, 1000),
     // Angebote für das Publikum (D2a) – nur bei Vorstellungen, öffentlich.
     barrierefrei: bf.wert,
+    // Erscheint die Vorstellung im öffentlichen Spielplan (D2b)? Standard ja;
+    // aus z. B. für eine geschlossene Schulvorstellung. Nur bei Vorstellungen.
+    oeffentlich: art === "vorstellung" ? f.oeffentlich !== false : true,
     // Zugehörigkeit zu einer Serie nur, wenn es die Serie gibt.
     serie: (daten.serien ?? []).some((s) => s.id === f.serie?.id) && datumGueltig(f.serie?.tag) ? { id: f.serie.id, tag: f.serie.tag } : null,
   };
@@ -353,7 +357,7 @@ export const terminLoeschen = (daten, id) => serienTerminLoeschen(daten, id);
 //   unberührt – die Serie wird dafür geteilt.
 // - Einen Tag löschen: Er wird als Ausnahme gemerkt und kommt nicht wieder.
 
-export const VORLAGE_FELDER = ["art", "titel", "von", "bis", "produktion_id", "raum_id", "status", "beteiligte", "hinweis", "notiz", "barrierefrei"];
+export const VORLAGE_FELDER = ["art", "titel", "von", "bis", "produktion_id", "raum_id", "status", "beteiligte", "hinweis", "notiz", "barrierefrei", "oeffentlich"];
 const FELD_NAMEN = {
   art: "Art",
   titel: "Titel",
@@ -366,13 +370,14 @@ const FELD_NAMEN = {
   hinweis: "Hinweis",
   notiz: "Notiz",
   barrierefrei: "Barrierefreiheit",
+  oeffentlich: "öffentlich ja/nein",
 };
 export const MAX_SERIE = 400;
 const gleich = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 // Felder, die es erst seit einer späteren Etappe gibt: Fehlt eines (alte
 // Serie, alter Termin), zählt es als leer – sonst gälte jeder alte Tag
 // plötzlich als „eigens geändert“.
-const FELD_STANDARD = { barrierefrei: leerVorstellung };
+const FELD_STANDARD = { barrierefrei: leerVorstellung, oeffentlich: () => true };
 const feld = (x, f) => x?.[f] ?? FELD_STANDARD[f]?.() ?? null;
 
 /** Nur die Felder der Vorlage, als Kopie. */
@@ -491,7 +496,10 @@ export function serienPlan(daten, serieId, { vorlage = null, muster = null, ab, 
       for (const f of VORLAGE_FELDER) if (gleich(feld(t, f), feld(serie.vorlage, f))) n[f] = JSON.parse(JSON.stringify(feld(neueSerie.vorlage, f)));
       // Angebote fürs Publikum gibt es nur bei Vorstellungen – wird die Serie
       // z. B. zur Probe, fallen auch eigens eingetragene Angebote weg.
-      if (n.art !== "vorstellung") n.barrierefrei = leerVorstellung();
+      if (n.art !== "vorstellung") {
+        n.barrierefrei = leerVorstellung();
+        n.oeffentlich = true;
+      }
       if (!gleich({ ...n, serie: null }, { ...t, serie: null })) geaendert.push(n);
       termine.push(n);
     }
