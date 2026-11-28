@@ -12,6 +12,8 @@ import { fileURLToPath } from "node:url";
 const dialogDatei = fileURLToPath(new URL("../src/lib/dialog.js", import.meta.url));
 // Ebenso die Link-Pruefung (nur http/https), seit D2b fuer Ticketlinks.
 const sicherheitDatei = fileURLToPath(new URL("../src/lib/sicherheit.js", import.meta.url));
+// Und Geldbeträge lesen/anzeigen aus Papierkram 3000, seit D2e für Honorare.
+const geldDatei = fileURLToPath(new URL("../papierkram-app/src/lib/geld.js", import.meta.url));
 
 export default defineConfig({
   plugins: [svelte()],
@@ -23,7 +25,7 @@ export default defineConfig({
     // des Bauens, unter Windows sind die Dateien dann gesperrt (EBUSY) und
     // Vite wuerde abstuerzen.
     watch: { ignored: ["**/src-tauri/**"] },
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei, sicherheitDatei] },
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei, sicherheitDatei, geldDatei] },
   },
   build: { outDir: "dist", emptyOutDir: true },
 });

@@ -40,6 +40,7 @@ test("Neue Organisation hat Format, Version und Zeitpunkt", () => {
     quittungen: [],
     berichte: [],
     gastspiele: [],
+    honorare: [],
   });
 });
 

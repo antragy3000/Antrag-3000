@@ -42,6 +42,7 @@ function beispiel() {
   ];
   d.berichte = [{ id: "br", termin_id: "c", art: "abend", einlass: "", beginn: "", pause_von: "", pause_bis: "", ende: "", zuschauer: 99, rollstuhl: null, quelle: "hand", vorkommnisse: `${G}-vorkommnis`, geaendert_am: "" }];
   d.quittungen = [{ schluessel: "x", grund: `${G}-quittung`, wert: 1, am: "2027-01-01" }];
+  d.honorare = [{ id: "hx", person_id: d.personen[0].id, produktion_id: d.produktionen[0].id, posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654, menge: null }], vertrag: { status: "unterschrieben", am: "2027-01-01" }, von: "", bis: "", notiz: `${G}-honorar`, geaendert_am: "" }];
   return d;
 }
 const STAND = { stand: "2027-01-15" };
@@ -53,6 +54,7 @@ test("Wächter: nie Notizen, Sperrgründe, Berichte, volle Namen, Mails des Team
     const m = gp.mappeModell(d, "g1", opt, STAND);
     for (const x of [m, gp.mappeDok(m)]) {
       const s = alles(x);
+      assert.ok(!/987654|9\.?876,54/.test(s), "Honorar-Betrag im Ergebnis");
       const i = s.indexOf(G);
       assert.equal(i, -1, `Geheimes in der Mappe: …${s.slice(Math.max(0, i - 40), i + 40)}…`);
     }

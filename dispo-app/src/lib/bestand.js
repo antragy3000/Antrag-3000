@@ -257,6 +257,11 @@ function gastspielStelle(daten, passt) {
   const namen = (daten.gastspiele ?? []).filter(passt).map((g) => `„${g.name}“`);
   return namen.length ? [`${namen.length === 1 ? "Gastspiel" : "Gastspiele"} ${namen.join(", ")}`] : [];
 }
+// Honorar-Vereinbarungen (D2e). Nennt nur, DASS es eine gibt – nie Beträge.
+function honorarStelle(daten, passt, name) {
+  const namen = (daten.honorare ?? []).filter(passt).map((h) => `„${name(h) ?? "?"}“`);
+  return namen.length ? [`Honorar-${namen.length === 1 ? "Vereinbarung" : "Vereinbarungen"} ${namen.join(", ")}`] : [];
+}
 const beteiligt = (t, pruefe) => (t.beteiligte ?? []).some(pruefe);
 
 /**
@@ -279,10 +284,12 @@ export function verweise(daten, liste, id) {
       .filter(Boolean)
       .sort();
     if (tage.length) stellen.push(`${tage.length} ${tage.length === 1 ? "Probenbericht" : "Probenberichte"} (${tage.length === 1 ? "am" : "ab"} ${datumDeutsch(tage[0])})`);
+    stellen.push(...honorarStelle(daten, (h) => h.person_id === id, (h) => (daten.produktionen ?? []).find((p) => p.id === h.produktion_id)?.titel));
   }
   if (liste === "produktionen") {
     stellen.push(...terminStelle(daten, (t) => t.produktion_id === id || beteiligt(t, (e) => e.produktion_id === id)));
     stellen.push(...gastspielStelle(daten, (g) => g.produktion_id === id));
+    stellen.push(...honorarStelle(daten, (h) => h.produktion_id === id, (h) => (daten.personen ?? []).find((p) => p.id === h.person_id)?.rufname));
   }
   if (liste === "spielstaetten") {
     const s = (daten.spielstaetten ?? []).find((x) => x.id === id);

@@ -28,6 +28,7 @@ function beispiel() {
     T("e", "2027-01-15", "20:00", "00:30", { art: "vorstellung" }),
   ];
   d.quittungen = [{ schluessel: "x", grund: `${GEHEIM}-quittung`, wert: 1, am: "2027-01-01" }];
+  d.honorare = [{ id: "hx", person_id: d.personen[0].id, produktion_id: d.produktionen[0].id, posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654, menge: null }], vertrag: { status: "unterschrieben", am: "2027-01-01" }, von: "", bis: "", notiz: `${GEHEIM}-honorar`, geaendert_am: "" }];
   // Gastspiele + „vor Ort“ (D2d): nur für Planende.
   for (const s of d.spielstaetten) s.vor_ort = { name: `${GEHEIM}-vo-name`, telefon: `${GEHEIM}-vo-tel`, email: `${GEHEIM}@vorort.de`, technik: `${GEHEIM}-technik`, laden: `${GEHEIM}-laden` };
   d.gastspiele = [{ id: "gx", name: "Tour", produktion_id: null, spielstaette_id: "s1", kontakt: { name: `${GEHEIM}-gk`, rolle: "", telefon: `${GEHEIM}-gt`, email: `${GEHEIM}@gast.de` }, unterkunft: { name: `${GEHEIM}-hotel`, adresse: "", telefon: "", hinweise: `${GEHEIM}-zimmer` }, anreise: `${GEHEIM}-anreise`, rider: `${GEHEIM}-rider`, notiz: `${GEHEIM}-gnotiz`, archiviert: false }];
@@ -48,6 +49,7 @@ test("Nichts Privates aufs Blatt: Notiz, Kontakte, volle Namen, Gründe, Warnung
     const w = JSON.stringify(a.wochenDispo(d, "2027-01-11", opt, stand));
     const tg = JSON.stringify(a.tagesDispo(d, "2027-01-12", opt, stand));
     for (const s of [w, tg]) {
+      assert.ok(!/987654|9\.?876,54/.test(s), "Honorar-Betrag im Ergebnis");
       assert.ok(!s.includes(GEHEIM), "Geheimes taucht auf: " + s.slice(s.indexOf(GEHEIM) - 40, s.indexOf(GEHEIM) + 40));
       assert.ok(!s.includes("Doppelbelegung") && !s.includes("nicht verfügbar") && !s.includes("Warnung"));
     }

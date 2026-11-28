@@ -17,10 +17,10 @@ export const FORMAT = "dispo-organisation";
 // Produktionen, Terminserien; D1e ergänzt die Liste "quittungen" = als
 // „bewusst so“ bestätigte Warnungen, ohne Versionssprung; D2c die Liste
 // "berichte" = Proben- und Abendberichte, ebenfalls ohne; D2d die Liste
-// "gastspiele", ebenfalls ohne). Ältere Daten
+// "gastspiele", D2e die Liste "honorare" – beide ebenfalls ohne). Ältere Daten
 // werden beim Öffnen ergänzt.
 export const FORMAT_VERSION = 3;
-const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele"];
+const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare"];
 export const NAME_MAX = 80;
 
 /** Name bereinigen: Leerraum zusammenfassen, Laenge begrenzen. */
@@ -50,6 +50,7 @@ export function neueOrganisation(name, jetzt, appVersion) {
     quittungen: [],
     berichte: [],
     gastspiele: [],
+    honorare: [],
   };
 }
 

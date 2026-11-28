@@ -30,6 +30,7 @@ function beispiel() {
     T("v5", "2027-02-20", { art: "vorstellung" }),
   ];
   d.quittungen = [{ schluessel: "x", grund: `${G}-quittung`, wert: 1, am: "2027-01-01" }];
+  d.honorare = [{ id: "hx", person_id: d.personen[0].id, produktion_id: d.produktionen[0].id, posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654, menge: null }], vertrag: { status: "unterschrieben", am: "2027-01-01" }, von: "", bis: "", notiz: `${G}-honorar`, geaendert_am: "" }];
   // Gastspiele + „vor Ort“ (D2d): nur für Planende.
   for (const s of d.spielstaetten) s.vor_ort = { name: `${G}-vo-name`, telefon: `${G}-vo-tel`, email: `${G}@vorort.de`, technik: `${G}-technik`, laden: `${G}-laden` };
   d.gastspiele = [{ id: "gx", name: "Tour", produktion_id: null, spielstaette_id: "s1", kontakt: { name: `${G}-gk`, rolle: "", telefon: `${G}-gt`, email: `${G}@gast.de` }, unterkunft: { name: `${G}-hotel`, adresse: "", telefon: "", hinweise: `${G}-zimmer` }, anreise: `${G}-anreise`, rider: `${G}-rider`, notiz: `${G}-gnotiz`, archiviert: false }];
@@ -54,6 +55,7 @@ test("Wächter: keine vollen Namen, Kontakte, Sperrgründe, Notizen, Hinweise, R
   ];
   for (const x of teile) {
     const s = JSON.stringify(x);
+    assert.ok(!/987654|9\.?876,54/.test(s), "Honorar-Betrag im Ergebnis");
     const i = s.indexOf(G);
     assert.equal(i, -1, `Geheimes im PDF: …${s.slice(Math.max(0, i - 40), i + 40)}…`);
   }

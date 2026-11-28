@@ -42,6 +42,7 @@ function beispiel() {
     T("h", "2027-01-20", { produktion_id: "q", raum_id: "r1" }),
   ];
   d.quittungen = [{ schluessel: "x", grund: `${G}-quittung`, wert: 1, am: "2027-01-01" }];
+  d.honorare = [{ id: "hx", person_id: d.personen[0].id, produktion_id: d.produktionen[0].id, posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654, menge: null }], vertrag: { status: "unterschrieben", am: "2027-01-01" }, von: "", bis: "", notiz: `${G}-honorar`, geaendert_am: "" }];
   // Gastspiele + „vor Ort“ (D2d): nur für Planende.
   for (const s of d.spielstaetten) s.vor_ort = { name: `${G}-vo-name`, telefon: `${G}-vo-tel`, email: `${G}@vorort.de`, technik: `${G}-technik`, laden: `${G}-laden` };
   d.gastspiele = [{ id: "gx", name: "Tour", produktion_id: null, spielstaette_id: "s1", kontakt: { name: `${G}-gk`, rolle: "", telefon: `${G}-gt`, email: `${G}@gast.de` }, unterkunft: { name: `${G}-hotel`, adresse: "", telefon: "", hinweise: `${G}-zimmer` }, anreise: `${G}-anreise`, rider: `${G}-rider`, notiz: `${G}-gnotiz`, archiviert: false }];
@@ -58,6 +59,7 @@ test("Wächter: nichts Privates in Modell, PDF, Webseite und CSV – auch mit Ab
   for (const opt of [{}, { abgesagte: true }]) {
     const m = sp.spielplanModell(beispiel(), { ...ZEIT, ...opt });
     for (const [name, s] of [["Modell", JSON.stringify(m)], ["PDF", JSON.stringify(sp.alsDok(m))], ["HTML", sp.alsHtml(m)], ["CSV", sp.alsCsv(m)]]) {
+      assert.ok(!/987654|9\.?876,54/.test(s), "Honorar-Betrag im Ergebnis");
       const i = s.indexOf(G);
       assert.equal(i, -1, `${name} enthält Geheimes: …${s.slice(Math.max(0, i - 40), i + 40)}…`);
       assert.ok(!s.includes("Nicht drin"), `${name}: unbenutzte Spielstätte`);
