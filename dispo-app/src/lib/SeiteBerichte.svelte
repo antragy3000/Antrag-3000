@@ -6,6 +6,8 @@
   import * as t from "./termine.js";
   import { datumGueltig } from "./bestand.js";
   import BerichtFenster from "./BerichtFenster.svelte";
+  import * as bp from "./berichtPdf.js";
+  import { pdfSpeichern } from "./tresor.js";
 
   let { daten, aendern, heute } = $props();
 
@@ -33,11 +35,36 @@
   let alle = $derived(gueltig ? r.berichtListe(daten, { von, bis, heute, art }) : []);
   let fehlen = $derived(alle.filter((z) => !z.bericht).length);
   let summe = $derived(gueltig ? r.zuschauerSumme(daten, von, bis) : null);
+  // PDF speichern (D2c-2): ein Bericht oder die Zuschauer-Übersicht.
+  let meldung = $state("");
+  let fehler = $state("");
+  let arbeitet = $state(false);
+  async function pdf(dok, name) {
+    meldung = "";
+    fehler = "";
+    arbeitet = true;
+    try {
+      const pfad = await pdfSpeichern(dok, name);
+      if (pfad) meldung = `Gespeichert: ${pfad}`;
+    } catch (e) {
+      fehler = e?.message ?? String(e);
+    } finally {
+      arbeitet = false;
+    }
+  }
+  function berichtPdf(termin) {
+    const m = bp.berichtModell(daten, termin.id, { stand: heute });
+    if (m) pdf(bp.berichtDok(m), `${m.artText} ${termin.datum} ${t.terminTitel(daten, termin)}`);
+  }
+  function uebersichtPdf() {
+    pdf(bp.uebersichtDok(bp.uebersichtModell(daten, { von, bis, heute, stand: heute })), `Zuschauer-Übersicht ${von} bis ${bis}`);
+  }
   const zahl = (n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`;
 </script>
 
 <div class="seitenkopf">
   <h1 tabindex="-1">Berichte</h1>
+  <button class="knopf-2" disabled={!gueltig || arbeitet} onclick={uebersichtPdf}>Zuschauer-Übersicht als PDF …</button>
 </div>
 <p class="einl">Nach jeder Probe und Vorstellung kurz festhalten, was war: Proben- und Abendberichte. Sie bleiben nur auf diesem Rechner. <span class="datenstufe">nur dieser Rechner</span></p>
 
@@ -79,6 +106,9 @@
   </p>
 {/if}
 
+<p class="meldung-text" role="status">{meldung}</p>
+{#if fehler}<p class="fehlertext" role="alert">{fehler}</p>{/if}
+
 {#if gueltig && zeilen.length}
   <div class="tabelle-rahmen">
     <table class="tabelle">
@@ -94,6 +124,9 @@
               {#if z.bericht}<span class="leise">{r.berichtKurz(z.bericht)}</span>{:else}<span class="fehlt">fehlt noch</span>{/if}
             </td>
             <td class="aktion">
+              {#if z.bericht}
+                <button class="knopf-2" disabled={arbeitet} onclick={() => berichtPdf(z.termin)} aria-label={`PDF: ${r.berichtArtText(z.art)} vom ${t.tagText(z.termin.datum)}`}>PDF …</button>
+              {/if}
               <button class={z.bericht ? "knopf-2" : "knopf"} onclick={() => (offen = z.termin)} aria-label={`${z.bericht ? "Öffnen" : "Schreiben"}: ${r.berichtArtText(z.art)} vom ${t.tagText(z.termin.datum)}`}>
                 {z.bericht ? "Öffnen" : "Schreiben"}
               </button>
@@ -123,4 +156,7 @@
   .stand:empty{margin:0}
   .fehlt{color:var(--sig-warnung-text);font-weight:600;font-size:var(--fs-sm)}
   .aktion{text-align:right;white-space:nowrap}
+  .aktion button + button{margin-left:6px}
+  .meldung-text{font-size:var(--fs-sm);color:var(--n-text-2);margin:8px 0}
+  .meldung-text:empty{margin:0}
 </style>
