@@ -9,6 +9,8 @@
   import SeitePersonen from "./lib/SeitePersonen.svelte";
   import SeiteSpielstaetten from "./lib/SeiteSpielstaetten.svelte";
   import SeiteProduktionen from "./lib/SeiteProduktionen.svelte";
+  import SeiteSicherung from "./lib/SeiteSicherung.svelte";
+  import SicherungEinlesen from "./lib/SicherungEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
   import Sperrbildschirm from "./lib/Sperrbildschirm.svelte";
   import OrgAuswahl from "./lib/OrgAuswahl.svelte";
@@ -202,6 +204,33 @@
     await orgWechseln(orgListe(organisationen, [], {}, null)[0].id);
   }
 
+  // ---- Sicherung einlesen (in der offenen App) ----
+  async function sicherungEinlesen() {
+    const pfad = await tresor.sicherungWaehlen().catch(() => null);
+    if (pfad) orgFenster = { einlesen: pfad };
+  }
+
+  // Die eingelesene Organisation ist schon offen (tresor_erstellen). Soll sie
+  // eine bisherige ersetzen, wird DIESE danach beiseitegelegt – erst, wenn die
+  // neue sicher angelegt ist.
+  async function nachEinlesen(neu, ersetzt) {
+    await warteschlange;
+    organisationen = [...organisationen, neu];
+    sperrname.merken(speicher, organisationen);
+    if (ersetzt) {
+      if (organisationen.some((o) => o.id === ersetzt.id)) {
+        await tresor.entfernen(ersetzt.id, tresor.heute());
+        organisationen = organisationen.filter((o) => o.id !== ersetzt.id);
+      } else {
+        await tresor.gesperrteNeuAufsetzen(ersetzt.id, tresor.heute());
+      }
+      sperrname.vergessenFuer(speicher, ersetzt.id);
+    }
+    await geraetLaden();
+    orgFenster = null;
+    await orgWechseln(neu.id);
+  }
+
   async function nachGesperrteNeu(ziel) {
     sperrname.vergessenFuer(speicher, ziel.id);
     await geraetLaden();
@@ -229,6 +258,7 @@
     },
     { titel: "Publikum", punkte: [{ text: "Vorstellungen & Verkauf" }] },
     { titel: "Team", punkte: [{ text: "Eingang" }, { text: "Berichte & PDFs" }] },
+    { titel: "Daten", punkte: [{ text: "Sicherung", seite: "sicherung" }] },
   ];
 </script>
 
@@ -292,6 +322,8 @@
           <SeiteSpielstaetten {daten} aendern={speichern} />
         {:else if seite === "produktionen"}
           <SeiteProduktionen {daten} aendern={speichern} zuPersonen={() => gehe("personen")} />
+        {:else if seite === "sicherung"}
+          <SeiteSicherung org={{ id: aktiv.id, name: daten.name }} eintraege={orgEintraege} warten={() => warteschlange} einlesen={sicherungEinlesen} />
         {:else}
           <SeiteUebersicht {daten} {version} {gehe} />
         {/if}
@@ -306,6 +338,8 @@
   {:else if orgFenster?.oeffnen}
     {@const ziel = orgFenster.oeffnen}
     <OrgOeffnen {ziel} {merkenMoeglich} oeffnen={(p, m) => orgOeffnen(ziel, p, m)} vergessen={() => (orgFenster = { vergessen: ziel })} schliessen={() => (orgFenster = null)} />
+  {:else if orgFenster?.einlesen}
+    <SicherungEinlesen pfad={orgFenster.einlesen} vorhandene={orgEintraege} ersetzenErlaubt fertig={nachEinlesen} schliessen={() => (orgFenster = null)} />
   {:else if orgFenster?.vergessen}
     {@const ziel = orgFenster.vergessen}
     <NeuAufsetzen {ziel} fertig={() => nachGesperrteNeu(ziel)} abbrechen={() => (orgFenster = { oeffnen: ziel })} />

@@ -22,8 +22,12 @@
 #[path = "../../../src-tauri/src/tresor.rs"]
 mod tresor;
 
+// Sicherung: Kopie der verschluesselten Tresor-Datei speichern und einlesen.
+mod sicherung;
+
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(tresor::TresorZustand::default())
         .invoke_handler(tauri::generate_handler![
             tresor::tresor_status,
@@ -46,6 +50,10 @@ fn main() {
             tresor::merken_anlegen,
             tresor::merken_entsperren,
             tresor::merken_vergessen,
+            sicherung::sicherung_speichern,
+            sicherung::sicherung_alle_speichern,
+            sicherung::sicherung_waehlen,
+            sicherung::sicherung_lesen,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");

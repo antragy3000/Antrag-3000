@@ -15,6 +15,7 @@
   import * as tresor from "./tresor.js";
   import { orgNamePruefen, NAME_UNBEKANNT } from "./organisationen.js";
   import { version } from "../../package.json";
+  import SicherungEinlesen from "./SicherungEinlesen.svelte";
 
   let { eintraege, vorwahl = null, angemeldet, vergessen } = $props();
 
@@ -112,6 +113,16 @@
     });
   }
 
+  // Sicherung einlesen (z. B. neuer Computer). Hier nur "dazu", nie ersetzen.
+  let einlesenPfad = $state(null);
+  async function einlesen() {
+    fehler = "";
+    einlesenPfad = await tresor.sicherungWaehlen().catch((e) => {
+      fehler = String(e);
+      return null;
+    });
+  }
+
   async function nichtMehrMerken() {
     await tresor.merkenVergessen([wahl]).catch(() => {});
     gemerkte = await tresor.merkenListe();
@@ -190,8 +201,20 @@
     {:else if !erste && !mehrere}
       <p class="unten"><button type="button" class="textknopf" onclick={() => { wahl = eintraege[0].id; gewechselt(); }}>Zurück zu „{eintraege[0].name}“</button></p>
     {/if}
+    <p class="unten">
+      {#if erste}Du hast schon eine Sicherung, z. B. vom alten Computer?{/if}
+      <button type="button" class="textknopf" onclick={einlesen}>Sicherung einlesen …</button>
+    </p>
   </form>
 </main>
+{#if einlesenPfad}
+  <SicherungEinlesen
+    pfad={einlesenPfad}
+    vorhandene={eintraege}
+    fertig={(neu) => angemeldet([neu], neu.id)}
+    schliessen={() => (einlesenPfad = null)}
+  />
+{/if}
 
 <style>
   .mitte{min-height:100vh;display:grid;place-items:center;padding:20px}

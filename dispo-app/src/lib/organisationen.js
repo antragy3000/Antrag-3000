@@ -68,3 +68,20 @@ export function dazunehmen(offene, geoeffnet) {
   const neu = geoeffnet.filter((o) => !bekannt.has(o.id));
   return { alle: [...offene, ...neu], neu };
 }
+
+/**
+ * Name für eine eingelesene Sicherung, die es dem Namen nach schon gibt:
+ * „Name (Sicherung 28.11.2026)“, falls auch der vergeben ist mit (2), (3) …
+ * Gibt es den Namen noch nicht, bleibt er, wie er ist.
+ * @param {string} name
+ * @param {{id: string, name: string}[]} liste
+ * @param {string} datumDeutsch  z. B. "28.11.2026"
+ */
+export function nameFuerSicherung(name, liste, datumDeutsch) {
+  if (!orgNamePruefen(name, liste).fehler) return name;
+  for (let i = 1; i < 100; i++) {
+    const kandidat = `${name} (Sicherung ${datumDeutsch}${i > 1 ? `, ${i}` : ""})`;
+    if (!orgNamePruefen(kandidat, liste).fehler) return kandidat;
+  }
+  return `${name} (Sicherung)`;
+}

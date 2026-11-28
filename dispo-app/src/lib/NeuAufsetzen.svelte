@@ -8,8 +8,9 @@
   // (alt-<Datum>-<Kennung>.enc). Fällt das Passwort doch wieder ein, lassen
   // sie sich von Hand zurückholen.
   //
-  // In D0 gibt es noch keine Sicherung zum Einlesen – nach dem Neu-Aufsetzen
-  // fängt man leer an. Das sagt der Text ehrlich.
+  // Eine Sicherung (D1b) hilft hier NICHT: Sie ist mit demselben Passwort
+  // verschlüsselt. Nach dem Neu-Aufsetzen fängt man leer an – das sagt der
+  // Text ehrlich.
   //
   // Zwei Fälle:
   //  - ohne `ziel` (vom Sperrbildschirm): ALLE Organisationen auf diesem
@@ -62,7 +63,7 @@
       {:else}
         <b>Neu aufsetzen heißt: Du fängst leer an.</b>
       {/if}
-      Eine Sicherung zum Einlesen gibt es in dieser Version noch nicht. Was dort eingetragen war, ist danach nicht mehr in der App.
+      Eine Sicherung hilft hier leider nicht: Sie ist mit demselben Passwort verschlüsselt. Was eingetragen war, ist danach nicht mehr in der App.
     </div>
     <p class="leise klein">Gelöscht wird nichts: Die verschlüsselten Dateien werden nur beiseitegelegt. Fällt dir das Passwort doch wieder ein, lassen sie sich von Hand zurückholen.</p>
 

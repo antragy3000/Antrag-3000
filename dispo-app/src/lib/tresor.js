@@ -87,3 +87,41 @@ export async function merkenEntsperren() {
   const offen = await invoke("merken_entsperren");
   return offen.map((o) => ({ id: o.id, daten: normalisieren(JSON.parse(o.daten)) }));
 }
+
+// ---- Sicherung (D1b) ----
+// Eine Sicherung ist eine Kopie der verschlüsselten Tresor-Datei (siehe
+// src-tauri/src/sicherung.rs). Die Datei-Fenster öffnet Rust selbst.
+
+/** Offene Organisation sichern ("Speichern unter"). -> Pfad oder null (abgebrochen) */
+export const sicherungSpeichern = (id, name) => invoke("sicherung_speichern", { org: id, name, datum: heute() });
+
+/** Alle Organisationen in einen Ordner sichern. namen = {id: name}. -> Dateinamen oder null */
+export const sicherungAlleSpeichern = (id, namen) => invoke("sicherung_alle_speichern", { org: id, namen, datum: heute() });
+
+/** "Öffnen"-Fenster für eine Sicherung. -> Pfad oder null */
+export const sicherungWaehlen = () => invoke("sicherung_waehlen");
+
+/**
+ * Sicherung mit Passwort öffnen und prüfen (schreibt nichts). -> Daten der
+ * Organisation, schon ergänzt wie beim Entsperren. Wirft bei falschem
+ * Passwort, fremder Datei oder Daten aus einer neueren Dispo-Version.
+ */
+export async function sicherungLesen(pfad, passwort) {
+  let roh;
+  try {
+    roh = await invoke("sicherung_lesen", { pfad, passwort });
+  } catch (e) {
+    if (String(e) === "falsches_passwort") throw new Error("Das Passwort passt nicht zu dieser Sicherung. Achte auf Groß- und Kleinschreibung.");
+    throw new Error(String(e));
+  }
+  return normalisieren(JSON.parse(roh));
+}
+
+/**
+ * Aus geprüften Daten eine NEUE Organisation anlegen (neue Kennung, mit dem
+ * Passwort der Sicherung). Vorhandene Dateien werden so nie überschrieben.
+ */
+export async function erstellenAus(passwort, daten) {
+  const id = await invoke("tresor_erstellen", { passwort, daten: JSON.stringify(daten) });
+  return { id, daten };
+}

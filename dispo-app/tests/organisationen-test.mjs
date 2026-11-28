@@ -1,6 +1,6 @@
 // Tests für mehrere Organisationen (reine Logik). Start: npm test
 import assert from "node:assert/strict";
-import { orgListe, orgNamePruefen, dazunehmen, NAME_UNBEKANNT } from "../src/lib/organisationen.js";
+import { orgListe, orgNamePruefen, dazunehmen, nameFuerSicherung, NAME_UNBEKANNT } from "../src/lib/organisationen.js";
 import * as sperrname from "../src/lib/sperrname.js";
 
 let ok = 0;
@@ -69,6 +69,13 @@ test("Namensschild: eine Organisation vergessen, andere bleiben", () => {
   assert.deepEqual(sperrname.lesen(speicher), { b: "B" });
   sperrname.vergessenFuer(speicher, "gibtsnicht");
   assert.deepEqual(sperrname.lesen(speicher), { b: "B" });
+});
+
+test("Name für Sicherung: frei bleibt, vergeben bekommt Zusatz", () => {
+  const liste = [{ id: "a", name: "Kollektiv" }, { id: "b", name: "Kollektiv (Sicherung 28.11.2026)" }];
+  assert.equal(nameFuerSicherung("Theater Blau", liste, "28.11.2026"), "Theater Blau");
+  assert.equal(nameFuerSicherung("kollektiv", [liste[0]], "28.11.2026"), "kollektiv (Sicherung 28.11.2026)");
+  assert.equal(nameFuerSicherung("Kollektiv", liste, "28.11.2026"), "Kollektiv (Sicherung 28.11.2026, 2)");
 });
 
 if (!process.exitCode) console.log(`✓ ${ok} Tests für Organisationen bestanden`);
