@@ -100,16 +100,39 @@
 	handle /api/foerderer/ausweis-grace {
 		reverse_proxy api:8080
 	}
-	# Dispo – Links für Mitwirkende (W2b): Die Handy-Seite holt hier die
-	# Termine EINER Person. Der Schlüssel kommt in der Kopfzeile X-Dispo-Link
-	# (nie im Pfad). Nur GET/HEAD; alles andere hier: 404 statt der
-	# Begrüßung unten. X-Real-IP = echte Adresse für die Bremse der api.
-	handle /mitwirken/daten {
-		@nichtLesen not method GET HEAD
-		respond @nichtLesen 404
-		rewrite * /api/dispo-oeffentlich/seite
-		reverse_proxy api:8080 {
-			header_up X-Real-IP {remote_host}
+	# Dispo – Links für Mitwirkende: Handy-Seite „Meine Termine“ (W3).
+	#  /mitwirken/        die Seite selbst (feste Dateien aus server/mitwirken)
+	#  /mitwirken/daten   die Termine EINER Person (api, W2b). Der Schlüssel
+	#                     kommt in der Kopfzeile X-Dispo-Link, nie im Pfad.
+	# Nur GET/HEAD; alles andere hier: 404 statt der Begrüßung unten.
+	# X-Real-IP = echte Adresse für die Bremse der api.
+	# (Die Methoden-Sperre steht IN jedem inneren handle: Caddy führt innere
+	# handle-Blöcke vor einem respond auf gleicher Ebene aus.)
+	redir /mitwirken /mitwirken/ 308
+	handle /mitwirken/* {
+		@daten path /mitwirken/daten
+		handle @daten {
+			@datenAndereMethode not method GET HEAD
+			respond @datenAndereMethode 404
+			rewrite * /api/dispo-oeffentlich/seite
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		handle {
+			@seiteAndereMethode not method GET HEAD
+			respond @seiteAndereMethode 404
+			# no-cache: Das Handy fragt jedes Mal nach, ob es eine neue
+			# Fassung der Seite gibt (Updates kommen sofort an).
+			header {
+				Cache-Control "no-cache"
+				Referrer-Policy "no-referrer"
+				X-Robots-Tag "noindex, nofollow"
+				X-Content-Type-Options "nosniff"
+				Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			}
+			root * /srv/web
+			file_server
 		}
 	}
 	# Kalender-Abo der Links für Mitwirkende: /kalender/<22 Zeichen>.ics.

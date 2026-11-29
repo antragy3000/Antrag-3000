@@ -66,10 +66,10 @@ test("Anlegen: zwei verschiedene Schlüssel, nur ein Link je Person", () => {
   assert.throws(() => wl.linkAnlegen(beispiel(), "max", HEUTE, "kaputt"));
 });
 
-test("Adressen: Seiten-Schlüssel nur hinter #, Kalender eigener Schlüssel", () => {
+test("Adressen: Schlüssel nur hinter #, Kalender eigener Schlüssel", () => {
   const l = wl.linkVon(wl.linkAnlegen(beispiel(), "lea", HEUTE), "lea");
   const a = wl.adressen(l);
-  assert.equal(a.seite, `${wl.WEB_BASIS}/mitwirken/#${l.seite_schluessel}`);
+  assert.equal(a.seite, `${wl.WEB_BASIS}/mitwirken/#s=${l.seite_schluessel}&k=${l.kalender_schluessel}`);
   assert.ok(a.kalender.includes(l.kalender_schluessel) && !a.kalender.includes(l.seite_schluessel));
   assert.equal(wl.adressen(null), null);
 });

@@ -1,8 +1,11 @@
 // Persönliche Links für Mitwirkende (D3, Web-App, Schritt W1).
 //
-// Jede Person kann einen eigenen Link bekommen. Wer ihn hat, sieht später
-// (W2/W3) die eigenen Termine im Handy-Browser; ein zweiter Link ist das
-// Kalender-Abo. In W1 bleibt alles auf diesem Rechner – nichts geht raus.
+// Jede Person kann einen eigenen Link bekommen. Wer ihn hat, sieht die
+// eigenen Termine im Handy-Browser (server/mitwirken). Der Seiten-Link trägt
+// BEIDE Schlüssel hinter # (#s=…&k=…), damit die Handy-Seite das
+// Kalender-Abo anbieten kann; der Kalender-Link (…/kalender/<k>.ics) nur
+// den Kalender-Schlüssel. Beim Server angemeldet wird nur ein Fingerabdruck
+// (team.js, sobald Dispo mit einem Team verbunden ist).
 //
 // daten.weblinks = [{ id, person_id, seite_schluessel, kalender_schluessel,
 //                     angelegt_am, gueltig_bis, gesperrt_am, gemeldet }]
@@ -122,7 +125,10 @@ export function ablaufSetzen(daten, linkId, datum, heute) {
 export function adressen(link) {
   if (!link?.seite_schluessel) return null;
   return {
-    seite: `${WEB_BASIS}/mitwirken/#${link.seite_schluessel}`,
+    // Beide Schlüssel hinter # (geht nie an einen Server): Die Handy-Seite
+    // braucht den Kalender-Schlüssel für „Kalender abonnieren“. Umgekehrt
+    // öffnet der Kalender-Link die Seite NICHT.
+    seite: `${WEB_BASIS}/mitwirken/#s=${link.seite_schluessel}&k=${link.kalender_schluessel}`,
     kalender: `${WEB_BASIS}/kalender/${link.kalender_schluessel}.ics`,
   };
 }

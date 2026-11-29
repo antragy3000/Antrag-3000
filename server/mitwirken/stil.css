@@ -1,0 +1,143 @@
+/* Handy-Seite „Meine Termine“ (Dispo 3000, W3).
+   Farben aus design/tokens.css (Dispo = Beere). Schrift: System-Schriften,
+   keine Web-Fonts (nichts wird von fremden Servern geladen).
+   Schriftfarben nur mit mindestens 4,5 : 1 Kontrast (CLAUDE.md). */
+:root {
+  --beere: #a3266f;            /* Knopf (weiße Schrift 6.85:1) */
+  --beere-dunkel: #7d1d55;     /* Hover, Text auf Tint (8.34:1) */
+  --beere-tint: #fbeaf3;
+  --text: #123a5e;
+  --text-2: #35536b;
+  --text-leise: #5d717d;       /* 4.5:1 auf weiß/flaeche */
+  --flaeche: #f6faf9;
+  --flaeche-2: #eef4f3;
+  --rand: #d9e4e2;
+  --warnung-text: #7f5f01;
+  --warnung-bg: #fff7d6;
+  --warnung-rand: #f0c36d;
+  --gefahr-text: #ae2e24;
+  --radius: 8px;
+  --schrift: system-ui, "Segoe UI", Roboto, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--schrift);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--flaeche-2);
+}
+
+.kopf {
+  background: var(--beere);
+  color: #fff;
+  padding: 14px 16px 16px;
+}
+.marke { margin: 0; font-size: 0.86rem; font-weight: 600; letter-spacing: 0.02em; }
+.kopf h1 { margin: 2px 0 0; font-size: 1.6rem; line-height: 1.2; }
+.unter { margin: 4px 0 0; font-size: 1rem; overflow-wrap: anywhere; }
+.unter:empty { display: none; }
+
+main { max-width: 640px; margin: 0 auto; padding: 12px 16px 40px; }
+
+#meldung:empty { display: none; }
+#meldung { font-size: 0.86rem; color: var(--text-2); margin: 4px 0 10px; }
+.leise { color: var(--text-leise); }
+.klein { font-size: 0.86rem; }
+
+.warnung {
+  background: var(--warnung-bg);
+  color: var(--warnung-text);
+  border: 1px solid var(--warnung-rand);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin: 4px 0 12px;
+}
+
+.karte {
+  background: #fff;
+  border: 1px solid var(--rand);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin: 16px 0;
+}
+.karte h2 { font-size: 1.12rem; margin: 0 0 8px; }
+.karte h3 { font-size: 1rem; margin: 16px 0 6px; }
+.karte p { margin: 0 0 10px; }
+
+.tag { margin: 14px 0 0; }
+.tag-titel {
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin: 0 0 6px;
+  color: var(--beere-dunkel);
+}
+.termine { list-style: none; margin: 0; padding: 0; }
+.termin {
+  background: #fff;
+  border: 1px solid var(--rand);
+  border-left: 4px solid var(--beere);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin: 0 0 8px;
+}
+.termin p { margin: 0; overflow-wrap: anywhere; }
+.zeit { font-weight: 700; font-variant-numeric: tabular-nums; }
+.was { font-size: 1.05rem; }
+.ort { color: var(--text-2); font-size: 0.92rem; }
+.hinweis { color: var(--text-2); font-size: 0.92rem; margin-top: 4px !important; white-space: pre-line; }
+.leer { color: var(--text-2); }
+
+.frueher { margin: 18px 0 0; }
+.frueher summary, .datenschutz summary { cursor: pointer; font-weight: 600; color: var(--text-2); padding: 4px 0; }
+.datenschutz[open] summary { margin-bottom: 8px; }
+
+label { display: block; font-weight: 600; margin: 0 0 4px; }
+input[type="url"], input[type="text"] {
+  width: 100%;
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--text-leise);  /* Rand mind. 3:1 */
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+}
+input[aria-invalid="true"] { border-color: var(--gefahr-text); }
+.fehlertext { color: var(--gefahr-text); font-size: 0.92rem; margin: 6px 0 0; }
+form .knopf { margin-top: 10px; }
+#kopie-box { margin: 0 0 10px; }
+
+.knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+.knopf, .knopf-2 {
+  display: inline-block;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;            /* gut mit dem Finger zu treffen */
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  text-decoration: none;
+  cursor: pointer;
+  text-align: center;
+}
+.knopf { background: var(--beere); color: #fff; border: 1px solid var(--beere); }
+.knopf:hover { background: var(--beere-dunkel); }
+.knopf-2 { background: #fff; color: var(--beere-dunkel); border: 1px solid var(--beere); }
+.knopf-2:hover { background: var(--beere-tint); }
+:focus-visible { outline: 3px solid var(--beere-dunkel); outline-offset: 2px; }
+
+.auswahl { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.auswahl .knopf-2 { width: 100%; text-align: left; }
+
+.nur-vorlesen {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+[hidden] { display: none !important; }

@@ -163,15 +163,15 @@ pruefe(fund("<button>+ Frist</button>") === 0, "Knopf mit Text ok");
 pruefe(blasseSchrift(".a { color: var(--grau-4); }").length === 1, "Linien-Grau als Schrift erkannt");
 pruefe(blasseSchrift(".a { color: var(--text-leise); background-color: var(--grau-3); border-color: var(--grau-4); }").length === 0, "leise Schrift, Hintergrund und Rahmen ok");
 
-// Geprüfte Oberflächen: die Nutzer-App und Dispo 3000 (von Anfang an
-// nach diesen Regeln gebaut). Papierkram 3000 ist (noch) nicht dabei.
-const ORDNER = ["src", "dispo-app/src"];
+// Geprüfte Oberflächen: die Nutzer-App, Dispo 3000 (von Anfang an nach
+// diesen Regeln gebaut) und die Handy-Seite der Mitwirkenden (HTML). Papierkram 3000 ist (noch) nicht dabei.
+const ORDNER = ["src", "dispo-app/src", "server/mitwirken"];
 const dateien = [];
 function lauf(d) {
   for (const e of readdirSync(d, { withFileTypes: true })) {
     const p = join(d, e.name);
     if (e.isDirectory()) lauf(p);
-    else if (/\.(svelte|css)$/.test(p)) dateien.push(p);
+    else if (/\.(svelte|css|html)$/.test(p)) dateien.push(p);
   }
 }
 ORDNER.forEach(lauf);
@@ -180,10 +180,10 @@ console.log(`\nAlle Svelte-Dateien unter ${ORDNER.map((o) => o + "/").join(" und
 for (const p of dateien) {
   const text = readFileSync(p, "utf8");
   const funde = [
-    ...(p.endsWith(".svelte") ? pruefeDatei(text) : []),
+    ...(/\.(svelte|html)$/.test(p) ? pruefeDatei(text) : []),
     ...blasseSchrift(text).map((z) => `${z}: Linien-Grau (--grau-3/4/5) als Schriftfarbe – bitte --text-leise`),
   ];
-  if (!p.endsWith(".svelte") && funde.length === 0) continue;
+  if (!/\.(svelte|html)$/.test(p) && funde.length === 0) continue;
   pruefe(funde.length === 0, p.replace(/\\/g, "/"));
   for (const f of funde) console.error(`         Zeile ${f}`);
 }

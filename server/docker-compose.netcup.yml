@@ -48,6 +48,8 @@ services:
       - ./server.crt:/etc/caddy/server.crt:ro
       - ./server.key:/etc/caddy/server.key:ro
       - ./updates:/srv/updates:ro
+      # Handy-Seite „Meine Termine“ (Dispo, Links für Mitwirkende) – nur Lesen.
+      - ./mitwirken:/srv/web/mitwirken:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:

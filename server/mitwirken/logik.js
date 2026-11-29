@@ -1,0 +1,177 @@
+// Handy-Seite „Meine Termine“ (Dispo 3000, Web-App W3) – reine Logik.
+//
+// Diese Datei rechnet nur (kein Netz, keine Seite, kein Speicher). Darum
+// lässt sie sich mit Node testen: dispo-app/tests/mitwirken-test.mjs.
+// seite.js nutzt sie, um die Seite zu füllen.
+//
+// Bewusst nur Sprachmittel, die auch ältere Handys können (etwa ab iOS 14 /
+// Android-Browsern von 2020) – z. B. kein toSorted, kein AbortSignal.timeout.
+//
+// Der Link einer Person sieht so aus:
+//   https://sync.antrag3000.de/mitwirken/#s=<Seiten-Schlüssel>&k=<Kalender-Schlüssel>
+// Alles hinter # schickt der Browser NIE an einen Server – die Schlüssel
+// bleiben auf dem Handy. Die Seite schickt den Seiten-Schlüssel nur in einer
+// Kopfzeile an /mitwirken/daten; der Server kennt davon nur den Fingerabdruck.
+
+export const SCHLUESSEL = /^[A-Za-z0-9_-]{22}$/;
+
+/** "#s=…&k=…" -> { s, k } (je null, wenn fehlend oder kaputt). */
+export function schluesselAusFragment(fragment) {
+  const p = new URLSearchParams(String(fragment ?? "").replace(/^#/, ""));
+  const gut = (v) => (v && SCHLUESSEL.test(v) ? v : null);
+  return { s: gut(p.get("s")), k: gut(p.get("k")) };
+}
+
+/** Eingefügter Link (ganze Adresse oder nur der Teil hinter #) -> { s, k }. */
+export function schluesselAusText(text) {
+  const t = String(text ?? "").trim();
+  const i = t.indexOf("#");
+  return schluesselAusFragment(i >= 0 ? t.slice(i) : t);
+}
+
+export const fragmentVon = ({ s, k }) => `#s=${s}` + (k ? `&k=${k}` : "");
+
+/** Termin-Arten wie in Dispo (termine.js, TERMIN_ARTEN – ein Test prüft das). */
+export const ARTEN = {
+  probe: "Probe",
+  endprobe: "Endprobe",
+  vorstellung: "Vorstellung",
+  aufbau: "Aufbau",
+  abbau: "Abbau",
+  technik: "Technik",
+  reise: "Reise",
+  besprechung: "Besprechung",
+  sonstiges: "Sonstiges",
+};
+export const artText = (a) => ARTEN[a] ?? "Termin";
+
+const WOCHENTAG = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+const MONAT = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+const datumOk = (s) => typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
+/** Kalendertag ohne Zeitzonen-Falle (UTC-Mittag). */
+const tagVon = (s) => new Date(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), 12));
+
+/** "2027-01-12" -> "Dienstag, 12. Januar 2027" */
+export function datumLang(s) {
+  if (!datumOk(s)) return "";
+  const d = tagVon(s);
+  return `${WOCHENTAG[d.getUTCDay()]}, ${d.getUTCDate()}. ${MONAT[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** "2027-01-12" -> "12.01.2027" */
+export const datumKurz = (s) => (datumOk(s) ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : "");
+
+/** Heutiges Datum auf diesem Gerät (Ortszeit) als JJJJ-MM-TT. */
+export function heuteLokal(jetzt = new Date()) {
+  const z = (n) => String(n).padStart(2, "0");
+  return `${jetzt.getFullYear()}-${z(jetzt.getMonth() + 1)}-${z(jetzt.getDate())}`;
+}
+
+/** Uhrzeit-Zeile: "10:00–14:00", "ab 10:00", "ganztägig". */
+export function zeitText(t) {
+  if (!t.von) return "ganztägig";
+  if (!t.bis || t.bis === t.von) return `ab ${t.von}`;
+  return `${t.von}–${t.bis}` + (t.bis < t.von ? " (bis zum nächsten Tag)" : "");
+}
+
+/** Überschrift eines Termins: Titel (sonst Art), dazu die Produktion. */
+export function titelText(t) {
+  const grund = String(t.titel ?? "").trim() || artText(t.art);
+  const prod = String(t.produktion ?? "").trim();
+  return prod && !grund.includes(prod) ? `${grund} – ${prod}` : grund;
+}
+
+/** "Probebühne, Haupthaus" und die Adresse in einer Zeile. */
+export function ortText(o) {
+  if (!o) return "";
+  const adresse = String(o.adresse ?? "")
+    .split(/\r?\n/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+    .join(", ");
+  return [o.raum, o.spielstaette, adresse].map((x) => String(x ?? "").trim()).filter(Boolean).join(", ");
+}
+
+/**
+ * Termine nach Tagen gruppieren. -> { kommend: [{datum, titel, termine}],
+ * frueher: [...] } – „früher“ = vor heute (die letzten 30 Tage).
+ */
+export function nachTagen(termine, heute) {
+  const tage = new Map();
+  for (const t of termine ?? []) {
+    if (!t || !datumOk(t.datum)) continue;
+    if (!tage.has(t.datum)) tage.set(t.datum, []);
+    tage.get(t.datum).push(t);
+  }
+  const liste = [...tage.keys()]
+    .sort()
+    .map((datum) => ({
+      datum,
+      titel: (datum === heute ? "Heute · " : "") + datumLang(datum),
+      termine: [...tage.get(datum)].sort((a, b) => (a.von || "").localeCompare(b.von || "")),
+    }));
+  return { kommend: liste.filter((g) => g.datum >= heute), frueher: liste.filter((g) => g.datum < heute).reverse() };
+}
+
+/** Kalender-Adressen: webcal (öffnet die Kalender-App) und https (zum Kopieren). */
+export function kalenderAdressen(herkunft, k) {
+  if (!k || !SCHLUESSEL.test(k)) return null;
+  const https = `${herkunft}/kalender/${k}.ics`;
+  return { https, webcal: https.replace(/^https?:/, "webcal:") };
+}
+
+/** Passt eine Server-Antwort zur erwarteten Form? (sonst wie offline behandeln) */
+export function antwortGueltig(d) {
+  return !!d && d.format === "dispo-mitwirken" && Array.isArray(d.termine) && typeof d.rufname === "string";
+}
+
+/**
+ * Was zeigt die Seite nach einem Abruf? ergebnis = { status } oder
+ * { fehler: true } (kein Netz). kopie = zuletzt gespeicherte Antwort.
+ * -> { zustand: "aktuell"|"kopie"|"leer"|"keine-verbindung", daten, kopieBehalten }
+ *   aktuell          – frische Daten zeigen und als Kopie merken
+ *   leer             – Server sagt 404: Link zeigt gerade nichts (Kopie löschen,
+ *                      Schlüssel behalten – z. B. Plan kurz zurückgezogen)
+ *   kopie            – kein Netz/Server-Störung: gespeicherte Kopie zeigen
+ *   keine-verbindung – dito, aber ohne Kopie
+ */
+export function zustandNach(ergebnis, kopie) {
+  if (ergebnis?.status === 200 && antwortGueltig(ergebnis.daten)) return { zustand: "aktuell", daten: ergebnis.daten, kopieBehalten: true };
+  if (ergebnis?.status === 404) return { zustand: "leer", daten: null, kopieBehalten: false };
+  if (kopie && antwortGueltig(kopie.daten)) return { zustand: "kopie", daten: kopie.daten, geholt_am: kopie.geholt_am, kopieBehalten: true };
+  return { zustand: "keine-verbindung", daten: null, kopieBehalten: true };
+}
+
+/** „Stand vom 29.11.2026, 14:05“ aus einem ISO-Zeitpunkt (Ortszeit). */
+export function standText(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const z = (n) => String(n).padStart(2, "0");
+  return `${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())}`;
+}
+
+// ---- Speicher auf dem Handy (nur Daten-Form; das Lesen/Schreiben macht seite.js)
+
+/** Gespeicherte Links: { links: { [s]: { s, k, kopie } } } – robust gegen Unsinn. */
+export function speicherLesen(text) {
+  try {
+    const v = JSON.parse(text);
+    if (!v || typeof v.links !== "object" || Array.isArray(v.links)) return { links: {} };
+    const links = {};
+    for (const [s, l] of Object.entries(v.links)) {
+      if (SCHLUESSEL.test(s) && l && l.s === s) links[s] = { s, k: SCHLUESSEL.test(l.k ?? "") ? l.k : null, kopie: l.kopie ?? null };
+    }
+    return { links };
+  } catch {
+    return { links: {} };
+  }
+}
+
+/** Welcher Link ist gemeint? Fragment gewinnt; sonst der einzige gespeicherte. */
+export function linkWaehlen(fragment, speicher) {
+  const f = schluesselAusFragment(fragment);
+  if (f.s) return { s: f.s, k: f.k ?? speicher.links[f.s]?.k ?? null };
+  const alle = Object.values(speicher.links);
+  return alle.length === 1 ? { s: alle[0].s, k: alle[0].k } : null;
+}

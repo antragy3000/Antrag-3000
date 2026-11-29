@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Nur eigene Dateien, keine fremden Skripte/Schriften. Gleiches setzt Caddy als Kopfzeile. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#a3266f" />
+    <title>Meine Termine</title>
+    <link rel="stylesheet" href="stil.css" />
+    <script type="module" src="seite.js"></script>
+  </head>
+  <body>
+    <header class="kopf">
+      <p class="marke">Dispo 3000</p>
+      <h1 id="titel">Meine Termine</h1>
+      <p id="unter" class="unter"></p>
+    </header>
+
+    <main>
+      <div id="meldung" role="status" aria-live="polite"></div>
+      <div id="warnung" class="warnung" role="alert" hidden></div>
+      <p id="nochmal-zeile" hidden><button id="nochmal" type="button" class="knopf-2">Nochmal versuchen</button></p>
+
+      <p id="laden" class="leise">Termine werden geladen …</p>
+
+      <section id="eingeben" class="karte" aria-labelledby="eg-titel" hidden>
+        <h2 id="eg-titel">Link öffnen</h2>
+        <p>Diese Seite zeigt deine Termine, sobald du sie über deinen persönlichen Link öffnest. Den Link bekommst du von der Disposition deines Theaters.</p>
+        <form id="eingeben-form" novalidate>
+          <label for="link-feld">Dein persönlicher Link</label>
+          <input id="link-feld" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="link-fehler" />
+          <p id="link-fehler" class="fehlertext" hidden></p>
+          <button type="submit" class="knopf">Öffnen</button>
+        </form>
+        <div id="auswahl" hidden>
+          <h3>Schon auf diesem Handy</h3>
+          <ul id="auswahl-liste" class="auswahl"></ul>
+        </div>
+      </section>
+
+      <section id="termine" aria-labelledby="tm-titel" hidden>
+        <h2 id="tm-titel" class="nur-vorlesen">Termine</h2>
+        <div id="kommend"></div>
+        <details id="frueher-box" class="frueher" hidden>
+          <summary>Frühere Termine (letzte 30 Tage)</summary>
+          <div id="frueher"></div>
+        </details>
+      </section>
+
+      <section id="kalender" class="karte" aria-labelledby="ka-titel" hidden>
+        <h2 id="ka-titel">Im eigenen Kalender</h2>
+        <p>
+          Deine Termine erscheinen in deinem Handy-Kalender. Änderungen holt der Kalender selbst ab – je nach Kalender stündlich oder nur
+          einmal am Tag. Am aktuellsten ist immer diese Seite.
+        </p>
+        <p class="knoepfe">
+          <a id="webcal" class="knopf" href="#">Kalender abonnieren</a>
+          <button id="kopieren" type="button" class="knopf-2">Adresse kopieren</button>
+        </p>
+        <div id="kopie-box" hidden>
+          <label for="kopie-feld">Kalender-Adresse (markiert – zum Kopieren gedrückt halten)</label>
+          <input id="kopie-feld" type="text" readonly />
+        </div>
+        <p class="klein leise">
+          iPhone: „Kalender abonnieren“ antippen. Google Kalender: „Adresse kopieren“, dann am Computer unter calendar.google.com › Weitere Kalender ›
+          „Per URL“ einfügen. Die Kalender-Adresse ist ebenfalls persönlich – nicht weitergeben.
+        </p>
+      </section>
+
+      <details id="datenschutz" class="karte datenschutz">
+        <summary>Datenschutz und dieser Link</summary>
+        <p>
+          Diese Seite gehört zur Disposition <span id="ds-theater">deines Theaters</span>, die auch für die Termine verantwortlich ist. Sie zeigt nur
+          <b>deine festen Termine</b> – keine Kontaktdaten, keine Honorare, nichts über andere.
+        </p>
+        <p>
+          <b>Dein Link ist dein Schlüssel.</b> Wer ihn hat, sieht deine Termine. Bitte nicht weitergeben. Ist er in falsche Hände geraten: Die
+          Disposition stellt dir einen neuen aus, der alte geht dann nicht mehr.
+        </p>
+        <p>
+          <b>Auf diesem Handy gespeichert:</b> dein Link und eine Kopie deiner Termine – damit du bei schlechter Verbindung den letzten Stand
+          siehst. Keine Cookies, keine Werbung, keine Statistik.
+        </p>
+        <p>
+          <b>Auf dem Server</b> (sync.antrag3000.de) liegen dein Rufname und deine festen Termine aus dem Plan, den dein Theater teilt. Deinen
+          Link speichert der Server nicht, nur einen Fingerabdruck davon. Bei falschen Links merkt er sich kurz die Internet-Adresse des Geräts
+          (nur im Arbeitsspeicher, gegen Missbrauch).
+        </p>
+        <p><button id="vergessen" type="button" class="knopf-2">Link auf diesem Gerät vergessen</button></p>
+      </details>
+    </main>
+  </body>
+</html>
