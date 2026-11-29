@@ -102,7 +102,7 @@
     const w = marken.get(id) ?? [];
     meldung = `Verschoben auf ${p.tagLang(datum)}${ort ? `, ${ort}` : ""}.${w.length ? ` Achtung, Warnung: ${k.kurzText(w)}.` : ""} Strg+Z macht es rückgängig.`;
     pdfMeldung = meldung; // auch sichtbar (Praxistest D3: nur das Vorleseprogramm hatte es gesagt)
-    const ziel = p.ziele(r).find((x) => x.id === id);
+    const ziel = p.ziele(r).find((x) => x.id === id && !x.fortsetzung); // zurück auf den Starttag
     if (ziel) fokus(ziel.schluessel);
   }
 
@@ -152,6 +152,8 @@
   };
   const beschreibung = (termin, w) =>
     [t.terminTitel(daten, termin), t.zeitText(termin), t.raumText(daten, termin.raum_id), t.statusText(termin.status), nichtOeffentlich(termin) ? "nicht öffentlich" : "", termin.serie ? "Serie" : "", w ? `Warnung: ${k.kurzText(w)}` : ""].filter(Boolean).join(", ");
+  // Termin über Nacht: am Folgetag als „Fortsetzung“ (Praxistest-Wunsch).
+  const fortBeschreibung = (termin, tag) => `Fortsetzung vom ${p.tagLang(t.tagPlus(tag, -1))}: ${beschreibung(termin, null)}`;
   // Vorstellung ohne Spielplan-Eintrag (z. B. geschlossene Schulvorstellung) – Praxistest I1.
   const nichtOeffentlich = (termin) => termin.art === "vorstellung" && termin.oeffentlich === false;
 </script>
@@ -209,10 +211,29 @@
             <th scope="row" class="zeilenkopf">{zeile.titel}{#if zeile.untertitel}<span class="leise">{zeile.untertitel}</span>{/if}</th>
             {#each zeile.zellen as zelle, s (r.tage[s])}
               {@const gesperrt = zeile.sperren?.[s] ?? []}
+              {@const fort = zeile.fortsetzungen?.[s] ?? []}
               <td class:heute={r.tage[s] === heute} class:gesperrt={gesperrt.length} class:ziel={ziehen && darfAblegen(z)} ondragover={(e) => darfAblegen(z) && e.preventDefault()} ondrop={(e) => ablegen(e, z, s)}>
                 {#if gesperrt.length}<span class="sperr">nicht verfügbar{gesperrt[0] === "ganztägig" ? "" : `, ${gesperrt.join(", ")}`}</span>{/if}
+                {#each fort as termin (termin.id)}
+                  {@const ks = p.zielSchluessel(termin, z, s, true)}
+                  <button
+                    class="t fort {artKlasse(termin.art)}"
+                    class:entwurf={termin.status === "entwurf"}
+                    class:abgesagt={termin.status === "abgesagt"}
+                    data-k={ks}
+                    tabindex={aktivGueltig === ks ? 0 : -1}
+                    aria-label={fortBeschreibung(termin, r.tage[s])}
+                    onfocus={() => (aktiv = ks)}
+                    onclick={() => oeffnen(termin.id)}
+                    onkeydown={(e) => taste(e, { schluessel: ks, z, s, id: termin.id })}
+                  >
+                    <span class="z">bis {termin.bis}</span>
+                    <span class="n1">{termin.titel || t.artText(termin.art)}</span>
+                    <span class="n2" aria-hidden="true">seit dem Vortag</span>
+                  </button>
+                {/each}
                 {#each zelle as termin (termin.id)}
-                  {@const ks = `t:${termin.id}:${z}`}
+                  {@const ks = p.zielSchluessel(termin, z, s, false)}
                   {@const w = markenFuer(termin, zeile)}
                   <button
                     class="t {artKlasse(termin.art)}"
@@ -235,7 +256,8 @@
                     {#if nichtOeffentlich(termin)}<span class="n2 nicht-oe" aria-hidden="true">nicht öffentlich</span>{/if}
                     {#if w}<span class="wz" aria-hidden="true" title={k.kurzText(w)}>⚠ {w.length === 1 ? "Warnung" : `${w.length} Warnungen`}</span>{/if}
                   </button>
-                {:else}
+                {/each}
+                {#if !zelle.length && !fort.length}
                   {@const ks = `leer:${z}:${s}`}
                   <button
                     class="frei"
@@ -246,7 +268,7 @@
                     onclick={() => neuIn(z, s)}
                     onkeydown={(e) => taste(e, { schluessel: ks, z, s, id: null })}
                   ><span aria-hidden="true">+</span></button>
-                {/each}
+                {/if}
               </td>
             {/each}
           </tr>
@@ -312,6 +334,7 @@
   .t.entwurf,.legende i.entwurf{border-style:dotted;border-width:2px;background:transparent}
   .t.abgesagt{text-decoration:line-through;color:var(--n-text-2)}
   .nicht-oe{font-style:italic}
+  .t.fort{border-top-style:dashed;border-top-left-radius:0;border-top-right-radius:0}
   .t:hover{border-color:var(--marke-beere-dunkel)}
   .t.warn{box-shadow:inset 3px 0 0 var(--sig-warnung)}
   .t .wz{margin-top:2px;align-self:flex-start;max-width:100%;overflow-wrap:anywhere;background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:4px;padding:0 4px;font-weight:600}

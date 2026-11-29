@@ -97,6 +97,38 @@ test("Personenplan zeigt Sperrtermine je Tag", () => {
   assert.equal(p.raster(d, "2027-01-11", "raeume").zeilen[0].sperren, undefined);
 });
 
+test("Über Nacht: Fortsetzung am Folgetag, auch von Sonntag in den Montag", () => {
+  const d = beispiel();
+  d.termine.push(
+    { ...d.termine[0], id: "n", datum: "2027-01-13", von: "20:00", bis: "02:00" }, // Mi -> Do
+    { ...d.termine[0], id: "so", datum: "2027-01-10", von: "22:00", bis: "01:00" }, // So davor -> Mo
+    { ...d.termine[0], id: "mitt", datum: "2027-01-14", von: "20:00", bis: "00:00" }, // endet genau um Mitternacht
+    { ...d.termine[0], id: "ent", datum: "2027-01-15", von: "23:00", bis: "03:00", status: "entwurf" },
+    { ...d.termine[0], id: "abg", datum: "2027-01-15", von: "21:00", bis: "01:00", status: "abgesagt" },
+    { ...d.termine[0], id: "letzt", datum: "2027-01-17", von: "22:00", bis: "02:00" }, // So -> Mo der nächsten Woche
+  );
+  const r = p.raster(d, "2027-01-11", "raeume");
+  const fort = r.zeilen[0].fortsetzungen.map((c) => c.map((t) => t.id));
+  assert.deepEqual(fort, [["so"], [], [], ["n"], [], ["ent"], []]);
+  // Die Zellen selbst enthalten nur am Tag beginnende Termine (Sonntag davor nicht).
+  assert.deepEqual(r.zeilen[0].zellen[0], []);
+  assert.deepEqual(r.zeilen[0].zellen[2].map((t) => t.id), ["n"]);
+  assert.deepEqual(r.zeilen[0].zellen[6].map((t) => t.id), ["letzt"]);
+  // Filter gelten auch für Fortsetzungen
+  const ohne = p.raster(d, "2027-01-11", "raeume", { entwuerfe: false, abgesagte: true });
+  assert.deepEqual(ohne.zeilen[0].fortsetzungen[5].map((t) => t.id), ["abg"]);
+  // Personenplan: Fortsetzung bei der beteiligten Person (Besetzung Lea)
+  const lea = p.raster(d, "2027-01-11", "personen").zeilen.find((z) => z.titel === "Lea");
+  assert.deepEqual(lea.fortsetzungen[3].map((t) => t.id), ["n"]);
+  // Tastatur: Schlüssel eindeutig, Fortsetzung vor den eigenen Terminen der Zelle
+  const l = p.ziele(r);
+  assert.equal(new Set(l.map((x) => x.schluessel)).size, l.length);
+  const doSpalte = l.filter((x) => x.s === 3 && x.z === 0);
+  assert.deepEqual(doSpalte.map((x) => [x.id, !!x.fortsetzung]), [["n", true], ["mitt", false]], "erst Fortsetzung, dann eigener Termin");
+  const start = l.find((x) => x.id === "n" && !x.fortsetzung).schluessel;
+  assert.equal(p.nachbar(l, start, "ArrowRight").fortsetzung, true, "→ führt zur Fortsetzung am Folgetag");
+});
+
 test("Tastatur: Pfeile wandern durchs Raster", () => {
   const r = p.raster(beispiel(), "2027-01-11", "raeume");
   const l = p.ziele(r);

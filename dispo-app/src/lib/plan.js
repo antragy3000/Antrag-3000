@@ -7,8 +7,12 @@
 //   "personen"      eine Zeile je Person – das ist der Personenplan.
 //                   Eine leere Zelle heißt dort: an diesem Tag frei.
 // In jeder Zelle stehen die Termine dieses Tages, nach Beginn sortiert.
+// Geht ein Termin über Mitternacht (20:00–02:00), steht er am Folgetag
+// zusätzlich als „Fortsetzung“ (eigene Liste `fortsetzungen`, damit die
+// Zellen selbst unverändert nur die am Tag BEGINNENDEN Termine enthalten –
+// für Warnungen, Honorare und PDF gehört ein Termin weiter zum Starttag).
 import { datumDeutsch, sichtbar } from "./bestand.js";
-import { tagNummer, tagPlus, wochentag, sortiert, raumFinden, beteiligteAufloesen, sperrenAm, WOCHENTAGE } from "./termine.js";
+import { tagNummer, tagPlus, wochentag, sortiert, raumFinden, beteiligteAufloesen, sperrenAm, ueberNacht, WOCHENTAGE } from "./termine.js";
 
 export const MODI = [
   { wert: "raeume", text: "Räume" },
@@ -51,14 +55,16 @@ export const tagLang = (d) => `${LANG[wochentag(d) - 1]}, ${datumDeutsch(d)}`;
 /**
  * Das Raster einer Woche.
  * opt: { entwuerfe: true, abgesagte: false }
- * -> { tage: [7 Daten], zeilen: [{ schluessel, titel, untertitel, zellen: [7 × [Termine]] }] }
+ * -> { tage: [7 Daten], zeilen: [{ schluessel, titel, untertitel, zellen: [7 × [Termine]], fortsetzungen: [7 × [Termine vom Vortag]] }] }
  * Archivierte Räume/Produktionen/Personen erscheinen nur, wenn sie in dieser
  * Woche vorkommen (sonst wären Termine unsichtbar).
  */
 export function raster(daten, start, modus, { entwuerfe = true, abgesagte = false } = {}) {
   const tage = wocheTage(start);
+  // Ab dem Vortag: Ein Termin von Sonntagnacht reicht in den Montag hinein.
+  const vortag = tagPlus(tage[0], -1);
   const termine = sortiert(daten.termine).filter(
-    (t) => t.datum >= tage[0] && t.datum <= tage[6] && (entwuerfe || t.status !== "entwurf") && (abgesagte || t.status !== "abgesagt"),
+    (t) => t.datum >= vortag && t.datum <= tage[6] && (entwuerfe || t.status !== "entwurf") && (abgesagte || t.status !== "abgesagt"),
   );
   const zeilen = [];
   if (modus === "personen") {
@@ -94,13 +100,22 @@ export function raster(daten, start, modus, { entwuerfe = true, abgesagte = fals
   }
   return {
     tage,
-    zeilen: zeilen.map(({ passt, ...z }) => ({ ...z, zellen: tage.map((d) => termine.filter((t) => t.datum === d && passt(t))) })),
+    zeilen: zeilen.map(({ passt, ...z }) => ({
+      ...z,
+      zellen: tage.map((d) => termine.filter((t) => t.datum === d && passt(t))),
+      fortsetzungen: tage.map((d) => termine.filter((t) => t.datum === tagPlus(d, -1) && reichtInFolgetag(t) && passt(t))),
+    })),
   };
 }
 
+/** Endet der Termin am Folgetag NACH Mitternacht? (20:00–00:00 endet genau um Mitternacht: nein) */
+export const reichtInFolgetag = (t) => ueberNacht(t) && t.bis !== "00:00";
+
 /**
- * Tastatur-Ziele im Raster: je Spalte von oben nach unten alle Termine,
- * leere Zellen als eigenes Ziel ("frei"). -> [{ schluessel, z, s, id|null }]
+ * Tastatur-Ziele im Raster: je Spalte von oben nach unten alle Termine
+ * (in jeder Zelle erst die Fortsetzungen vom Vortag, dann die eigenen –
+ * genau die Reihenfolge auf dem Bildschirm), leere Zellen als eigenes Ziel
+ * ("frei"). -> [{ schluessel, z, s, id|null, fortsetzung? }]
  * z = Zeile, s = Spalte. Daraus ergeben sich die Pfeiltasten:
  *  ←/→ Nachbarspalte, gleiche Zeile · ↑/↓ voriges/nächstes Ziel der Spalte.
  */
@@ -109,12 +124,17 @@ export function ziele(r) {
   for (let s = 0; s < 7; s++) {
     r.zeilen.forEach((zeile, z) => {
       const zelle = zeile.zellen[s];
-      if (zelle.length) for (const t of zelle) liste.push({ schluessel: `t:${t.id}:${z}`, z, s, id: t.id });
-      else liste.push({ schluessel: `leer:${z}:${s}`, z, s, id: null });
+      const fort = zeile.fortsetzungen?.[s] ?? [];
+      for (const t of fort) liste.push({ schluessel: zielSchluessel(t, z, s, true), z, s, id: t.id, fortsetzung: true });
+      for (const t of zelle) liste.push({ schluessel: zielSchluessel(t, z, s, false), z, s, id: t.id });
+      if (!zelle.length && !fort.length) liste.push({ schluessel: `leer:${z}:${s}`, z, s, id: null });
     });
   }
   return liste;
 }
+
+/** Eindeutig je Bildschirm-Stelle: Ein Termin über Nacht steht in derselben Zeile zweimal. */
+export const zielSchluessel = (t, z, s, fortsetzung) => (fortsetzung ? `f:${t.id}:${z}:${s}` : `t:${t.id}:${z}`);
 
 /** Nächstes Ziel für eine Pfeiltaste. */
 export function nachbar(liste, aktuell, taste) {
