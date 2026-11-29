@@ -42,6 +42,42 @@ export const ABTEILUNGEN = [
   "Kasse & Einlass",
 ];
 
+// ---- Besetzung: Rollen (auf der Bühne) und Aufgaben (Team) ----------------
+// Getrennt, weil „Medea“ und „Licht“ nichts miteinander zu tun haben
+// (Praxistest, Paket 4). Beide dürfen in Gruppen stehen.
+export const BESETZUNG_ARTEN = [
+  { k: "rolle", text: "Rollen", eins: "Rolle", person: "gespielt von", beispiel: "z. B. Medea" },
+  { k: "aufgabe", text: "Aufgaben", eins: "Aufgabe", person: "übernommen von", beispiel: "z. B. Regie, Licht, Ton" },
+];
+// Abteilungen, die auf der Bühne stehen.
+const BUEHNE = ["Ensemble", "Musik"];
+
+/**
+ * Rolle oder Aufgabe? Ältere Daten kennen das Feld noch nicht – dann raten
+ * wir aus der Person: steht sie nur in Abteilungen hinter der Bühne
+ * (z. B. Technik), ist es eine Aufgabe, sonst eine Rolle.
+ */
+export function besetzungArt(z, personen = []) {
+  if (z?.art === "rolle" || z?.art === "aufgabe") return z.art;
+  const abt = personen.find((p) => p.id === z?.person_id)?.abteilungen ?? [];
+  return abt.length && !abt.some((a) => BUEHNE.includes(a)) ? "aufgabe" : "rolle";
+}
+
+/**
+ * Personen-Auswahl nach Abteilung gegliedert. Für Rollen stehen Ensemble und
+ * Musik vorn, für Aufgaben die Abteilungen hinter der Bühne (Ensemble und
+ * Musik zuletzt). Wer in mehreren Abteilungen ist, steht in jeder.
+ * Archivierte nur, wenn schon eingetragen (`aktuell`). -> [{ abteilung, personen }]
+ */
+export function personenNachAbteilung(personen, art, aktuell = null) {
+  const da = sichtbar(personen.filter((p) => !p.archiviert || p.id === aktuell), true, "rufname");
+  const hinten = ABTEILUNGEN.filter((a) => !BUEHNE.includes(a));
+  const reihe = art === "aufgabe" ? [...hinten, ...BUEHNE] : [...BUEHNE, ...hinten];
+  const gruppen = reihe.map((abteilung) => ({ abteilung, personen: da.filter((p) => (p.abteilungen ?? []).includes(abteilung)) }));
+  gruppen.push({ abteilung: "Ohne Abteilung", personen: da.filter((p) => !(p.abteilungen ?? []).some((a) => ABTEILUNGEN.includes(a))) });
+  return gruppen.filter((g) => g.personen.length);
+}
+
 // ---- kleine Helfer ------------------------------------------------------
 
 /** Text bereinigen: Leerraum zusammenfassen, Länge begrenzen. */
@@ -174,6 +210,7 @@ export function produktionPruefen(f, personen = []) {
   const fehler = {};
   const besetzung = (f.besetzung ?? []).map((b) => ({
     id: b.id,
+    art: besetzungArt(b, personen),
     rolle: text(b.rolle),
     person_id: personen.some((p) => p.id === b.person_id) ? b.person_id : null,
   }));
@@ -203,7 +240,9 @@ export function produktionPruefen(f, personen = []) {
   if (Number.isNaN(wert.dauer_min)) fehler.dauer_min = "Die Dauer bitte in ganzen Minuten angeben (1 bis 1440).";
   if (Number.isNaN(wert.pause_min)) fehler.pause_min = "Die Pause bitte in ganzen Minuten angeben (0 bis 240).";
   besetzung.forEach((b, i) => {
-    if (!b.rolle && !b.person_id) fehler[`besetzung-${i}`] = `Zeile ${i + 1} ist leer – ausfüllen oder entfernen.`;
+    const nr = besetzung.slice(0, i + 1).filter((x) => x.art === b.art).length;
+    const eins = BESETZUNG_ARTEN.find((a) => a.k === b.art).eins;
+    if (!b.rolle && !b.person_id) fehler[`besetzung-${i}`] = `${eins} ${nr} ist leer – ausfüllen oder entfernen.`;
   });
   gruppen.forEach((g, i) => {
     if (!g.name) fehler[`gruppe-${i}`] = `Gruppe ${i + 1}: Bitte einen Namen eingeben, z. B. „Szene 3“ (oder die Gruppe entfernen).`;

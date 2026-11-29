@@ -30,6 +30,8 @@ test("Fehlende Unterlisten werden ergänzt, ohne das Original zu ändern", () =>
   assert.deepEqual(d.spielstaetten[0].raeume, []);
   assert.deepEqual(d.produktionen[0].besetzung, []);
   assert.deepEqual(d.produktionen[0].gruppen, []);
+  const mitBesetzung = normalisieren({ ...alt, personen: [{ id: "t", rufname: "Tom", abteilungen: ["Technik"] }], produktionen: [{ id: "p1", titel: "X", besetzung: [{ id: "1", rolle: "Licht", person_id: "t" }, { id: "2", rolle: "Ina", person_id: null }] }] });
+  assert.deepEqual(mitBesetzung.produktionen[0].besetzung.map((z) => z.art), ["aufgabe", "rolle"], "alte Besetzung bekommt eine Art");
   assert.deepEqual(d.personen[0].kontakt, { email: "", telefon: "" });
   assert.deepEqual(d.personen[0].sperrtermine, [], "Personen aus D1a–D1e-1 bekommen eine leere Sperrtermin-Liste");
   assert.equal(d.regeln, undefined, "Grenzwerte bleiben ungesetzt (dann gelten die Vorschläge)");
@@ -115,6 +117,35 @@ test("Produktion: Besetzung verweist nur auf vorhandene Personen", () => {
   assert.equal(wert.besetzung[1].person_id, null);
   assert.ok(b.produktionPruefen({ titel: "X", besetzung: [{ rolle: "", person_id: null }] }).fehler["besetzung-0"]);
   assert.ok(b.produktionPruefen({ titel: "X", dauer_min: "1,5" }).fehler.dauer_min);
+});
+
+test("Besetzung: Rollen und Aufgaben getrennt, Auswahl nach Abteilung", () => {
+  const personen = [
+    { id: "a", rufname: "Ana", abteilungen: ["Ensemble"] },
+    { id: "t", rufname: "Tom", abteilungen: ["Technik"] },
+    { id: "m", rufname: "Mia", abteilungen: ["Regie", "Ensemble"] },
+    { id: "o", rufname: "Ole", abteilungen: [] },
+    { id: "x", rufname: "Xaver", abteilungen: ["Technik"], archiviert: true },
+  ];
+  // Raten bei alten Daten
+  assert.equal(b.besetzungArt({ person_id: "a" }, personen), "rolle");
+  assert.equal(b.besetzungArt({ person_id: "t" }, personen), "aufgabe");
+  assert.equal(b.besetzungArt({ person_id: "m" }, personen), "rolle", "auch auf der Bühne -> Rolle");
+  assert.equal(b.besetzungArt({ person_id: "o" }, personen), "rolle");
+  assert.equal(b.besetzungArt({ person_id: null }, personen), "rolle");
+  assert.equal(b.besetzungArt({ art: "aufgabe", person_id: "a" }, personen), "aufgabe", "gesetzte Art gilt");
+  // Prüfung behält die Art und zählt je Art
+  const { fehler, wert } = b.produktionPruefen(
+    { titel: "X", besetzung: [{ id: "1", art: "rolle", rolle: "Medea" }, { id: "2", art: "aufgabe", rolle: "Licht" }, { id: "3", art: "aufgabe", rolle: "", person_id: null }] },
+    personen,
+  );
+  assert.deepEqual(wert.besetzung.map((z) => z.art), ["rolle", "aufgabe", "aufgabe"]);
+  assert.match(fehler["besetzung-2"], /^Aufgabe 2 ist leer/);
+  // Auswahl nach Abteilung
+  const g = (art, akt) => b.personenNachAbteilung(personen, art, akt).map((x) => [x.abteilung, x.personen.map((p) => p.id)]);
+  assert.deepEqual(g("rolle"), [["Ensemble", ["a", "m"]], ["Regie", ["m"]], ["Technik", ["t"]], ["Ohne Abteilung", ["o"]]]);
+  assert.deepEqual(g("aufgabe"), [["Regie", ["m"]], ["Technik", ["t"]], ["Ensemble", ["a", "m"]], ["Ohne Abteilung", ["o"]]]);
+  assert.deepEqual(g("aufgabe", "x")[1], ["Technik", ["t", "x"]], "archiviert nur, wenn schon eingetragen");
 });
 
 test("Eintrag setzen fügt hinzu bzw. ersetzt und ändert die alten Daten nicht", () => {

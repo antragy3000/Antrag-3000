@@ -223,7 +223,7 @@ export function beteiligteAufloesen(daten, beteiligte) {
   const rollen = (p, zeilen) => {
     for (const z of zeilen) {
       if (z.person_id && person(daten, z.person_id)) ids.add(z.person_id);
-      else offen.push(`${z.rolle || "Rolle ohne Namen"} („${p.titel}“)`);
+      else offen.push(`${z.rolle || (z.art === "aufgabe" ? "Aufgabe ohne Namen" : "Rolle ohne Namen")} („${p.titel}“)`);
     }
   };
   for (const e of beteiligte ?? []) {

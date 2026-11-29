@@ -9,7 +9,7 @@
 // statt an fehlenden Feldern zu scheitern.
 
 import { leerSpielstaette, leerVorstellung, raumMerkmaleUebertragen } from "./publikum.js";
-import { leerVorOrt } from "./bestand.js";
+import { leerVorOrt, besetzungArt } from "./bestand.js";
 import { richtungGueltig } from "./gastspiele.js";
 
 export const FORMAT = "dispo-organisation";
@@ -92,7 +92,7 @@ export function normalisieren(daten) {
   );
   neu.produktionen = neu.produktionen.map((p) => ({
     ...p,
-    besetzung: Array.isArray(p.besetzung) ? p.besetzung : [],
+    besetzung: (Array.isArray(p.besetzung) ? p.besetzung : []).map((z) => ({ ...z, art: besetzungArt(z, neu.personen) })), // art ab Paket 4
     gruppen: Array.isArray(p.gruppen) ? p.gruppen : [], // ab Version 3
     inhaltshinweise: Array.isArray(p.inhaltshinweise) ? p.inhaltshinweise : [], // ab D2a
     ticketlink: typeof p.ticketlink === "string" ? p.ticketlink : "", // ab D2b
