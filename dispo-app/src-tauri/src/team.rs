@@ -507,6 +507,74 @@ pub async fn links_abgleichen(zugang_adresse: String, ausweis_pem: String, ca_pe
     Ok(text)
 }
 
+// ---- Verfügbarkeit anfragen (W4) --------------------------------------------
+
+/// Höchstens so viele Anfragen je Aufruf (wie der Server).
+const ANFRAGEN_ABGLEICH_MAX: usize = 100;
+
+/// Genau die Felder, die je Anfrage an den Server gehen (wie ANFRAGE_MELDUNG
+/// in stufen.js). WARUM hier noch einmal fest: Was nicht in dieser Liste
+/// steht, lässt serde beim Einlesen fallen – auch wenn eine kaputte Oberfläche
+/// mehr mitschicken wollte.
+#[derive(Deserialize, Serialize, Debug)]
+struct AnfrageMelden {
+    anfrage_id: String,
+    von_datum: String,
+    bis_datum: String,
+    frist: String,
+    halbtage: bool,
+    personen: Vec<String>,
+    ansprech_id: String,
+}
+
+fn datum_form_ok(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+}
+
+/// Baut den Text für den Server – nur aus den erlaubten Feldern.
+fn anfragen_text(melden_json: &str, entfernen: &[String]) -> Result<String, String> {
+    let melden: Vec<AnfrageMelden> = serde_json::from_str(melden_json).map_err(|_| "Die Anfragen-Liste ist kaputt.".to_string())?;
+    if melden.len() + entfernen.len() > ANFRAGEN_ABGLEICH_MAX {
+        return Err("Zu viele Anfragen auf einmal.".into());
+    }
+    for a in &melden {
+        let kennungen_ok = plan_id_ok(&a.anfrage_id)
+            && a.personen.iter().all(|p| plan_id_ok(p))
+            && (a.ansprech_id.is_empty() || plan_id_ok(&a.ansprech_id));
+        if !kennungen_ok || ![&a.von_datum, &a.bis_datum, &a.frist].iter().all(|d| datum_form_ok(d)) {
+            return Err("Eine Anfrage ist unvollständig – nichts gesendet.".into());
+        }
+    }
+    if entfernen.iter().any(|id| !plan_id_ok(id)) {
+        return Err("Ungültige Anfrage-Kennung – nichts gesendet.".into());
+    }
+    serde_json::to_string(&serde_json::json!({ "melden": melden, "entfernen": entfernen })).map_err(|e| e.to_string())
+}
+
+/// Anfragen anmelden/ändern und entfernen (ein Aufruf). Antwort roh (JSON:
+/// ergebnisse[{anfrage_id, ergebnis}]).
+#[tauri::command]
+pub async fn anfragen_abgleichen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String, melden_json: String, entfernen: Vec<String>) -> Result<String, String> {
+    let body = anfragen_text(&melden_json, &entfernen)?;
+    if !plan_id_ok(&plan_id) {
+        return Err("Ungültige Plan-Kennung.".into());
+    }
+    let r = client_team(&ausweis_pem, &ca_pem)?
+        .post(format!("{}/api/dispo/{plan_id}/anfragen", basis_url(&zugang_adresse)?))
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))?;
+    let status = r.status().as_u16();
+    let text = r.text().await.unwrap_or_default();
+    if !(200..300).contains(&status) {
+        return Err(status_text(status, &text));
+    }
+    Ok(text)
+}
+
 /// Stand auf dem Server: Version oder None (noch nichts geteilt).
 #[tauri::command]
 pub async fn plan_abfragen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String) -> Result<Option<i64>, String> {
@@ -627,6 +695,21 @@ mod tests {
         assert!(abgleich_text(&gut, &["../x".into()]).is_err());
         assert!(abgleich_text("kaputt", &[]).is_err());
         assert!(abgleich_text("[]", &vec!["x".to_string(); ABGLEICH_MAX + 1]).is_err());
+    }
+
+    #[test]
+    fn anfragen_nur_erlaubte_felder() {
+        let gut = r#"[{"anfrage_id":"an1","von_datum":"2027-01-01","bis_datum":"2027-01-31","frist":"2026-12-15","halbtage":true,"personen":["lea"],"ansprech_id":"","grund":"GEHEIM","sperrtermine":[{"grund":"GEHEIM"}]}]"#;
+        let t = anfragen_text(gut, &["an0".into()]).unwrap();
+        assert!(!t.contains("GEHEIM") && !t.contains("grund") && !t.contains("sperrtermine"), "{t}");
+        let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+        assert_eq!(v["melden"][0]["halbtage"], true);
+        assert_eq!(v["entfernen"][0], "an0");
+        assert!(anfragen_text(&gut.replace("\"lea\"", "\"../x\""), &[]).is_err());
+        assert!(anfragen_text(&gut.replace("2026-12-15", "15.12.2026"), &[]).is_err());
+        assert!(anfragen_text(gut, &["a b".into()]).is_err());
+        assert!(anfragen_text("kaputt", &[]).is_err());
+        assert!(anfragen_text("[]", &vec!["x".to_string(); ANFRAGEN_ABGLEICH_MAX + 1]).is_err());
     }
 
     #[test]

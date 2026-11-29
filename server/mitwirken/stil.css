@@ -130,6 +130,60 @@ form .knopf { margin-top: 10px; }
 :focus-visible { outline: 3px solid var(--beere-dunkel); outline-offset: 2px; }
 
 .auswahl { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+
+/* Anfragen (W4): je Tag drei große Tipp-Flächen (echte Radio-Knöpfe darunter). */
+.anfrage { border-top: 4px solid var(--beere); }
+.zeitraum { overflow-wrap: anywhere; }
+.tage { margin: 6px 0 0; }
+.tag-block { border-top: 1px solid var(--rand); padding: 8px 0; }
+.tag-antwort { border: 0; margin: 0 0 6px; padding: 0; min-width: 0; }
+.tag-antwort legend { font-weight: 700; padding: 0; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
+.wahl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* Das Feld (span) direkt hinter dem Radio-Knopf trägt Rahmen und Farbe –
+   so geht es auch auf älteren Handys (ohne :has). */
+.wahl-knopf { position: relative; display: block; margin: 0; cursor: pointer; }
+.wahl-knopf input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.wahl-knopf span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 1px solid var(--text-leise);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-align: center;
+}
+.wahl-knopf input:focus-visible + span { outline: 3px solid var(--beere-dunkel); outline-offset: 2px; }
+/* Gewählt: Farbe UND dickerer Rahmen UND Haken – nicht nur Farbe. */
+.wahl-knopf input:checked + span { border-width: 2px; padding: 5px 3px; }
+.wahl-knopf input:checked + span::before { content: "✓"; position: absolute; left: 4px; top: 1px; font-size: 0.72rem; line-height: 1.2; }
+.w-kann input:checked + span { background: #e3f4ea; border-color: #1f7a45; color: #155c33; }
+.w-vielleicht input:checked + span { background: var(--warnung-bg); border-color: #b8860b; color: var(--warnung-text); }
+.w-kann_nicht input:checked + span { background: #fde8e6; border-color: var(--gefahr-text); color: #8f241c; }
+.schon { color: var(--text-2); margin: 2px 0 0 !important; }
+.senden-zeile {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #fff;
+  border-top: 1px solid var(--rand);
+  padding: 10px 0 4px;
+  margin-top: 6px;
+}
+.senden-zeile .stand { margin: 0; font-size: 0.92rem; color: var(--text-2); flex: 1 1 200px; }
+.senden-zeile .stand.offen { color: var(--warnung-text); font-weight: 600; }
+.knopf:disabled { opacity: 0.55; cursor: default; }
+.sende-meldung { margin: 6px 0 0 !important; font-size: 0.92rem; color: var(--text-2); }
+.sende-meldung:empty { display: none; }
 .auswahl .knopf-2 { width: 100%; text-align: left; }
 
 .nur-vorlesen {

@@ -18,6 +18,7 @@
   import Dialog from "./Dialog.svelte";
   import * as tm from "./team.js";
   import * as wl from "./weblinks.js";
+  import * as anf from "./anfragen.js";
   import { stufe3Paket } from "./stufen.js";
 
   let { daten, aendern, heute } = $props();
@@ -49,7 +50,7 @@
   const verbindungSetzen = (neu) =>
     aendern(
       (d) => {
-        const n = wl.alleUngemeldet(d);
+        const n = anf.alleUngemeldet(wl.alleUngemeldet(d));
         if (neu) n.team = neu;
         else delete n.team;
         return n;
@@ -129,6 +130,14 @@
       } catch (e) {
         meldung += ` Links für Mitwirkende noch nicht gemeldet: ${e?.message ?? e}`;
       }
+      // Verfügbarkeits-Anfragen ebenso (W4).
+      try {
+        const nachher = await tm.anfragenAbgleichen(neu, invoke, (fn) => aendern(fn, { verlauf: false }));
+        const rest = anf.ungemeldet(nachher).length;
+        if (rest) meldung += ` ${rest === 1 ? "Eine Anfrage ist" : `${rest} Anfragen sind`} noch nicht beim Server (siehe Team › Eingang).`;
+      } catch (e) {
+        meldung += ` Anfragen noch nicht gemeldet: ${e?.message ?? e}`;
+      }
     } catch (e) {
       fehler = e?.message ?? String(e);
     } finally {
@@ -138,6 +147,8 @@
 
   async function zurueckziehen() {
     await teamSetzen(await tm.planZurueckziehen(daten, invoke));
+    // Der Server hat auch die Anfragen gelöscht: beim nächsten Teilen neu melden.
+    await aendern((d) => anf.alleUngemeldet(d), { verlauf: false });
     fenster = null;
     meldung = "Plan vom Server genommen. Die Verbindung zum Team bleibt.";
   }
@@ -172,6 +183,7 @@
       <li>Produktionen mit Rollen, Gruppen, Inhaltshinweisen und Kartenlink</li>
       <li>Spielstätten und Räume mit Adresse und Barrierefreiheit, samt Ansprechperson dafür</li>
       <li>für die Links für Mitwirkende – sofort bei jeder Änderung auf der Seite „Links für Mitwirkende“, solange Dispo verbunden ist: je Link nur Person, „gültig bis“ und ein Fingerabdruck, nie der Link selbst</li>
+      <li>für Verfügbarkeits-Anfragen (Team › Eingang) – ebenfalls sofort: Zeitraum, Frist, wer gefragt ist und die Ansprechperson. Die Antworten der Mitwirkenden (je Tag „kann“, „kann nicht“ oder „vielleicht“, ohne Begründung) liegen dort, bis du die Anfrage beendest</li>
     </ul>
     <p><b>Auf diesem Computer bleiben:</b> volle Namen und Kontaktdaten der Personen, Notizen, Honorare, Gagen, Quittungen, Entwürfe, Versionen, Sperrtermine, Berichte und der Geräte-Ausweis.</p>
   </details>
@@ -219,7 +231,7 @@
   </Dialog>
 {:else if fenster === "zurueckziehen"}
   <Dialog titel="Plan zurückziehen?" speichern={zurueckziehen} {schliessen} knopf="Ja, zurückziehen">
-    <p class="text">Der geteilte Plan wird vom Server gelöscht – auch für die anderen Geräte im Team. Hier auf diesem Computer bleibt alles, wie es ist.</p>
+    <p class="text">Der geteilte Plan wird vom Server gelöscht – auch für die anderen Geräte im Team –, ebenso alle Verfügbarkeits-Anfragen samt Antworten. Die Links für Mitwirkende zeigen dann nichts mehr. Hier auf diesem Computer bleibt alles, wie es ist.</p>
   </Dialog>
 {:else if fenster === "trennen"}
   <Dialog titel="Verbindung trennen?" speichern={trennen} {schliessen} knopf="Ja, trennen">

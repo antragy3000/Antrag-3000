@@ -104,7 +104,8 @@
 	#  /mitwirken/        die Seite selbst (feste Dateien aus server/mitwirken)
 	#  /mitwirken/daten   die Termine EINER Person (api, W2b). Der Schlüssel
 	#                     kommt in der Kopfzeile X-Dispo-Link, nie im Pfad.
-	# Nur GET/HEAD; alles andere hier: 404 statt der Begrüßung unten.
+	#  /mitwirken/antwort Antworten auf eine Verfügbarkeits-Anfrage (W4, nur POST).
+	# Sonst nur GET/HEAD; alles andere hier: 404 statt der Begrüßung unten.
 	# X-Real-IP = echte Adresse für die Bremse der api.
 	# (Die Methoden-Sperre steht IN jedem inneren handle: Caddy führt innere
 	# handle-Blöcke vor einem respond auf gleicher Ebene aus.)
@@ -115,6 +116,21 @@
 			@datenAndereMethode not method GET HEAD
 			respond @datenAndereMethode 404
 			rewrite * /api/dispo-oeffentlich/seite
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Antworten auf eine Verfügbarkeits-Anfrage (W4): NUR POST, höchstens
+		# 16 KB (die api prüft das ein zweites Mal), Schlüssel wieder nur in
+		# der Kopfzeile X-Dispo-Link.
+		@antwort path /mitwirken/antwort
+		handle @antwort {
+			@antwortAndereMethode not method POST
+			respond @antwortAndereMethode 404
+			request_body {
+				max_size 16KB
+			}
+			rewrite * /api/dispo-oeffentlich/antwort
 			reverse_proxy api:8080 {
 				header_up X-Real-IP {remote_host}
 			}

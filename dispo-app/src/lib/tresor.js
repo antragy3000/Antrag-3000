@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { neueOrganisation, normalisieren } from "./dispo.js";
 import { alleUngemeldet } from "./weblinks.js";
+import { alleUngemeldet as anfragenUngemeldet } from "./anfragen.js";
 
 export const status = () => invoke("tresor_status"); // "fehlt" | "vorhanden"
 
@@ -118,7 +119,7 @@ export async function sicherungLesen(pfad, passwort) {
   // Links neu melden: Die Sicherung kennt den Server-Stand von damals. Wurde
   // ein Link seither gesperrt, antwortet der Server „gesperrt“ – und Dispo
   // zeigt ihn danach auch hier als gesperrt, statt als gültig.
-  return alleUngemeldet(normalisieren(JSON.parse(roh)));
+  return anfragenUngemeldet(alleUngemeldet(normalisieren(JSON.parse(roh))));
 }
 
 /**

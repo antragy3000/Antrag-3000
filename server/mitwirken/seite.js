@@ -60,6 +60,7 @@ function el(tag, klasse, text) {
 
 function zeigeNur(...ids) {
   for (const id of ["laden", "eingeben", "termine", "kalender", "nochmal-zeile", "warnung"]) $(id).hidden = !ids.includes(id);
+  if (!ids.includes("termine")) $("anfragen").hidden = true;
 }
 
 function meldung(text) {
@@ -123,6 +124,196 @@ function kalenderZeigen(k) {
   };
 }
 
+// ---- Anfragen: Verfügbarkeit melden (W4) -------------------------------------------
+//
+// Jede Antwort wird sofort auf dem Handy gemerkt (Entwurf) – erst „Antworten
+// senden“ schickt sie an den Server. So geht bei schlechter Verbindung nichts
+// verloren, und „gesendet“ steht erst da, wenn der Server es bestätigt hat.
+
+let gezeigteAnfragen = ""; // was zuletzt angezeigt wurde (nicht unnötig neu bauen)
+
+function entwurfVon(s, id) {
+  return speicherHolen().links[s]?.entwuerfe?.[id]?.karte ?? null;
+}
+function entwurfMerken(s, id, karte) {
+  const sp = speicherHolen();
+  if (!sp.links[s]) return;
+  if (karte) sp.links[s].entwuerfe[id] = { karte };
+  else delete sp.links[s].entwuerfe[id];
+  speicherSchreiben(sp);
+}
+
+async function antwortSenden(s, a, karte) {
+  const abbruch = new AbortController();
+  const uhr = setTimeout(() => abbruch.abort(), WARTEN_MS);
+  try {
+    const r = await fetch("antwort", {
+      method: "POST",
+      headers: { "X-Dispo-Link": s, "Content-Type": "application/json" },
+      body: JSON.stringify({ anfrage_id: a.id, antworten: L.antwortListe(a, karte) }),
+      cache: "no-store",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: abbruch.signal,
+    });
+    let daten = null;
+    if (r.status === 200) daten = await r.json().catch(() => null);
+    return { status: r.status, daten };
+  } catch {
+    return { fehler: true };
+  } finally {
+    clearTimeout(uhr);
+  }
+}
+
+/** Eigene feste Termine an einem Tag – als kurze Hilfe („schon eingeplant“). */
+function termineAm(daten, tag) {
+  return (daten.termine ?? []).filter((t) => t.datum === tag).map((t) => `${L.zeitText(t)} ${L.titelText(t)}`);
+}
+
+function anfrageKarte(a, daten, link, heute) {
+  const s = link.s;
+  const server = L.antwortKarte(a, a.antworten);
+  let karte = entwurfVon(s, a.id) ?? { ...server };
+  let gespeichertAm = a.gespeichert_am;
+  const nr = a.id.replace(/[^A-Za-z0-9_-]/g, "");
+
+  const box = el("section", "karte anfrage");
+  box.setAttribute("aria-labelledby", `anf-${nr}`);
+  const kopf = el("h2", null, "Wann kannst du?");
+  kopf.id = `anf-${nr}`;
+  box.append(kopf);
+  const t = L.anfrageText(a, heute);
+  const zeile = el("p", "zeitraum");
+  zeile.append(el("b", null, t.zeitraum), document.createTextNode(` · ${t.frist}`));
+  box.append(zeile);
+  box.append(
+    el(
+      "p",
+      "klein leise",
+      `Tippe je ${a.halbtage ? "Halbtag" : "Tag"} an, ob du kannst. Etwas erklären? Bitte direkt bei ${a.ansprechperson ? a.ansprechperson : "der Disposition"} melden.`,
+    ),
+  );
+
+  const stand = el("p", "stand");
+  const sendeMeldung = el("p", "sende-meldung");
+  sendeMeldung.setAttribute("role", "status");
+  const sendeKnopf = el("button", "knopf", "Antworten senden");
+  sendeKnopf.type = "button";
+
+  function standZeigen() {
+    const f = L.fortschritt(a, karte);
+    const offen = !L.karteGleich(a, karte, server);
+    const zeit = L.standText(L.serverZeit(gespeichertAm));
+    stand.textContent =
+      `${f.fertig} von ${f.alle} beantwortet · ` +
+      (offen ? "Noch nicht gesendet (auf diesem Handy gemerkt)" : zeit ? `Gesendet am ${zeit}` : "Noch nichts gesendet");
+    stand.classList.toggle("offen", offen);
+    sendeKnopf.disabled = !offen;
+  }
+
+  const alleKann = el("button", "knopf-2", `Alle leeren ${a.halbtage ? "Halbtage" : "Tage"}: kann`);
+  alleKann.type = "button";
+  const knoepfe = el("p", "knoepfe");
+  knoepfe.append(alleKann);
+  box.append(knoepfe);
+
+  const liste = el("div", "tage");
+  const radios = [];
+  for (const tag of L.tageVon(a)) {
+    const block = el("div", "tag-block");
+    const schon = termineAm(daten, tag);
+    for (const teil of L.teileVon(a)) {
+      const fs = el("fieldset", "tag-antwort");
+      const sch = L.antwortSchluessel(tag, teil);
+      fs.append(el("legend", null, teil ? `${L.tagKurz(tag)} · ${L.TEIL_TEXT[teil]}` : L.tagKurz(tag)));
+      const wahl = el("div", "wahl");
+      for (const wert of L.WERTE) {
+        const lab = el("label", `wahl-knopf w-${wert}`);
+        const r = el("input");
+        r.type = "radio";
+        r.name = `anf-${nr}-${sch}`;
+        r.value = wert;
+        r.checked = karte[sch] === wert;
+        r.addEventListener("change", () => {
+          karte = { ...karte, [sch]: wert };
+          entwurfMerken(s, a.id, L.karteGleich(a, karte, server) ? null : karte);
+          sendeMeldung.textContent = "";
+          standZeigen();
+        });
+        radios.push({ r, sch, wert });
+        lab.append(r, el("span", null, L.WERT_TEXT[wert]));
+        wahl.append(lab);
+      }
+      fs.append(wahl);
+      block.append(fs);
+    }
+    if (schon.length) block.append(el("p", "schon klein", `Schon eingeplant: ${schon.join(" · ")}`));
+    liste.append(block);
+  }
+  box.append(liste);
+
+  alleKann.addEventListener("click", () => {
+    karte = L.leereSetzen(a, karte, "kann");
+    for (const x of radios) x.r.checked = karte[x.sch] === x.wert;
+    entwurfMerken(s, a.id, L.karteGleich(a, karte, server) ? null : karte);
+    standZeigen();
+  });
+
+  sendeKnopf.addEventListener("click", async () => {
+    sendeKnopf.disabled = true;
+    sendeMeldung.textContent = "Wird gesendet …";
+    const erg = await antwortSenden(s, a, karte);
+    const e = L.sendeErgebnis(erg);
+    sendeMeldung.textContent = e.text;
+    if (e.ok) {
+      gespeichertAm = erg.daten?.gespeichert_am ?? "";
+      // Gesendeter Stand = neuer Server-Stand; Entwurf weg, Kopie aktualisieren.
+      for (const k of Object.keys(server)) delete server[k];
+      Object.assign(server, karte);
+      entwurfMerken(s, a.id, null);
+      const sp = speicherHolen();
+      const kopie = sp.links[s]?.kopie;
+      const inKopie = kopie && L.anfragenVon(kopie.daten).find((x) => x.id === a.id);
+      if (inKopie) {
+        inKopie.antworten = L.antwortListe(a, karte);
+        inKopie.gespeichert_am = gespeichertAm;
+        speicherSchreiben(sp);
+      }
+    } else if (erg.status === 410) {
+      // Anfrage gibt es nicht mehr: Entwurf verwerfen, nichts mehr wählbar.
+      entwurfMerken(s, a.id, null);
+      karte = { ...server };
+      for (const x of radios) {
+        x.r.checked = karte[x.sch] === x.wert;
+        x.r.disabled = true;
+      }
+      alleKann.disabled = true;
+    }
+    standZeigen();
+    if (e.neuLaden) {
+      sendeKnopf.disabled = true;
+      gezeigteAnfragen = ""; // beim Neuladen sicher neu bauen
+      setTimeout(() => laden(), 2500);
+    }
+  });
+
+  const unten = el("div", "senden-zeile");
+  unten.append(stand, sendeKnopf);
+  box.append(unten, sendeMeldung);
+  standZeigen();
+  return box;
+}
+
+function anfragenZeigen(daten, link, heute) {
+  const anfragen = L.anfragenVon(daten);
+  const kennung = JSON.stringify([link.s, anfragen, (daten.termine ?? []).map((t) => [t.datum, t.von, t.bis, t.titel])]);
+  $("anfragen").hidden = !anfragen.length;
+  if (kennung === gezeigteAnfragen) return; // nichts Neues: nicht neu bauen (Fokus bleibt)
+  gezeigteAnfragen = kennung;
+  fuellen($("anfragen-liste"), ...anfragen.map((a) => anfrageKarte(a, daten, link, heute)));
+}
+
 // ---- Ablauf ---------------------------------------------------------------------
 
 let aktuell = null; // { s, k }
@@ -154,17 +345,20 @@ function anzeigen(z, link, wirdAktualisiert = false) {
   if (z.zustand === "aktuell") {
     zeigeNur("termine");
     termineZeigen(z.daten, heute);
+    anfragenZeigen(z.daten, link, heute);
     kalenderZeigen(link.k);
     meldung(`Stand: ${L.standText(new Date().toISOString())}. Dein Link gilt bis ${L.datumKurz(z.daten.gueltig_bis)}.`);
   } else if (z.zustand === "kopie" && wirdAktualisiert) {
     // Gespeicherte Kopie sofort zeigen, während im Hintergrund neu geholt wird.
     zeigeNur("termine");
     termineZeigen(z.daten, heute);
+    anfragenZeigen(z.daten, link, heute);
     kalenderZeigen(link.k);
     meldung(`Stand vom ${L.standText(z.geholt_am)} – wird aktualisiert …`);
   } else if (z.zustand === "kopie") {
     zeigeNur("termine", "warnung", "nochmal-zeile");
     termineZeigen(z.daten, heute);
+    anfragenZeigen(z.daten, link, heute);
     kalenderZeigen(link.k);
     warnung(`Gerade keine Verbindung. Du siehst den Stand vom ${L.standText(z.geholt_am)} – spätere Änderungen fehlen.`);
     meldung("");
@@ -203,7 +397,7 @@ async function ladenSchritte() {
   // Link merken (auch den Kalender-Schlüssel) und in der Adresse lassen –
   // so bleibt er beim „Zum Home-Bildschirm“ erhalten.
   const alt = sp.links[link.s];
-  sp.links[link.s] = { s: link.s, k: link.k, kopie: alt?.kopie ?? null };
+  sp.links[link.s] = { s: link.s, k: link.k, kopie: alt?.kopie ?? null, entwuerfe: alt?.entwuerfe ?? {} };
   speicherSchreiben(sp);
   const frag = L.fragmentVon(link);
   if (location.hash !== frag) history.replaceState(null, "", frag);

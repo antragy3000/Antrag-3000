@@ -212,7 +212,7 @@ test("Sicherung einlesen: Links werden neu gemeldet (Server kennt Sperren von sp
   // Der Einlese-Weg nutzt das wirklich.
   const quelle = readFileSync(new URL("../src/lib/tresor.js", import.meta.url), "utf8");
   const teil = quelle.slice(quelle.indexOf("export async function sicherungLesen"), quelle.indexOf("export async function erstellenAus"));
-  assert.ok(teil.includes("return alleUngemeldet(normalisieren("), "sicherungLesen meldet Links neu");
+  assert.ok(teil.includes("alleUngemeldet(normalisieren("), "sicherungLesen meldet Links neu");
 });
 
 console.log(`  ${n} Tests bestanden.`);

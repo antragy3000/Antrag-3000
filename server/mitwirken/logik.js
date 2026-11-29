@@ -126,6 +126,9 @@ export function antwortGueltig(d) {
   return !!d && d.format === "dispo-mitwirken" && Array.isArray(d.termine) && typeof d.rufname === "string";
 }
 
+/** Anfragen aus einer Antwort (ältere Kopien haben keine). */
+export const anfragenVon = (d) => (Array.isArray(d?.anfragen) ? d.anfragen.filter((a) => a && typeof a.id === "string" && tageVon(a).length) : []);
+
 /**
  * Was zeigt die Seite nach einem Abruf? ergebnis = { status } oder
  * { fehler: true } (kein Netz). kopie = zuletzt gespeicherte Antwort.
@@ -151,16 +154,128 @@ export function standText(iso) {
   return `${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())}`;
 }
 
+// ---- Verfügbarkeit melden (W4) ---------------------------------------------------
+//
+// Eine Anfrage vom Server: { id, von_datum, bis_datum, frist, halbtage,
+// ansprechperson, antworten: [{tag, teil, wert}], gespeichert_am }.
+// teil: "" = ganzer Tag, "v" = Vormittag (bis 14 Uhr), "a" = ab 14 Uhr.
+// Antworten sind eine Karte "JJJJ-MM-TT|teil" -> wert (leicht zu ändern) und
+// gehen als sortierte Liste an den Server (ersetzt dort alle bisherigen).
+
+export const WERTE = ["kann", "vielleicht", "kann_nicht"];
+export const WERT_TEXT = { kann: "kann", vielleicht: "vielleicht", kann_nicht: "kann nicht" };
+export const TEIL_TEXT = { "": "", v: "Vormittag (bis 14 Uhr)", a: "ab 14 Uhr" };
+export const teileVon = (a) => (a?.halbtage ? ["v", "a"] : [""]);
+
+const WOCHENTAG_KURZ = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+/** "2027-01-12" -> "Di 12.01." */
+export const tagKurz = (s) => (datumOk(s) ? `${WOCHENTAG_KURZ[tagVon(s).getUTCDay()]} ${s.slice(8, 10)}.${s.slice(5, 7)}.` : "");
+
+/** Alle Tage einer Anfrage (höchstens 100 – Schutz gegen Unsinn). */
+export function tageVon(a) {
+  if (!datumOk(a?.von_datum) || !datumOk(a?.bis_datum) || a.bis_datum < a.von_datum) return [];
+  const tage = [];
+  const d = tagVon(a.von_datum);
+  const z = (n) => String(n).padStart(2, "0");
+  for (let i = 0; i < 100; i++) {
+    const s = `${d.getUTCFullYear()}-${z(d.getUTCMonth() + 1)}-${z(d.getUTCDate())}`;
+    if (s > a.bis_datum) break;
+    tage.push(s);
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return tage;
+}
+
+export const antwortSchluessel = (tag, teil) => `${tag}|${teil}`;
+
+/** Passt eine Antwort zur Anfrage (Tag im Zeitraum, richtige Art, bekannter Wert)? */
+export function antwortPasst(a, x) {
+  return !!x && datumOk(x.tag) && x.tag >= a.von_datum && x.tag <= a.bis_datum && teileVon(a).includes(x.teil ?? "") && WERTE.includes(x.wert);
+}
+
+/** Liste -> Karte (nur Passendes). */
+export function antwortKarte(a, liste) {
+  const k = {};
+  for (const x of liste ?? []) if (antwortPasst(a, x)) k[antwortSchluessel(x.tag, x.teil ?? "")] = x.wert;
+  return k;
+}
+
+/** Karte -> sortierte Liste für den Server (nur Passendes). */
+export function antwortListe(a, karte) {
+  const raus = [];
+  for (const tag of tageVon(a)) {
+    for (const teil of teileVon(a)) {
+      const wert = karte?.[antwortSchluessel(tag, teil)];
+      if (WERTE.includes(wert)) raus.push({ tag, teil, wert });
+    }
+  }
+  return raus;
+}
+
+export const karteGleich = (a, x, y) => JSON.stringify(antwortListe(a, x)) === JSON.stringify(antwortListe(a, y));
+
+/** Wie viele Felder (Tage bzw. Halbtage) sind beantwortet? -> { fertig, alle } */
+export function fortschritt(a, karte) {
+  return { fertig: antwortListe(a, karte).length, alle: tageVon(a).length * teileVon(a).length };
+}
+
+/** Alle noch leeren Felder auf einen Wert setzen (z. B. „kann“). -> neue Karte */
+export function leereSetzen(a, karte, wert) {
+  const neu = { ...karte };
+  // Bewusst ohne „??=“: das kennen ältere Handy-Browser nicht – dann ginge die ganze Seite nicht.
+  for (const tag of tageVon(a))
+    for (const teil of teileVon(a)) {
+      const k = antwortSchluessel(tag, teil);
+      if (neu[k] == null) neu[k] = wert;
+    }
+  return neu;
+}
+
+/** "2026-11-29 13:05:00" (UTC vom Server) -> ISO für standText. */
+export const serverZeit = (s) => (typeof s === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(" ", "T") + "Z" : "");
+
+/** Kopfzeile einer Anfrage. */
+export function anfrageText(a, heute) {
+  const zeitraum = a.von_datum === a.bis_datum ? datumKurz(a.von_datum) : `${datumKurz(a.von_datum)} bis ${datumKurz(a.bis_datum)}`;
+  const frist = a.frist >= heute ? `Bitte bis ${tagKurz(a.frist)}${a.frist.slice(0, 4)} eintragen.` : "Die Frist ist vorbei – Antworten gehen aber noch.";
+  return { zeitraum, frist };
+}
+
+/** Was nach dem Senden zu sagen ist. ergebnis = { status } oder { fehler: true }. */
+export function sendeErgebnis(ergebnis) {
+  const st = ergebnis?.status;
+  if (st === 200) return { ok: true, text: "Gesendet. Danke!" };
+  if (st === 410) return { ok: false, neuLaden: true, text: "Diese Anfrage ist inzwischen beendet oder geändert. Die Seite wird neu geladen." };
+  if (st === 404) return { ok: false, neuLaden: true, text: "Dein Link gilt gerade nicht. Die Seite wird neu geladen." };
+  if (st === 429) return { ok: false, text: "Gerade zu oft gesendet. Bitte in ein paar Minuten nochmal – deine Antworten bleiben auf diesem Handy." };
+  if (st === 422) return { ok: false, neuLaden: true, text: "Die Anfrage wurde geändert. Die Seite wird neu geladen – deine Antworten bleiben, soweit sie noch passen." };
+  return { ok: false, text: "Nicht gesendet – keine Verbindung. Deine Antworten bleiben auf diesem Handy; bitte später nochmal senden." };
+}
+
 // ---- Speicher auf dem Handy (nur Daten-Form; das Lesen/Schreiben macht seite.js)
 
-/** Gespeicherte Links: { links: { [s]: { s, k, kopie } } } – robust gegen Unsinn. */
+/** Entwürfe (noch nicht gesendete Antworten) je Anfrage: { [anfrage_id]: { karte } }. */
+function entwuerfeLesen(v) {
+  const raus = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return raus;
+  for (const [id, e] of Object.entries(v)) {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !e || typeof e.karte !== "object" || Array.isArray(e.karte)) continue;
+    const karte = {};
+    for (const [sch, wert] of Object.entries(e.karte)) if (/^\d{4}-\d{2}-\d{2}\|[va]?$/.test(sch) && WERTE.includes(wert)) karte[sch] = wert;
+    raus[id] = { karte };
+  }
+  return raus;
+}
+
+/** Gespeicherte Links: { links: { [s]: { s, k, kopie, entwuerfe } } } – robust gegen Unsinn. */
 export function speicherLesen(text) {
   try {
     const v = JSON.parse(text);
     if (!v || typeof v.links !== "object" || Array.isArray(v.links)) return { links: {} };
     const links = {};
     for (const [s, l] of Object.entries(v.links)) {
-      if (SCHLUESSEL.test(s) && l && l.s === s) links[s] = { s, k: SCHLUESSEL.test(l.k ?? "") ? l.k : null, kopie: l.kopie ?? null };
+      if (SCHLUESSEL.test(s) && l && l.s === s)
+        links[s] = { s, k: SCHLUESSEL.test(l.k ?? "") ? l.k : null, kopie: l.kopie ?? null, entwuerfe: entwuerfeLesen(l.entwuerfe) };
     }
     return { links };
   } catch {

@@ -119,6 +119,7 @@ pub enum Art {
 
 /// Ein gültiger Link mit dem geteilten Plan.
 pub struct Gefunden {
+    pub konto_id: i64,
     pub plan_id: String,
     pub person_id: String,
     pub gueltig_bis: String,
@@ -160,7 +161,7 @@ pub async fn finden(pool: &SqlitePool, art: Art, schluessel: &str, heute: &str) 
     .ok()??;
     let paket: Value = serde_json::from_str(&json).ok()?;
     person_von(&paket, &person_id)?;
-    Some(Gefunden { plan_id, person_id, gueltig_bis, paket, stand })
+    Some(Gefunden { konto_id, plan_id, person_id, gueltig_bis, paket, stand })
 }
 
 fn text(v: &Value) -> String {
@@ -169,6 +170,14 @@ fn text(v: &Value) -> String {
 
 fn liste(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or(&[])
+}
+
+/// Rufname einer (nicht archivierten) Person im Paket – leer, wenn es sie nicht gibt.
+pub fn rufname_von(paket: &Value, person_id: &str) -> String {
+    if person_id.is_empty() {
+        return String::new();
+    }
+    person_von(paket, person_id).map(|p| text(&p["rufname"])).unwrap_or_default()
 }
 
 /// Die Person im Paket – nur, wenn sie dort steht und nicht archiviert ist.
@@ -191,6 +200,8 @@ pub struct Seite {
     pub gueltig_bis: String,
     pub stand: String,
     pub termine: Vec<TerminOeffentlich>,
+    /// Offene Verfügbarkeits-Anfragen an diese Person (W4, dispo_anfrage.rs).
+    pub anfragen: Vec<crate::dispo_anfrage::AnfrageOeffentlich>,
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
@@ -286,6 +297,7 @@ pub fn seite_bauen(g: &Gefunden, heute: &str) -> Seite {
         gueltig_bis: g.gueltig_bis.clone(),
         stand: g.stand.clone(),
         termine: termine_von(&g.paket, &g.person_id, heute),
+        anfragen: Vec::new(),
     }
 }
 
@@ -303,18 +315,30 @@ pub fn adresse_von(headers: &HeaderMap) -> String {
 
 /// true = diese Adresse hat zu viele Fehlversuche (zählt nichts dazu).
 pub fn gebremst(st: &AppState, adresse: &str) -> bool {
+    zu_oft(st, adresse, FEHLVERSUCHE_MAX)
+}
+
+/// true = in diesem Topf stehen schon `max` Einträge im Fenster. Töpfe sind
+/// Adressen (Fehlversuche) oder „speichern:<Fingerabdruck>“ (W4: wie oft ein
+/// Link Antworten gespeichert hat) – dieselbe Liste im Arbeitsspeicher.
+pub fn zu_oft(st: &AppState, topf: &str, max: usize) -> bool {
     let jetzt = Instant::now();
     let mut map = st.fehlversuche.lock().unwrap();
-    match map.get_mut(adresse) {
+    match map.get_mut(topf) {
         Some(l) => {
             l.retain(|t| jetzt.duration_since(*t).as_secs() < FEHLVERSUCHE_FENSTER_S);
-            l.len() >= FEHLVERSUCHE_MAX
+            l.len() >= max
         }
         None => false,
     }
 }
 
 pub fn fehlversuch_merken(st: &AppState, adresse: &str) {
+    merken(st, adresse)
+}
+
+/// Einen Eintrag in einen Topf legen (siehe zu_oft).
+pub fn merken(st: &AppState, topf: &str) {
     let jetzt = Instant::now();
     let mut map = st.fehlversuche.lock().unwrap();
     if map.len() >= ADRESSEN_MAX {
@@ -326,14 +350,14 @@ pub fn fehlversuch_merken(st: &AppState, adresse: &str) {
             map.clear();
         }
     }
-    map.entry(adresse.to_string()).or_default().push(jetzt);
+    map.entry(topf.to_string()).or_default().push(jetzt);
 }
 
 // ---- Antworten ------------------------------------------------------------------
 
 /// Kopfzeilen für JEDE Antwort dieser Wege: nicht zwischenspeichern, keine
 /// Herkunft weitergeben, nicht in Suchmaschinen.
-fn schuetzen(mut r: Response) -> Response {
+pub fn schuetzen(mut r: Response) -> Response {
     let h = r.headers_mut();
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
@@ -365,7 +389,9 @@ pub async fn seite_antwort(st: &AppState, headers: &HeaderMap, heute: &str) -> R
     let schluessel = headers.get(SCHLUESSEL_KOPF).and_then(|v| v.to_str().ok()).unwrap_or("");
     match finden(&st.pool, Art::Seite, schluessel, heute).await {
         Some(g) => {
-            let json = serde_json::to_string(&seite_bauen(&g, heute)).unwrap_or_default();
+            let mut seite = seite_bauen(&g, heute);
+            seite.anfragen = crate::dispo_anfrage::fuer_person(&st.pool, &g, heute).await;
+            let json = serde_json::to_string(&seite).unwrap_or_default();
             schuetzen(([(header::CONTENT_TYPE, "application/json; charset=utf-8")], json).into_response())
         }
         None => {
@@ -513,7 +539,7 @@ mod tests {
         }
         let v: Value = serde_json::from_str(&text).unwrap();
         let schluessel: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(schluessel, ["format", "gueltig_bis", "rufname", "stand", "termine", "theater", "version"]);
+        assert_eq!(schluessel, ["anfragen", "format", "gueltig_bis", "rufname", "stand", "termine", "theater", "version"]);
         assert_eq!(v["rufname"], "Lea");
         assert_eq!(v["theater"], "Freie Bühne");
         let ids: Vec<&str> = v["termine"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap()).collect();

@@ -1,9 +1,11 @@
 // Probe-Server für die Handy-Seite „Meine Termine“ (Dispo, W3) – NUR zum
 // Ausprobieren auf diesem Rechner, nie auf dem Server. Liefert
 // server/mitwirken unter /mitwirken/
-// und nachgestellte Termine unter /mitwirken/daten.
+// und nachgestellte Termine unter /mitwirken/daten, Antworten auf Anfragen
+// (W4) unter POST /mitwirken/antwort (nur im Arbeitsspeicher).
 //   Start:  node tools/mitwirken-probe.mjs   ->  http://localhost:5620/mitwirken/#s=AAAAAAAAAAAAAAAAAAAAAA&k=BBBBBBBBBBBBBBBBBBBBBB
-//   Modus:  /__modus?m=ok | 404 | aus | 429 | haengt  (haengt = Server antwortet nie)
+//   Modus:  /__modus?m=ok | 404 | aus | 429 | haengt | 410  (haengt = Server antwortet nie;
+//           410 = Senden einer Antwort: Anfrage beendet)
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { join, extname } from "node:path";
@@ -24,6 +26,10 @@ const DATEN = {
     { id: "r", art: "reise", titel: "", datum: tag(9), von: "", bis: "", hinweis: "", produktion: "", ort: null },
     { id: "n", art: "aufbau", titel: "Nachtaufbau", datum: tag(9), von: "22:00", bis: "02:00", hinweis: "", produktion: "", ort: null },
   ],
+  anfragen: [
+    { id: "an-1", von_datum: tag(3), bis_datum: tag(12), frist: tag(2), halbtage: false, ansprechperson: "Mia (Dispo)", antworten: [], gespeichert_am: "" },
+    { id: "an-2", von_datum: tag(20), bis_datum: tag(22), frist: tag(-1), halbtage: true, ansprechperson: "", antworten: [{ tag: tag(20), teil: "v", wert: "kann_nicht" }], gespeichert_am: "2026-11-28 09:15:00" },
+  ],
 };
 
 createServer((req, res) => {
@@ -31,6 +37,38 @@ createServer((req, res) => {
   if (url.pathname === "/__modus") {
     modus = url.searchParams.get("m");
     res.end("modus=" + modus);
+    return;
+  }
+  if (url.pathname === "/mitwirken/antwort" && req.method === "POST") {
+    if (modus === "aus") return req.socket.destroy();
+    if (modus === "haengt") return;
+    if (modus === "404" || req.headers["x-dispo-link"] !== S) {
+      res.writeHead(404, { "cache-control": "no-store" });
+      return res.end();
+    }
+    if (modus === "429" || modus === "410") {
+      res.writeHead(Number(modus));
+      return res.end();
+    }
+    let roh = "";
+    req.on("data", (c) => (roh += c));
+    req.on("end", () => {
+      try {
+        const b = JSON.parse(roh);
+        const a = DATEN.anfragen.find((x) => x.id === b.anfrage_id);
+        if (!a) {
+          res.writeHead(410);
+          return res.end();
+        }
+        a.antworten = b.antworten;
+        a.gespeichert_am = new Date().toISOString().slice(0, 19).replace("T", " ");
+        res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+        res.end(JSON.stringify({ gespeichert_am: a.gespeichert_am }));
+      } catch {
+        res.writeHead(422);
+        res.end();
+      }
+    });
     return;
   }
   if (url.pathname === "/mitwirken/daten") {

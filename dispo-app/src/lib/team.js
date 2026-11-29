@@ -15,8 +15,9 @@
 //
 // Die Netz-Aufrufe kommen als Funktion `aufruf(befehl, args)` herein (in der
 // App: invoke aus Tauri) – so lässt sich alles ohne Netz testen.
-import { stufe3Paket, linkMeldung } from "./stufen.js";
+import { stufe3Paket, linkMeldung, anfrageMeldung } from "./stufen.js";
 import { ungemeldet, stand, abgleichAnwenden } from "./weblinks.js";
+import * as anf from "./anfragen.js";
 
 /** Eingebaute Adressen (gehostet). */
 export const STANDARD = { teamUrl: "https://sync.antrag3000.de", adresse: "team.antrag3000.de:8443" };
@@ -137,6 +138,32 @@ export async function linksAbgleichen(daten, aufruf, heute, speichern) {
   const r = await linksMelden(daten, aufruf);
   if (!r) return daten;
   return speichern((d) => abgleichAnwenden(d, r.gesendet, r.ergebnisse, heute));
+}
+
+/**
+ * Verfügbarkeits-Anfragen (W4) beim Server an- und abmelden: alle, die dem
+ * Server noch fehlen, in EINEM Aufruf (gebaut in stufen.js: anfrageMeldung).
+ * -> null (nichts zu tun) oder { gesendet: [{id, stand}], ergebnisse }
+ */
+export async function anfragenMelden(daten, aufruf) {
+  const team = daten?.team;
+  if (!team?.ausweis_pem) return null;
+  // Erst nach „Plan teilen“: sonst kämen Anfragen nach „Plan zurückziehen“
+  // gleich wieder auf den Server. teilen() meldet sie danach selbst.
+  if (!team.geteilt_am) return null;
+  const offen = anf.ungemeldet(daten).slice(0, 100);
+  if (!offen.length) return null;
+  const { melden, entfernen } = anfrageMeldung(offen);
+  const text = await aufruf("anfragen_abgleichen", { ...ausweis(team), planId: team.plan_id, meldenJson: JSON.stringify(melden), entfernen });
+  const antwort = JSON.parse(text);
+  return { gesendet: offen.map((a) => ({ id: a.id, stand: anf.stand(a) })), ergebnisse: Array.isArray(antwort?.ergebnisse) ? antwort.ergebnisse : [] };
+}
+
+/** Wie linksAbgleichen, für die Anfragen. -> Daten danach. Wirft offline. */
+export async function anfragenAbgleichen(daten, aufruf, speichern) {
+  const r = await anfragenMelden(daten, aufruf);
+  if (!r) return daten;
+  return speichern((d) => anf.abgleichAnwenden(d, r.gesendet, r.ergebnisse));
 }
 
 /**

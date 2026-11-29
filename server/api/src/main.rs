@@ -28,6 +28,7 @@ mod dispo;
 mod dispo_link;
 mod dispo_oeffentlich;
 mod dispo_ics;
+mod dispo_anfrage;
 mod service_ca;
 use service_ca::{Ca, StufenCa};
 
@@ -294,11 +295,16 @@ async fn main() {
         )
         // Dispo 3000 (D3, W2): Links für Mitwirkende anmelden/sperren, nur mTLS.
         .route("/api/dispo/:plan_id/links", post(dispo_link::links_abgleichen))
+        // Dispo 3000 (W4): Verfügbarkeit anfragen und Antworten abholen, nur mTLS.
+        .route("/api/dispo/:plan_id/anfragen", post(dispo_anfrage::anfragen_abgleichen))
+        .route("/api/dispo/:plan_id/meldungen", get(dispo_anfrage::meldungen_lesen))
         // Öffentlich (über Caddy :443 /mitwirken/daten): Termine einer Person
         // per Link-Schlüssel, ohne Geräte-Ausweis.
         .route("/api/dispo-oeffentlich/seite", get(dispo_oeffentlich::seite_lesen))
         // Kalender-Abo (über Caddy :443 /kalender/<schlüssel>.ics).
         .route("/api/dispo-oeffentlich/kalender/:datei", get(dispo_oeffentlich::kalender_lesen))
+        // Antworten auf eine Anfrage (über Caddy :443 POST /mitwirken/antwort).
+        .route("/api/dispo-oeffentlich/antwort", post(dispo_anfrage::antwort_schreiben))
         .route("/api/katalog", get(katalog_lesen))
         .route("/api/katalog/version", get(katalog_version))
         // Einzelplatz-Modus (ohne mTLS): oeffentlicher Katalog-Abruf. Wird
@@ -597,6 +603,7 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     // Dispo 3000 (D3): eigene Tabelle für die Stufe-3-Pakete.
     dispo::schema_anlegen(pool).await?;
     dispo_link::schema_anlegen(pool).await?;
+    dispo_anfrage::schema_anlegen(pool).await?;
     Ok(())
 }
 

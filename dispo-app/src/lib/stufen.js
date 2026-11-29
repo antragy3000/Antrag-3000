@@ -270,6 +270,43 @@ export async function linkMeldung(offen, fingerabdruck) {
   return { melden, sperren };
 }
 
+// ---- Anfrage-Meldung (Verfügbarkeit anfragen, W4) ---------------------------
+
+// Diese Felder – und NUR diese – gehen je Anfrage an den Server: Zeitraum,
+// Frist, ganze Tage oder Halbtage, wer gefragt ist und wer Ansprechperson ist
+// (nur Kennungen; den Rufnamen kennt der Server schon aus dem Stufe-3-Paket).
+// Sperrtermine und ihre Gründe stehen nirgends darin: Mitwirkende sehen auf
+// dem Handy nur, was sie selbst geantwortet haben.
+export const ANFRAGE_MELDUNG = ["anfrage_id", "von_datum", "bis_datum", "frist", "halbtage", "personen", "ansprech_id"];
+
+/**
+ * Anfrage-Meldung bauen. offen = Anfragen aus anfragen.ungemeldet.
+ * -> { melden: [{anfrage_id, von_datum, bis_datum, frist, halbtage, personen, ansprech_id}],
+ *      entfernen: [anfrage_id …] } (beendete Anfragen werden entfernt)
+ */
+export function anfrageMeldung(offen) {
+  const melden = [];
+  const entfernen = [];
+  for (const a of offen ?? []) {
+    if (!a || typeof a.id !== "string") continue;
+    if (a.beendet_am) {
+      entfernen.push(a.id);
+      continue;
+    }
+    const werte = {
+      anfrage_id: a.id,
+      von_datum: a.von_datum,
+      bis_datum: a.bis_datum,
+      frist: a.frist,
+      halbtage: !!a.halbtage,
+      personen: Array.isArray(a.person_ids) ? a.person_ids.filter((x) => typeof x === "string") : [],
+      ansprech_id: typeof a.ansprech_id === "string" ? a.ansprech_id : "",
+    };
+    melden.push(Object.fromEntries(ANFRAGE_MELDUNG.map((f) => [f, f === "personen" || einfach(werte[f]) ? werte[f] : null])));
+  }
+  return { melden, entfernen };
+}
+
 /** Stufe-2-Paket: wird später NUR verschlüsselt verschickt. */
 export function stufe2Paket(daten) {
   return {

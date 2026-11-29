@@ -84,6 +84,7 @@ fn main() {
             team::plan_abfragen,
             team::plan_zurueckziehen,
             team::links_abgleichen,
+            team::anfragen_abgleichen,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");

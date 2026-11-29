@@ -118,7 +118,7 @@
 </p>
 <p class="text">
   Jede Person bekommt einen eigenen Link: Darüber sieht sie ihre festen Termine am Handy und kann sie als Kalender abonnieren. Wer den
-  Link hat, sieht diese Termine – darum nur an die Person selbst schicken. Ist ein Link in falsche Hände geraten: „Neuer Link“ – der alte
+  Link hat, sieht diese Termine und kann in ihrem Namen Anfragen beantworten (Seite Eingang) – darum nur an die Person selbst schicken. Ist ein Link in falsche Hände geraten: „Neuer Link“ – der alte
   geht dann nicht mehr.
 </p>
 

@@ -273,6 +273,10 @@ pub async fn stufe3_schreiben(
     .execute(&st.pool)
     .await
     .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
+    // Antworten von Personen, die nicht mehr im Plan stehen, fallen weg (W4).
+    crate::dispo_anfrage::personen_aufraeumen(&st.pool, konto_id, &plan_id, &body.inhalt)
+        .await
+        .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
 
     Ok(Json(Stufe3Antwort { version: neue_version, konflikt: false, aktuell: None }))
 }
@@ -294,6 +298,10 @@ pub async fn stufe3_loeschen(
         .bind(konto_id)
         .bind(&plan_id)
         .execute(&st.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // Verfügbarkeits-Anfragen und alle Antworten dazu ebenfalls (W4).
+    crate::dispo_anfrage::plan_loeschen(&st.pool, konto_id, &plan_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(StatusCode::NO_CONTENT)

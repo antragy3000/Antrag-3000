@@ -114,4 +114,77 @@ test("Speicher auf dem Handy: robust, mehrere Theater, Adresse gewinnt", () => {
   assert.deepEqual(L.linkWaehlen(`#s=${K}`, zwei), { s: K, k: null });
 });
 
+// ---- W4: Verfügbarkeit melden
+const ANF = { id: "an-1", von_datum: "2027-01-30", bis_datum: "2027-02-02", frist: "2026-12-15", halbtage: false, ansprechperson: "Mia", antworten: [], gespeichert_am: "" };
+
+test("Anfrage: Tage über den Monatswechsel, Halbtage, Kurz-Datum", () => {
+  assert.deepEqual(L.tageVon(ANF), ["2027-01-30", "2027-01-31", "2027-02-01", "2027-02-02"]);
+  assert.deepEqual(L.tageVon({ ...ANF, bis_datum: "2027-01-01" }), [], "Ende vor Anfang");
+  assert.equal(L.tageVon({ von_datum: "2027-01-01", bis_datum: "2030-01-01" }).length, 100, "Schutz gegen Unsinn");
+  assert.deepEqual(L.teileVon(ANF), [""]);
+  assert.deepEqual(L.teileVon({ ...ANF, halbtage: true }), ["v", "a"]);
+  assert.equal(L.tagKurz("2027-01-30"), "Sa 30.01.");
+  assert.deepEqual(L.anfrageText(ANF, "2026-11-29"), { zeitraum: "30.01.2027 bis 02.02.2027", frist: "Bitte bis Di 15.12.2026 eintragen." });
+  assert.match(L.anfrageText(ANF, "2026-12-16").frist, /Frist ist vorbei/);
+  assert.deepEqual(L.anfragenVon({ anfragen: [ANF, null, { id: 1 }, { ...ANF, id: "x", von_datum: "kaputt" }] }), [ANF]);
+  assert.deepEqual(L.anfragenVon({}), [], "ältere Kopie ohne Anfragen");
+});
+
+test("Antworten: nur Passendes, sortiert, Fortschritt, „alle leeren: kann“", () => {
+  const roh = [
+    { tag: "2027-02-01", teil: "", wert: "kann_nicht" },
+    { tag: "2027-01-30", teil: "", wert: "kann" },
+    { tag: "2027-03-01", teil: "", wert: "kann" }, // außerhalb
+    { tag: "2027-01-31", teil: "v", wert: "kann" }, // Halbtag bei ganzen Tagen
+    { tag: "2027-01-31", teil: "", wert: "<b>" }, // unbekannter Wert
+  ];
+  const k = L.antwortKarte(ANF, roh);
+  assert.deepEqual(k, { "2027-02-01|": "kann_nicht", "2027-01-30|": "kann" });
+  assert.deepEqual(L.antwortListe(ANF, k), [
+    { tag: "2027-01-30", teil: "", wert: "kann" },
+    { tag: "2027-02-01", teil: "", wert: "kann_nicht" },
+  ]);
+  assert.deepEqual(L.fortschritt(ANF, k), { fertig: 2, alle: 4 });
+  const voll = L.leereSetzen(ANF, k, "kann");
+  assert.equal(voll["2027-02-01|"], "kann_nicht", "Gesetztes bleibt");
+  assert.deepEqual(L.fortschritt(ANF, voll), { fertig: 4, alle: 4 });
+  assert.ok(L.karteGleich(ANF, k, { ...k, "2027-03-01|": "kann" }), "Unpassendes zählt nicht");
+  assert.ok(!L.karteGleich(ANF, k, voll));
+  assert.deepEqual(L.fortschritt({ ...ANF, halbtage: true }, {}), { fertig: 0, alle: 8 });
+});
+
+test("Antworten: gleiche Werte und Halbtage wie der Server (dispo_anfrage.rs)", () => {
+  const rust = readFileSync(new URL("../../server/api/src/dispo_anfrage.rs", import.meta.url), "utf8");
+  const liste = (name) => JSON.parse(rust.match(new RegExp(`pub const ${name}: \\[&str; \\d\\] = (\\[[^\\]]*\\]);`))[1]);
+  assert.deepEqual([...L.WERTE].sort(), liste("WERTE").sort());
+  assert.deepEqual(L.teileVon({ halbtage: true }), liste("TEILE_HALB"));
+});
+
+test("Senden: was die Person danach liest", () => {
+  assert.equal(L.sendeErgebnis({ status: 200 }).ok, true);
+  for (const st of [404, 410, 422]) assert.equal(L.sendeErgebnis({ status: st }).neuLaden, true, String(st));
+  for (const erg of [{ fehler: true }, { status: 429 }, { status: 502 }]) {
+    const e = L.sendeErgebnis(erg);
+    assert.equal(e.ok, false);
+    assert.ok(!e.neuLaden);
+    assert.match(e.text, /bleiben auf diesem Handy/);
+  }
+  assert.equal(L.serverZeit("2026-11-29 13:05:00"), "2026-11-29T13:05:00Z");
+  assert.equal(L.serverZeit(""), "");
+  assert.equal(L.serverZeit("<b>"), "");
+});
+
+test("Entwürfe auf dem Handy: nur gültige Felder bleiben", () => {
+  const sp = L.speicherLesen(
+    JSON.stringify({
+      links: {
+        [S]: { s: S, k: K, kopie: null, entwuerfe: { "an-1": { karte: { "2027-01-30|": "kann", "2027-01-30|v": "vielleicht", x: "kann", "2027-01-31|": "boese" } }, "<b>": { karte: {} }, "an-2": "kaputt" } },
+      },
+    }),
+  );
+  assert.deepEqual(sp.links[S].entwuerfe, { "an-1": { karte: { "2027-01-30|": "kann", "2027-01-30|v": "vielleicht" } } });
+  // Ältere Speicher ohne Entwürfe: leer statt Fehler.
+  assert.deepEqual(L.speicherLesen(JSON.stringify({ links: { [S]: { s: S } } })).links[S].entwuerfe, {});
+});
+
 console.log(`  ${n} Tests bestanden.`);
