@@ -317,6 +317,7 @@ pub(crate) mod tests_gemeinsam {
         AppState {
             pool,
             schreib: Arc::new(Mutex::new(HashMap::new())),
+            fehlversuche: Arc::new(Mutex::new(HashMap::new())),
             sitzungen: Arc::new(Mutex::new(HashMap::new())),
             service_ca: Arc::new(None),
             foerderer_ca: Arc::new(None),

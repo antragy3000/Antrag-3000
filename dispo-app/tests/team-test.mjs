@@ -220,6 +220,11 @@ await test("Melden + speichern (linksAbgleichen); offline vor dem Trennen bleibt
   assert.equal(da.aufrufe.length, 1);
 });
 
+await test("Fingerabdruck wie auf dem Server (SHA-256 von „abc“)", async () => {
+  // Dieselbe bekannte Antwort prüft server/api/src/dispo_oeffentlich.rs.
+  assert.equal(await tm.sha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+});
+
 await test("Anzeige-Text", () => {
   assert.equal(tm.zustandText(null, "2026-11-30"), "Nicht mit einem Team verbunden.");
   assert.match(tm.zustandText(beispiel().team, "2026-11-30"), /Verbunden als „Laptop“\. Plan noch nicht geteilt\./);

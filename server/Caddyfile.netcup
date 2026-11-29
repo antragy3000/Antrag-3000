@@ -43,6 +43,8 @@
 		header_up -Cf-Client-Cert-Sha256
 		header_up -Cf-Client-Cert-Der-Base64
 		header_up -Cf-Client-Cert-Der
+		# X-Real-IP setzt nur der öffentliche Eingang (Bremse der Dispo-Links).
+		header_up -X-Real-IP
 		header_up X-Client-Cert-DER {http.request.tls.client.certificate_der_base64}
 		header_up X-Client-Cert-Subject {http.request.tls.client.subject}
 	}
@@ -97,6 +99,18 @@
 	# bleibt mTLS-only.
 	handle /api/foerderer/ausweis-grace {
 		reverse_proxy api:8080
+	}
+	# Dispo – Links für Mitwirkende (W2b): Die Handy-Seite holt hier die
+	# Termine EINER Person. Der Schlüssel kommt in der Kopfzeile X-Dispo-Link
+	# (nie im Pfad). Nur GET/HEAD; alles andere hier: 404 statt der
+	# Begrüßung unten. X-Real-IP = echte Adresse für die Bremse der api.
+	handle /mitwirken/daten {
+		@nichtLesen not method GET HEAD
+		respond @nichtLesen 404
+		rewrite * /api/dispo-oeffentlich/seite
+		reverse_proxy api:8080 {
+			header_up X-Real-IP {remote_host}
+		}
 	}
 	handle {
 		respond "Antrag 3000" 200

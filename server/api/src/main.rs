@@ -26,6 +26,7 @@
 mod dispo;
 // Links für Mitwirkende (Dispo D3, W2): anmelden/sperren (nur Fingerabdrücke).
 mod dispo_link;
+mod dispo_oeffentlich;
 mod service_ca;
 use service_ca::{Ca, StufenCa};
 
@@ -55,6 +56,9 @@ struct AppState {
     // Schreibvorgänge (Meldungen/Förderer). Liegt im Speicher (reicht
     // gegen Flutung; nach Neustart leer). Siehe tempo_ok().
     schreib: Arc<Mutex<HashMap<i64, Vec<Instant>>>>,
+    // Bremse für die öffentlichen Dispo-Links: je Adresse die Zeitpunkte
+    // FEHLGESCHLAGENER Abrufe (dispo_oeffentlich.rs). Im Speicher.
+    fehlversuche: Arc<Mutex<HashMap<String, Vec<Instant>>>>,
     // Admin-Sitzungen: Token -> Sitzung. Entstehen beim Anmelden (nach
     // gültigem TOTP-Code) und laufen nach SITZUNG_TTL_S ab. Im Speicher;
     // nach Neustart muss sich der Admin neu anmelden.
@@ -289,6 +293,9 @@ async fn main() {
         )
         // Dispo 3000 (D3, W2): Links für Mitwirkende anmelden/sperren, nur mTLS.
         .route("/api/dispo/:plan_id/links", post(dispo_link::links_abgleichen))
+        // Öffentlich (über Caddy :443 /mitwirken/daten): Termine einer Person
+        // per Link-Schlüssel, ohne Geräte-Ausweis.
+        .route("/api/dispo-oeffentlich/seite", get(dispo_oeffentlich::seite_lesen))
         .route("/api/katalog", get(katalog_lesen))
         .route("/api/katalog/version", get(katalog_version))
         // Einzelplatz-Modus (ohne mTLS): oeffentlicher Katalog-Abruf. Wird
@@ -359,6 +366,7 @@ async fn main() {
         .with_state(AppState {
             pool,
             schreib: Arc::new(Mutex::new(HashMap::new())),
+            fehlversuche: Arc::new(Mutex::new(HashMap::new())),
             sitzungen: Arc::new(Mutex::new(HashMap::new())),
             service_ca: Arc::new(service_ca),
             foerderer_ca: Arc::new(foerderer_ca),
@@ -3371,6 +3379,7 @@ mod tests {
         AppState {
             pool,
             schreib: Arc::new(Mutex::new(HashMap::new())),
+            fehlversuche: Arc::new(Mutex::new(HashMap::new())),
             sitzungen: Arc::new(Mutex::new(HashMap::new())),
             service_ca: Arc::new(Some(service)),
             foerderer_ca: Arc::new(Some(foerderer)),
