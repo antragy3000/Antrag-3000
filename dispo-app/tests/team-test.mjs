@@ -156,8 +156,68 @@ await test("Der Plan geht NUR über planTeilen raus (kein zweiter Weg im Code)",
     readdirSync(new URL(ordner, import.meta.url), { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? dateien(`${ordner}${e.name}/`) : /\.(js|svelte)$/.test(e.name) ? [`${ordner}${e.name}`] : [],
     );
-  const treffer = dateien("../src/").filter((p) => readFileSync(new URL(p, import.meta.url), "utf8").includes("plan_teilen"));
-  assert.deepEqual(treffer, ["../src/lib/team.js"]);
+  for (const befehl of ["plan_teilen", "links_abgleichen"]) {
+    const treffer = dateien("../src/").filter((p) => readFileSync(new URL(p, import.meta.url), "utf8").includes(befehl));
+    assert.deepEqual(treffer, ["../src/lib/team.js"], befehl);
+  }
+});
+
+await test("Links melden: nur Fingerabdrücke, Sperren als Kennung, nichts doppelt", async () => {
+  const wl = await import("../src/lib/weblinks.js");
+  let d = beispiel();
+  d.personen.push({ id: "max", rufname: "Max", name: "", abteilungen: [], kontakt: {}, sperrtermine: [], archiviert: false });
+  d = wl.linkAnlegen(wl.linkAnlegen(d, "lea", "2026-11-29"), "max", "2026-11-29");
+  const lea = wl.linkVon(d, "lea");
+  d = wl.linkSperren(d, wl.linkVon(d, "max").id, "2026-11-29");
+  const { aufruf, aufrufe } = attrappe({ links_abgleichen: (a) => JSON.stringify({ ergebnisse: [...a.sperren.map((id) => ({ link_id: id, ergebnis: "ok" })), ...JSON.parse(a.meldenJson).map((m) => ({ link_id: m.link_id, ergebnis: "ok" }))] }) });
+  const r = await tm.linksMelden(d, aufruf);
+  assert.equal(aufrufe.length, 1);
+  const args = aufrufe[0].args;
+  assert.equal(args.planId, "plan-abc");
+  const melden = JSON.parse(args.meldenJson);
+  assert.equal(melden.length, 1);
+  assert.equal(melden[0].seite_hash, await tm.sha256Hex(lea.seite_schluessel));
+  assert.match(melden[0].kalender_hash, /^[0-9a-f]{64}$/);
+  const alles = JSON.stringify(args);
+  assert.ok(!alles.includes(lea.seite_schluessel) && !alles.includes(lea.kalender_schluessel), "kein Schlüssel im Aufruf");
+  assert.equal(args.sperren.length, 1);
+  // Übernehmen: danach ist nichts mehr offen – und es wird nicht erneut gesendet.
+  const nachher = wl.abgleichAnwenden(d, r.gesendet, r.ergebnisse, "2026-11-29");
+  assert.equal(wl.ungemeldet(nachher).length, 0);
+  assert.equal(await tm.linksMelden(nachher, aufruf), null);
+  assert.equal(aufrufe.length, 1);
+  // Ohne Team: nichts.
+  const ohne = { ...d };
+  delete ohne.team;
+  assert.equal(await tm.linksMelden(ohne, aufruf), null);
+});
+
+await test("Melden scheitert (offline): die Sperre bleibt sichtbar offen", async () => {
+  const wl = await import("../src/lib/weblinks.js");
+  let d = wl.linkAnlegen(beispiel(), "lea", "2026-11-29");
+  d = wl.linkSperren(d, wl.linkVon(d, "lea").id, "2026-11-29");
+  const { aufruf } = attrappe({ links_abgleichen: new Error("Server nicht erreichbar") });
+  await assert.rejects(tm.linksMelden(d, aufruf));
+  assert.equal(wl.sperreOffen(d).length, 1);
+});
+
+await test("Melden + speichern (linksAbgleichen); offline vor dem Trennen bleibt das Hindernis", async () => {
+  const wl = await import("../src/lib/weblinks.js");
+  let d = wl.linkAnlegen(beispiel(), "lea", "2026-11-29");
+  d = wl.linkSperren(d, wl.linkVon(d, "lea").id, "2026-11-29");
+  const speichern = async (fn) => (d = fn(d));
+  // Offline: wirft, nichts gespeichert, Trennen nur mit „trotzdem“.
+  const weg = attrappe({ links_abgleichen: new Error("Server nicht erreichbar") });
+  await assert.rejects(tm.linksAbgleichen(d, weg.aufruf, "2026-11-29", speichern));
+  assert.notEqual(wl.trennenHindernis(d, false), "");
+  // Online: gespeichert, danach kein Hindernis.
+  const da = attrappe({ links_abgleichen: (a) => JSON.stringify({ ergebnisse: a.sperren.map((id) => ({ link_id: id, ergebnis: "ok" })) }) });
+  const nachher = await tm.linksAbgleichen(d, da.aufruf, "2026-11-29", speichern);
+  assert.equal(nachher, d);
+  assert.equal(wl.trennenHindernis(d, false), "");
+  // Nichts offen: kein Aufruf, Daten unverändert zurück.
+  assert.equal(await tm.linksAbgleichen(d, da.aufruf, "2026-11-29", speichern), d);
+  assert.equal(da.aufrufe.length, 1);
 });
 
 await test("Anzeige-Text", () => {

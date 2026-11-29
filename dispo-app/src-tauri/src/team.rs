@@ -447,6 +447,66 @@ pub async fn plan_teilen(zugang_adresse: String, ausweis_pem: String, ca_pem: St
     Ok(text)
 }
 
+// ---- Links für Mitwirkende (W2) --------------------------------------------
+
+/// Höchstens so viele Einträge je Aufruf (wie der Server).
+const ABGLEICH_MAX: usize = 500;
+
+#[derive(Deserialize, Serialize, Debug)]
+struct LinkMelden {
+    link_id: String,
+    person_id: String,
+    seite_hash: String,
+    kalender_hash: String,
+    gueltig_bis: String,
+}
+
+/// Genau 64 Hex-Zeichen = SHA-256-Fingerabdruck. WARUM die Prüfung auch hier:
+/// So kann nie aus Versehen ein echter Link-Schlüssel an den Server gehen.
+fn fingerabdruck_ok(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
+/// Baut den Text für den Server – nur aus geprüften Fingerabdrücken.
+fn abgleich_text(melden_json: &str, sperren: &[String]) -> Result<String, String> {
+    let melden: Vec<LinkMelden> = serde_json::from_str(melden_json).map_err(|_| "Die Link-Liste ist kaputt.".to_string())?;
+    if melden.len() + sperren.len() > ABGLEICH_MAX {
+        return Err("Zu viele Links auf einmal.".into());
+    }
+    for m in &melden {
+        if !fingerabdruck_ok(&m.seite_hash) || !fingerabdruck_ok(&m.kalender_hash) || !plan_id_ok(&m.link_id) || !plan_id_ok(&m.person_id) {
+            return Err("Ein Link hat keinen gültigen Fingerabdruck – nichts gesendet.".into());
+        }
+    }
+    if sperren.iter().any(|id| !plan_id_ok(id)) {
+        return Err("Ungültige Link-Kennung – nichts gesendet.".into());
+    }
+    serde_json::to_string(&serde_json::json!({ "melden": melden, "sperren": sperren })).map_err(|e| e.to_string())
+}
+
+/// Links anmelden/verlängern und sperren (ein Aufruf). Antwort roh (JSON:
+/// ergebnisse[{link_id, ergebnis}]).
+#[tauri::command]
+pub async fn links_abgleichen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String, melden_json: String, sperren: Vec<String>) -> Result<String, String> {
+    let body = abgleich_text(&melden_json, &sperren)?;
+    if !plan_id_ok(&plan_id) {
+        return Err("Ungültige Plan-Kennung.".into());
+    }
+    let r = client_team(&ausweis_pem, &ca_pem)?
+        .post(format!("{}/api/dispo/{plan_id}/links", basis_url(&zugang_adresse)?))
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))?;
+    let status = r.status().as_u16();
+    let text = r.text().await.unwrap_or_default();
+    if !(200..300).contains(&status) {
+        return Err(status_text(status, &text));
+    }
+    Ok(text)
+}
+
 /// Stand auf dem Server: Version oder None (noch nichts geteilt).
 #[tauri::command]
 pub async fn plan_abfragen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String) -> Result<Option<i64>, String> {
@@ -551,6 +611,22 @@ mod tests {
         // Ohne Plan-Kennung schreibt Dispo das Feld gar nicht (wie Antrag).
         let e = einladung_pruefen(gut).unwrap();
         assert!(!serde_json::to_string(&e).unwrap().contains("plan_id"));
+    }
+
+    #[test]
+    fn links_nur_mit_fingerabdruecken() {
+        let fp = |c: char| c.to_string().repeat(64);
+        let gut = format!(r#"[{{"link_id":"wl-1","person_id":"lea","seite_hash":"{}","kalender_hash":"{}","gueltig_bis":"2027-07-31"}}]"#, fp('a'), fp('b'));
+        let t = abgleich_text(&gut, &["wl-2".into()]).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+        assert_eq!(v["melden"][0]["seite_hash"], fp('a'));
+        assert_eq!(v["sperren"][0], "wl-2");
+        // Ein echter Schlüssel statt Fingerabdruck: gar nichts geht raus.
+        let schluessel = gut.replace(&fp('a'), "SRJ2tv1VEy3h_MQ_4qHckQ");
+        assert!(abgleich_text(&schluessel, &[]).is_err());
+        assert!(abgleich_text(&gut, &["../x".into()]).is_err());
+        assert!(abgleich_text("kaputt", &[]).is_err());
+        assert!(abgleich_text("[]", &vec!["x".to_string(); ABGLEICH_MAX + 1]).is_err());
     }
 
     #[test]

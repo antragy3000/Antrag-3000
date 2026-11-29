@@ -108,7 +108,10 @@
     "sprachen": [],
     "uebertitel": "",
     "tastfuehrung": ""
-   }
+   },
+   "personen": [
+    "lea"
+   ]
   },
   {
    "id": "v",
@@ -142,7 +145,10 @@
     ],
     "uebertitel": "Englisch",
     "tastfuehrung": ""
-   }
+   },
+   "personen": [
+    "lea"
+   ]
   }
  ]
 }

@@ -75,6 +75,12 @@
         <p class="hinweis">„{gleichnamig.name}“ gibt es schon. Die Sicherung kommt zusätzlich dazu, als „{neuerName}“.</p>
       {/if}
     {/if}
+    {#if daten.weblinks?.length}
+      <p class="leise klein">
+        Links für Mitwirkende: Dispo meldet sie nach dem Einlesen neu beim Server (Team › Links für Mitwirkende). Links, die erst nach dieser Sicherung
+        angelegt wurden, kennt sie nicht – die lassen sich von hier aus nicht sperren, nur auf dem Gerät, das sie angelegt hat (sonst laufen sie ab).
+      </p>
+    {/if}
     <p class="leise klein">Die eingelesene Organisation hat dasselbe Passwort wie die Sicherung.</p>
   {/if}
 </Dialog>

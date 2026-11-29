@@ -108,7 +108,7 @@
 
 <section class="karte" aria-labelledby="ei-vb">
   <h3 id="ei-vb">Verbindungen zu anderen Programmen</h3>
-  <p class="text">Hier verbindest du Dispo später mit anderen Programmen. Noch ist keine davon eingebaut. Ins Internet geht nur, was du oben unter „Team“ selbst teilst.</p>
+  <p class="text">Hier verbindest du Dispo später mit anderen Programmen. Noch ist keine davon eingebaut. Ins Internet geht nur, was du oben unter „Team“ teilst, und die Anmeldung der Links für Mitwirkende (nur Fingerabdrücke).</p>
   <ul class="verbindungen">
     {#each VERBINDUNGEN as v (v.name)}
       <li>

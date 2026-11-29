@@ -2,17 +2,22 @@
   // Karte "Team" in den Einstellungen (D3): Team gründen oder per Einladung
   // beitreten, weitere Geräte einladen, den Plan teilen oder zurückziehen.
   //
-  // WARUM so vorsichtig: Das ist der einzige Ort, an dem Dispo etwas ins
-  // Internet schickt. Geteilt wird nur, wenn jemand hier auf „Plan teilen“
-  // drückt – und dann nur das Stufe-3-Paket (feste Termine des gültigen
-  // Plans), gebaut in team.js. Kontakte, Notizen, Honorare, Gagen, Entwürfe
-  // und der Geräte-Ausweis bleiben auf diesem Computer.
+  // WARUM so vorsichtig: Nur von hier und von der Seite „Links für
+  // Mitwirkende“ schickt Dispo etwas ins Internet:
+  //  - der Plan nur, wenn jemand hier auf „Plan teilen“ drückt – und dann nur
+  //    das Stufe-3-Paket (feste Termine des gültigen Plans, stufen.js);
+  //  - die Links für Mitwirkende sofort bei jeder Änderung (und beim Teilen)
+  //    – je Link nur Person, „gültig bis“ und Fingerabdrücke (stufen.js,
+  //    linkMeldung), nie der Link selbst.
+  // Kontakte, Notizen, Honorare, Gagen, Entwürfe und der Geräte-Ausweis
+  // bleiben auf diesem Computer.
   //
   // Team-Änderungen kommen nicht in den Strg+Z-Verlauf (verlauf: false):
   // Ein Rückgängig darf den Ausweis nicht zurückdrehen.
   import { invoke } from "@tauri-apps/api/core";
   import Dialog from "./Dialog.svelte";
   import * as tm from "./team.js";
+  import * as wl from "./weblinks.js";
   import { stufe3Paket } from "./stufen.js";
 
   let { daten, aendern, heute } = $props();
@@ -26,6 +31,7 @@
   let meldung = $state("");
   let fehler = $state("");
   let ff = $state({});
+  let trotzdem = $state(false); // beim Trennen: offene Sperre bewusst aufgeben
 
   const teamSetzen = (neu) =>
     aendern(
@@ -38,11 +44,25 @@
       { verlauf: false },
     );
 
+  // Neue Verbindung oder getrennt: Links müssen beim (neuen) Server neu
+  // angemeldet werden.
+  const verbindungSetzen = (neu) =>
+    aendern(
+      (d) => {
+        const n = wl.alleUngemeldet(d);
+        if (neu) n.team = neu;
+        else delete n.team;
+        return n;
+      },
+      { verlauf: false },
+    );
+
   function oeffnen(art) {
     meldung = fehler = "";
     ff = {};
     teamName = art === "gruenden" ? daten.name : "";
     geraetName = "";
+    trotzdem = false;
     fenster = art;
   }
   const schliessen = () => (fenster = null);
@@ -57,7 +77,7 @@
   async function gruenden() {
     nameNoetig();
     const z = await invoke("team_gruenden", { teamUrl: tm.STANDARD.teamUrl, syncAdresse: tm.STANDARD.adresse, teamName: teamName.trim(), geraetName: geraetName.trim() });
-    await teamSetzen(tm.zugangAus(z, heute, tm.neuePlanId(), true));
+    await verbindungSetzen(tm.zugangAus(z, heute, tm.neuePlanId(), true));
     fenster = null;
     meldung = "Team gegründet. Dieses Gerät ist der Team-Eigentümer und kann weitere Geräte einladen.";
   }
@@ -78,7 +98,7 @@
   async function beitreten() {
     nameNoetig();
     const z = await invoke("einladung_annehmen", { einladung, geraetName: geraetName.trim() });
-    await teamSetzen(tm.zugangAus(z, heute, tm.planIdAusEinladung(einladung)));
+    await verbindungSetzen(tm.zugangAus(z, heute, tm.planIdAusEinladung(einladung)));
     einladung = null;
     fenster = null;
     meldung = "Mit dem Team verbunden. Die Einladung ist damit verbraucht.";
@@ -99,8 +119,16 @@
     try {
       const anzahl = stufe3Paket(daten).termine.length;
       const erg = await tm.planTeilen(daten, invoke, heute, teamSetzen);
-      await teamSetzen(erg.team);
+      const neu = await teamSetzen(erg.team);
       meldung = `Plan geteilt: ${anzahl} ${anzahl === 1 ? "fester Termin" : "feste Termine"}.` + (erg.ueberschrieben ? " Ein anderes Gerät hatte inzwischen geteilt – jetzt gilt dieser Stand." : "");
+      // Links für Mitwirkende gleich mit anmelden (Fehler hier stoppen das Teilen nicht).
+      try {
+        const nachher = await tm.linksAbgleichen(neu, invoke, heute, (fn) => aendern(fn, { verlauf: false }));
+        const rest = wl.ungemeldet(nachher).length;
+        if (rest) meldung += ` ${rest === 1 ? "Ein Link ist" : `${rest} Links sind`} noch nicht beim Server (siehe Team › Links für Mitwirkende).`;
+      } catch (e) {
+        meldung += ` Links für Mitwirkende noch nicht gemeldet: ${e?.message ?? e}`;
+      }
     } catch (e) {
       fehler = e?.message ?? String(e);
     } finally {
@@ -115,7 +143,18 @@
   }
 
   async function trennen() {
-    await teamSetzen(null);
+    // Offene Sperren zuerst noch melden – nach dem Trennen ginge das nie mehr.
+    let stand = daten;
+    if (wl.sperreOffen(stand).length) {
+      try {
+        stand = await tm.linksAbgleichen(stand, invoke, heute, (fn) => aendern(fn, { verlauf: false }));
+      } catch {
+        // offline: dann entscheidet „Trotzdem trennen“
+      }
+    }
+    const hindernis = wl.trennenHindernis(stand, trotzdem);
+    if (hindernis) throw new Error(hindernis);
+    await verbindungSetzen(null);
     fenster = null;
     meldung = "Verbindung getrennt. Der Geräte-Ausweis ist auf diesem Computer gelöscht.";
   }
@@ -126,12 +165,13 @@
   <p class="text">{tm.zustandText(team, heute)}</p>
   <details class="was klein">
     <summary>Was wird geteilt?</summary>
-    <p>Nur wenn du auf „Plan teilen“ drückst, und nur, was Mitwirkende sehen sollen:</p>
+    <p>Der Plan nur, wenn du auf „Plan teilen“ drückst – und nur, was Mitwirkende sehen sollen:</p>
     <ul>
-      <li>die <b>festen Termine des gültigen Plans</b>: Titel, Datum, Zeit, Ort, Hinweis und welche Abteilungen dabei sind</li>
+      <li>die <b>festen Termine des gültigen Plans</b>: Titel, Datum, Zeit, Ort, Hinweis und wer dabei ist (Abteilungen und Personen-Kennungen)</li>
       <li>Rufnamen und Abteilungen der Personen</li>
       <li>Produktionen mit Rollen, Gruppen, Inhaltshinweisen und Kartenlink</li>
       <li>Spielstätten und Räume mit Adresse und Barrierefreiheit, samt Ansprechperson dafür</li>
+      <li>für die Links für Mitwirkende – sofort bei jeder Änderung auf der Seite „Links für Mitwirkende“, solange Dispo verbunden ist: je Link nur Person, „gültig bis“ und ein Fingerabdruck, nie der Link selbst</li>
     </ul>
     <p><b>Auf diesem Computer bleiben:</b> volle Namen und Kontaktdaten der Personen, Notizen, Honorare, Gagen, Quittungen, Entwürfe, Versionen, Sperrtermine, Berichte und der Geräte-Ausweis.</p>
   </details>
@@ -186,6 +226,14 @@
     <p class="text">Der Geräte-Ausweis wird aus dieser Planung gelöscht. Wieder verbinden geht nur mit einer neuen Einladung.</p>
     {#if team?.eigentuemer}<p class="hinweis"><b>Achtung:</b> Dieses Gerät hat das Team gegründet und ist das einzige, das Einladungen ausstellen kann. Nach dem Trennen kann niemand mehr ein Gerät in dieses Team einladen – auch dieses nicht.</p>{/if}
     {#if team?.geteilt_am}<p class="hinweis">Der geteilte Plan bleibt auf dem Server. Wenn er weg soll: vorher „Plan zurückziehen“.</p>{/if}
+    {#if wl.sperreOffen(daten).length}
+      <div class="warnung" role="alert">
+        <b>Sperre noch nicht beim Server:</b> {wl.namenVon(daten, wl.sperreOffen(daten))}. Dispo versucht sie beim Trennen noch zu melden. Klappt das nicht,
+        funktionieren diese alten Links weiter, bis sie ablaufen – und dieses Gerät kann sie danach nicht mehr sperren.
+      </div>
+      <label class="haken"><input type="checkbox" bind:checked={trotzdem} /> Trotzdem trennen, auch wenn die Sperre nicht ankommt</label>
+    {/if}
+    {#if wl.angemeldet(daten).length}<p class="hinweis"><b>Links für Mitwirkende:</b> {wl.angemeldet(daten).length} {wl.angemeldet(daten).length === 1 ? "Link bleibt" : "Links bleiben"} gültig, bis {wl.angemeldet(daten).length === 1 ? "er abläuft" : "sie ablaufen"}. Nach dem Trennen kann dieses Gerät sie nicht mehr sperren. Wenn sie nicht mehr gelten sollen: vorher unter Team › Links für Mitwirkende sperren.</p>{/if}
   </Dialog>
 {/if}
 
@@ -209,4 +257,6 @@
   .was ul{margin:4px 0;padding-left:20px}
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:12px 0 0;max-width:680px;overflow-wrap:anywhere}
   .fehler{margin-top:12px;max-width:680px}
+  .warnung{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border:1px solid var(--sig-warnung-rand);border-radius:var(--radius);padding:10px 12px;margin:0 0 10px;line-height:1.5}
+  .haken{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;line-height:1.4}
 </style>

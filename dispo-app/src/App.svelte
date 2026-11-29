@@ -5,6 +5,8 @@
   import { tick } from "svelte";
   import * as tresor from "./lib/tresor.js";
   import { mitAktuellemTeam } from "./lib/team.js";
+  import { mitAktuellenLinks } from "./lib/weblinks.js";
+  import SeiteLinks from "./lib/SeiteLinks.svelte";
   import SeiteUebersicht from "./lib/SeiteUebersicht.svelte";
   import SeiteZeitraeume from "./lib/SeiteZeitraeume.svelte";
   import SeitePersonen from "./lib/SeitePersonen.svelte";
@@ -177,8 +179,9 @@
     if (!liste?.length) return zeigen("Nichts mehr rückgängig zu machen.");
     const vorher = liste.pop();
     try {
-      // Der Plan geht zurück, die Team-Verbindung (Ausweis) bleibt aktuell.
-      await aendern(id, (aktuell) => mitAktuellemTeam(vorher, aktuell), { rueck: true });
+      // Der Plan geht zurück; Team-Verbindung (Ausweis) und Links für
+      // Mitwirkende bleiben aktuell.
+      await aendern(id, (aktuell) => mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), { rueck: true });
       zeigen(`Letzte Änderung rückgängig gemacht.${liste.length ? "" : " (Weiter zurück geht es nicht.)"}`);
     } catch (e) {
       liste.push(vorher);
@@ -312,7 +315,7 @@
       ],
     },
     { titel: "Publikum", punkte: [{ text: "Spielplan", seite: "spielplan" }, { text: "Vorstellungen & Verkauf" }] },
-    { titel: "Team", punkte: [{ text: "Eingang" }, { text: "Berichte", seite: "berichte" }, { text: "Honorare", seite: "honorare" }] },
+    { titel: "Team", punkte: [{ text: "Eingang" }, { text: "Links für Mitwirkende", seite: "links" }, { text: "Berichte", seite: "berichte" }, { text: "Honorare", seite: "honorare" }] },
     { titel: "Daten", punkte: [{ text: "Sicherung", seite: "sicherung" }] },
   ];
 </script>
@@ -399,6 +402,8 @@
           <SeiteGastspiele {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "berichte"}
           <SeiteBerichte {daten} aendern={speichern} heute={tresor.heute()} />
+        {:else if seite === "links"}
+          <SeiteLinks {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "honorare"}
           <SeiteHonorare {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "sicherung"}

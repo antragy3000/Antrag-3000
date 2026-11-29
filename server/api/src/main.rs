@@ -24,6 +24,8 @@
 // ============================================================
 
 mod dispo;
+// Links für Mitwirkende (Dispo D3, W2): anmelden/sperren (nur Fingerabdrücke).
+mod dispo_link;
 mod service_ca;
 use service_ca::{Ca, StufenCa};
 
@@ -285,6 +287,8 @@ async fn main() {
             "/api/dispo/:plan_id/stufe3",
             get(dispo::stufe3_lesen).put(dispo::stufe3_schreiben).delete(dispo::stufe3_loeschen),
         )
+        // Dispo 3000 (D3, W2): Links für Mitwirkende anmelden/sperren, nur mTLS.
+        .route("/api/dispo/:plan_id/links", post(dispo_link::links_abgleichen))
         .route("/api/katalog", get(katalog_lesen))
         .route("/api/katalog/version", get(katalog_version))
         // Einzelplatz-Modus (ohne mTLS): oeffentlicher Katalog-Abruf. Wird
@@ -581,6 +585,7 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         .await;
     // Dispo 3000 (D3): eigene Tabelle für die Stufe-3-Pakete.
     dispo::schema_anlegen(pool).await?;
+    dispo_link::schema_anlegen(pool).await?;
     Ok(())
 }
 

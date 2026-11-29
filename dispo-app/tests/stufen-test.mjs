@@ -128,6 +128,8 @@ function beispiel() {
     },
   ];
   // Team-Zugang (privater Geräte-Schlüssel!) – darf in keinem Paket stehen.
+  // Links für Mitwirkende: die Schlüssel sind Stufe 1.
+  d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "SEITE", kalender_schluessel: "KAL", angelegt_am: "2026-11-29", gueltig_bis: "2027-07-31", gesperrt_am: null }];
   d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: "SCHLUESSEL", ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: 3, geteilt_am: "2026-11-29" };
   return normalisieren(d);
 }
@@ -287,6 +289,8 @@ const STUFE_1 = [
   "team.ausweis_pem",
   "team.adresse",
   "team.geraet_name",
+  "weblinks[].seite_schluessel",
+  "weblinks[].kalender_schluessel",
 ];
 
 const DRUCKEN = process.env.STUFEN_DRUCKEN === "1";
@@ -382,6 +386,43 @@ test("Der Server prüft gegen dieselbe Liste (dispo_stufe3_schema.json)", () => 
   assert.deepEqual(server, st.STUFE3_SCHEMA, "Server-Liste weicht von stufen.js ab");
   // Und jedes Paket hat genau die Teile, die die Liste kennt.
   assert.deepEqual(Object.keys(st.stufe3Paket(beispiel())).sort(), Object.keys(st.STUFE3_SCHEMA).sort());
+});
+
+test("Stufe 3: je fester Termin die Kennungen der Beteiligten (für den Link einer Person)", () => {
+  const d = beispiel();
+  const p = st.stufe3Paket(d);
+  for (const t of p.termine) assert.ok(Array.isArray(t.personen), "personen fehlt bei " + t.id);
+  // Besetzung, Gruppe und ausdrückliche Wahl zeigen alle auf Lea – sie steht nur einmal drin.
+  assert.ok(p.termine.some((t) => JSON.stringify(t.personen) === '["lea"]'));
+  // Ohne Beteiligte: leere Liste, kein Fehler.
+  d.termine = [{ ...d.termine.find((t) => t.status === "fest"), beteiligte: [] }];
+  assert.deepEqual(st.stufe3Paket(d).termine[0].personen, []);
+  // Im Stufe-2-Paket (Entwürfe, Versionen) steht die Liste nicht.
+  assert.ok(!JSON.stringify(st.stufe2Paket(beispiel())).includes('"personen":["'));
+});
+
+// Link-Meldung (W2): wird hier gebaut, damit der Wächter sie sieht.
+const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t))), (b) => b.toString(16).padStart(2, "0")).join("");
+const lmLinks = [
+  { id: "wl-1", person_id: "lea", seite_schluessel: "SEITE-GEHEIM", kalender_schluessel: "KAL-GEHEIM", angelegt_am: "2026-11-29", gueltig_bis: "2027-07-31", gesperrt_am: null, gemeldet: false, neues_feld: "NEU-GEHEIM", notiz: { x: "OBJ-GEHEIM" } },
+  { id: "wl-2", person_id: "max", angelegt_am: "2026-11-01", gueltig_bis: "2027-07-31", gesperrt_am: "2026-11-29", gemeldet: false },
+];
+const lm = await st.linkMeldung(lmLinks, sha);
+
+test("Link-Meldung: je Link genau die erlaubten Felder, nie ein Schlüssel", () => {
+  assert.equal(lm.melden.length, 1);
+  assert.deepEqual(Object.keys(lm.melden[0]).sort(), [...st.LINK_MELDUNG].sort());
+  assert.deepEqual(lm.sperren, ["wl-2"]);
+  const alles = JSON.stringify(lm);
+  for (const geheim of ["SEITE-GEHEIM", "KAL-GEHEIM", "NEU-GEHEIM", "OBJ-GEHEIM", "angelegt_am"]) assert.ok(!alles.includes(geheim), "in der Link-Meldung: " + geheim);
+  assert.match(lm.melden[0].seite_hash, /^[0-9a-f]{64}$/);
+  assert.notEqual(lm.melden[0].seite_hash, lm.melden[0].kalender_hash);
+});
+
+test("Link-Meldung: nur stufen.js baut sie (team.js nutzt linkMeldung)", () => {
+  const quelle = readFileSync(new URL("../src/lib/team.js", import.meta.url), "utf8");
+  assert.ok(quelle.includes("linkMeldung(offen, sha256Hex)"));
+  assert.ok(!/seite_hash\s*:/.test(quelle), "team.js baut die Meldung selbst");
 });
 
 console.log(`  ${n} Tests bestanden.`);

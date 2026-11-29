@@ -299,22 +299,18 @@ pub async fn stufe3_loeschen(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Test-Helfer, die auch dispo_link.rs braucht.
 #[cfg(test)]
-mod tests {
-    use super::*;
+pub(crate) mod tests_gemeinsam {
+    use crate::AppState;
+    use axum::http::HeaderMap;
     use sha2::{Digest, Sha256};
     use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
     use std::collections::HashMap;
     use std::str::FromStr;
     use std::sync::{Arc, Mutex};
 
-    /// Ein echtes Paket, wie Dispo es baut (aus stufen.js erzeugt).
-    const BEISPIEL: &str = include_str!("testdaten/dispo_stufe3_beispiel.json");
-    fn beispiel() -> Value {
-        serde_json::from_str(BEISPIEL).unwrap()
-    }
-
-    async fn zustand() -> AppState {
+    pub async fn zustand() -> AppState {
         let opts = SqliteConnectOptions::from_str("sqlite::memory:").unwrap();
         let pool = SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.unwrap();
         crate::schema_anlegen(&pool).await.unwrap();
@@ -327,19 +323,19 @@ mod tests {
         }
     }
 
-    fn fp(der: &[u8]) -> String {
+    pub fn fp(der: &[u8]) -> String {
         let mut h = Sha256::new();
         h.update(der);
         hex::encode(h.finalize())
     }
-    fn kopf(der: &[u8]) -> HeaderMap {
+    pub fn kopf(der: &[u8]) -> HeaderMap {
         use base64::Engine as _;
         let mut h = HeaderMap::new();
         h.insert("x-client-cert-der", base64::engine::general_purpose::STANDARD.encode(der).parse().unwrap());
         h
     }
     /// Gerät in Team 1 und ein Gerät in einem fremden Team 2.
-    async fn zwei_teams() -> AppState {
+    pub async fn zwei_teams() -> AppState {
         let st = zustand().await;
         for s in [
             "INSERT INTO konto (id, name) VALUES (2, 'Fremd')",
@@ -356,6 +352,18 @@ mod tests {
                 .unwrap();
         }
         st
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::tests_gemeinsam::{fp, kopf, zwei_teams};
+    use super::*;
+
+    /// Ein echtes Paket, wie Dispo es baut (aus stufen.js erzeugt).
+    const BEISPIEL: &str = include_str!("testdaten/dispo_stufe3_beispiel.json");
+    fn beispiel() -> Value {
+        serde_json::from_str(BEISPIEL).unwrap()
     }
 
     #[test]

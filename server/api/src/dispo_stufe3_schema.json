@@ -99,7 +99,8 @@
         "sprachen": true,
         "uebertitel": true,
         "tastfuehrung": true
-      }
+      },
+      "personen": true
     }
   ]
 }

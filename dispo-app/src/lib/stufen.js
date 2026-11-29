@@ -9,7 +9,8 @@
 //             Datei, sondern ein späterer Schritt mit dem Team-Schlüssel).
 //   Stufe 3 – für den Server lesbar: feste Termine, Orte, Rufnamen, Rollen,
 //             öffentliche Barrierefreiheit. Daraus entstehen
-//             Web-Link und Kalender-Abo.
+//             Web-Link und Kalender-Abo. Dazu die Link-Meldung (linkMeldung):
+//             je Link nur Kennungen, „gültig bis“ und Fingerabdrücke.
 //
 // WARUM eine Positivliste: Hier steht für jede Stufe ausdrücklich, welche
 // Felder hinein dürfen. Alles, was hier nicht steht – auch jedes Feld, das
@@ -31,6 +32,8 @@
  *   feld: { … }     -> Unterobjekt, wieder nur die genannten Felder.
  *   feld: [{ … }]   -> Liste von Objekten, jedes nur mit den genannten Feldern.
  */
+import { beteiligteAufloesen } from "./termine.js";
+
 const einfach = (v) => v === null || ["string", "number", "boolean"].includes(typeof v);
 
 function waehlen(quelle, schema) {
@@ -74,6 +77,14 @@ const TERMIN = {
   beteiligte: [{ typ: true, produktion_id: true, gruppe_id: true, abteilung: true, person_id: true }],
   barrierefrei: { angebote: true, sprachen: true, uebertitel: true, tastfuehrung: true },
 };
+
+/**
+ * Termin im Stufe-3-Paket: zusätzlich `personen` = Kennungen aller Personen,
+ * die dabei sind (aus Besetzung, Gruppen, Abteilungen aufgelöst – hier in
+ * Dispo, damit der Server diese Regeln nicht nachbauen muss). Daraus baut der
+ * Server später die Ansicht EINER Person für ihren Link.
+ */
+const TERMIN_3 = { ...TERMIN, personen: true };
 
 const PERSON_3 = {
   id: true,
@@ -122,7 +133,7 @@ export const STUFE3_SCHEMA = {
   personen: [PERSON_3],
   spielstaetten: [SPIELSTAETTE_3],
   produktionen: [PRODUKTION_3],
-  termine: [TERMIN],
+  termine: [TERMIN_3],
 };
 
 export const STUFE3_FORMAT = "dispo-stufe3";
@@ -143,10 +154,19 @@ export function stufe3Paket(daten) {
     spielstaetten: alle(daten?.spielstaetten, SPIELSTAETTE_3),
     produktionen: alle(daten?.produktionen, PRODUKTION_3),
     termine: alle(
-      (daten?.termine ?? []).filter((t) => t?.status === "fest"),
-      TERMIN,
+      (daten?.termine ?? []).filter((t) => t?.status === "fest").map((t) => ({ ...t, personen: beteiligtePersonen(daten, t) })),
+      TERMIN_3,
     ),
   };
+}
+
+/** Kennungen der beteiligten Personen eines Termins (kaputte Daten -> leer). */
+function beteiligtePersonen(daten, t) {
+  try {
+    return beteiligteAufloesen(daten, Array.isArray(t?.beteiligte) ? t.beteiligte : []).personen.map((p) => p.id);
+  } catch {
+    return [];
+  }
 }
 
 // ---- Stufe 2: team-verschlüsselt ---------------------------------------------
@@ -213,6 +233,42 @@ const ABENDBERICHT_2 = {
   keine_vorkommnisse: true,
   vorkommnisse: true,
 };
+
+// ---- Link-Meldung (Web-Link W2) ---------------------------------------------
+
+// Diese Felder – und NUR diese – gehen je Link an den Server. Die Schlüssel
+// selbst (seite_schluessel, kalender_schluessel) sind Stufe 1: Wer sie hat,
+// sieht die Termine der Person. Der Server bekommt nur ihre Fingerabdrücke
+// (SHA-256) und kann damit später prüfen, ob ein Link echt ist – aber aus
+// einem Fingerabdruck lässt sich der Schlüssel nicht zurückrechnen.
+export const LINK_MELDUNG = ["link_id", "person_id", "seite_hash", "kalender_hash", "gueltig_bis"];
+
+/**
+ * Link-Meldung bauen. offen = Links aus weblinks.ungemeldet,
+ * fingerabdruck = async (text) -> 64 Zeichen Hex (team.sha256Hex).
+ * -> { melden: [{link_id, person_id, seite_hash, kalender_hash, gueltig_bis}],
+ *      sperren: [link_id …] }
+ */
+export async function linkMeldung(offen, fingerabdruck) {
+  const melden = [];
+  const sperren = [];
+  for (const l of offen ?? []) {
+    if (!l || typeof l.id !== "string") continue;
+    if (l.gesperrt_am) {
+      sperren.push(l.id);
+      continue;
+    }
+    const werte = {
+      link_id: l.id,
+      person_id: l.person_id,
+      seite_hash: await fingerabdruck(l.seite_schluessel),
+      kalender_hash: await fingerabdruck(l.kalender_schluessel),
+      gueltig_bis: l.gueltig_bis,
+    };
+    melden.push(Object.fromEntries(LINK_MELDUNG.map((f) => [f, einfach(werte[f]) ? werte[f] : null])));
+  }
+  return { melden, sperren };
+}
 
 /** Stufe-2-Paket: wird später NUR verschlüsselt verschickt. */
 export function stufe2Paket(daten) {

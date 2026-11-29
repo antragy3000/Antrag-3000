@@ -15,7 +15,8 @@
 //
 // Die Netz-Aufrufe kommen als Funktion `aufruf(befehl, args)` herein (in der
 // App: invoke aus Tauri) – so lässt sich alles ohne Netz testen.
-import { stufe3Paket } from "./stufen.js";
+import { stufe3Paket, linkMeldung } from "./stufen.js";
+import { ungemeldet, stand, abgleichAnwenden } from "./weblinks.js";
 
 /** Eingebaute Adressen (gehostet). */
 export const STANDARD = { teamUrl: "https://sync.antrag3000.de", adresse: "team.antrag3000.de:8443" };
@@ -101,6 +102,41 @@ export async function planZurueckziehen(daten, aufruf) {
   if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
   await aufruf("plan_zurueckziehen", { ...ausweis(team), planId: team.plan_id });
   return { ...team, version: null, geteilt_am: null };
+}
+
+/** SHA-256 als Hex-Text (Fingerabdruck eines Link-Schlüssels). */
+export async function sha256Hex(text) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Links für Mitwirkende beim Server an- und abmelden (W2): alle Einträge, die
+ * dem Server noch fehlen, in EINEM Aufruf. An den Server gehen nur
+ * Fingerabdrücke der Schlüssel, nie die Schlüssel selbst.
+ * -> null (nichts zu tun) oder { gesendet: [{id, stand}], ergebnisse }
+ *    (anwenden mit weblinks.abgleichAnwenden).
+ */
+export async function linksMelden(daten, aufruf) {
+  const team = daten?.team;
+  if (!team?.ausweis_pem) return null;
+  const offen = ungemeldet(daten).slice(0, 500);
+  if (!offen.length) return null;
+  const { melden, sperren } = await linkMeldung(offen, sha256Hex); // gebaut in stufen.js (Wächter)
+  const text = await aufruf("links_abgleichen", { ...ausweis(team), planId: team.plan_id, meldenJson: JSON.stringify(melden), sperren });
+  const antwort = JSON.parse(text);
+  return { gesendet: offen.map((l) => ({ id: l.id, stand: stand(l) })), ergebnisse: Array.isArray(antwort?.ergebnisse) ? antwort.ergebnisse : [] };
+}
+
+/**
+ * Melden UND das Ergebnis speichern. speichern = (fn) -> neue Daten
+ * (z. B. aendern mit verlauf:false). -> Daten danach (oder daten, wenn
+ * nichts zu tun war). Wirft, wenn der Server nicht erreichbar ist.
+ */
+export async function linksAbgleichen(daten, aufruf, heute, speichern) {
+  const r = await linksMelden(daten, aufruf);
+  if (!r) return daten;
+  return speichern((d) => abgleichAnwenden(d, r.gesendet, r.ergebnisse, heute));
 }
 
 /**

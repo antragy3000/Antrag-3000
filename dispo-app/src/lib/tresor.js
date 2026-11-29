@@ -5,6 +5,7 @@
 // %APPDATA%\com.antrag3000.dispo\ (getrennt von Antrag 3000 und Papierkram).
 import { invoke } from "@tauri-apps/api/core";
 import { neueOrganisation, normalisieren } from "./dispo.js";
+import { alleUngemeldet } from "./weblinks.js";
 
 export const status = () => invoke("tresor_status"); // "fehlt" | "vorhanden"
 
@@ -114,7 +115,10 @@ export async function sicherungLesen(pfad, passwort) {
     if (String(e) === "falsches_passwort") throw new Error("Das Passwort passt nicht zu dieser Sicherung. Achte auf Groß- und Kleinschreibung.");
     throw new Error(String(e));
   }
-  return normalisieren(JSON.parse(roh));
+  // Links neu melden: Die Sicherung kennt den Server-Stand von damals. Wurde
+  // ein Link seither gesperrt, antwortet der Server „gesperrt“ – und Dispo
+  // zeigt ihn danach auch hier als gesperrt, statt als gültig.
+  return alleUngemeldet(normalisieren(JSON.parse(roh)));
 }
 
 /**

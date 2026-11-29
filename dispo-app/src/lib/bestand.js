@@ -366,13 +366,32 @@ export function gruppeVerweise(daten, produktionId, gruppeId) {
   return terminStelle(daten, (t) => beteiligt(t, (e) => e.typ === "gruppe" && e.produktion_id === produktionId && e.gruppe_id === gruppeId));
 }
 
+/**
+ * Gesperrter Link für Mitwirkende (weblinks.js): Schlüssel weg, Kennung und
+ * Datum bleiben als „Grabstein“. Steht hier, weil auch das Löschen einer
+ * Person ihre Links sperrt.
+ */
+export function linkGrabstein(l, heute) {
+  return { id: l.id, person_id: l.person_id, angelegt_am: l.angelegt_am, gueltig_bis: l.gueltig_bis, gesperrt_am: heute, gemeldet: false };
+}
+
+const heuteLokal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
 /** Löschen – nur, wenn nichts mehr darauf verweist. Sonst Fehler mit Begründung. */
-export function loeschen(daten, liste, id) {
+export function loeschen(daten, liste, id, heute = heuteLokal()) {
   const stellen = verweise(daten, liste, id);
   if (stellen.length) {
     throw new Error(`Wird noch gebraucht: ${stellen.join("; ")}. Du kannst den Eintrag stattdessen archivieren.`);
   }
-  return { ...daten, [liste]: (daten[liste] ?? []).filter((e) => e.id !== id) };
+  const neu = { ...daten, [liste]: (daten[liste] ?? []).filter((e) => e.id !== id) };
+  // Eine gelöschte Person behält keinen gültigen Link.
+  if (liste === "personen" && daten.weblinks?.length) {
+    neu.weblinks = daten.weblinks.map((l) => (l.person_id === id && !l.gesperrt_am ? linkGrabstein(l, heute) : l));
+  }
+  return neu;
 }
 
 /** Beim Bearbeiten einer Spielstätte dürfen gebrauchte Räume nicht verschwinden. */
