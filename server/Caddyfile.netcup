@@ -112,6 +112,27 @@
 			header_up X-Real-IP {remote_host}
 		}
 	}
+	# Kalender-Abo der Links für Mitwirkende: /kalender/<22 Zeichen>.ics.
+	# Kalender-Programme können keine Kopfzeilen setzen, darum steht dieser
+	# (eigene) Schlüssel im Pfad – darum hier bewusst kein `log` (kein
+	# Zugriffs-Log). Vor dem Deploy prüfen: landet er bei Fehlern (api weg)
+	# im Fehler-Log? Und `caddy validate` VOR dem Neustart laufen lassen.
+	# Nur genau diese Form und nur GET/HEAD; alles andere unter /kalender/: 404.
+	handle /kalender/* {
+		@abo {
+			method GET HEAD
+			path_regexp ^/kalender/[A-Za-z0-9_-]{22}\.ics$
+		}
+		handle @abo {
+			uri replace /kalender/ /api/dispo-oeffentlich/kalender/
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		handle {
+			respond 404
+		}
+	}
 	handle {
 		respond "Antrag 3000" 200
 	}

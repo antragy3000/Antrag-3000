@@ -4,8 +4,8 @@
 //! Mitwirkenden an (und sperrt sie wieder). Gespeichert wird je Link nur:
 //! Kennung, Person, Plan, „gültig bis“ und zwei FINGERABDRÜCKE (SHA-256) der
 //! Schlüssel – nie die Schlüssel selbst. Wer die Datenbank liest, kann damit
-//! keinen Link nachbauen. (Die öffentlichen Lesewege für Handy-Seite und
-//! Kalender-Abo kommen im nächsten Schritt W2b.)
+//! keinen Link nachbauen. Die öffentlichen Lesewege für Handy-Seite und
+//! Kalender-Abo stehen in dispo_oeffentlich.rs.
 //!
 //! WARUM einzeln je Link-Kennung statt „die ganze Liste ersetzen“: Alle
 //! Dispo-Geräte eines Teams teilen denselben Plan, aber nur das Gerät, das

@@ -27,6 +27,7 @@ mod dispo;
 // Links für Mitwirkende (Dispo D3, W2): anmelden/sperren (nur Fingerabdrücke).
 mod dispo_link;
 mod dispo_oeffentlich;
+mod dispo_ics;
 mod service_ca;
 use service_ca::{Ca, StufenCa};
 
@@ -296,6 +297,8 @@ async fn main() {
         // Öffentlich (über Caddy :443 /mitwirken/daten): Termine einer Person
         // per Link-Schlüssel, ohne Geräte-Ausweis.
         .route("/api/dispo-oeffentlich/seite", get(dispo_oeffentlich::seite_lesen))
+        // Kalender-Abo (über Caddy :443 /kalender/<schlüssel>.ics).
+        .route("/api/dispo-oeffentlich/kalender/:datei", get(dispo_oeffentlich::kalender_lesen))
         .route("/api/katalog", get(katalog_lesen))
         .route("/api/katalog/version", get(katalog_version))
         // Einzelplatz-Modus (ohne mTLS): oeffentlicher Katalog-Abruf. Wird

@@ -2,7 +2,10 @@
 //!
 //! WAS: Eine Mitwirkende öffnet ihren persönlichen Link am Handy. Die Seite
 //! fragt hier ihre festen Termine ab – OHNE Geräte-Ausweis, nur mit dem
-//! Schlüssel aus dem Link. (Das Kalender-Abo kommt im nächsten Schritt.)
+//! Schlüssel aus dem Link. Ihr Kalender holt sich die Termine als Abo
+//! (.ics, gebaut in dispo_ics.rs) mit einem ZWEITEN, eigenen Schlüssel: Gerät
+//! der Kalender-Link in fremde Hände (er liegt z. B. bei Google), öffnet er
+//! trotzdem nicht die Handy-Seite.
 //!
 //! WIE der Schlüssel geprüft wird: Der Server kennt nur den Fingerabdruck
 //! (SHA-256) jedes Schlüssels (dispo_link.rs). Er bildet den Fingerabdruck des
@@ -27,13 +30,15 @@
 //! FEHLGESCHLAGENE Abrufe je Adresse, damit ein ganzes Ensemble im selben
 //! Theater-WLAN seine Seiten normal laden kann.
 //!
-//! Der Server schreibt keine Pfade oder Schlüssel ins Protokoll (kein
-//! Anfragen-Log in der api, kein `log` in Caddy).
+//! Protokolle: Die api führt kein Zugriffs-Log, Caddy hat kein `log`
+//! (kein Zugriffs-Log). Ob Caddy bei Fehlern (z. B. api kurz weg) die
+//! Adresse samt Kalender-Schlüssel ins Fehler-Log schreibt, ist vor dem
+//! Deploy noch zu prüfen.
 
 use std::time::Instant;
 
 use axum::{
-    extract::State,
+    extract::{Path, State},
     http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -107,16 +112,13 @@ pub fn zeit_lesen(s: &str) -> Option<Option<(u8, u8)>> {
 // ---- Nachschlagen ---------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[allow(dead_code)] // Kalender: Abo-Weg folgt im nächsten Schritt (.ics)
 pub enum Art {
     Seite,
     Kalender,
 }
 
 /// Ein gültiger Link mit dem geteilten Plan.
-#[allow(dead_code)] // link_id/plan_id: für stabile Kennungen im Kalender-Abo
 pub struct Gefunden {
-    pub link_id: String,
     pub plan_id: String,
     pub person_id: String,
     pub gueltig_bis: String,
@@ -132,10 +134,10 @@ pub async fn finden(pool: &SqlitePool, art: Art, schluessel: &str, heute: &str) 
     }
     // Zwei feste Abfragen statt zusammengesetztem SQL.
     let sql = match art {
-        Art::Seite => "SELECT konto_id, link_id, plan_id, person_id, gueltig_bis FROM dispo_link WHERE seite_hash = ? AND gesperrt_am IS NULL",
-        Art::Kalender => "SELECT konto_id, link_id, plan_id, person_id, gueltig_bis FROM dispo_link WHERE kalender_hash = ? AND gesperrt_am IS NULL",
+        Art::Seite => "SELECT konto_id, plan_id, person_id, gueltig_bis FROM dispo_link WHERE seite_hash = ? AND gesperrt_am IS NULL",
+        Art::Kalender => "SELECT konto_id, plan_id, person_id, gueltig_bis FROM dispo_link WHERE kalender_hash = ? AND gesperrt_am IS NULL",
     };
-    let (konto_id, link_id, plan_id, person_id, gueltig_bis) = sqlx::query_as::<_, (i64, String, String, String, String)>(sql)
+    let (konto_id, plan_id, person_id, gueltig_bis) = sqlx::query_as::<_, (i64, String, String, String)>(sql)
         .bind(fingerabdruck(schluessel))
         .fetch_optional(pool)
         .await
@@ -158,7 +160,7 @@ pub async fn finden(pool: &SqlitePool, art: Art, schluessel: &str, heute: &str) 
     .ok()??;
     let paket: Value = serde_json::from_str(&json).ok()?;
     person_von(&paket, &person_id)?;
-    Some(Gefunden { link_id, plan_id, person_id, gueltig_bis, paket, stand })
+    Some(Gefunden { plan_id, person_id, gueltig_bis, paket, stand })
 }
 
 fn text(v: &Value) -> String {
@@ -228,6 +230,10 @@ pub fn termine_von(paket: &Value, person_id: &str, heute: &str) -> Vec<TerminOef
             let datum = text(&t["datum"]);
             let von = text(&t["von"]);
             let bis = text(&t["bis"]);
+            let id = text(&t["id"]);
+            if id.is_empty() {
+                return None; // ohne Kennung keine feste UID im Kalender
+            }
             datum_lesen(&datum)?;
             zeit_lesen(&von)?;
             zeit_lesen(&bis)?;
@@ -235,7 +241,7 @@ pub fn termine_von(paket: &Value, person_id: &str, heute: &str) -> Vec<TerminOef
                 return None;
             }
             Some(TerminOeffentlich {
-                id: text(&t["id"]),
+                id,
                 art: text(&t["art"]),
                 titel: text(&t["titel"]),
                 datum,
@@ -369,6 +375,33 @@ pub async fn seite_antwort(st: &AppState, headers: &HeaderMap, heute: &str) -> R
     }
 }
 
+/// GET /api/dispo-oeffentlich/kalender/<schlüssel>.ics – Kalender-Abo.
+/// Öffentlich über Caddy: GET /kalender/<schlüssel>.ics. (Kalender-Programme
+/// können keine Kopfzeilen setzen – darum steht dieser Schlüssel im Pfad.
+/// api und Caddy führen kein Zugriffs-Log – siehe Kopf der Datei.)
+pub async fn kalender_lesen(State(st): State<AppState>, headers: HeaderMap, Path(datei): Path<String>) -> Response {
+    kalender_antwort(&st, &headers, &datei, &heute()).await
+}
+
+pub async fn kalender_antwort(st: &AppState, headers: &HeaderMap, datei: &str, heute: &str) -> Response {
+    let adresse = adresse_von(headers);
+    if gebremst(st, &adresse) {
+        return zu_viele();
+    }
+    let schluessel = datei.strip_suffix(".ics").unwrap_or("");
+    match finden(&st.pool, Art::Kalender, schluessel, heute).await {
+        Some(g) => {
+            let s = seite_bauen(&g, heute);
+            let ics = crate::dispo_ics::kalender(&s.theater, &s.rufname, &s.termine, &g.plan_id, &g.stand);
+            schuetzen(([(header::CONTENT_TYPE, "text/calendar; charset=utf-8")], ics).into_response())
+        }
+        None => {
+            fehlversuch_merken(st, &adresse);
+            nicht_gefunden()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -406,7 +439,8 @@ mod tests {
                 {"id": "alt", "art": "probe", "titel": "zu alt", "datum": "2026-10-01", "von": "", "bis": "", "status": "fest", "personen": ["lea"]},
                 {"id": "kaputt1", "art": "probe", "titel": "x", "datum": "2027-02-30", "von": "", "bis": "", "status": "fest", "personen": ["lea"]},
                 {"id": "kaputt2", "art": "probe", "titel": "x", "datum": "2027-02-01", "von": "25:00", "bis": "", "status": "fest", "personen": ["lea"]},
-                {"id": "kaputt3", "art": "probe", "titel": "x", "datum": "2027-02-01", "von": "", "bis": "", "status": "fest"}
+                {"id": "kaputt3", "art": "probe", "titel": "x", "datum": "2027-02-01", "von": "", "bis": "", "status": "fest"},
+                {"id": "", "art": "probe", "titel": "ohne Kennung", "datum": "2027-02-01", "von": "", "bis": "", "status": "fest", "personen": ["lea"]}
             ]
         })
     }
@@ -534,7 +568,33 @@ mod tests {
         assert!(finden(&st.pool, Art::Kalender, LEA, HEUTE).await.is_none(), "Seiten-Schlüssel öffnet keinen Kalender");
         assert!(finden(&st.pool, Art::Seite, LEA_KAL, HEUTE).await.is_none());
         let g = finden(&st.pool, Art::Seite, LEA, HEUTE).await.unwrap();
-        assert_eq!((g.link_id.as_str(), g.plan_id.as_str(), g.person_id.as_str()), ("wl-1", "plan-a", "lea"));
+        assert_eq!((g.plan_id.as_str(), g.person_id.as_str()), ("plan-a", "lea"));
+    }
+
+    #[tokio::test]
+    async fn kalender_abo_nur_mit_kalender_schluessel() {
+        let st = bereit().await;
+        let h = mit_schluessel("");
+        let r = kalender_antwort(&st, &h, &format!("{LEA_KAL}.ics"), HEUTE).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let (_, kopf, body) = roh(r).await;
+        assert!(kopf.contains(&("content-type".into(), "text/calendar; charset=utf-8".into())));
+        assert!(kopf.contains(&("cache-control".into(), "no-store".into())));
+        let text = String::from_utf8(body).unwrap();
+        assert!(text.starts_with("BEGIN:VCALENDAR\r\n"));
+        assert_eq!(text.matches("BEGIN:VEVENT").count(), 2, "nur Leas zwei Termine");
+        for geheim in ["GEHEIM", "0170", "plan-a", "wl-1", LEA, LEA_KAL] {
+            assert!(!text.contains(geheim), "im Kalender: {geheim}");
+        }
+        assert!(text.contains("X-WR-CALNAME:Freie Bühne – Lea\r\n"));
+        // Seiten-Schlüssel, ohne .ics, Unsinn: dieselbe leere 404 wie überall.
+        let nie = roh(seite_antwort(&st, &mit_schluessel("ZZZZZZZZZZZZZZZZZZZZZZ"), HEUTE).await).await;
+        for datei in [format!("{LEA}.ics"), LEA_KAL.to_string(), format!("{LEA_KAL}.ICS"), "x.ics".into(), String::new()] {
+            assert_eq!(roh(kalender_antwort(&st, &h, &datei, HEUTE).await).await, nie, "{datei}");
+        }
+        // Gesperrt: auch das Abo ist leer.
+        sqlx::query("UPDATE dispo_link SET seite_hash = NULL, kalender_hash = NULL, gesperrt_am = '2026-11-29'").execute(&st.pool).await.unwrap();
+        assert_eq!(roh(kalender_antwort(&st, &h, &format!("{LEA_KAL}.ics"), HEUTE).await).await, nie);
     }
 
     #[tokio::test]
