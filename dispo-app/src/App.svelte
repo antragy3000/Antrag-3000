@@ -403,7 +403,7 @@
         {:else if seite === "einstellungen"}
           <SeiteEinstellungen {daten} aendern={speichern} orgId={aktiv.id} {merkenMoeglich} {version} bearbeiten={() => (orgFenster = "bearbeiten")} />
         {:else}
-          <SeiteUebersicht {daten} {version} {gehe} />
+          <SeiteUebersicht {daten} aendern={speichern} heute={tresor.heute()} {gehe} />
         {/if}
         {/key}
       {/if}

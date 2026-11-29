@@ -178,6 +178,28 @@ export function freiJeTag(r) {
   }));
 }
 
+// ---- Übersicht (Paket 3d) ----
+
+/**
+ * Was läuft an einem Tag? Am Tag beginnende Termine und Fortsetzungen vom
+ * Vortag (über Nacht) – nach Zeit geordnet, Fortsetzungen zuerst.
+ * Abgesagte zählen nicht. -> [{ termin, fortsetzung }]
+ */
+export function termineAm(daten, datum) {
+  const vortag = tagPlus(datum, -1);
+  const alle = sortiert(daten.termine).filter((t) => t.status !== "abgesagt");
+  return [
+    ...alle.filter((t) => t.datum === vortag && reichtInFolgetag(t)).map((termin) => ({ termin, fortsetzung: true })),
+    ...alle.filter((t) => t.datum === datum).map((termin) => ({ termin, fortsetzung: false })),
+  ];
+}
+
+/** Die nächsten Vorstellungen ab heute (heute eingeschlossen, nicht abgesagt). */
+export const naechsteVorstellungen = (daten, heute, anzahl = 5) =>
+  sortiert(daten.termine)
+    .filter((t) => t.art === "vorstellung" && t.status !== "abgesagt" && t.datum >= heute)
+    .slice(0, anzahl);
+
 // ---- Zeitstrahl (Paket 3b) ----
 // Oben die 7 Tage, an der Seite die Stunden. Jeder Termin ist ein Block in
 // seiner echten Länge. Was sich zeitlich überschneidet, steht nebeneinander

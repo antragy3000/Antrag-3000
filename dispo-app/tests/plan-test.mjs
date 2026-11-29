@@ -212,6 +212,22 @@ test("Personenplan: 14 Tage, Auswahl nach Besetzung/Abteilung, frei je Tag", () 
   assert.equal(p.modusText("personen"), "Personen");
 });
 
+test("Übersicht: Termine eines Tages mit Nacht, nächste Vorstellungen", () => {
+  const d = beispiel();
+  d.termine.push(
+    { ...d.termine[0], id: "nacht", datum: "2027-01-11", von: "22:00", bis: "01:00" },
+    { ...d.termine[0], id: "v1", art: "vorstellung", datum: "2027-01-12", von: "19:30", bis: "21:30" },
+    { ...d.termine[0], id: "v0", art: "vorstellung", datum: "2027-01-10", von: "19:30", bis: "21:30" }, // vorbei
+    { ...d.termine[0], id: "vx", art: "vorstellung", datum: "2027-01-13", von: "19:30", bis: "21:30", status: "abgesagt" },
+    { ...d.termine[0], id: "v2", art: "vorstellung", datum: "2027-01-20", von: "18:00", bis: "20:00", status: "entwurf" },
+  );
+  const di = p.termineAm(d, "2027-01-12");
+  assert.deepEqual(di.map((x) => [x.termin.id, x.fortsetzung]), [["nacht", true], ["b", false], ["a", false], ["v1", false]]);
+  assert.deepEqual(p.termineAm(d, "2027-01-14"), [], "nur Abgesagtes -> leer");
+  assert.deepEqual(p.naechsteVorstellungen(d, "2027-01-12").map((t) => t.id), ["v1", "v2"]);
+  assert.deepEqual(p.naechsteVorstellungen(d, "2027-01-12", 1).map((t) => t.id), ["v1"]);
+});
+
 test("Tastatur: Pfeile wandern durchs Raster", () => {
   const r = p.raster(beispiel(), "2027-01-11", "raeume");
   const l = p.ziele(r);
