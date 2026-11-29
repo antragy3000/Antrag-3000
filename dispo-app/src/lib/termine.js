@@ -272,6 +272,27 @@ export function beteiligteAuswahl(daten, produktionId, schon = []) {
   return gruppen.filter((g) => g.optionen.length);
 }
 
+// Wer leitet eine Vorstellung am Abend? Meist jemand aus diesen Abteilungen –
+// die stehen in der Auswahl oben, alle anderen darunter (Nutzer 29.11.).
+export const LEITUNG_ABTEILUNGEN = ["Regie", "Dramaturgie", "Produktion & Leitung"];
+
+/**
+ * Auswahl für die Abendspielleitung, gruppiert. Archivierte Personen nur,
+ * wenn sie schon gewählt sind.
+ * -> [{ gruppe, personen: [Person, …] }] (leere Gruppen fehlen)
+ */
+export function abendspielleitungAuswahl(daten, gewaehlt = null) {
+  const leute = (daten.personen ?? [])
+    .filter((x) => !x.archiviert || x.id === gewaehlt)
+    .slice()
+    .sort((a, b) => a.rufname.localeCompare(b.rufname, "de"));
+  const passt = (x) => (x.abteilungen ?? []).some((a) => LEITUNG_ABTEILUNGEN.includes(a));
+  return [
+    { gruppe: "Regie, Dramaturgie, Produktion & Leitung", personen: leute.filter(passt) },
+    { gruppe: leute.some(passt) ? "Weitere Personen" : "Personen", personen: leute.filter((x) => !passt(x)) },
+  ].filter((g) => g.personen.length);
+}
+
 // ---- Prüfen ---------------------------------------------------------------------------
 
 /** Neuer Termin mit Vorschlagswerten. */
@@ -292,6 +313,7 @@ export function neuerTermin(id, datum, produktionId = null) {
     barrierefrei: leerVorstellung(),
     oeffentlich: true,
     gastspiel_id: null, // seit D2d: gehört der Termin zu einem Gastspiel?
+    abendspielleitung_id: null, // nur bei Vorstellungen: wer leitet den Abend?
     serie: null,
   };
 }
@@ -326,6 +348,9 @@ export function terminPruefen(f, daten) {
     // Zugehörigkeit zu einer Serie nur, wenn es die Serie gibt.
     // Gastspiel (D2d): nur, wenn es das Gastspiel gibt.
     gastspiel_id: (daten.gastspiele ?? []).some((g) => g.id === f.gastspiel_id) ? f.gastspiel_id : null,
+    // Abendspielleitung: nur bei Vorstellungen und nur, wenn es die Person gibt.
+    // Stufe 1 (steht nicht in stufen.js): bleibt vorerst auf diesem Computer.
+    abendspielleitung_id: art === "vorstellung" && person(daten, f.abendspielleitung_id) ? f.abendspielleitung_id : null,
     serie: (daten.serien ?? []).some((s) => s.id === f.serie?.id) && datumGueltig(f.serie?.tag) ? { id: f.serie.id, tag: f.serie.tag } : null,
   };
   if (!datumGueltig(wert.datum)) fehler.datum = "Bitte ein Datum wählen.";
@@ -363,7 +388,7 @@ export const terminLoeschen = (daten, id) => serienTerminLoeschen(daten, id);
 //   unberührt – die Serie wird dafür geteilt.
 // - Einen Tag löschen: Er wird als Ausnahme gemerkt und kommt nicht wieder.
 
-export const VORLAGE_FELDER = ["art", "titel", "von", "bis", "produktion_id", "raum_id", "status", "beteiligte", "hinweis", "notiz", "barrierefrei", "oeffentlich", "gastspiel_id"];
+export const VORLAGE_FELDER = ["art", "titel", "von", "bis", "produktion_id", "raum_id", "status", "beteiligte", "hinweis", "notiz", "barrierefrei", "oeffentlich", "gastspiel_id", "abendspielleitung_id"];
 const FELD_NAMEN = {
   art: "Art",
   titel: "Titel",
@@ -378,13 +403,14 @@ const FELD_NAMEN = {
   barrierefrei: "Barrierefreiheit",
   oeffentlich: "öffentlich ja/nein",
   gastspiel_id: "Gastspiel",
+  abendspielleitung_id: "Abendspielleitung",
 };
 export const MAX_SERIE = 400;
 const gleich = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 // Felder, die es erst seit einer späteren Etappe gibt: Fehlt eines (alte
 // Serie, alter Termin), zählt es als leer – sonst gälte jeder alte Tag
 // plötzlich als „eigens geändert“.
-const FELD_STANDARD = { barrierefrei: leerVorstellung, oeffentlich: () => true, gastspiel_id: () => null };
+const FELD_STANDARD = { barrierefrei: leerVorstellung, oeffentlich: () => true, gastspiel_id: () => null, abendspielleitung_id: () => null };
 // Barrierefreiheit immer in gleicher Form (ältere Termine ohne „sprachen“).
 const feld = (x, f) => (f === "barrierefrei" ? vorstellungKanon(x?.[f]) : (x?.[f] ?? FELD_STANDARD[f]?.() ?? null));
 

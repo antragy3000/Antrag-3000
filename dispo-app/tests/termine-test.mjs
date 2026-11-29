@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import * as t from "../src/lib/termine.js";
 import * as b from "../src/lib/bestand.js";
-import { neueOrganisation } from "../src/lib/dispo.js";
+import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
+import { stufe3Paket, stufe2Paket } from "../src/lib/stufen.js";
 
 let n = 0;
 const test = (titel, fn) => {
@@ -318,6 +319,46 @@ test("Serien-Vorlage schützt Raum vor dem Löschen", () => {
   // Alle Termine in anderen Raum verlegt – die Vorlage braucht r1 trotzdem
   const verlegt = { ...d, termine: d.termine.map((x) => ({ ...x, raum_id: "r2" })) };
   assert.deepEqual(b.raumVerweise(verlegt, "r1"), ["Vorlage der Terminserie ab 11.01.2027"]);
+});
+
+// ---- Abendspielleitung (29.11.2026) ----
+test("Abendspielleitung: nur bei Vorstellungen und nur, wenn es die Person gibt", () => {
+  const d = beispiel();
+  const v = { ...t.neuerTermin("v", "2027-01-23", "p"), art: "vorstellung", abendspielleitung_id: "tom" };
+  assert.equal(t.neuerTermin("x", "2027-01-23").abendspielleitung_id, null);
+  assert.equal(t.terminPruefen(v, d).wert.abendspielleitung_id, "tom");
+  assert.equal(t.terminPruefen({ ...v, abendspielleitung_id: "weg" }, d).wert.abendspielleitung_id, null);
+  assert.equal(t.terminPruefen({ ...v, art: "probe" }, d).wert.abendspielleitung_id, null);
+  // Alte Termine ohne das Feld: leer, und zählen in Serien nicht als „eigens geändert“.
+  const alt = { ...v };
+  delete alt.abendspielleitung_id;
+  assert.equal(normalisieren({ ...d, termine: [alt] }).termine[0].abendspielleitung_id, null);
+  assert.equal(t.vorlageAus(alt).abendspielleitung_id, null);
+  assert.ok(t.VORLAGE_FELDER.includes("abendspielleitung_id"));
+});
+
+test("Abendspielleitung-Auswahl: Regie, Dramaturgie, Produktion & Leitung oben, Archivierte nur wenn gewählt", () => {
+  const d = beispiel();
+  d.personen.push({ id: "rea", rufname: "Rea", abteilungen: ["Regie"] }, { id: "pia", rufname: "Pia", abteilungen: ["Produktion & Leitung", "Technik"] }, { id: "ari", rufname: "Ari", abteilungen: ["Dramaturgie"], archiviert: true });
+  const a = t.abendspielleitungAuswahl(d);
+  assert.deepEqual(a.map((g) => g.gruppe), ["Regie, Dramaturgie, Produktion & Leitung", "Weitere Personen"]);
+  assert.deepEqual(a[0].personen.map((p) => p.id), ["pia", "rea"]);
+  assert.deepEqual(a[1].personen.map((p) => p.id), ["kim", "lea", "tom"]);
+  assert.deepEqual(t.abendspielleitungAuswahl(d, "ari")[0].personen.map((p) => p.id), ["ari", "pia", "rea"]);
+  // Niemand aus diesen Abteilungen: eine einzige Gruppe „Personen“.
+  assert.deepEqual(t.abendspielleitungAuswahl(beispiel()).map((g) => g.gruppe), ["Personen"]);
+  assert.deepEqual(t.abendspielleitungAuswahl({ personen: [] }), []);
+});
+
+test("Abendspielleitung bleibt Stufe 1 (nicht im Paket für den Server) und schützt die Person vor dem Löschen", () => {
+  const d = beispiel();
+  d.termine = [
+    { ...t.neuerTermin("v", "2027-01-23", "p"), art: "vorstellung", status: "fest", abendspielleitung_id: "tom" },
+    { ...t.neuerTermin("w", "2027-01-24", "p"), art: "vorstellung", abendspielleitung_id: "tom" },
+  ];
+  assert.ok(!JSON.stringify(stufe3Paket(d)).includes("abendspielleitung"));
+  assert.ok(!JSON.stringify(stufe2Paket(d)).includes("abendspielleitung"));
+  assert.equal(b.verweise(d, "personen", "tom").length, 1);
 });
 
 console.log(`\n${n} Tests bestanden.`);

@@ -105,6 +105,7 @@ export function normalisieren(daten) {
     barrierefrei: t.barrierefrei && typeof t.barrierefrei === "object" ? t.barrierefrei : leerVorstellung(), // ab D2a
     oeffentlich: t.oeffentlich !== false, // ab D2b
     gastspiel_id: t.gastspiel_id ?? null, // ab D2d
+    abendspielleitung_id: t.abendspielleitung_id ?? null, // ab 29.11.2026
   }));
   neu.gastspiele = neu.gastspiele.map((g) => ({ ...g, richtung: richtungGueltig(g.richtung) })); // ab D2e
   neu.personen = neu.personen.map((p) => ({

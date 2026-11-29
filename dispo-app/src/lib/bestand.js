@@ -341,7 +341,8 @@ export function verweise(daten, liste, id) {
       const rollen = p.besetzung.filter((b) => b.person_id === id).map((b) => b.rolle || "ohne Rolle");
       if (rollen.length) stellen.push(`Besetzung „${p.titel}“ (${rollen.join(", ")})`);
     }
-    stellen.push(...terminStelle(daten, (t) => beteiligt(t, (e) => e.typ === "person" && e.person_id === id)));
+    // Auch als Abendspielleitung (ohne bei den Beteiligten zu stehen) zählt.
+    stellen.push(...terminStelle(daten, (t) => t.abendspielleitung_id === id || beteiligt(t, (e) => e.typ === "person" && e.person_id === id)));
     // Proben-Berichte, in denen die Person als fehlend/später steht (D2c).
     const tage = (daten.berichte ?? [])
       .filter((x) => (x.abwesend ?? []).some((a) => a.person_id === id))

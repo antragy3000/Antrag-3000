@@ -27,7 +27,7 @@
   let { daten, termin, neu, aendern, schliessen, version = null } = $props();
 
   // Arbeitskopie: Änderungen zählen erst nach "Speichern".
-  let entwurf = $state(JSON.parse(JSON.stringify({ ...termin, oeffentlich: termin.oeffentlich !== false, gastspiel_id: termin.gastspiel_id ?? null, barrierefrei: { ...pub.leerVorstellung(), ...termin.barrierefrei } })));
+  let entwurf = $state(JSON.parse(JSON.stringify({ ...termin, oeffentlich: termin.oeffentlich !== false, gastspiel_id: termin.gastspiel_id ?? null, abendspielleitung_id: termin.abendspielleitung_id ?? null, barrierefrei: { ...pub.leerVorstellung(), ...termin.barrierefrei } })));
 
   // Barrierefreiheit (D2a): nur bei Vorstellungen. Was Spielstätte, Raum
   // und Produktion schon mitbringen, steht zur Information darunter.
@@ -46,8 +46,37 @@
 
   let produktionen = $derived(b.sichtbar(daten.produktionen.filter((p) => !p.archiviert || p.id === entwurf.produktion_id), true, "titel"));
   let raeume = $derived(t.raumAuswahl(daten, entwurf.raum_id));
-  // Gastspiele (D2d): Auswahl nur, wenn es welche gibt.
+  // Gastspiele (D2d): erst der Haken „Gastspiel?“, dann die Auswahl
+  // (Nutzer 29.11.: die meisten Termine sind keine Gastspiele). Haken weg =
+  // gehört zu keinem Gastspiel.
   let gastspiele = $derived(gs.gastspielAuswahl(daten, entwurf.gastspiel_id));
+  let istGastspiel = $state(!!(termin.gastspiel_id ?? null));
+  function gastspielUmschalten() {
+    if (!istGastspiel) entwurf.gastspiel_id = null;
+  }
+  // Abendspielleitung (nur Vorstellungen): Wer gewählt wird, kommt auch zu den
+  // Beteiligten (sichtbar, mit ✕ entfernbar) – sonst fehlte der Abend in
+  // ihrem Plan und bei den Warnungen (Ruhezeit, Doppelbelegung).
+  let leitungAuswahl = $derived(t.abendspielleitungAuswahl(daten, entwurf.abendspielleitung_id));
+  // Person, die als Abendspielleitung dazugenommen wurde. Beim Öffnen eines
+  // gespeicherten Termins: steht die Abendspielleitung einzeln bei den
+  // Beteiligten, kam sie sehr wahrscheinlich so dazu – wer den Abend dann
+  // übernimmt, ersetzt sie dort (sonst bliebe der Abend im Plan der alten Person).
+  let leitungDazu = termin.abendspielleitung_id && (termin.beteiligte ?? []).some((e) => e.typ === "person" && e.person_id === termin.abendspielleitung_id) ? termin.abendspielleitung_id : null;
+  function leitungGewaehlt() {
+    const id = entwurf.abendspielleitung_id;
+    if (leitungDazu && leitungDazu !== id) {
+      const i = entwurf.beteiligte.findIndex((e) => e.typ === "person" && e.person_id === leitungDazu);
+      if (i >= 0) entwurf.beteiligte.splice(i, 1);
+    }
+    leitungDazu = null;
+    if (!id) return;
+    const schon = t.beteiligteAufloesen(daten, $state.snapshot(entwurf.beteiligte)).personen.some((p) => p.id === id);
+    if (!schon) {
+      entwurf.beteiligte.push({ typ: "person", person_id: id });
+      leitungDazu = id;
+    }
+  }
   let auswahl = $derived(t.beteiligteAuswahl(daten, entwurf.produktion_id, entwurf.beteiligte));
   let aufgeloest = $derived(t.beteiligteAufloesen(daten, entwurf.beteiligte));
   let nacht = $derived(t.ueberNacht(entwurf));
@@ -327,13 +356,18 @@
         </select>
         {#if !raeume.length}<p class="leise klein">Noch keine Räume angelegt (Seite Spielstätten).</p>{/if}
       </div>
-      {#if gastspiele.length}
+      {#if entwurf.art === "vorstellung"}
         <div class="feld">
-          <label for="te-gast">Gehört zum Gastspiel</label>
-          <select id="te-gast" bind:value={entwurf.gastspiel_id}>
-            <option value={null}>– kein Gastspiel –</option>
-            {#each gastspiele as g (g.id)}<option value={g.id}>{g.name}{g.archiviert ? " (archiviert)" : ""}</option>{/each}
+          <label for="te-leitung">Abendspielleitung <span class="datenstufe">nur dieser Computer</span></label>
+          <select id="te-leitung" bind:value={entwurf.abendspielleitung_id} onchange={leitungGewaehlt} aria-describedby="te-leitung-h">
+            <option value={null}>– noch niemand –</option>
+            {#each leitungAuswahl as g (g.gruppe)}
+              <optgroup label={g.gruppe}>
+                {#each g.personen as p (p.id)}<option value={p.id}>{p.rufname}{p.archiviert ? " (archiviert)" : ""}</option>{/each}
+              </optgroup>
+            {/each}
           </select>
+          <p class="leise klein" id="te-leitung-h">{leitungAuswahl.length ? "Wer hier steht, kommt auch zu den Beteiligten." : "Noch keine Personen angelegt (Seite Personen)."}</p>
         </div>
       {/if}
     </div>
@@ -389,6 +423,22 @@
   {#if warnungen.length > offeneW.length}
     <p class="leise klein">{warnungen.length - offeneW.length === 1 ? "1 weitere Warnung ist" : `${warnungen.length - offeneW.length} weitere Warnungen sind`} als „bewusst so“ bestätigt.</p>
   {/if}
+
+  <div class="feld gast">
+    <label class="haken"><input type="checkbox" bind:checked={istGastspiel} onchange={gastspielUmschalten} /> <span>Gastspiel?</span></label>
+    {#if istGastspiel}
+      {#if gastspiele.length}
+        <label for="te-gast">Gehört zum Gastspiel</label>
+        <select id="te-gast" bind:value={entwurf.gastspiel_id}>
+          <option value={null}>– bitte wählen –</option>
+          {#each gastspiele as g (g.id)}<option value={g.id}>{g.name}{g.archiviert ? " (archiviert)" : ""}</option>{/each}
+        </select>
+        {#if !entwurf.gastspiel_id}<p class="leise klein">Ohne Auswahl gehört der Termin zu keinem Gastspiel.</p>{/if}
+      {:else}
+        <p class="leise klein">Noch keine Gastspiele angelegt (Seite Gastspiele).</p>
+      {/if}
+    {/if}
+  </div>
 
   {#if entwurf.art === "vorstellung"}
     <fieldset class="feld bf">
