@@ -146,7 +146,15 @@
   }
 
   async function zurueckziehen() {
-    await teamSetzen(await tm.planZurueckziehen(daten, invoke));
+    // Vorher die Antworten der Mitwirkenden abholen: Der Server löscht sie mit.
+    // Klappt das nicht (offline), wird trotzdem zurückgezogen – das ist der Wunsch.
+    let stand = daten;
+    try {
+      stand = await tm.meldungenAbholen(daten, invoke, (fn) => aendern(fn, { verlauf: false }));
+    } catch {
+      // weiter
+    }
+    await teamSetzen(await tm.planZurueckziehen(stand, invoke));
     // Der Server hat auch die Anfragen gelöscht: beim nächsten Teilen neu melden.
     await aendern((d) => anf.alleUngemeldet(d), { verlauf: false });
     fenster = null;
@@ -232,6 +240,7 @@
 {:else if fenster === "zurueckziehen"}
   <Dialog titel="Plan zurückziehen?" speichern={zurueckziehen} {schliessen} knopf="Ja, zurückziehen">
     <p class="text">Der geteilte Plan wird vom Server gelöscht – auch für die anderen Geräte im Team –, ebenso alle Verfügbarkeits-Anfragen samt Antworten. Die Links für Mitwirkende zeigen dann nichts mehr. Hier auf diesem Computer bleibt alles, wie es ist.</p>
+    <p class="text">Die Antworten holt Dispo vorher noch ab. Teilst du den Plan später wieder, gehen die offenen Anfragen neu hinaus und fangen ohne Antworten an – was noch nicht übernommen ist, ist dann hier weg.</p>
   </Dialog>
 {:else if fenster === "trennen"}
   <Dialog titel="Verbindung trennen?" speichern={trennen} {schliessen} knopf="Ja, trennen">

@@ -117,37 +117,145 @@ await test("Wächter: die Anfrage-Meldung hat genau die erlaubten Felder – kei
   assert.equal(m.melden[0].ansprech_id, "mia");
 });
 
-await test("Melden über team.js: ein Aufruf, danach nichts mehr offen", async () => {
+await test("Melden über team.js: vor dem Beenden erst abholen, dann ein Aufruf", async () => {
   let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
   d = anf.anfrageBeenden(anf.anfrageAnlegen(d, januar(), HEUTE, "an-2"), "an-2", HEUTE);
   const aufrufe = [];
   const aufruf = async (befehl, args) => {
     aufrufe.push({ befehl, args });
+    if (befehl === "meldungen_holen") return JSON.stringify({ anfragen: ["an-2"], meldungen: [{ anfrage_id: "an-2", person_id: "lea", antworten: [{ tag: "2027-01-07", teil: "", wert: "kann_nicht" }], geaendert_am: "2026-11-29 12:00:00" }] });
     const melden = JSON.parse(args.meldenJson);
     return JSON.stringify({ ergebnisse: [...args.entfernen.map((id) => ({ anfrage_id: id, ergebnis: "ok" })), ...melden.map((x) => ({ anfrage_id: x.anfrage_id, ergebnis: "ok" }))] });
   };
   const speichern = async (fn) => (d = fn(d));
-  await tm.anfragenAbgleichen(d, aufruf, speichern);
-  assert.equal(aufrufe.length, 1);
-  assert.equal(aufrufe[0].befehl, "anfragen_abgleichen");
+  await tm.anfragenAbgleichen(d, aufruf, speichern, "2026-11-29T12:30:00.000Z");
+  assert.deepEqual(aufrufe.map((a) => a.befehl), ["meldungen_holen", "anfragen_abgleichen"]);
   assert.equal(aufrufe[0].args.planId, "plan-abc");
-  assert.deepEqual(aufrufe[0].args.entfernen, ["an-2"]);
-  assert.ok(!JSON.stringify(aufrufe[0].args.meldenJson).includes("Arzt"));
+  assert.equal(aufrufe[1].args.planId, "plan-abc");
+  assert.deepEqual(aufrufe[1].args.entfernen, ["an-2"]);
+  assert.ok(!JSON.stringify(aufrufe[1].args.meldenJson).includes("Arzt"));
   assert.equal(anf.ungemeldet(d).length, 0);
+  assert.deepEqual(anf.antwortenVon(d.anfragen[1], "lea").map((x) => x.wert), ["kann_nicht"], "die letzte Antwort ist vor dem Löschen hier angekommen");
   // Nichts offen: kein Aufruf.
   await tm.anfragenAbgleichen(d, aufruf, speichern);
-  assert.equal(aufrufe.length, 1);
+  assert.equal(aufrufe.length, 2);
   // Ohne Team: nichts.
   assert.equal(await tm.anfragenMelden(anf.anfrageAnlegen(beispiel(false), januar(), HEUTE), aufruf), null);
-  // Verbunden, aber Plan nicht geteilt (z. B. nach „Plan zurückziehen“): nichts geht raus.
+  assert.equal(await tm.meldungenHolen(beispiel(false), aufruf), null);
+  // Verbunden, aber Plan nicht geteilt (z. B. nach „Plan zurückziehen“): nichts geht raus, nichts wird geholt.
   const zurueck = anf.anfrageAnlegen(beispiel(), januar(), HEUTE);
   zurueck.team = { ...zurueck.team, version: null, geteilt_am: null };
   assert.equal(await tm.anfragenMelden(zurueck, aufruf), null);
-  assert.equal(aufrufe.length, 1);
+  assert.equal(await tm.meldungenHolen(zurueck, aufruf), null);
+  assert.equal(aufrufe.length, 2);
   // Die Seite zeigt das und meldet dann nicht.
   const seite = readFileSync(new URL("../src/lib/SeiteEingang.svelte", import.meta.url), "utf8");
   assert.ok(seite.includes("Der Plan ist gerade nicht geteilt"));
   assert.ok(seite.includes("!stand.team?.geteilt_am"));
+});
+
+await test("Abholen klappt nicht: das Beenden wartet, Änderungen gehen trotzdem raus", async () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
+  d = anf.anfrageBeenden(anf.anfrageAnlegen(d, januar(), HEUTE, "an-2"), "an-2", HEUTE);
+  const aufrufe = [];
+  const aufruf = async (befehl, args) => {
+    aufrufe.push({ befehl, args });
+    if (befehl === "meldungen_holen") throw new Error("Server nicht erreichbar");
+    return JSON.stringify({ ergebnisse: JSON.parse(args.meldenJson).map((x) => ({ anfrage_id: x.anfrage_id, ergebnis: "ok" })) });
+  };
+  const speichern = async (fn) => (d = fn(d));
+  await tm.anfragenAbgleichen(d, aufruf, speichern);
+  assert.deepEqual(aufrufe[1].args.entfernen, [], "kein Löschen ohne vorheriges Abholen");
+  assert.deepEqual(anf.ungemeldet(d).map((a) => a.id), ["an-2"]);
+});
+
+await test("Abgeholte Antworten: neu gebaut, geprüft, nur für gefragte Personen", () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar({ halbtage: true }), HEUTE, "an-1");
+  d = anf.anfrageAnlegen(d, januar(), HEUTE, "an-2");
+  d.anfragen = d.anfragen.map((a) => ({ ...a, gemeldet: true }));
+  const roh = {
+    anfragen: ["an-1", "fremd"],
+    meldungen: [
+      {
+        anfrage_id: "an-1",
+        person_id: "lea",
+        geaendert_am: "2026-11-29 12:00:00" + "x".repeat(100),
+        antworten: [
+          { tag: "2027-01-05", teil: "v", wert: "kann_nicht", notiz: "FREITEXT-GEHEIM" },
+          { tag: "2027-01-05", teil: "v", wert: "kann" }, // doppelt: erste gilt
+          { tag: "2027-01-05", teil: "", wert: "kann" }, // ganzer Tag bei Halbtagen: passt nicht
+          { tag: "2027-02-01", teil: "a", wert: "kann" }, // außerhalb
+          { tag: "2027-01-06", teil: "a", wert: "egal" }, // unbekannter Wert
+          { tag: "2027-01-06", teil: "a", wert: "vielleicht" },
+          "kaputt",
+        ],
+      },
+      { anfrage_id: "an-1", person_id: "mia", antworten: [{ tag: "2027-01-05", teil: "v", wert: "kann" }] }, // nicht gefragt
+      { anfrage_id: "fremd", person_id: "lea", antworten: [{ tag: "2027-01-05", teil: "", wert: "kann" }] }, // anderes Gerät
+    ],
+  };
+  d = anf.meldungenAnwenden(d, roh, "2026-11-29T12:30:00.000Z", HEUTE);
+  const a = d.anfragen[0];
+  assert.deepEqual(Object.keys(a.meldungen), ["lea"]);
+  assert.deepEqual(a.meldungen.lea.antworten, [
+    { tag: "2027-01-05", teil: "v", wert: "kann_nicht" },
+    { tag: "2027-01-06", teil: "a", wert: "vielleicht" },
+  ]);
+  assert.equal(a.meldungen.lea.geaendert_am.length, 30);
+  assert.ok(!JSON.stringify(d).includes("FREITEXT"));
+  assert.equal(a.abgeholt_am, "2026-11-29T12:30:00.000Z");
+  assert.ok(!d.anfragen.some((x) => x.id === "fremd"));
+  // an-2 kennt der Server nicht mehr (anderes Gerät hat zurückgezogen): neu melden.
+  assert.equal(d.anfragen[1].gemeldet, false);
+  assert.equal(d.anfragen[0].gemeldet, true);
+  // Eine zurückgenommene Antwort verschwindet beim nächsten Abholen.
+  d = anf.meldungenAnwenden(d, { anfragen: ["an-1"], meldungen: [] }, "2026-11-29T13:00:00.000Z", HEUTE);
+  assert.deepEqual(d.anfragen[0].meldungen, {});
+  // Ändern behält die Antworten – beim Lesen zählt nur, was noch passt.
+  d = anf.meldungenAnwenden(d, roh, "2026-11-29T13:30:00.000Z", HEUTE);
+  d = anf.anfrageAendern(d, "an-1", januar({ halbtage: false }), HEUTE);
+  assert.ok(d.anfragen[0].meldungen.lea, "bleibt gespeichert");
+  assert.deepEqual(anf.antwortenVon(d.anfragen[0], "lea"), [], "Halbtag-Antworten passen nicht mehr zu ganzen Tagen");
+  d = anf.anfrageAendern(d, "an-1", januar({ halbtage: true, person_ids: ["max"] }), HEUTE);
+  assert.deepEqual(anf.antwortenVon(d.anfragen[0], "lea"), [], "Lea nicht mehr gefragt");
+});
+
+await test("Übersicht: geantwortet, fehlt noch, ohne Link – und Klären", () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar({ person_ids: ["lea", "max", "mia"] }), HEUTE, "an-1");
+  d = wl.linkAnlegen(d, "lea", HEUTE, "2027-07-31");
+  d = wl.linkAnlegen(d, "max", HEUTE, "2027-07-31");
+  d = anf.meldungenAnwenden(
+    d,
+    { anfragen: ["an-1"], meldungen: [{ anfrage_id: "an-1", person_id: "lea", geaendert_am: "2026-11-29 12:00:00", antworten: [{ tag: "2027-01-05", teil: "", wert: "kann_nicht" }, { tag: "2027-01-06", teil: "", wert: "kann" }] }] },
+    "2026-11-29T12:30:00.000Z",
+    HEUTE,
+  );
+  let u = anf.uebersicht(d, d.anfragen[0], HEUTE);
+  assert.deepEqual(u.geantwortet.map((g) => g.person.id), ["lea"]);
+  assert.deepEqual(u.fehlt.map((p) => p.id), ["max"]);
+  assert.deepEqual(u.keinLink.map((p) => p.id), ["mia"]);
+  assert.deepEqual(u.geantwortet[0].zaehlung, { kann: 1, vielleicht: 0, kann_nicht: 1, leer: 29 });
+  assert.equal(u.geantwortet[0].klaeren, false);
+  d = anf.klaerenUmschalten(d, "an-1", "lea");
+  assert.equal(anf.uebersicht(d, d.anfragen[0], HEUTE).geantwortet[0].klaeren, true);
+  d = anf.klaerenUmschalten(d, "an-1", "lea");
+  assert.equal(anf.uebersicht(d, d.anfragen[0], HEUTE).geantwortet[0].klaeren, false);
+  // Leas Link ist inzwischen nicht mehr gültig: ihre Antwort zählt weiter.
+  d = { ...d, weblinks: [] };
+  u = anf.uebersicht(d, d.anfragen[0], HEUTE);
+  assert.deepEqual(u.geantwortet.map((g) => g.person.id), ["lea"]);
+  assert.deepEqual(u.keinLink.map((p) => p.id), ["max", "mia"]);
+  assert.equal(anf.feldText({ tag: "2027-01-05", teil: "v" }), "Di 05.01.2027 vormittags");
+});
+
+await test("Wächter: eine Anfrage MIT Antworten meldet trotzdem nur die erlaubten Felder", () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
+  d = anf.meldungenAnwenden(d, { anfragen: ["an-1"], meldungen: [{ anfrage_id: "an-1", person_id: "lea", geaendert_am: "x", antworten: [{ tag: "2027-01-05", teil: "", wert: "kann_nicht" }] }] }, "2026-11-29T12:30:00.000Z", HEUTE);
+  d = anf.klaerenUmschalten(d, "an-1", "lea");
+  const m = anfrageMeldung(anf.ungemeldet(d));
+  assert.deepEqual(Object.keys(m.melden[0]).sort(), [...ANFRAGE_MELDUNG].sort());
+  const text = JSON.stringify(m);
+  for (const wort of ["meldungen", "kann_nicht", "klaeren", "abgeholt_am"]) assert.ok(!text.includes(wort), wort);
 });
 
 await test("Antwort „fehler“ oder Änderung unterwegs: bleibt offen", () => {
@@ -179,9 +287,30 @@ await test("Anfragen gehen NUR über team.js raus", () => {
     readdirSync(new URL(ordner, import.meta.url), { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? dateien(`${ordner}${e.name}/`) : /\.(js|svelte)$/.test(e.name) ? [`${ordner}${e.name}`] : [],
     );
-  const treffer = dateien("../src/").filter((p) => readFileSync(new URL(p, import.meta.url), "utf8").includes("anfragen_abgleichen"));
-  assert.deepEqual(treffer, ["../src/lib/team.js"]);
+  for (const befehl of ["anfragen_abgleichen", "meldungen_holen"]) {
+    const treffer = dateien("../src/").filter((p) => readFileSync(new URL(p, import.meta.url), "utf8").includes(befehl));
+    assert.deepEqual(treffer, ["../src/lib/team.js"], befehl);
+  }
+  // Der Befehl ist in Rust angemeldet (sonst lehnt die echte App den Aufruf ab).
+  assert.ok(readFileSync(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8").includes("team::meldungen_holen,"));
   assert.ok(readFileSync(new URL("../src/lib/team.js", import.meta.url), "utf8").includes("anfrageMeldung(offen)"));
+});
+
+await test("Abholen passt zum Server: gleiche Feldnamen (dispo_anfrage.rs)", () => {
+  const rust = readFileSync(new URL("../../server/api/src/dispo_anfrage.rs", import.meta.url), "utf8");
+  const felder = (name) => [...rust.match(new RegExp(`pub struct ${name} \\{([\\s\\S]*?)\\n\\}`))[1].matchAll(/pub ([a-z_]+):/g)].map((m) => m[1]);
+  assert.deepEqual(felder("MeldungenAntwort"), ["anfragen", "meldungen"]);
+  assert.deepEqual(felder("MeldungAus"), ["anfrage_id", "person_id", "antworten", "geaendert_am"]);
+  assert.deepEqual(felder("Antwort"), ["tag", "teil", "wert"]);
+  // Die Werte sind dieselben wie auf dem Handy und im Server.
+  assert.ok(rust.includes(`pub const WERTE: [&str; 3] = ["kann", "kann_nicht", "vielleicht"];`));
+  assert.deepEqual([...anf.WERTE].sort(), ["kann", "kann_nicht", "vielleicht"]);
+});
+
+await test("Plan zurückziehen holt die Antworten vorher ab", () => {
+  const tv = readFileSync(new URL("../src/lib/TeamVerbindung.svelte", import.meta.url), "utf8");
+  const f = tv.slice(tv.indexOf("async function zurueckziehen()"), tv.indexOf("async function trennen()"));
+  assert.ok(f.indexOf("tm.meldungenAbholen(") > 0 && f.indexOf("tm.meldungenAbholen(") < f.indexOf("tm.planZurueckziehen("));
 });
 
 await test("Gleiche Grenzen wie der Server (dispo_anfrage.rs)", () => {

@@ -1,7 +1,8 @@
 <script>
-  // Seite „Eingang“ (Team): Verfügbarkeit anfragen (W4a). Die Antworten der
-  // Mitwirkenden erscheinen hier im nächsten Schritt (W4b) und werden erst
-  // nach „Übernehmen“ Teil des Plans.
+  // Seite „Eingang“ (Team): Verfügbarkeit anfragen (W4a) und die Antworten
+  // der Mitwirkenden ansehen (W4b). Abgeholt wird beim Öffnen der Seite und
+  // mit „Antworten abholen“. Teil des Plans werden sie erst nach
+  // „Übernehmen“ (W4b-2) – bis dahin ändern sie nichts.
   //
   // Ist Dispo mit einem Team verbunden, geht jede Änderung sofort an den
   // Server (stufen.js: anfrageMeldung – Zeitraum, Frist, Kennungen; kein
@@ -10,6 +11,7 @@
   // Änderungen hier kommen nicht in den Strg+Z-Verlauf (verlauf: false):
   // Eine Anfrage, die schon am Handy steht, soll nicht still verschwinden.
   import { invoke } from "@tauri-apps/api/core";
+  import { onMount } from "svelte";
   import Dialog from "./Dialog.svelte";
   import * as anf from "./anfragen.js";
   import * as tm from "./team.js";
@@ -78,8 +80,14 @@
     meldeFehler = "";
     try {
       const nachher = await tm.anfragenAbgleichen(stand, invoke, speichern);
-      const rest = anf.ungemeldet(nachher).length;
-      if (rest) meldeFehler = `${rest === 1 ? "Eine Änderung" : `${rest} Änderungen`} hat der Server nicht angenommen. Bitte später nochmal „Jetzt melden“.`;
+      const offen = anf.ungemeldet(nachher);
+      const wartet = offen.filter((a) => a.beendet_am).length;
+      const rest = offen.length - wartet;
+      const saetze = [];
+      if (rest) saetze.push(`${rest === 1 ? "Eine Änderung" : `${rest} Änderungen`} hat der Server nicht angenommen.`);
+      // Beenden geht erst, wenn die Antworten vorher abgeholt sind (team.js).
+      if (wartet) saetze.push(`„Beenden“ ist noch nicht beim Server – vorher müssen die Antworten abgeholt werden, das hat nicht geklappt.`);
+      if (saetze.length) meldeFehler = `${saetze.join(" ")} Bitte später nochmal „Jetzt melden“.`;
     } catch (e) {
       meldeFehler = `Noch nicht beim Server gemeldet: ${e?.message ?? e}`;
     } finally {
@@ -108,6 +116,43 @@
     melden(neu); // nicht abwarten: die Seite zeigt den Stand
   }
 
+  // ---- Antworten abholen (W4b) ----
+  let hole = $state(false);
+  let holFehler = $state("");
+  let abgeholt = $derived(
+    (daten.anfragen ?? [])
+      .map((a) => a.abgeholt_am ?? "")
+      .sort()
+      .at(-1) ?? "",
+  );
+
+  async function abholen() {
+    if (!tm.verbunden(daten) || !daten.team?.geteilt_am) return;
+    hole = true;
+    holFehler = "";
+    try {
+      await tm.meldungenAbholen(daten, invoke, speichern);
+    } catch (e) {
+      const text = String(e?.message ?? e);
+      holFehler = /\b404\b/.test(text)
+        ? "Der Server kann noch keine Antworten liefern (die neue Server-Version ist noch nicht aufgespielt)."
+        : `Antworten nicht abgeholt: ${text}`;
+    } finally {
+      hole = false;
+    }
+  }
+  onMount(abholen);
+
+  /** Server-Zeit "JJJJ-MM-TT HH:MM:SS" (UTC) bzw. ISO -> "29.11.2026, 14:03" (Ortszeit) */
+  function zeitpunkt(s) {
+    const d = new Date(/Z$|[+-]\d\d:\d\d$/.test(s) ? s : String(s).replace(" ", "T") + "Z");
+    if (Number.isNaN(d.getTime())) return "";
+    const zwei = (n) => String(n).padStart(2, "0");
+    return `${zwei(d.getDate())}.${zwei(d.getMonth() + 1)}.${d.getFullYear()}, ${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
+  }
+  const felder = (antworten, wert) => antworten.filter((x) => x.wert === wert).map(anf.feldText).join(", ");
+  const klaeren = (a, p) => speichern((d) => anf.klaerenUmschalten(d, a.id, p.id));
+
   function alleMitLink() {
     entwurf.person_ids = personen.filter((p) => hatLink.has(p.id)).map((p) => p.id);
   }
@@ -128,9 +173,54 @@
 </div>
 
 <p class="hinweis">
-  <b>Noch in Arbeit:</b> Mitwirkende können schon antworten (auf ihrer Handy-Seite). Die Antworten erscheinen hier im nächsten Schritt –
-  dann mit „Übernehmen“ und einer Übersicht, wer noch fehlt. Bitte noch nicht mit echten Mitwirkenden nutzen.
+  <b>Noch in Arbeit:</b> Die Antworten siehst du hier schon. „Übernehmen“ in den Plan (als Sperrtermin) kommt im nächsten Schritt. Bitte noch
+  nicht mit echten Mitwirkenden nutzen.
 </p>
+
+{#if geteilt}
+  <div class="abholen">
+    <button class="knopf-2" onclick={abholen} disabled={hole}>{hole ? "Hole Antworten …" : "Antworten abholen"}</button>
+    <span class="leise klein" role="status">{hole ? "" : abgeholt ? `Zuletzt abgeholt: ${zeitpunkt(abgeholt)}` : ""}</span>
+  </div>
+  {#if holFehler}<div class="fehler" role="alert">{holFehler}</div>{/if}
+{/if}
+
+{#snippet antworten(a, beendetSchon)}
+  {@const u = anf.uebersicht(daten, a, heute)}
+  {@const alle = u.geantwortet.length + u.fehlt.length + u.keinLink.length}
+  <div class="antworten">
+    <p class="stand">
+      <b>{u.geantwortet.length} von {alle}</b> {alle === 1 ? "hat" : "haben"} geantwortet{#if !beendetSchon && u.fehlt.length}{` · fehlt noch: ${anf.namen(u.fehlt)}`}{/if}
+    </p>
+    {#if !beendetSchon && u.keinLink.length}
+      <p class="stand alt">Ohne gültigen Link (können nicht antworten): {anf.namen(u.keinLink)}</p>
+    {/if}
+    {#if u.geantwortet.length}
+      <ul class="personen-antworten" aria-label={`Antworten für ${anf.zeitraumText(a)}`}>
+        {#each u.geantwortet as g (g.person.id)}
+          <li class:klaeren={g.klaeren}>
+            <div class="person-kopf">
+              <div>
+                <b>{g.person.rufname}</b>
+                {#if g.klaeren}<span class="marke">zu klären</span>{/if}
+                <span class="leise klein">
+                  {` · ${g.zaehlung.kann} kann · ${g.zaehlung.vielleicht} vielleicht · ${g.zaehlung.kann_nicht} kann nicht`}{#if g.zaehlung.leer}{` · ${g.zaehlung.leer} leer`}{/if}{#if g.geaendert_am}{` · ${zeitpunkt(g.geaendert_am)}`}{/if}
+                </span>
+              </div>
+              <button
+                class="textknopf"
+                aria-pressed={g.klaeren}
+                aria-label={`${g.person.rufname}: als „zu klären“ markieren`}
+                onclick={() => klaeren(a, g.person)}>{g.klaeren ? "Klären: an" : "Klären"}</button>
+            </div>
+            {#if g.zaehlung.kann_nicht}<p class="tage"><span class="w-nicht">kann nicht:</span> {felder(g.antworten, "kann_nicht")}</p>{/if}
+            {#if g.zaehlung.vielleicht}<p class="tage"><span class="w-vielleicht">vielleicht:</span> {felder(g.antworten, "vielleicht")}</p>{/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  </div>
+{/snippet}
 
 <section aria-labelledby="ea-titel">
   <div class="zeile-kopf">
@@ -180,15 +270,13 @@
                 {anf.zustandText(a, heute)} · {g.mitLink.length + g.ohneLink.length}
                 {g.mitLink.length + g.ohneLink.length === 1 ? "Person" : "Personen"} gefragt{#if geteilt && !a.gemeldet}{" · noch nicht beim Server"}{/if}
               </p>
-              {#if g.ohneLink.length}
-                <p class="stand alt">Ohne gültigen Link (können nicht antworten): {anf.namen(g.ohneLink)}</p>
-              {/if}
             </div>
             <div class="knoepfe">
               <button class="knopf-2" onclick={() => oeffnen("aendern", a)}>Ändern …</button>
               <button class="knopf-2" onclick={() => oeffnen("beenden", a)}>Beenden …</button>
             </div>
           </div>
+          {@render antworten(a, false)}
         </li>
       {/each}
     </ul>
@@ -209,6 +297,7 @@
                 <button class="knopf-2" onclick={() => oeffnen("entfernen", a)} disabled={verbunden && !a.gemeldet}>Entfernen …</button>
               </div>
             </div>
+            {#if anf.uebersicht(daten, a, heute).geantwortet.length}{@render antworten(a, true)}{/if}
           </li>
         {/each}
       </ul>
@@ -284,11 +373,14 @@
       {/if}
     {:else if fenster.art === "beenden"}
       <p class="text">
-        Die Anfrage für {anf.zeitraumText(fenster.a)} verschwindet von den Handy-Seiten, und der Server löscht alle Antworten dazu. Was du schon
-        in den Plan übernommen hast, bleibt.
+        Die Anfrage für {anf.zeitraumText(fenster.a)} verschwindet von den Handy-Seiten, und der Server löscht alle Antworten dazu. Vorher holt
+        Dispo die Antworten noch einmal ab – sie bleiben hier sichtbar. Was du schon in den Plan übernommen hast, bleibt.
       </p>
     {:else}
-      <p class="text">Die beendete Anfrage für {anf.zeitraumText(fenster.a)} wird aus dieser Liste genommen.</p>
+      <p class="text">
+        Die beendete Anfrage für {anf.zeitraumText(fenster.a)} wird aus dieser Liste genommen{#if anf.uebersicht(daten, fenster.a, heute).geantwortet.length}
+          {" – samt den Antworten, die hier noch stehen"}{/if}.
+      </p>
     {/if}
   </Dialog>
 {/if}
@@ -314,4 +406,14 @@
   .schnell{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 8px}
   .personen{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 12px;max-height:260px;overflow:auto;padding:4px 2px}
   .haken{display:flex;align-items:center;gap:6px}
+  .abholen{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 12px;max-width:960px}
+  .antworten{margin:8px 0 0;padding:8px 0 0;border-top:1px dashed var(--n-rand)}
+  .personen-antworten{list-style:none;margin:6px 0 0;padding:0}
+  .personen-antworten li{padding:6px 8px;border-radius:var(--radius);margin:0 0 4px;background:var(--n-flaeche-2)}
+  .personen-antworten li.klaeren{background:var(--sig-warnung-bg);border-left:3px solid var(--sig-warnung-rand)}
+  .person-kopf{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .marke{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:var(--fs-sm);background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border:1px solid var(--sig-warnung-rand)}
+  .tage{margin:2px 0 0;font-size:var(--fs-sm);color:var(--n-text-2)}
+  .w-nicht{font-weight:600;color:var(--sig-gefahr-text)}
+  .w-vielleicht{font-weight:600;color:var(--sig-warnung-text)}
 </style>

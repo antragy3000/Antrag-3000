@@ -145,13 +145,16 @@ export async function linksAbgleichen(daten, aufruf, heute, speichern) {
  * Server noch fehlen, in EINEM Aufruf (gebaut in stufen.js: anfrageMeldung).
  * -> null (nichts zu tun) oder { gesendet: [{id, stand}], ergebnisse }
  */
-export async function anfragenMelden(daten, aufruf) {
+export async function anfragenMelden(daten, aufruf, { mitEntfernen = true } = {}) {
   const team = daten?.team;
   if (!team?.ausweis_pem) return null;
   // Erst nach „Plan teilen“: sonst kämen Anfragen nach „Plan zurückziehen“
   // gleich wieder auf den Server. teilen() meldet sie danach selbst.
   if (!team.geteilt_am) return null;
-  const offen = anf.ungemeldet(daten).slice(0, 100);
+  const offen = anf
+    .ungemeldet(daten)
+    .filter((a) => mitEntfernen || !a.beendet_am)
+    .slice(0, 100);
   if (!offen.length) return null;
   const { melden, entfernen } = anfrageMeldung(offen);
   const text = await aufruf("anfragen_abgleichen", { ...ausweis(team), planId: team.plan_id, meldenJson: JSON.stringify(melden), entfernen });
@@ -159,11 +162,47 @@ export async function anfragenMelden(daten, aufruf) {
   return { gesendet: offen.map((a) => ({ id: a.id, stand: anf.stand(a) })), ergebnisse: Array.isArray(antwort?.ergebnisse) ? antwort.ergebnisse : [] };
 }
 
-/** Wie linksAbgleichen, für die Anfragen. -> Daten danach. Wirft offline. */
-export async function anfragenAbgleichen(daten, aufruf, speichern) {
-  const r = await anfragenMelden(daten, aufruf);
-  if (!r) return daten;
+/**
+ * Wie linksAbgleichen, für die Anfragen. -> Daten danach. Wirft offline.
+ * WARUM vor dem Beenden erst abholen: Beim Beenden löscht der Server alle
+ * Antworten. Was seit dem letzten Abholen dazukam, wäre sonst weg, ohne dass
+ * es je hier ankam. Klappt das Abholen nicht, wartet das Beenden.
+ */
+export async function anfragenAbgleichen(daten, aufruf, speichern, jetzt = new Date().toISOString()) {
+  let stand = daten;
+  let mitEntfernen = true;
+  if (anf.ungemeldet(daten).some((a) => a.beendet_am)) {
+    try {
+      stand = await meldungenAbholen(daten, aufruf, speichern, jetzt);
+    } catch {
+      mitEntfernen = false;
+    }
+  }
+  const r = await anfragenMelden(stand, aufruf, { mitEntfernen });
+  if (!r) return stand;
   return speichern((d) => anf.abgleichAnwenden(d, r.gesendet, r.ergebnisse));
+}
+
+/** Antworten der Mitwirkenden vom Server holen (W4b). -> null (nicht geteilt) oder Server-Antwort. */
+export async function meldungenHolen(daten, aufruf) {
+  const team = daten?.team;
+  if (!team?.ausweis_pem || !team.geteilt_am) return null;
+  const text = await aufruf("meldungen_holen", { ...ausweis(team), planId: team.plan_id });
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("Die Antwort des Servers war nicht lesbar.");
+  }
+}
+
+/** Abholen und einarbeiten (anfragen.meldungenAnwenden). -> Daten danach. Wirft offline. */
+export async function meldungenAbholen(daten, aufruf, speichern, jetzt = new Date().toISOString()) {
+  const r = await meldungenHolen(daten, aufruf);
+  if (!r) return daten;
+  // „heute“ nach Ortszeit (nicht UTC – kurz nach Mitternacht wäre das sonst gestern).
+  const z = new Date(jetzt);
+  const heute = `${z.getFullYear()}-${String(z.getMonth() + 1).padStart(2, "0")}-${String(z.getDate()).padStart(2, "0")}`;
+  return speichern((d) => anf.meldungenAnwenden(d, r, jetzt, heute));
 }
 
 /**

@@ -4,7 +4,7 @@
 // eintragen“). Die gefragten Personen sehen die Anfrage auf ihrer Handy-Seite
 // (über ihren persönlichen Link) und antworten je Tag – oder je Halbtag
 // (Vormittag bis 14 Uhr / ab 14 Uhr) – mit „kann“, „kann nicht“ oder
-// „vielleicht“. Die Antworten landen später im Eingang (W4b).
+// „vielleicht“. Die Antworten holt Dispo in den Eingang (W4b, unten).
 //
 // daten.anfragen = [{ id, von_datum, bis_datum, frist, halbtage, person_ids,
 //                     ansprech_id, angelegt_am, beendet_am, gemeldet }]
@@ -24,7 +24,7 @@
 // Dispo verschwinden – sonst bliebe sie dort stehen, ohne dass man sie hier
 // noch beenden könnte.
 import { datumGueltig, datumDeutsch, neueId } from "./bestand.js";
-import { tagNummer } from "./termine.js";
+import { tagNummer, tagText } from "./termine.js";
 import { linkVon, status as linkStatus } from "./weblinks.js";
 
 /** Längster Zeitraum (wie der Server: etwa ein Quartal). */
@@ -179,4 +179,133 @@ export function abgleichAnwenden(daten, gesendet, ergebnisse) {
 /** Für Strg+Z: Anfragen gehen nicht mit zurück (siehe Kopf der Datei). */
 export function mitAktuellenAnfragen(vorher, jetzt) {
   return { ...vorher, anfragen: liste(jetzt) };
+}
+
+// ---- Antworten abholen (W4b) -------------------------------------------------
+//
+// Die Antworten holt Dispo vom Server (team.meldungenAbholen) und legt sie an
+// die eigene Anfrage:
+//   a.meldungen  = { [person_id]: { antworten: [{tag, teil, wert}], geaendert_am } }
+//   a.klaeren    = [person_id]   – „Klären“: nur eine Markierung für Planende
+//   a.abgeholt_am = Zeitpunkt des letzten Abholens
+// Sie bleiben NUR hier (lokal, verschlüsselt). anfrageMeldung (stufen.js)
+// kennt diese Felder nicht – der Wächter-Test prüft das.
+//
+// WARUM jedes Feld neu gebaut und beim Lesen nochmal geprüft wird: Was vom
+// Server kommt, ist fremde Eingabe. Und die Anfrage kann sich hier danach
+// ändern (anderer Zeitraum, Halbtage aus, Person nicht mehr gefragt) – dann
+// zählen alte Antworten, die nicht mehr passen, nicht mehr.
+
+export const WERTE = ["kann", "vielleicht", "kann_nicht"];
+export const WERT_TEXT = { kann: "kann", vielleicht: "vielleicht", kann_nicht: "kann nicht" };
+
+const teileVon = (a) => (a.halbtage ? ["v", "a"] : [""]);
+const kurzText = (s, n) => (typeof s === "string" ? s.slice(0, n) : "");
+
+/** Antworten gegen die Anfrage prüfen (Tag im Zeitraum, passender Halbtag, bekannter Wert, je Feld einmal). */
+export function antwortenPruefen(a, roh) {
+  if (!Array.isArray(roh)) return [];
+  const teile = teileVon(a);
+  const gesehen = new Set();
+  const gut = [];
+  for (const x of roh.slice(0, TAGE_MAX * 2 + 2)) {
+    const tag = typeof x?.tag === "string" ? x.tag : "";
+    const teil = typeof x?.teil === "string" ? x.teil : "";
+    const wert = typeof x?.wert === "string" ? x.wert : "";
+    if (!datumGueltig(tag) || tag < a.von_datum || tag > a.bis_datum) continue;
+    if (!teile.includes(teil) || !WERTE.includes(wert)) continue;
+    const k = `${tag}|${teil}`;
+    if (gesehen.has(k)) continue;
+    gesehen.add(k);
+    gut.push({ tag, teil, wert });
+  }
+  return gut.sort((x, y) => (x.tag === y.tag ? x.teil.localeCompare(y.teil) : x.tag.localeCompare(y.tag)));
+}
+
+/** Die Antworten einer Person, die (noch) zur Anfrage passen. */
+export function antwortenVon(a, personId) {
+  if (!(a.person_ids ?? []).includes(personId)) return [];
+  return antwortenPruefen(a, a.meldungen?.[personId]?.antworten);
+}
+
+/**
+ * Antwort des Servers ({anfragen: [kennung], meldungen: [...]}) einarbeiten.
+ * - Anfragen, die der Server kennt: Antworten ersetzen (eine zurückgenommene
+ *   Antwort verschwindet so auch hier).
+ * - Anfragen, die der Server nicht kennt (z. B. ein anderes Gerät hat den Plan
+ *   zurückgezogen): bleiben mit ihren Antworten; offene werden neu gemeldet.
+ */
+export function meldungenAnwenden(daten, antwort, jetzt, heute) {
+  const bekannt = new Set((Array.isArray(antwort?.anfragen) ? antwort.anfragen : []).filter((x) => typeof x === "string"));
+  const neu = new Map();
+  for (const m of Array.isArray(antwort?.meldungen) ? antwort.meldungen : []) {
+    if (typeof m?.anfrage_id !== "string" || typeof m?.person_id !== "string" || !bekannt.has(m.anfrage_id)) continue;
+    if (!neu.has(m.anfrage_id)) neu.set(m.anfrage_id, new Map());
+    neu.get(m.anfrage_id).set(m.person_id, m);
+  }
+  return {
+    ...daten,
+    anfragen: liste(daten).map((a) => {
+      if (!bekannt.has(a.id)) {
+        const nochmal = a.gemeldet && !a.beendet_am && zustand(a, heute) !== "vorbei";
+        return nochmal ? { ...a, gemeldet: false } : a;
+      }
+      const meldungen = {};
+      for (const [pid, m] of neu.get(a.id) ?? []) {
+        if (!(a.person_ids ?? []).includes(pid)) continue;
+        const antworten = antwortenPruefen(a, m.antworten);
+        if (antworten.length) meldungen[pid] = { antworten, geaendert_am: kurzText(m.geaendert_am, 30) };
+      }
+      return { ...a, meldungen, abgeholt_am: jetzt };
+    }),
+  };
+}
+
+/** „Klären“ an/aus – nur eine Markierung, ändert nichts am Plan. */
+export function klaerenUmschalten(daten, anfrageId, personId) {
+  return {
+    ...daten,
+    anfragen: liste(daten).map((a) => {
+      if (a.id !== anfrageId) return a;
+      const k = new Set(a.klaeren ?? []);
+      if (k.has(personId)) k.delete(personId);
+      else k.add(personId);
+      return { ...a, klaeren: [...k] };
+    }),
+  };
+}
+
+/** Zählung je Wert, plus wie viele Felder noch leer sind. */
+export function zaehlung(a, antworten) {
+  const z = { kann: 0, vielleicht: 0, kann_nicht: 0, leer: 0 };
+  for (const x of antworten) z[x.wert]++;
+  z.leer = Math.max(0, tageAnzahl(a) * teileVon(a).length - antworten.length);
+  return z;
+}
+
+/**
+ * Übersicht je Anfrage: wer hat geantwortet, wer fehlt noch, wer kann gar
+ * nicht antworten (kein gültiger Link). Wer schon geantwortet hat, zählt als
+ * „geantwortet“, auch wenn sein Link inzwischen abgelaufen ist.
+ */
+export function uebersicht(daten, a, heute) {
+  const { mitLink, ohneLink } = gefragte(daten, a, heute);
+  const klaeren = new Set(a.klaeren ?? []);
+  const geantwortet = [];
+  const fehlt = [];
+  const keinLink = [];
+  for (const p of [...mitLink, ...ohneLink]) {
+    const antworten = antwortenVon(a, p.id);
+    if (antworten.length) {
+      geantwortet.push({ person: p, antworten, geaendert_am: a.meldungen[p.id].geaendert_am, klaeren: klaeren.has(p.id), zaehlung: zaehlung(a, antworten) });
+    } else (mitLink.includes(p) ? fehlt : keinLink).push(p);
+  }
+  const nachName = (x, y) => (x.person ?? x).rufname.localeCompare((y.person ?? y).rufname, "de");
+  return { geantwortet: geantwortet.sort(nachName), fehlt: fehlt.sort(nachName), keinLink: keinLink.sort(nachName) };
+}
+
+/** "Mo 05.01.2027" bzw. mit Halbtag "Mo 05.01.2027 vormittags" */
+export function feldText(x) {
+  const t = { "": "", v: " vormittags", a: " ab 14 Uhr" }[x.teil] ?? "";
+  return `${tagText(x.tag)}${t}`;
 }

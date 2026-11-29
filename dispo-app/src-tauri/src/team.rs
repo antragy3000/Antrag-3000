@@ -575,6 +575,43 @@ pub async fn anfragen_abgleichen(zugang_adresse: String, ausweis_pem: String, ca
     Ok(text)
 }
 
+/// So groß darf die Antwort mit allen Meldungen höchstens sein (Schutz vor
+/// einem kaputten Server, der Dispo mit Daten zuschüttet).
+const MELDUNGEN_MAX_BYTES: usize = 8 * 1024 * 1024;
+
+/// Antworten der Mitwirkenden abholen (W4b). Antwort roh (JSON:
+/// {anfragen: [kennung], meldungen: [{anfrage_id, person_id, antworten, geaendert_am}]}).
+/// WARUM roh: Geprüft wird im Frontend gegen die eigene Anfrage (anfragen.js) –
+/// nur dort weiß man, welche Tage und Personen gefragt sind.
+#[tauri::command]
+pub async fn meldungen_holen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String) -> Result<String, String> {
+    if !plan_id_ok(&plan_id) {
+        return Err("Ungültige Plan-Kennung.".into());
+    }
+    let mut r = client_team(&ausweis_pem, &ca_pem)?
+        .get(format!("{}/api/dispo/{plan_id}/meldungen", basis_url(&zugang_adresse)?))
+        .send()
+        .await
+        .map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))?;
+    let status = r.status().as_u16();
+    if r.content_length().is_some_and(|n| n as usize > MELDUNGEN_MAX_BYTES) {
+        return Err("Die Antwort des Servers ist zu groß.".into());
+    }
+    // Stückweise lesen und abbrechen, sobald es zu viel wird.
+    let mut roh = Vec::new();
+    while let Some(stueck) = r.chunk().await.map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))? {
+        roh.extend_from_slice(&stueck);
+        if roh.len() > MELDUNGEN_MAX_BYTES {
+            return Err("Die Antwort des Servers ist zu groß.".into());
+        }
+    }
+    let text = String::from_utf8(roh).unwrap_or_default();
+    if !(200..300).contains(&status) {
+        return Err(status_text(status, &text));
+    }
+    Ok(text)
+}
+
 /// Stand auf dem Server: Version oder None (noch nichts geteilt).
 #[tauri::command]
 pub async fn plan_abfragen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String) -> Result<Option<i64>, String> {
