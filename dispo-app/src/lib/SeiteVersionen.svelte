@@ -13,7 +13,8 @@
   // - Warnungen werden gegen den Rest des Plans gerechnet und hier nur
   //   gezeigt; „bewusst so“ bestätigt man im gültigen Plan.
   // - D2f-2: zweite Ansicht „Nebeneinander vergleichen“ (VersionVergleich).
-  // - Festlegen (D2f-3) kommt als Nächstes.
+  // - D2f-3: „Festlegen …“ (FestlegenFenster) – danach ist die Sicherung
+  //   „Stand vor dem Festlegen am …“ gewählt.
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
   import * as k from "./konflikte.js";
@@ -21,6 +22,7 @@
   import TerminFenster from "./TerminFenster.svelte";
   import VersionFenster from "./VersionFenster.svelte";
   import VersionVergleich from "./VersionVergleich.svelte";
+  import FestlegenFenster from "./FestlegenFenster.svelte";
 
   let { daten, aendern, heute } = $props();
 
@@ -44,6 +46,13 @@
   let marken = $derived(k.jeTermin(offeneW));
 
   let ansicht = $state("eine"); // "eine" | "vergleich"
+  let meldung = $state("");
+  function festgelegt(name, sicherungsId) {
+    const s = v.versionFinden(daten, sicherungsId);
+    meldung = `„${name}“ ist jetzt der gültige Plan.${s ? ` Der alte Stand liegt als Version „${s.name}“ bereit.` : ""}`;
+    if (s) gewaehlt = s.id;
+    ansicht = "eine";
+  }
   let fenster = $state(null); // {art: "version", version} | {art: "termin", termin, neu}
   function neuerTermin() {
     const aktive = daten.produktionen.filter((p) => !p.archiviert);
@@ -67,6 +76,7 @@
   ergänzen: Der gültige Plan ändert sich dabei nicht.
 </p>
 
+<p class="meldung" role="status">{meldung}</p>
 {#if archiviertZahl}
   <label class="haken"><input type="checkbox" bind:checked={mitArchiv} /> <span>Archivierte Versionen zeigen ({archiviertZahl})</span></label>
 {/if}
@@ -83,7 +93,7 @@
         <button class="karte" class:an={x.id === gewaehlt} aria-pressed={x.id === gewaehlt} onclick={() => (gewaehlt = x.id)}>
           <span class="name">{x.name}</span>
           <span class="leise klein">{v.ausschnittText(daten, x.ausschnitt)}</span>
-          <span class="leise klein">{angelegt(x)}{x.archiviert ? " · archiviert" : ""}</span>
+          <span class="leise klein">{angelegt(x)}{x.status === "festgelegt" ? ` · festgelegt ${new Date(x.festgelegt_am).toLocaleDateString("de-DE")}` : x.archiviert ? " · archiviert" : ""}</span>
           <span class="klein" class:warnt={z.warnungen}>{zahlenText(z)}</span>
         </button>
       </li>
@@ -104,6 +114,7 @@
         <h2 id="ve-titel">{ver.name}</h2>
         <div class="knoepfe">
           <button class="knopf-2" onclick={() => (fenster = { art: "version", version: ver })}>Umbenennen / archivieren …</button>
+          {#if !ver.archiviert}<button class="knopf-2" onclick={() => (fenster = { art: "festlegen" })}>Festlegen …</button>{/if}
           {#if !ver.archiviert}<button class="knopf" onclick={neuerTermin}>+ Termin in dieser Version</button>{/if}
         </div>
       </div>
@@ -168,7 +179,10 @@
   {/if}
 {/if}
 
-{#if fenster?.art === "version"}
+{#if fenster?.art === "festlegen" && ver}
+  {@const name = ver.name}
+  <FestlegenFenster {daten} version={ver} {aendern} {heute} schliessen={() => (fenster = null)} fertig={(id) => festgelegt(name, id)} />
+{:else if fenster?.art === "version"}
   <VersionFenster {daten} version={fenster.version} {aendern} {heute} schliessen={() => (fenster = null)} fertig={(id) => (gewaehlt = id)} />
 {:else if fenster?.art === "termin" && ver}
   <TerminFenster daten={sicht} termin={fenster.termin} neu={fenster.neu} aendern={inVersion} version={ver.name} schliessen={() => (fenster = null)} />
@@ -176,6 +190,8 @@
 
 <style>
   .einl{max-width:760px;margin:0 0 14px}
+  .meldung{font-weight:600;color:var(--sig-erfolg-text);margin:0 0 10px}
+  .meldung:empty{margin:0}
   .haken{display:flex;align-items:center;gap:8px;margin-bottom:12px}
   .haken input{width:auto}
   .karten{list-style:none;margin:0 0 18px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}

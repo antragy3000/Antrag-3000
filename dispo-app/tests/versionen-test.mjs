@@ -195,4 +195,109 @@ test("Übertragen zwischen Versionen: kopieren und verschieben; archiviert = Zie
   assert.throws(() => v.uebertragen(d, { von: "v1", nach: "v1", terminId: "b" }, id));
 });
 
+const FEST = { jetzt: "2026-11-29T12:00:00Z", heute: "2026-11-29" };
+const ids = () => {
+  let i = 0;
+  return () => `f${++i}`;
+};
+
+test("Festlegen ohne Konflikt: verschoben, geändert, neu, gelöscht (Serie + Bericht); Sicherung; Version archiviert", () => {
+  let d = anlegen(beispiel());
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "c"), datum: "2027-02-19" }))(d);
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "b"), titel: "Szene 4" }))(d);
+  d = v.inVersion("v1", (s) => t.terminLoeschen(s, "a"))(d);
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, t.neuerTermin("n1", "2027-02-08", "p")))(d);
+  const plan = v.festlegenPlan(d, "v1");
+  assert.deepEqual(plan.schritte.map((x) => [x.id, x.art, x.konflikt, x.lage, x.bericht]), [
+    ["a", "loeschen", null, true, true],
+    ["b", "aendern", null, false, false],
+    ["n1", "neu", null, true, false],
+    ["c", "aendern", null, true, false],
+  ]);
+  assert.deepEqual(v.festlegenZaehler(plan.schritte), { neu: 1, verschoben: 1, geaendert: 1, entfernt: 1 });
+  assert.deepEqual(plan.personen.map((x) => x.rufname), ["Lea"]);
+  const vorher = beispiel().termine;
+  const e = v.festlegen(d, "v1", {}, { ...FEST, neueId: ids() });
+  // Plan
+  assert.deepEqual(e.termine.map((x) => [x.id, x.datum]).sort(), [["b", "2027-02-03"], ["c", "2027-02-19"], ["drau", "2027-03-05"], ["n1", "2027-02-08"], ["q1", "2027-02-01"]]);
+  assert.equal(e.termine.find((x) => x.id === "b").titel, "Szene 4");
+  assert.deepEqual(e.termine.find((x) => x.id === "b").serie, { id: "se", tag: "2027-02-03" }, "bleibt in der Serie");
+  assert.deepEqual(e.berichte, [], "Bericht des gelöschten Termins ist weg");
+  // Sicherung
+  const sich = e.versionen.find((x) => x.name === "Stand vor dem Festlegen am 29.11.2026");
+  assert.ok(sich && !sich.archiviert);
+  assert.deepEqual(sich.termine.map((x) => x.id), ["a", "b", "c"]);
+  assert.deepEqual(sich.basis.map((x) => x.id).sort(), ["b", "c", "n1"], "Ausgangsstand = Plan nach dem Festlegen");
+  assert.ok(sich.termine.every((x) => x.serie === null));
+  assert.deepEqual(sich.termine.map((x) => x.datum), vorher.filter((x) => ["a", "b", "c"].includes(x.id)).map((x) => x.datum));
+  // Version
+  const ver = v.versionFinden(e, "v1");
+  assert.equal(ver.status, "festgelegt");
+  assert.ok(ver.archiviert);
+  assert.equal(ver.festgelegt_am, FEST.jetzt);
+  assert.throws(() => v.festlegen(e, "v1", {}, { ...FEST, neueId: ids() }), /archiviert/);
+  // Sicherung festlegen = alter Stand zurück (a wieder da, n1 wieder weg; nur der Bericht bleibt verloren)
+  const z = v.festlegen(e, sich.id, {}, { ...FEST, neueId: ids() });
+  assert.deepEqual(z.termine.map((x) => [x.id, x.datum, x.titel]).sort(), [["a", "2027-02-01", ""], ["b", "2027-02-03", ""], ["c", "2027-02-12", ""], ["drau", "2027-03-05", ""], ["q1", "2027-02-01", ""]]);
+  assert.deepEqual(z.termine.find((x) => x.id === "b").serie, { id: "se", tag: "2027-02-03" });
+  assert.ok(z.versionen.some((x) => x.name === "Stand vor dem Festlegen am 29.11.2026 (2)"), "zweite Sicherung mit eigenem Namen");
+});
+
+test("Festlegen mit Konflikten: Plan inzwischen geändert / gelöscht; Wahl je Termin; später dazugekommene bleiben", () => {
+  let d = anlegen(beispiel());
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "c"), datum: "2027-02-19" }))(d);
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "b"), titel: "aus Version" }))(d);
+  d = v.inVersion("v1", (s) => t.terminLoeschen(s, "a"))(d);
+  // Inzwischen im Plan: c geändert, b gelöscht, a geändert, neuer Termin im Ausschnitt
+  d = t.terminSetzen(d, { ...d.termine.find((x) => x.id === "c"), von: "20:00" });
+  d = t.terminLoeschen(d, "b");
+  d = t.terminSetzen(d, { ...d.termine.find((x) => x.id === "a"), titel: "im Plan geändert" });
+  d = t.terminSetzen(d, { ...t.neuerTermin("spaet", "2027-02-10", "p") });
+  const plan = v.festlegenPlan(d, "v1");
+  assert.deepEqual(plan.schritte.map((x) => [x.id, x.art, x.konflikt]), [
+    ["a", "loeschen", "geaendert"],
+    ["b", "neu", "geloescht"],
+    ["c", "aendern", "geaendert"],
+  ]);
+  assert.equal(plan.spaeter, 1);
+  assert.throws(() => v.festlegen(d, "v1", { a: "version" }, { ...FEST, neueId: ids() }), /bei 2 Terminen wählen/);
+  const e = v.festlegen(d, "v1", { a: "plan", b: "version", c: "version" }, { ...FEST, neueId: ids() });
+  assert.equal(e.termine.find((x) => x.id === "a").titel, "im Plan geändert", "Plan behalten");
+  assert.equal(e.termine.find((x) => x.id === "b").titel, "aus Version", "wieder angelegt");
+  assert.deepEqual([e.termine.find((x) => x.id === "c").datum, e.termine.find((x) => x.id === "c").von], ["2027-02-19", "19:30"], "Version gilt");
+  assert.ok(e.termine.some((x) => x.id === "spaet"), "später dazugekommen bleibt");
+});
+
+test("Festlegen: gleicher neuer Termin in zwei Versionen -> beim zweiten Festlegen wird gefragt", () => {
+  let d = anlegen(beispiel());
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, t.neuerTermin("n1", "2027-02-08", "p")))(d);
+  d = v.versionSetzen(d, v.versionPruefen({ id: "v2", name: "C", grundlage: "version", von_version: "v1" }, d).wert);
+  d = v.festlegen(d, "v1", {}, { ...FEST, neueId: ids() });
+  d = v.inVersion("v2", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "n1"), datum: "2027-02-09" }))(d);
+  const plan = v.festlegenPlan(d, "v2");
+  assert.deepEqual(plan.schritte.map((x) => [x.id, x.art, x.konflikt]), [["n1", "aendern", "geaendert"]]);
+  const e = v.festlegen(d, "v2", { n1: "version" }, { ...FEST, neueId: ids() });
+  assert.equal(e.termine.find((x) => x.id === "n1").datum, "2027-02-09");
+});
+
+test("Festlegen: aus dem Ausschnitt hinausgeschoben – die Sicherung holt ihn zurück", () => {
+  let d = anlegen(beispiel());
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "a"), datum: "2027-03-10" }))(d);
+  d = v.festlegen(d, "v1", {}, { ...FEST, neueId: ids() });
+  assert.equal(d.termine.find((x) => x.id === "a").datum, "2027-03-10");
+  const sich = d.versionen.find((x) => x.name.startsWith("Stand vor dem Festlegen"));
+  assert.ok(sich.basis.some((x) => x.id === "a"), "auch außerhalb des Ausschnitts im Ausgangsstand");
+  d = v.festlegen(d, sich.id, {}, { ...FEST, neueId: ids() });
+  assert.equal(d.termine.find((x) => x.id === "a").datum, "2027-02-01");
+  assert.equal(d.termine.filter((x) => x.id === "a").length, 1);
+});
+
+test("Festlegen: unveränderte Version ändert nichts; gleich() ignoriert Reihenfolge, leere Felder und Serie", () => {
+  let d = anlegen(beispiel());
+  d = t.terminSetzen(d, { ...d.termine.find((x) => x.id === "c"), titel: "im Plan" });
+  assert.deepEqual(v.festlegenPlan(d, "v1").schritte, [], "Version hat nichts geändert -> Plan bleibt");
+  assert.ok(v.gleich({ a: 1, b: null, serie: { id: 1 } }, { b: undefined, a: 1 }));
+  assert.ok(!v.gleich({ a: 1 }, { a: 2 }));
+});
+
 console.log(`\n${n} Tests bestanden.`);

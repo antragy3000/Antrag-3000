@@ -71,7 +71,7 @@
   {speichern}
   {schliessen}
   archiviert={neu ? undefined : !!version.archiviert}
-  archivieren={neu ? null : async () => { await aendern((d) => v.versionAendern(d, version.id, { archiviert: !version.archiviert })); schliessen(); }}
+  archivieren={neu || version.status === "festgelegt" ? null : async () => { await aendern((d) => v.versionAendern(d, version.id, { archiviert: !version.archiviert })); schliessen(); }}
 >
   <div class="feld">
     <label for="ve-name">Name</label>
@@ -138,6 +138,7 @@
     <p class="leise klein" aria-live="polite">{vorschau}</p>
   {:else}
     <p class="leise klein">Ausschnitt: {v.ausschnittText(daten, version.ausschnitt)}. Er bleibt, wie er beim Anlegen war.</p>
+    {#if version.status === "festgelegt"}<p class="leise klein">Diese Version ist festgelegt und bleibt archiviert. Zum Weiterplanen legt eine neue Version als Kopie des gültigen Plans an – der entspricht jetzt dieser Version.</p>{/if}
   {/if}
 </Dialog>
 

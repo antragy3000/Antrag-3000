@@ -32,6 +32,7 @@
 // (Stufe 1) – das muss D3 beim Teilen beachten.
 import { text, datumGueltig, datumDeutsch } from "./bestand.js";
 import * as k from "./konflikte.js";
+import * as tm from "./termine.js";
 
 export const GRUNDLAGEN = [
   { wert: "plan", text: "Kopie des gültigen Plans" },
@@ -323,5 +324,151 @@ export function uebertragen(daten, { von, nach, terminId, verschieben = false, e
   const termine = ziel.termine.some((x) => x.id === id) ? ziel.termine.map((x) => (x.id === id ? neu : x)) : [...ziel.termine, neu];
   let d = versionSetzen(daten, { ...ziel, termine });
   if (verschieben) d = versionSetzen(d, { ...quelle, termine: quelle.termine.filter((x) => x.id !== terminId) });
+  return d;
+}
+
+// ---- Festlegen (D2f-3) -------------------------------------------------------------
+// Eine Version wird zum gültigen Plan – aber nur im Ausschnitt und nur für
+// das, was die VERSION geändert hat. Dafür vergleichen wir je Kennung drei
+// Stände: basis (Plan beim Anlegen), Plan jetzt, Version.
+//
+//   Version ≠ basis, Plan = basis  -> Version übernehmen (ändern/neu/löschen)
+//   Version ≠ basis, Plan ≠ basis  -> KONFLIKT: Beide haben geändert -> fragen
+//   Version = basis                -> nichts tun (auch wenn der Plan inzwischen
+//                                     geändert wurde – das bleibt)
+//   Plan-Termine, die erst nach dem Anlegen dazukamen, bleiben unberührt.
+//
+// Der gültige Plan im Ausschnitt bleibt als eigene Version „Stand vor dem
+// Festlegen am …“ erhalten – legt man sie fest, ist der alte Stand zurück. Die festgelegte Version wird
+// archiviert (status "festgelegt"). Der Status eines Termins (Entwurf/fest)
+// kommt so, wie er in der Version steht.
+
+/** Gleicher Inhalt? (Reihenfolge der Felder, leere Felder und Serie zählen nicht.) */
+function kanonisch(x) {
+  if (Array.isArray(x)) return x.map(kanonisch);
+  if (x && typeof x === "object") {
+    const o = {};
+    for (const key of Object.keys(x).sort()) if (key !== "serie" && x[key] !== undefined && x[key] !== null) o[key] = kanonisch(x[key]);
+    return o;
+  }
+  return x;
+}
+export const gleich = (a, b) => JSON.stringify(kanonisch(a)) === JSON.stringify(kanonisch(b));
+
+/**
+ * Was passiert beim Festlegen? -> {
+ *   schritte: [{ id, art: "neu"|"aendern"|"loeschen", alt, neu, konflikt: null|"geaendert"|"geloescht",
+ *               lage: bool (Tag/Zeit/Raum anders), bericht: bool }],
+ *   spaeter: Zahl der Plan-Termine im Ausschnitt, die erst nach dem Anlegen kamen,
+ *   personen: [Person] (bei alt ODER neu beteiligt) }
+ * Bei konflikt "geloescht": Der Plan hat den Termin inzwischen gelöscht; „Version“
+ * heißt dann: wieder anlegen.
+ */
+export function festlegenPlan(daten, id) {
+  const v = versionFinden(daten, id);
+  if (!v) throw new Error("Diese Version gibt es nicht (mehr).");
+  const plan = new Map((daten.termine ?? []).map((t) => [t.id, t]));
+  const basis = new Map((v.basis ?? []).map((t) => [t.id, t]));
+  const inVersion = new Set(v.termine.map((t) => t.id));
+  const lageAnders = (a, b) => !a || !b || LAGE.some((f) => (a[f] ?? null) !== (b[f] ?? null));
+  const schritte = [];
+  for (const t of v.termine) {
+    const b = basis.get(t.id);
+    const p = plan.get(t.id);
+    if (!b) {
+      // In der Version neu (oder aus einem Plan-Termin außerhalb kopiert – dann mit neuer Kennung).
+      if (!p) schritte.push({ id: t.id, art: "neu", alt: null, neu: t, konflikt: null, lage: true, bericht: false });
+      // Steht schon im Plan (z. B. eine andere Version mit demselben neuen
+      // Termin wurde zuerst festgelegt): Es gibt keinen gemeinsamen Stand –
+      // darum fragen, statt still etwas zu verlieren.
+      else if (!gleich(p, t)) schritte.push({ id: t.id, art: "aendern", alt: p, neu: t, konflikt: "geaendert", lage: lageAnders(p, t), bericht: false });
+      continue;
+    }
+    if (gleich(t, b)) continue; // Version hat nichts geändert
+    if (!p) schritte.push({ id: t.id, art: "neu", alt: b, neu: t, konflikt: "geloescht", lage: true, bericht: false });
+    else if (gleich(p, t)) continue; // steht schon so im Plan
+    else schritte.push({ id: t.id, art: "aendern", alt: p, neu: t, konflikt: gleich(p, b) ? null : "geaendert", lage: lageAnders(p, t), bericht: false });
+  }
+  for (const b of v.basis ?? []) {
+    if (inVersion.has(b.id)) continue;
+    const p = plan.get(b.id);
+    if (!p) continue; // im Plan schon weg
+    schritte.push({ id: b.id, art: "loeschen", alt: p, neu: null, konflikt: gleich(p, b) ? null : "geaendert", lage: true, bericht: (daten.berichte ?? []).some((x) => x.termin_id === b.id) });
+  }
+  schritte.sort((a, c) => (a.neu ?? a.alt).datum.localeCompare((c.neu ?? c.alt).datum) || (a.neu ?? a.alt).von.localeCompare((c.neu ?? c.alt).von));
+  const spaeter = planImAusschnitt(daten, v.ausschnitt).filter((t) => !basis.has(t.id) && !inVersion.has(t.id)).length;
+  const ids = new Set();
+  for (const s of schritte) {
+    for (const t of [s.alt, s.neu]) if (t) for (const p of tm.beteiligteAufloesen(daten, t.beteiligte).personen) ids.add(p.id);
+  }
+  const personen = (daten.personen ?? []).filter((p) => ids.has(p.id)).sort((a, c) => a.rufname.localeCompare(c.rufname, "de"));
+  return { schritte, spaeter, personen };
+}
+
+/** Zähler für den Satz „5 Termine ändern sich (1 entfernt, 1 neu, 3 verschoben)“. */
+export function festlegenZaehler(schritte) {
+  const z = { neu: 0, verschoben: 0, geaendert: 0, entfernt: 0 };
+  for (const s of schritte) {
+    if (s.art === "neu") z.neu++;
+    else if (s.art === "loeschen") z.entfernt++;
+    else if (s.lage) z.verschoben++;
+    else z.geaendert++;
+  }
+  return z;
+}
+
+/**
+ * Festlegen. entscheidungen: {terminId: "version" | "plan"} – nötig für jeden
+ * Schritt mit Konflikt. -> neue Daten.
+ * jetzt = Zeitstempel (ISO), heute = "JJJJ-MM-TT" (für den Namen der Sicherung).
+ */
+export function festlegen(daten, id, entscheidungen, { jetzt, heute, neueId }) {
+  const v = versionFinden(daten, id);
+  if (!v) throw new Error("Diese Version gibt es nicht (mehr).");
+  if (v.archiviert) throw new Error("Diese Version ist archiviert und lässt sich nicht festlegen.");
+  const { schritte } = festlegenPlan(daten, id);
+  const offen = schritte.filter((s) => s.konflikt && !["version", "plan"].includes(entscheidungen?.[s.id]));
+  if (offen.length) throw new Error(`Bitte bei ${offen.length === 1 ? "1 Termin" : `${offen.length} Terminen`} wählen, was gelten soll.`);
+
+  // 1. Der gültige Plan im Ausschnitt, wie er JETZT ist (für die Sicherung).
+  const vorher = planImAusschnitt(daten, v.ausschnitt).map(kopie);
+  let d = daten;
+
+  // 2. Änderungen – mit den gewohnten Funktionen (Löschen räumt Serien-
+  //    Ausnahmen und Berichte mit auf).
+  for (const s of schritte) {
+    if (s.konflikt && entscheidungen[s.id] === "plan") continue;
+    if (s.art === "loeschen") {
+      d = tm.terminLoeschen(d, s.id);
+    } else {
+      const alt = (d.termine ?? []).find((x) => x.id === s.id);
+      // Serie: Gehörte der Termin im Plan zu einer Serie, bleibt er dabei
+      // (die Abweichung zeigt „eigens geändert“, wie beim Ändern eines Tages).
+      d = tm.terminSetzen(d, { ...kopie(s.neu), serie: alt?.serie ?? null });
+    }
+  }
+
+  // 3. Sicherung „Stand vor dem Festlegen am …“: Ihre Termine sind der alte
+  //    Stand; ihr Ausgangsstand (basis) ist der Plan NACH dem Festlegen – auch
+  //    mit Terminen, die aus dem Ausschnitt hinaus verschoben wurden. So macht
+  //    das Festlegen der Sicherung die Änderungen wieder rückgängig.
+  const zurueck = new Set([...vorher.map((x) => x.id), ...schritte.map((s) => s.id), ...planImAusschnitt(d, v.ausschnitt).map((x) => x.id)]);
+  let name = `Stand vor dem Festlegen am ${datumDeutsch(heute)}`;
+  const namen = new Set((d.versionen ?? []).map((x) => x.name.toLowerCase()));
+  for (let i = 2; namen.has(name.toLowerCase()); i++) name = `Stand vor dem Festlegen am ${datumDeutsch(heute)} (${i})`;
+  d = versionSetzen(d, {
+    id: neueId(),
+    name,
+    ausschnitt: kopie(v.ausschnitt),
+    grundlage: "plan",
+    angelegt_am: jetzt,
+    status: "offen",
+    archiviert: false,
+    basis: (d.termine ?? []).filter((x) => zurueck.has(x.id)).map(kopie),
+    termine: vorher.map(ohneSerie),
+  });
+
+  // 4. Die Version gilt jetzt – archiviert, nur noch zum Nachsehen.
+  d = versionSetzen(d, { ...versionFinden(d, id), status: "festgelegt", festgelegt_am: jetzt, archiviert: true });
   return d;
 }
