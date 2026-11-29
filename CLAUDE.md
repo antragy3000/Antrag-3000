@@ -30,6 +30,14 @@ nutzbare internationale Förderungen).
    gesendet wird. Stufe 1 (Honorare, Gagen, Verträge, Bankdaten, interne
    Notizen, Probenberichte) verlässt das Gerät weiterhin NIE. Diese Ausnahme
    gilt nicht für Antrag 3000 oder Papierkram 3000.
+   Ergänzung „Briefkasten“ (vom Nutzer freigegeben am 30.11.2026): Ein
+   Abendbericht, den die Abendspielleitung über ihren Web-Link schreibt,
+   darf statt mit dem Team-Schlüssel mit dem BRIEFKASTEN-Schlüssel des Plans
+   verschlüsselt sein – im Browser des Handys, mit dem Standardverfahren
+   HPKE (RFC 9180). Der Link trägt nur den öffentlichen Teil; den privaten
+   Teil hat nur der Planungsrechner (Stufe 1, verlässt das Gerät nie). Der
+   Server speichert nur Zeichensalat, sieht aber Abend, Person, Zeitpunkt und
+   Größe. Nie der Team-Schlüssel im Link, nie etwas davon im Kalender-Abo.
 
 ## Technik-Stack
 - Desktop: Tauri 2.x. Frontend: HTML/CSS/JS (React oder Svelte, einfach halten).

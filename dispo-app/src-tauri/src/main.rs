@@ -42,6 +42,11 @@ mod ausgabe;
 // Ausweis erneuern, Plan (nur Stufe 3) teilen. Die EINZIGEN Netz-Wege.
 mod team;
 
+// Briefkasten (W5): Abendberichte öffnen, die das Handy verschlossen hat.
+// Die Befehle für die Oberfläche kommen mit W5-1 dazu.
+#[allow(dead_code)]
+mod briefkasten;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

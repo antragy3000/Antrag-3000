@@ -43,6 +43,15 @@ genpdf = "0.2"
 # an den Server, der private verlaesst das Geraet nie.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
 rcgen = { version = "0.13", features = ["x509-parser"] }
+# hpke + getrandom (seit W5): Abendberichte vom Handy öffnen (briefkasten.rs).
+# hpke = Standardverfahren HPKE (RFC 9180), Version 0.13.0 (seit Feb. 2025
+# stabil, MIT/Apache) – bewusst NICHT die erst Tage alte 0.15.2; 0.13 nutzt
+# denselben AES-GCM-Baustein (0.10) wie der Tresor. Nur P-256 eingeschaltet
+# (ChaCha bringt 0.13 fest mit, wird aber nicht benutzt).
+# getrandom = Zufall vom Betriebssystem für neue Schlüssel (steckt schon in
+# der Bibliotheks-Liste, jetzt nur direkt benutzt).
+hpke = { version = "=0.13.0", default-features = false, features = ["p256", "alloc"] }
+getrandom = "0.3"
 
 # Windows-Anmeldedatenschutz (DPAPI) – vom Tresor-Code fuer "Auf diesem
 # Geraet merken" verwendet (in D0 noch nicht freigeschaltet, aber der Code
