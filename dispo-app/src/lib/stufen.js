@@ -181,7 +181,10 @@ const PERSON_2 = {
   id: true,
   name: true, // voller Name – brauchen Planende für Mappen und Listen
   kontakt: { email: true, telefon: true },
-  sperrtermine: [{ id: true, von_datum: true, bis_datum: true, ganztags: true, von: true, bis: true, grund: true }],
+  // quelle/weich (W4b-2): aus welcher Anfrage, und ob nur „vielleicht“.
+  // Ohne „weich“ würde ein anderes Planungsgerät „vielleicht“ als hartes
+  // „kann nicht“ sehen.
+  sperrtermine: [{ id: true, von_datum: true, bis_datum: true, ganztags: true, von: true, bis: true, grund: true, quelle: true, weich: true }],
 };
 
 const SPIELSTAETTE_2 = {

@@ -91,6 +91,10 @@ test("Person: Sperrtermine prüfen (ganztägig, mit Uhrzeit, letzter Tag)", () =
   assert.deepEqual(p([{ id: "s", von_datum: "2027-01-12", bis_datum: "2027-01-13", ganztags: false, von: "14:00", bis: "12:00" }]).fehler, {});
   // Neue Sperrtermine bekommen eine Kennung
   assert.ok(p([{ von_datum: "2027-01-12" }]).wert.sperrtermine[0].id);
+  // Aus einer Anfrage übernommen (W4b-2): Herkunft und „weich“ bleiben beim Speichern.
+  assert.deepEqual(p([{ id: "x", von_datum: "2027-01-12", quelle: "anfrage:an-1", weich: true }]).wert.sperrtermine[0], { id: "x", von_datum: "2027-01-12", bis_datum: "2027-01-12", ganztags: true, von: "", bis: "", grund: "", quelle: "anfrage:an-1", weich: true });
+  // Fremde Herkunft oder „weich“ ohne Herkunft: verworfen (eigene Sperren bleiben hart).
+  assert.deepEqual(Object.keys(p([{ id: "x", von_datum: "2027-01-12", quelle: "irgendwas", weich: true }]).wert.sperrtermine[0]).sort(), ["bis", "bis_datum", "ganztags", "grund", "id", "von", "von_datum"]);
 });
 
 test("Spielstätte: Räume brauchen Namen, Plätze als ganze Zahl, keine doppelten Namen", () => {

@@ -6,6 +6,9 @@ import * as tm from "../src/lib/team.js";
 import { anfrageMeldung, ANFRAGE_MELDUNG } from "../src/lib/stufen.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import { readFileSync, readdirSync } from "node:fs";
+import { personPruefen } from "../src/lib/bestand.js";
+import { sperrenAm } from "../src/lib/termine.js";
+import { konflikte, ARTEN } from "../src/lib/konflikte.js";
 
 let n = 0;
 const test = async (titel, fn) => {
@@ -321,6 +324,122 @@ await test("Gleiche Grenzen wie der Server (dispo_anfrage.rs)", () => {
   assert.equal(zahl("PERSONEN_MAX"), anf.PERSONEN_MAX);
   // Server: Zeitraum < TAGE_MAX Tage Abstand = höchstens TAGE_MAX Tage.
   assert.ok(rust.includes("tage_zwischen(von, bis) < TAGE_MAX"));
+});
+
+
+// ---- Übernehmen (W4b-2) ----
+const meldung = (anfrageId, personId, antworten) => ({ anfragen: [anfrageId], meldungen: [{ anfrage_id: anfrageId, person_id: personId, geaendert_am: "2026-11-29 12:00:00", antworten }] });
+const A = (tag, wert, teil = "") => ({ tag, teil, wert });
+
+await test("Übernehmen: kann nicht -> Sperre, vielleicht -> weiche Sperre, kann -> nichts; Tage am Stück zusammen", () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
+  d = anf.meldungenAnwenden(d, meldung("an-1", "lea", [A("2027-01-07", "kann_nicht"), A("2027-01-08", "kann_nicht"), A("2027-01-09", "vielleicht"), A("2027-01-10", "kann"), A("2027-01-12", "kann_nicht")]), "x", HEUTE);
+  const a = d.anfragen[0];
+  assert.equal(anf.uebernahmeStand(d, a, "lea"), "neu");
+  d = anf.uebernehmen(d, "an-1", "lea");
+  const lea = d.personen.find((p) => p.id === "lea");
+  assert.equal(lea.sperrtermine[0].grund, "Arzt-GEHEIM", "die eigene Sperre bleibt unberührt");
+  assert.deepEqual(anf.istSperren(lea, a), [
+    { id: "an-1-lea-2027-01-07", von_datum: "2027-01-07", bis_datum: "2027-01-08", ganztags: true, von: "", bis: "", grund: "", quelle: "anfrage:an-1", weich: false },
+    { id: "an-1-lea-2027-01-09", von_datum: "2027-01-09", bis_datum: "2027-01-09", ganztags: true, von: "", bis: "", grund: "", quelle: "anfrage:an-1", weich: true },
+    { id: "an-1-lea-2027-01-12", von_datum: "2027-01-12", bis_datum: "2027-01-12", ganztags: true, von: "", bis: "", grund: "", quelle: "anfrage:an-1", weich: false },
+  ]);
+  assert.equal(anf.uebernahmeStand(d, a, "lea"), "uebernommen");
+  // Die übernommenen Sperren überstehen das Speichern der Person (bestand.js).
+  const { fehler, wert } = personPruefen(lea);
+  assert.deepEqual(fehler, {});
+  assert.deepEqual(wert.sperrtermine, lea.sperrtermine);
+});
+
+await test("Übernehmen: Halbtage – vormittags bis 14 Uhr, ab 14 Uhr bis 23:59, beide gleich = ganzer Tag", () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar({ halbtage: true }), HEUTE, "an-1");
+  d = anf.meldungenAnwenden(d, meldung("an-1", "max", [A("2027-01-05", "kann_nicht", "v"), A("2027-01-05", "kann", "a"), A("2027-01-06", "vielleicht", "a"), A("2027-01-07", "kann_nicht", "v"), A("2027-01-07", "kann_nicht", "a")]), "x", HEUTE);
+  d = anf.uebernehmen(d, "an-1", "max");
+  const s = anf.istSperren(d.personen.find((p) => p.id === "max"), d.anfragen[0]);
+  assert.deepEqual(
+    s.map((x) => [x.id, x.von_datum, x.ganztags, x.von, x.bis, x.weich]),
+    [
+      ["an-1-max-2027-01-05-v", "2027-01-05", false, "00:00", "14:00", false],
+      ["an-1-max-2027-01-06-a", "2027-01-06", false, "14:00", "23:59", true],
+      ["an-1-max-2027-01-07", "2027-01-07", true, "", "", false],
+    ],
+  );
+  // So zeigt der Personenplan es an.
+  const max = d.personen.find((p) => p.id === "max");
+  assert.deepEqual(sperrenAm(max, "2027-01-05").map((x) => [x.text, x.weich]), [["bis 14:00", false]]);
+  assert.deepEqual(sperrenAm(max, "2027-01-06").map((x) => [x.text, x.weich]), [["ab 14:00", true]]);
+});
+
+await test("Neu übernehmen ersetzt NUR die eigene Herkunft; gleiche Kennungen behalten „bewusst so“", () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
+  d = anf.anfrageAnlegen(d, januar({ von_datum: "2027-02-01", bis_datum: "2027-02-28", frist: "2027-01-15" }), HEUTE, "an-2");
+  d = anf.meldungenAnwenden(d, meldung("an-1", "lea", [A("2027-01-07", "kann_nicht"), A("2027-01-20", "kann_nicht")]), "x", HEUTE);
+  d = anf.meldungenAnwenden(d, meldung("an-2", "lea", [A("2027-02-03", "vielleicht")]), "x", HEUTE);
+  d = anf.uebernehmen(anf.uebernehmen(d, "an-1", "lea"), "an-2", "lea");
+  // Lea ändert: der 20. geht doch, der 21. nicht.
+  d = anf.meldungenAnwenden(d, meldung("an-1", "lea", [A("2027-01-07", "kann_nicht"), A("2027-01-20", "kann"), A("2027-01-21", "kann_nicht")]), "x", HEUTE);
+  assert.equal(anf.uebernahmeStand(d, d.anfragen[0], "lea"), "geaendert");
+  assert.deepEqual(anf.nochZuUebernehmen(d, d.anfragen[0]), ["lea"]);
+  d = anf.uebernehmen(d, "an-1", "lea");
+  const ids = d.personen.find((p) => p.id === "lea").sperrtermine.map((s) => s.id);
+  assert.deepEqual(ids, ["s1", "an-2-lea-2027-02-03", "an-1-lea-2027-01-07", "an-1-lea-2027-01-21"], "eigene + an-2 bleiben, an-1 neu");
+  // Alles „kann“: die Sperren dieser Anfrage verschwinden.
+  d = anf.meldungenAnwenden(d, meldung("an-1", "lea", [A("2027-01-07", "kann")]), "x", HEUTE);
+  d = anf.alleUebernehmen(d, "an-1");
+  assert.deepEqual(d.personen.find((p) => p.id === "lea").sperrtermine.map((s) => s.id), ["s1", "an-2-lea-2027-02-03"]);
+  assert.equal(anf.uebernahmeStand(d, d.anfragen[0], "lea"), "nichts");
+});
+
+await test("Strg+Z nach dem Übernehmen: Sperren weg, Anfrage zeigt wieder „noch nicht übernommen“", () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
+  d = anf.meldungenAnwenden(d, meldung("an-1", "lea", [A("2027-01-07", "kann_nicht")]), "x", HEUTE);
+  const vorher = d;
+  const nachher = anf.uebernehmen(d, "an-1", "lea");
+  const zurueck = anf.mitAktuellenAnfragen(vorher, nachher);
+  assert.equal(anf.istSperren(zurueck.personen.find((p) => p.id === "lea"), zurueck.anfragen[0]).length, 0);
+  assert.equal(anf.uebernahmeStand(zurueck, zurueck.anfragen[0], "lea"), "neu");
+  // Die Seite nutzt dafür den normalen Verlauf (kein verlauf:false beim Übernehmen).
+  const seite = readFileSync(new URL("../src/lib/SeiteEingang.svelte", import.meta.url), "utf8");
+  assert.ok(seite.includes("await aendern((d) => anf.uebernehmen(d, a.id, p.id))"));
+  assert.ok(seite.includes("await aendern((d) => anf.alleUebernehmen(d, a.id))"));
+});
+
+await test("Warnungen: übernommenes „kann nicht“ hart, „vielleicht“ weich – mit fester Kennung", () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
+  d = anf.meldungenAnwenden(d, meldung("an-1", "max", [A("2027-01-07", "kann_nicht"), A("2027-01-08", "vielleicht")]), "x", HEUTE);
+  d = anf.uebernehmen(d, "an-1", "max");
+  const termin = (id, datum) => ({ id, art: "probe", titel: "Probe", datum, von: "10:00", bis: "14:00", produktion_id: null, raum_id: null, status: "fest", beteiligte: [{ typ: "person", person_id: "max" }], hinweis: "", notiz: "", serie: null });
+  d = { ...d, termine: [termin("t1", "2027-01-07"), termin("t2", "2027-01-08")] };
+  const w = konflikte(d).filter((k) => k.personen?.includes("max"));
+  const art = Object.fromEntries(w.map((k) => [k.termine[0], k]));
+  assert.equal(art.t1.art, "sperre");
+  assert.match(art.t1.text, /selbst gemeldet/);
+  assert.equal(art.t2.art, "vielleicht");
+  assert.match(art.t2.text, /„vielleicht“ gemeldet/);
+  assert.equal(art.t2.schluessel, "vielleicht|max|an-1-max-2027-01-08|t2");
+  assert.equal(ARTEN.vielleicht, "Vielleicht verfügbar");
+});
+await test("Antworten weg (z. B. Plan neu geteilt): „Alle übernehmen“ löscht übernommene Sperren NICHT", () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
+  const beide = meldung("an-1", "lea", [A("2027-01-07", "kann_nicht")]);
+  beide.meldungen.push({ anfrage_id: "an-1", person_id: "max", geaendert_am: "2026-11-29 12:00:00", antworten: [A("2027-01-08", "vielleicht")] });
+  d = anf.meldungenAnwenden(d, beide, "x", HEUTE);
+  d = anf.alleUebernehmen(d, "an-1");
+  // Server kennt die Anfrage, hat aber keine Antworten mehr (neu geteilt).
+  d = anf.meldungenAnwenden(d, { anfragen: ["an-1"], meldungen: [] }, "y", HEUTE);
+  const a = d.anfragen[0];
+  assert.equal(anf.uebernahmeStand(d, a, "lea"), "ohne_antworten");
+  assert.deepEqual(anf.nochZuUebernehmen(d, a), []);
+  d = anf.alleUebernehmen(d, "an-1");
+  assert.equal(anf.istSperren(d.personen.find((p) => p.id === "lea"), a).length, 1, "Sperre bleibt");
+  assert.equal(anf.istSperren(d.personen.find((p) => p.id === "max"), a).length, 1, "Sperre bleibt");
+  // Sichtbar als eigene Gruppe – auch wer nicht mehr gefragt ist.
+  d = anf.anfrageAendern(d, "an-1", januar({ person_ids: ["lea"] }), HEUTE);
+  assert.deepEqual(anf.uebersicht(d, d.anfragen[0], HEUTE).ohneAntworten.map((p) => p.id), ["lea", "max"]);
+  // Nur der ausdrückliche Knopf entfernt sie – und nur die aus dieser Anfrage.
+  d = anf.uebernommeneEntfernen(d, "an-1", "lea");
+  assert.deepEqual(d.personen.find((p) => p.id === "lea").sperrtermine.map((s) => s.id), ["s1"]);
+  assert.deepEqual(anf.uebersicht(d, d.anfragen[0], HEUTE).ohneAntworten.map((p) => p.id), ["max"]);
 });
 
 console.log(`  ${n} Tests bestanden.`);

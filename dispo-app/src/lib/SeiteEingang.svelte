@@ -11,7 +11,7 @@
   // Änderungen hier kommen nicht in den Strg+Z-Verlauf (verlauf: false):
   // Eine Anfrage, die schon am Handy steht, soll nicht still verschwinden.
   import { invoke } from "@tauri-apps/api/core";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import Dialog from "./Dialog.svelte";
   import * as anf from "./anfragen.js";
   import * as tm from "./team.js";
@@ -153,6 +153,45 @@
   const felder = (antworten, wert) => antworten.filter((x) => x.wert === wert).map(anf.feldText).join(", ");
   const klaeren = (a, p) => speichern((d) => anf.klaerenUmschalten(d, a.id, p.id));
 
+  // „Übernehmen“ (W4b-2): Antworten werden Sperrtermine. Das ändert den Plan
+  // und geht darum in den Strg+Z-Verlauf (aendern ohne verlauf:false).
+  let uebernahmeMeldung = $state("");
+  let uebernahmeFehler = $state("");
+  async function uebernehmen(a, p) {
+    uebernahmeFehler = "";
+    try {
+      const neu = await aendern((d) => anf.uebernehmen(d, a.id, p.id));
+      const zahl = anf.istSperren((neu?.personen ?? []).find((x) => x.id === p.id), a).length;
+      uebernahmeMeldung = `${p.rufname}: übernommen – ${zahl === 1 ? "1 Sperrtermin" : `${zahl} Sperrtermine`} aus dieser Anfrage. Strg+Z macht es rückgängig.`;
+      // Der Knopf ist jetzt weg: Fokus auf „Klären“ derselben Person, damit er nicht ins Leere fällt.
+      await tick();
+      document.querySelector(`[data-klaeren="${a.id}|${p.id}"]`)?.focus();
+    } catch (e) {
+      uebernahmeFehler = String(e?.message ?? e);
+    }
+  }
+  async function uebernommeneEntfernen(a, p) {
+    uebernahmeFehler = "";
+    try {
+      await aendern((d) => anf.uebernommeneEntfernen(d, a.id, p.id));
+      uebernahmeMeldung = `${p.rufname}: die aus dieser Anfrage übernommenen Sperrtermine sind entfernt. Strg+Z macht es rückgängig.`;
+      await tick();
+      document.getElementById(`antw-${a.id}`)?.focus();
+    } catch (e) {
+      uebernahmeFehler = String(e?.message ?? e);
+    }
+  }
+  async function alleUebernehmen(a) {
+    uebernahmeFehler = "";
+    const zahl = anf.nochZuUebernehmen(daten, a).length;
+    try {
+      await aendern((d) => anf.alleUebernehmen(d, a.id));
+      uebernahmeMeldung = `Antworten von ${zahl} Personen übernommen. Strg+Z macht es rückgängig.`;
+    } catch (e) {
+      uebernahmeFehler = String(e?.message ?? e);
+    }
+  }
+
   function alleMitLink() {
     entwurf.person_ids = personen.filter((p) => hatLink.has(p.id)).map((p) => p.id);
   }
@@ -173,9 +212,16 @@
 </div>
 
 <p class="hinweis">
-  <b>Noch in Arbeit:</b> Die Antworten siehst du hier schon. „Übernehmen“ in den Plan (als Sperrtermin) kommt im nächsten Schritt. Bitte noch
-  nicht mit echten Mitwirkenden nutzen.
+  <b>Noch in Arbeit:</b> Bitte erst mit echten Mitwirkenden nutzen, wenn die Handy-Seite auf echten Handys ausprobiert ist.
 </p>
+
+<p class="text klein">
+  <b>Übernehmen</b> macht aus den Antworten Sperrtermine der Person: „kann nicht“ gibt eine Warnung „Nicht verfügbar“, „vielleicht“ nur eine
+  weiche Warnung, „kann“ nichts. Ändert jemand später seine Antworten, übernimmst du einfach neu – deine selbst eingetragenen Sperrtermine
+  bleiben dabei immer, wie sie sind.
+</p>
+<div role="status">{#if uebernahmeMeldung}<p class="erfolg">{uebernahmeMeldung}</p>{/if}</div>
+{#if uebernahmeFehler}<div class="fehler" role="alert">{uebernahmeFehler}</div>{/if}
 
 {#if geteilt}
   <div class="abholen">
@@ -188,12 +234,35 @@
 {#snippet antworten(a, beendetSchon)}
   {@const u = anf.uebersicht(daten, a, heute)}
   {@const alle = u.geantwortet.length + u.fehlt.length + u.keinLink.length}
-  <div class="antworten">
-    <p class="stand">
-      <b>{u.geantwortet.length} von {alle}</b> {alle === 1 ? "hat" : "haben"} geantwortet{#if !beendetSchon && u.fehlt.length}{` · fehlt noch: ${anf.namen(u.fehlt)}`}{/if}
-    </p>
+  {@const offenZahl = anf.nochZuUebernehmen(daten, a).length}
+  <div class="antworten" id={`antw-${a.id}`} tabindex="-1">
+    <div class="person-kopf">
+      <p class="stand">
+        <b>{u.geantwortet.length} von {alle}</b> {alle === 1 ? "hat" : "haben"} geantwortet{#if !beendetSchon && u.fehlt.length}{` · fehlt noch: ${anf.namen(u.fehlt)}`}{/if}
+      </p>
+      {#if offenZahl > 1}
+        <button class="knopf-2" onclick={() => alleUebernehmen(a)}>Alle übernehmen ({offenZahl})</button>
+      {/if}
+    </div>
     {#if !beendetSchon && u.keinLink.length}
       <p class="stand alt">Ohne gültigen Link (können nicht antworten): {anf.namen(u.keinLink)}</p>
+    {/if}
+    {#if u.ohneAntworten.length}
+      <!-- Übernommene Sperren ohne passende Antworten: nie still löschen, nur auf ausdrücklichen Wunsch. -->
+      <div class="ohne-antworten">
+        <p class="stand alt">
+          Schon übernommen, aber hier gerade keine Antworten (mehr) – z. B. nach „Plan zurückziehen“ oder wenn die Person nicht mehr gefragt
+          ist. Die Sperrtermine bleiben, bis du sie entfernst:
+        </p>
+        <ul class="knopfliste">
+          {#each u.ohneAntworten as p (p.id)}
+            <li>
+              <b>{p.rufname}</b><span class="leise klein">{` · ${anf.istSperren(p, a).length} Sperrtermin(e)`}</span>
+              <button class="textknopf" onclick={() => uebernommeneEntfernen(a, p)}>Übernommene Sperren von {p.rufname} entfernen</button>
+            </li>
+          {/each}
+        </ul>
+      </div>
     {/if}
     {#if u.geantwortet.length}
       <ul class="personen-antworten" aria-label={`Antworten für ${anf.zeitraumText(a)}`}>
@@ -206,12 +275,22 @@
                 <span class="leise klein">
                   {` · ${g.zaehlung.kann} kann · ${g.zaehlung.vielleicht} vielleicht · ${g.zaehlung.kann_nicht} kann nicht`}{#if g.zaehlung.leer}{` · ${g.zaehlung.leer} leer`}{/if}{#if g.geaendert_am}{` · ${zeitpunkt(g.geaendert_am)}`}{/if}
                 </span>
+                <span class="uebernahme" class:offen={g.uebernahme === "neu" || g.uebernahme === "geaendert"}>{anf.UEBERNAHME_TEXT[g.uebernahme]}</span>
               </div>
-              <button
-                class="textknopf"
-                aria-pressed={g.klaeren}
-                aria-label={`${g.person.rufname}: als „zu klären“ markieren`}
-                onclick={() => klaeren(a, g.person)}>{g.klaeren ? "Klären: an" : "Klären"}</button>
+              <div class="knoepfe">
+                {#if g.uebernahme === "neu" || g.uebernahme === "geaendert"}
+                  <button
+                    class="knopf-2"
+                    aria-label={`${g.person.rufname}: Antworten als Sperrtermine übernehmen`}
+                    onclick={() => uebernehmen(a, g.person)}>Übernehmen</button>
+                {/if}
+                <button
+                  class="textknopf"
+                  aria-pressed={g.klaeren}
+                  aria-label={`${g.person.rufname}: als „zu klären“ markieren`}
+                  data-klaeren={`${a.id}|${g.person.id}`}
+                  onclick={() => klaeren(a, g.person)}>{g.klaeren ? "Klären: an" : "Klären"}</button>
+              </div>
             </div>
             {#if g.zaehlung.kann_nicht}<p class="tage"><span class="w-nicht">kann nicht:</span> {felder(g.antworten, "kann_nicht")}</p>{/if}
             {#if g.zaehlung.vielleicht}<p class="tage"><span class="w-vielleicht">vielleicht:</span> {felder(g.antworten, "vielleicht")}</p>{/if}
@@ -297,7 +376,7 @@
                 <button class="knopf-2" onclick={() => oeffnen("entfernen", a)} disabled={verbunden && !a.gemeldet}>Entfernen …</button>
               </div>
             </div>
-            {#if anf.uebersicht(daten, a, heute).geantwortet.length}{@render antworten(a, true)}{/if}
+            {#if anf.uebersicht(daten, a, heute).geantwortet.length || anf.ohneAntworten(daten, a).length}{@render antworten(a, true)}{/if}
           </li>
         {/each}
       </ul>
@@ -377,10 +456,17 @@
         Dispo die Antworten noch einmal ab – sie bleiben hier sichtbar. Was du schon in den Plan übernommen hast, bleibt.
       </p>
     {:else}
+      {@const offenZahl = anf.nochZuUebernehmen(daten, fenster.a).length}
       <p class="text">
         Die beendete Anfrage für {anf.zeitraumText(fenster.a)} wird aus dieser Liste genommen{#if anf.uebersicht(daten, fenster.a, heute).geantwortet.length}
-          {" – samt den Antworten, die hier noch stehen"}{/if}.
+          {" – samt den Antworten, die hier noch stehen"}{/if}. Schon übernommene Sperrtermine bleiben bei den Personen.
       </p>
+      {#if offenZahl}
+        <p class="hinweis">
+          <b>Achtung:</b> Von {offenZahl === 1 ? "einer Person sind die Antworten" : `${offenZahl} Personen sind die Antworten`} noch nicht übernommen.
+          Nach dem Entfernen geht das nicht mehr.
+        </p>
+      {/if}
     {/if}
   </Dialog>
 {/if}
@@ -415,5 +501,12 @@
   .marke{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:var(--fs-sm);background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border:1px solid var(--sig-warnung-rand)}
   .tage{margin:2px 0 0;font-size:var(--fs-sm);color:var(--n-text-2)}
   .w-nicht{font-weight:600;color:var(--sig-gefahr-text)}
+  .antworten:focus{outline:none}
+  .antworten:focus-visible{outline:3px solid var(--marke-beere-dunkel);outline-offset:2px}
+  .ohne-antworten{margin:6px 0 0}
+  .knopfliste{list-style:none;margin:4px 0 0;padding:0}
+  .knopfliste li{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:2px 0}
+  .uebernahme{display:inline-block;margin-left:6px;font-size:var(--fs-sm);color:var(--n-text-2)}
+  .uebernahme.offen{color:var(--sig-warnung-text);font-weight:600}
   .w-vielleicht{font-weight:600;color:var(--sig-warnung-text)}
 </style>

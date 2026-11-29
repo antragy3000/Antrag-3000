@@ -132,10 +132,17 @@ export function zeitraumPruefen(f) {
 // Der Grund ist ein Abwesenheitsgrund: nur für Planende. Laut Konzept
 // Datenstufe 2 – später höchstens verschlüsselt im Team, nie lesbar auf
 // einem Server; Mitwirkende sehen nur „nicht verfügbar“.
+// Aus einer Verfügbarkeits-Anfrage übernommene Sperren (W4b-2) tragen
+// zusätzlich quelle = "anfrage:<Kennung>" und weich (true = „vielleicht“:
+// nur eine weiche Warnung). WARUM hier mitnehmen: Diese Prüfung baut jede
+// Sperre neu – ohne die beiden Felder würde beim nächsten Speichern der
+// Person aus „vielleicht“ still ein hartes „kann nicht“.
 const zeitOk = (s) => typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+export const QUELLE_ANFRAGE = "anfrage:";
 function sperrenPruefen(liste, fehler) {
   return (Array.isArray(liste) ? liste : []).map((s, i) => {
     const ganztags = s?.ganztags !== false;
+    const quelle = typeof s?.quelle === "string" && s.quelle.startsWith(QUELLE_ANFRAGE) ? s.quelle.slice(0, 80) : "";
     const w = {
       id: s?.id || neueId(),
       von_datum: s?.von_datum ?? "",
@@ -144,6 +151,8 @@ function sperrenPruefen(liste, fehler) {
       von: ganztags ? "" : (s?.von ?? ""),
       bis: ganztags ? "" : (s?.bis ?? ""),
       grund: text(s?.grund, 120),
+      // Nur bei übernommenen Sperren – eigene Sperren bleiben wie bisher.
+      ...(quelle ? { quelle, weich: s.weich === true } : {}),
     };
     const nr = `Sperrtermin ${i + 1}`;
     if (!datumGueltig(w.von_datum)) fehler[`sperre-${i}`] = `${nr}: Bitte den ersten Tag wählen.`;

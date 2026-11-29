@@ -23,8 +23,8 @@
 // Anfrage, die schon auf dem Server und am Handy steht, darf nicht still aus
 // Dispo verschwinden – sonst bliebe sie dort stehen, ohne dass man sie hier
 // noch beenden könnte.
-import { datumGueltig, datumDeutsch, neueId } from "./bestand.js";
-import { tagNummer, tagText } from "./termine.js";
+import { datumGueltig, datumDeutsch, neueId, QUELLE_ANFRAGE } from "./bestand.js";
+import { tagNummer, tagPlus, tagText } from "./termine.js";
 import { linkVon, status as linkStatus } from "./weblinks.js";
 
 /** Längster Zeitraum (wie der Server: etwa ein Quartal). */
@@ -297,15 +297,145 @@ export function uebersicht(daten, a, heute) {
   for (const p of [...mitLink, ...ohneLink]) {
     const antworten = antwortenVon(a, p.id);
     if (antworten.length) {
-      geantwortet.push({ person: p, antworten, geaendert_am: a.meldungen[p.id].geaendert_am, klaeren: klaeren.has(p.id), zaehlung: zaehlung(a, antworten) });
+      geantwortet.push({ person: p, antworten, geaendert_am: a.meldungen[p.id].geaendert_am, klaeren: klaeren.has(p.id), zaehlung: zaehlung(a, antworten), uebernahme: uebernahmeStand(daten, a, p.id) });
     } else (mitLink.includes(p) ? fehlt : keinLink).push(p);
   }
   const nachName = (x, y) => (x.person ?? x).rufname.localeCompare((y.person ?? y).rufname, "de");
-  return { geantwortet: geantwortet.sort(nachName), fehlt: fehlt.sort(nachName), keinLink: keinLink.sort(nachName) };
+  return { geantwortet: geantwortet.sort(nachName), fehlt: fehlt.sort(nachName), keinLink: keinLink.sort(nachName), ohneAntworten: ohneAntworten(daten, a).sort(nachName) };
 }
 
 /** "Mo 05.01.2027" bzw. mit Halbtag "Mo 05.01.2027 vormittags" */
 export function feldText(x) {
   const t = { "": "", v: " vormittags", a: " ab 14 Uhr" }[x.teil] ?? "";
   return `${tagText(x.tag)}${t}`;
+}
+
+// ---- Übernehmen (W4b-2) -------------------------------------------------------
+//
+// „Übernehmen“ macht aus den Antworten einer Person Sperrtermine:
+//   kann nicht  -> Sperre (harte Warnung „Nicht verfügbar“)
+//   vielleicht  -> Sperre mit weich: true (weiche Warnung „Vielleicht“)
+//   kann        -> nichts
+// Jede so entstandene Sperre trägt quelle = "anfrage:<Kennung>". Beim
+// nächsten Übernehmen ersetzt Dispo NUR diese Sperren – selbst eingetragene
+// Sperren (Urlaub …) bleiben immer unberührt. Ein Grund wird nie gesetzt.
+//
+// WARUM feste Kennungen (aus Anfrage, Person, erstem Tag, Halbtag) statt
+// zufälliger: (1) Eine bestätigte Warnung („bewusst so“) hängt an der
+// Kennung der Sperre – sie bleibt so beim erneuten Übernehmen bestehen.
+// (2) „Schon übernommen?“ ist dann ein einfacher Vergleich „soll“ gegen
+// „ist“, ohne gespeicherten Merker. Das bleibt auch nach Strg+Z richtig
+// (Personen gehen mit zurück, Anfragen nicht).
+//
+// Halbtage: vormittags = 00:00–14:00, ab 14 Uhr = 14:00–23:59 (ein Tag
+// endet in Dispo um 23:59). Sind beide Hälften gleich, wird es ein ganzer Tag.
+// Aufeinanderfolgende ganze Tage mit gleicher Antwort werden zu einer Sperre.
+
+export const quelleVon = (a) => QUELLE_ANFRAGE + a.id;
+const HALB = { v: { von: "00:00", bis: HALBTAG_GRENZE }, a: { von: HALBTAG_GRENZE, bis: "23:59" } };
+
+/** Die Sperren, die aus den Antworten einer Person folgen. */
+export function sollSperren(a, personId) {
+  const quelle = quelleVon(a);
+  const kennung = (tag, teil) => `${a.id}-${personId}-${tag}${teil ? `-${teil}` : ""}`;
+  const jeTag = new Map();
+  for (const x of antwortenVon(a, personId)) jeTag.set(x.tag, { ...(jeTag.get(x.tag) ?? {}), [x.teil || "ganz"]: x.wert });
+  const ganz = [];
+  const halb = [];
+  for (const [tag, w] of [...jeTag].sort(([x], [y]) => x.localeCompare(y))) {
+    if (!a.halbtage) {
+      if (w.ganz !== "kann") ganz.push({ tag, wert: w.ganz });
+    } else if (w.v && w.v === w.a) {
+      if (w.v !== "kann") ganz.push({ tag, wert: w.v });
+    } else {
+      for (const teil of ["v", "a"]) if (w[teil] && w[teil] !== "kann") halb.push({ tag, teil, wert: w[teil] });
+    }
+  }
+  // Ganze Tage am Stück mit gleicher Antwort zusammenfassen.
+  const strecken = [];
+  for (const g of ganz) {
+    const letzte = strecken.at(-1);
+    if (letzte && letzte.wert === g.wert && tagPlus(letzte.bis, 1) === g.tag) letzte.bis = g.tag;
+    else strecken.push({ von: g.tag, bis: g.tag, wert: g.wert });
+  }
+  const sperren = [
+    ...strecken.map((s) => ({ id: kennung(s.von, ""), von_datum: s.von, bis_datum: s.bis, ganztags: true, von: "", bis: "", grund: "", quelle, weich: s.wert === "vielleicht" })),
+    ...halb.map((h) => ({ id: kennung(h.tag, h.teil), von_datum: h.tag, bis_datum: h.tag, ganztags: false, von: HALB[h.teil].von, bis: HALB[h.teil].bis, grund: "", quelle, weich: h.wert === "vielleicht" })),
+  ];
+  return sperren.sort((x, y) => x.von_datum.localeCompare(y.von_datum) || x.von.localeCompare(y.von));
+}
+
+/** Die schon übernommenen Sperren dieser Anfrage bei einer Person. */
+export const istSperren = (person, a) => (person?.sperrtermine ?? []).filter((s) => s.quelle === quelleVon(a));
+
+const sperrSchluessel = (s) => [s.id, s.von_datum, s.bis_datum, s.ganztags !== false ? 1 : 0, s.von, s.bis, s.weich ? 1 : 0].join("|");
+const gleicheSperren = (x, y) => x.map(sperrSchluessel).sort().join("\n") === y.map(sperrSchluessel).sort().join("\n");
+
+/**
+ * Stand des Übernehmens für eine Person:
+ * "nichts" (nichts zu übernehmen, z. B. überall „kann“), "uebernommen",
+ * "neu" (noch nie übernommen), "geaendert" (Antworten haben sich geändert),
+ * "ohne_antworten" (übernommene Sperren da, aber gerade keine Antworten).
+ *
+ * WARUM „ohne_antworten“ eigens: Antworten können hier verschwinden, ohne
+ * dass die Person es sich anders überlegt hat (Plan zurückgezogen und neu
+ * geteilt, Aufräumen auf dem Server, Person aus der Anfrage genommen). Dann
+ * darf „Übernehmen“ ihre Sperren NICHT still löschen – das geht nur mit dem
+ * eigenen, ausdrücklichen Knopf „Übernommene Sperren entfernen“.
+ */
+export function uebernahmeStand(daten, a, personId) {
+  const soll = sollSperren(a, personId);
+  const ist = istSperren(person(daten, personId), a);
+  if (!antwortenVon(a, personId).length && ist.length) return "ohne_antworten";
+  if (gleicheSperren(soll, ist)) return soll.length ? "uebernommen" : "nichts";
+  return ist.length ? "geaendert" : "neu";
+}
+
+export const UEBERNAHME_TEXT = {
+  nichts: "nichts zu übernehmen",
+  uebernommen: "übernommen",
+  neu: "noch nicht übernommen",
+  geaendert: "geändert – neu übernehmen",
+  ohne_antworten: "Sperren übernommen, aber keine Antworten mehr da",
+};
+
+/** Personen mit übernommenen Sperren dieser Anfrage, aber ohne passende Antworten (auch nicht mehr Gefragte). */
+export function ohneAntworten(daten, a) {
+  return personen(daten).filter((p) => istSperren(p, a).length && !antwortenVon(a, p.id).length);
+}
+
+/** Die aus dieser Anfrage übernommenen Sperren einer Person entfernen (eigene Sperren bleiben). */
+export function uebernommeneEntfernen(daten, anfrageId, personId) {
+  const a = liste(daten).find((x) => x.id === anfrageId);
+  if (!a) throw new Error("Diese Anfrage gibt es nicht mehr.");
+  const quelle = quelleVon(a);
+  return {
+    ...daten,
+    personen: personen(daten).map((p) => (p.id === personId ? { ...p, sperrtermine: (p.sperrtermine ?? []).filter((s) => s.quelle !== quelle) } : p)),
+  };
+}
+
+/** Antworten einer Person als Sperrtermine übernehmen. -> neue daten */
+export function uebernehmen(daten, anfrageId, personId) {
+  const a = liste(daten).find((x) => x.id === anfrageId);
+  if (!a) throw new Error("Diese Anfrage gibt es nicht mehr.");
+  if (!person(daten, personId)) throw new Error("Diese Person gibt es nicht mehr.");
+  const quelle = quelleVon(a);
+  const neu = sollSperren(a, personId);
+  return {
+    ...daten,
+    personen: personen(daten).map((p) => (p.id === personId ? { ...p, sperrtermine: [...(p.sperrtermine ?? []).filter((s) => s.quelle !== quelle), ...neu] } : p)),
+  };
+}
+
+/** Wer bei dieser Anfrage noch (neu) zu übernehmen ist. -> [person_id] */
+export function nochZuUebernehmen(daten, a) {
+  return (a.person_ids ?? []).filter((pid) => person(daten, pid) && ["neu", "geaendert"].includes(uebernahmeStand(daten, a, pid)));
+}
+
+/** Alle offenen Antworten einer Anfrage übernehmen. -> neue daten */
+export function alleUebernehmen(daten, anfrageId) {
+  const a = liste(daten).find((x) => x.id === anfrageId);
+  if (!a) throw new Error("Diese Anfrage gibt es nicht mehr.");
+  return nochZuUebernehmen(daten, a).reduce((d, pid) => uebernehmen(d, anfrageId, pid), daten);
 }

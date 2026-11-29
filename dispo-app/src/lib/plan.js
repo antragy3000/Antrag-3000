@@ -93,8 +93,10 @@ export function raster(daten, start, modus, { entwuerfe = true, abgesagte = fals
         titel: p.rufname,
         untertitel: (p.abteilungen ?? []).join(", "),
         passt: (t) => dabei.get(t.id).has(p.id),
-        // Sperrtermine je Tag: ["ganztägig", "ab 14:00", …]
-        sperren: tage.map((d) => sperrenAm(p, d).map((x) => x.text)),
+        // Sperrtermine je Tag: ["ganztägig", "ab 14:00", …] – vielleicht = übernommenes
+        // „vielleicht“ aus einer Anfrage (W4b-2), getrennt, weil es nur weich ist.
+        sperren: tage.map((d) => sperrenAm(p, d).filter((x) => !x.weich).map((x) => x.text)),
+        vielleicht: tage.map((d) => sperrenAm(p, d).filter((x) => x.weich).map((x) => x.text)),
       });
     }
   } else if (modus === "produktionen") {

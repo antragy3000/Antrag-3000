@@ -95,6 +95,11 @@ test("Personenplan zeigt Sperrtermine je Tag", () => {
   const lea = p.raster(d, "2027-01-11", "personen").zeilen.find((z) => z.titel === "Lea");
   assert.deepEqual(lea.sperren, [[], ["ganztägig"], ["ganztägig"], [], ["14:00–18:00"], ["ab 20:00"], ["bis 09:00"]]);
   assert.equal(p.raster(d, "2027-01-11", "raeume").zeilen[0].sperren, undefined);
+  // Übernommenes „vielleicht“ (W4b-2) steht getrennt – es ist nur weich.
+  d.personen[0].sperrtermine.push({ id: "s4", von_datum: "2027-01-11", bis_datum: "2027-01-11", ganztags: false, von: "14:00", bis: "23:59", grund: "", quelle: "anfrage:an-1", weich: true });
+  const lea2 = p.raster(d, "2027-01-11", "personen").zeilen.find((z) => z.titel === "Lea");
+  assert.deepEqual(lea2.sperren[0], []);
+  assert.deepEqual(lea2.vielleicht, [["ab 14:00"], [], [], [], [], [], []]);
 });
 
 test("Über Nacht: Fortsetzung am Folgetag, auch von Sonntag in den Montag", () => {

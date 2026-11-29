@@ -335,9 +335,11 @@
             <th scope="row" class="zeilenkopf">{zeile.titel}{#if zeile.untertitel}<span class="leise">{zeile.untertitel}</span>{/if}</th>
             {#each zeile.zellen as zelle, s (r.tage[s])}
               {@const gesperrt = zeile.sperren?.[s] ?? []}
+              {@const vielleicht = zeile.vielleicht?.[s] ?? []}
               {@const fort = zeile.fortsetzungen?.[s] ?? []}
-              <td class:heute={r.tage[s] === heute} class:gesperrt={gesperrt.length} class:ziel={ziehen && darfAblegen(z)} ondragover={(e) => darfAblegen(z) && e.preventDefault()} ondrop={(e) => ablegen(e, z, s)}>
+              <td class:heute={r.tage[s] === heute} class:gesperrt={gesperrt.length} class:vielleicht={!gesperrt.length && vielleicht.length} class:ziel={ziehen && darfAblegen(z)} ondragover={(e) => darfAblegen(z) && e.preventDefault()} ondrop={(e) => ablegen(e, z, s)}>
                 {#if gesperrt.length}<span class="sperr">nicht verfügbar{gesperrt[0] === "ganztägig" ? "" : `, ${gesperrt.join(", ")}`}</span>{/if}
+                {#if vielleicht.length}<span class="sperr">vielleicht verfügbar{vielleicht[0] === "ganztägig" ? "" : `, ${vielleicht.join(", ")}`}</span>{/if}
                 {#each fort as termin (termin.id)}
                   {@const ks = p.zielSchluessel(termin, z, s, true)}
                   <button
@@ -390,7 +392,7 @@
                     class:sichtbar={personenplan && !gesperrt.length}
                     data-k={ks}
                     tabindex={aktivGueltig === ks ? 0 : -1}
-                    aria-label={`${zeile.titel}, ${p.tagLang(r.tage[s])}: ${gesperrt.length ? `nicht verfügbar (${gesperrt.join(", ")})` : personenplan ? "frei" : "nichts geplant"} – Enter legt einen Termin an`}
+                    aria-label={`${zeile.titel}, ${p.tagLang(r.tage[s])}: ${[gesperrt.length ? `nicht verfügbar (${gesperrt.join(", ")})` : "", vielleicht.length ? `vielleicht verfügbar (${vielleicht.join(", ")})` : ""].filter(Boolean).join(", ") || (personenplan ? "frei" : "nichts geplant")} – Enter legt einen Termin an`}
                     onfocus={() => (aktiv = ks)}
                     onclick={() => neuIn(z, s)}
                     onkeydown={(e) => taste(e, { schluessel: ks, z, s, id: null })}
@@ -462,6 +464,7 @@
   .raster td{vertical-align:top;padding:5px;border-top:1px solid var(--n-flaeche-3);border-left:1px solid var(--n-flaeche-3)}
   .raster td.heute{background:color-mix(in srgb, var(--marke-beere-tint) 45%, transparent)}
   .raster td.gesperrt{background:repeating-linear-gradient(135deg,var(--n-flaeche-2) 0 6px,var(--n-flaeche-3) 6px 12px)}
+  .raster td.vielleicht{background:var(--n-flaeche-2)}
   .sperr{display:block;margin-bottom:5px;font-size:var(--fs-xs);font-weight:600;color:var(--n-text-2)}
   .raster td.ziel{outline:2px dashed var(--n-muted);outline-offset:-3px}
   .t{display:flex;flex-direction:column;gap:1px;width:100%;margin-bottom:5px;padding:5px 7px;border-radius:6px;border:1px solid var(--n-muted);background:#fff;font:inherit;font-size:var(--fs-xs);line-height:1.3;color:var(--n-text);text-align:left;cursor:pointer}

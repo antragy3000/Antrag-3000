@@ -55,7 +55,7 @@ function beispiel() {
       name: "Lea Muster",
       abteilungen: ["Ensemble"],
       kontakt: { email: "lea@example.org", telefon: "0170" },
-      sperrtermine: [{ id: "s", von_datum: "2027-01-12", bis_datum: "2027-01-12", ganztags: false, von: "09:00", bis: "12:00", grund: "Arzt" }],
+      sperrtermine: [{ id: "s", von_datum: "2027-01-12", bis_datum: "2027-01-12", ganztags: false, von: "09:00", bis: "12:00", grund: "Arzt" }, { id: "s2", von_datum: "2027-01-13", bis_datum: "2027-01-13", ganztags: true, von: "", bis: "", grund: "", quelle: "anfrage:an-1", weich: true }],
       archiviert: false,
     },
   ];
@@ -223,6 +223,7 @@ const ERWARTET_2 = [
   "personen[].sperrtermine[].bis",
   "personen[].sperrtermine[].bis_datum",
   "personen[].sperrtermine[].grund",
+  "personen[].sperrtermine[].quelle",
   "personen[].sperrtermine[].von",
   "personen[].sperrtermine[].von_datum",
   "spielstaetten[].vor_ort.email",
@@ -423,6 +424,16 @@ test("Link-Meldung: nur stufen.js baut sie (team.js nutzt linkMeldung)", () => {
   const quelle = readFileSync(new URL("../src/lib/team.js", import.meta.url), "utf8");
   assert.ok(quelle.includes("linkMeldung(offen, sha256Hex)"));
   assert.ok(!/seite_hash\s*:/.test(quelle), "team.js baut die Meldung selbst");
+});
+
+test("Übernommenes „vielleicht“ bleibt in Stufe 2 weich – und steht nie in Stufe 3", () => {
+  const b = beispiel();
+  const p2 = st.stufe2Paket(b).personen.find((p) => p.id === "lea");
+  const s2 = p2.sperrtermine.find((s) => s.id === "s2");
+  assert.equal(s2.weich, true, "sonst wäre es auf einem anderen Gerät ein hartes „kann nicht“");
+  assert.equal(s2.quelle, "anfrage:an-1");
+  assert.ok(!("quelle" in p2.sperrtermine.find((s) => s.id === "s")), "eigene Sperren bekommen keine Zusatzfelder");
+  assert.ok(!JSON.stringify(st.stufe3Paket(b)).includes("anfrage:an-1"));
 });
 
 console.log(`  ${n} Tests bestanden.`);

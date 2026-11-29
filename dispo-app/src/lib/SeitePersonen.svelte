@@ -136,6 +136,17 @@
       {/if}
       {#each entwurf.sperrtermine as s, i (s.id)}
         {@const fid = `pe-sp-f-${i}`}
+        {#if s.quelle}
+          <!-- Aus einer Verfügbarkeits-Anfrage übernommen (W4b-2): nicht bearbeitbar,
+               sonst überschriebe das nächste „Übernehmen“ die Änderung still. -->
+          <div class="sperre uebernommen" role="group" aria-label={`Sperrtermin ${i + 1}, aus einer Anfrage`}>
+            <p class="aus-anfrage">
+              <b>{s.weich ? "vielleicht" : "kann nicht"}</b>
+              {` ${t.sperrText(s)}`}<span class="leise-text">{" – selbst gemeldet (Verfügbarkeits-Anfrage, Seite Eingang)"}</span>
+            </p>
+            <button type="button" class="symbolknopf weg" aria-label={`Sperrtermin ${i + 1} entfernen`} onclick={() => sperreWeg(i)}>✕</button>
+          </div>
+        {:else}
         <div class="sperre" role="group" aria-label={`Sperrtermin ${i + 1}`}>
           <div class="feld">
             <label for="pe-sp-von-{i}">Erster Tag</label>
@@ -163,6 +174,7 @@
           <button type="button" class="symbolknopf weg" aria-label={`Sperrtermin ${i + 1} entfernen`} onclick={() => sperreWeg(i)}>✕</button>
           {#if ff[`sperre-${i}`]}<p class="fehlertext ganz" id={fid}>{ff[`sperre-${i}`]}</p>{/if}
         </div>
+        {/if}
       {/each}
       <button type="button" class="knopf-2" id="pe-sp-dazu" onclick={sperreDazu}>+ Sperrtermin</button>
       <p class="leise-text klein">Mitwirkende sehen später (Web-Link) nur „nicht verfügbar“, nie den Grund.</p>
@@ -172,6 +184,8 @@
 
 <style>
   .sperren{margin-top:8px}
+  .sperre.uebernommen{align-items:center;padding:8px 12px;background:var(--n-flaeche-2)}
+  .aus-anfrage{margin:0;flex:1 1 300px}
   .sperre{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 12px;border:1px solid var(--n-rand);border-radius:var(--radius);padding:10px 12px 0;margin-bottom:10px}
   .sperre .feld{flex:0 1 150px}
   .sperre .grund{flex:1 1 200px}

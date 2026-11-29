@@ -23,8 +23,10 @@
 // - Langer Tag: mehr als 10 Std. Termine an einem Tag (Überschneidungen
 //   werden nur einmal gezählt; Pausen zählen nicht mit).
 // - Kein freier Tag: mehr als 6 Tage am Stück Termine.
-// - Nicht verfügbar: Termin fällt in einen Sperrtermin der Person (D1e-2).
-//   Später (Web-Link, D3) kommt „kann nicht“ als Meldung dazu.
+// - Nicht verfügbar: Termin fällt in einen Sperrtermin der Person (D1e-2),
+//   auch einen aus einer Verfügbarkeits-Anfrage übernommenen („kann nicht“).
+// - Vielleicht verfügbar (W4b-2): Termin fällt in ein übernommenes
+//   „vielleicht“ (Sperre mit weich: true) – eine weiche Warnung.
 // - Reise knapp (D2d-2): Bei einem Gastspiel endet eine Anreise erst, wenn
 //   der Aufbau am Gastspielort schon begonnen hat.
 // Die Grenzwerte sind je Organisation einstellbar (daten.regeln) und gelten
@@ -38,6 +40,7 @@ export const REGELN_STANDARD = { ruhezeit_h: 11, langer_tag_h: 10, tage_am_stuec
 
 export const ARTEN = {
   sperre: "Nicht verfügbar",
+  vielleicht: "Vielleicht verfügbar",
   person: "Doppelbelegung",
   raum: "Raum doppelt belegt",
   ruhe: "Ruhezeit zu kurz",
@@ -203,10 +206,15 @@ export function konflikte(daten) {
       for (const e of l) {
         const min = Math.min(e.ende, sp.ende) - Math.max(e.beginn, sp.beginn);
         if (min <= 0) continue;
+        // „vielleicht“ aus einer Anfrage: eigene, weichere Warnung (W4b-2).
+        const weich = s.weich === true;
+        const wo = `„${titel(e.t)}“ am ${t.tagText(e.t.datum)} (${t.zeitText(e.t)})`;
         liste.push({
-          schluessel: `sperre|${pid}|${s.id}|${e.t.id}`,
-          art: "sperre",
-          text: `${name(pid)} kann ${t.sperrText(s)} nicht${s.grund ? ` (${s.grund})` : ""}, ist aber bei „${titel(e.t)}“ am ${t.tagText(e.t.datum)} (${t.zeitText(e.t)}) eingeplant.`,
+          schluessel: `${weich ? "vielleicht" : "sperre"}|${pid}|${s.id}|${e.t.id}`,
+          art: weich ? "vielleicht" : "sperre",
+          text: weich
+            ? `${name(pid)} hat ${t.sperrText(s)} „vielleicht“ gemeldet und ist bei ${wo} eingeplant – bitte kurz nachfragen.`
+            : `${name(pid)} kann ${t.sperrText(s)} nicht${s.grund ? ` (${s.grund})` : s.quelle ? " (selbst gemeldet)" : ""}, ist aber bei ${wo} eingeplant.`,
           datum: e.t.datum,
           termine: [e.t.id],
           personen: [pid],

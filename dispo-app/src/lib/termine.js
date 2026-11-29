@@ -110,8 +110,11 @@ export function sperrenAm(person, datum) {
     if (ende <= tag || beginn >= tag + 1440) continue;
     const a = Math.max(beginn, tag) - tag;
     const e = Math.min(ende, tag + 1440) - tag;
-    const text = a === 0 && e === 1440 ? "ganztägig" : a === 0 ? `bis ${hhmm(e)}` : e === 1440 ? `ab ${hhmm(a)}` : `${hhmm(a)}–${hhmm(e)}`;
-    liste.push({ sperre: s, text });
+    // 23:59 gilt als Tagesende (so endet „ab 14 Uhr“ aus einer Anfrage).
+    const ganzAus = e >= 1439;
+    const text = a === 0 && ganzAus ? "ganztägig" : a === 0 ? `bis ${hhmm(e)}` : ganzAus ? `ab ${hhmm(a)}` : `${hhmm(a)}–${hhmm(e)}`;
+    // weich = übernommenes „vielleicht“ (W4b-2): wird eigens gezeigt.
+    liste.push({ sperre: s, text, weich: s.weich === true });
   }
   return liste;
 }
