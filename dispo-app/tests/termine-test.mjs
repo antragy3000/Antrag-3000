@@ -348,6 +348,12 @@ test("Abendspielleitung-Auswahl: Regie, Dramaturgie, Produktion & Leitung oben, 
   // Niemand aus diesen Abteilungen: eine einzige Gruppe „Personen“.
   assert.deepEqual(t.abendspielleitungAuswahl(beispiel()).map((g) => g.gruppe), ["Personen"]);
   assert.deepEqual(t.abendspielleitungAuswahl({ personen: [] }), []);
+  // Name für die Anzeige: nur bei Vorstellungen und vorhandener Person.
+  const v = { art: "vorstellung", abendspielleitung_id: "tom" };
+  assert.equal(t.abendspielleitungName(d, v), "Tom");
+  assert.equal(t.abendspielleitungName(d, { ...v, art: "probe" }), "");
+  assert.equal(t.abendspielleitungName(d, { ...v, abendspielleitung_id: "weg" }), "");
+  assert.equal(t.abendspielleitungName(d, { art: "vorstellung" }), "");
 });
 
 test("Abendspielleitung: im Paket nur bei festen Terminen (Stufe 3, Nutzer 30.11.), schützt die Person vor dem Löschen", () => {

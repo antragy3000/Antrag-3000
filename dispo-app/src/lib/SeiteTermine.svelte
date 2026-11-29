@@ -75,6 +75,7 @@
               <td class="zeit">{t.zeitText(termin)}</td>
               <td>
                 <button class="textknopf" onclick={() => (offen = { termin, neu: false })}>{t.terminTitel(daten, termin)}</button>
+                {#if t.abendspielleitungName(daten, termin)}<span class="leitung">Abendspielleitung: {t.abendspielleitungName(daten, termin)}</span>{/if}
                 {#if termin.serie}<span class="chip serie">Serie{t.abweichungen(daten, termin).length ? " · eigens geändert" : ""}</span>{/if}
                 {#if marken.get(termin.id)}<span class="chip warn">⚠ {k.kurzText(marken.get(termin.id))}</span>{/if}
               </td>
@@ -104,6 +105,7 @@
   .zeit{white-space:nowrap;font-variant-numeric:tabular-nums}
   .abgesagt td:not(:last-child){text-decoration:line-through;color:var(--n-text-2)}
   .serie{margin:0 0 0 6px}
+  .leitung{display:block;font-size:var(--fs-sm);color:var(--n-text-2)}
   .warn{background:var(--sig-warnung-bg);color:var(--sig-warnung-text)}
   .st-fest{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text)}
   .st-entwurf{background:var(--marke-beere-tint);color:var(--marke-beere-dunkel)}

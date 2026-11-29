@@ -43,7 +43,8 @@ export function termineFuer(daten, von, bis, { entwuerfe, abgesagte } = OPTIONEN
 export function terminZeile(daten, x, mitTag = false) {
   const prod = daten.produktionen.find((p) => p.id === x.produktion_id);
   const marke = x.status === "abgesagt" ? "ABGESAGT – " : x.status === "entwurf" ? "(Entwurf) " : "";
-  const was = [`${marke}${t.artText(x.art)}${prod ? ` · ${prod.titel}` : ""}`, x.titel].filter(Boolean).join("\n");
+  const leitung = t.abendspielleitungName(daten, x);
+  const was = [`${marke}${t.artText(x.art)}${prod ? ` · ${prod.titel}` : ""}`, x.titel, leitung ? `Abendspielleitung: ${leitung}` : ""].filter(Boolean).join("\n");
   const wer = t.beteiligteAufloesen(daten, x.beteiligte);
   // Offene Rollen der eigenen Produktion ohne den (schon genannten) Titel.
   const offen = wer.offen.map((o) => (prod ? o.replace(` („${prod.titel}“)`, "") : o));

@@ -209,7 +209,7 @@
     return t.raumFinden(daten, termin.raum_id)?.raum.name ?? "";
   };
   const beschreibung = (termin, w) =>
-    [ausPlan(termin) ? "Gültiger Plan, nur zum Ansehen" : "", t.terminTitel(daten, termin), t.zeitText(termin), t.raumText(daten, termin.raum_id), t.statusText(termin.status), nichtOeffentlich(termin) ? "nicht öffentlich" : "", termin.serie ? "Serie" : "", w ? `Warnung: ${k.kurzText(w)}` : ""].filter(Boolean).join(", ");
+    [ausPlan(termin) ? "Gültiger Plan, nur zum Ansehen" : "", t.terminTitel(daten, termin), t.zeitText(termin), t.raumText(daten, termin.raum_id), t.abendspielleitungName(daten, termin) ? `Abendspielleitung ${t.abendspielleitungName(daten, termin)}` : "", t.statusText(termin.status), nichtOeffentlich(termin) ? "nicht öffentlich" : "", termin.serie ? "Serie" : "", w ? `Warnung: ${k.kurzText(w)}` : ""].filter(Boolean).join(", ");
   // Termin über Nacht: am Folgetag als „Fortsetzung“ (Praxistest-Wunsch).
   const fortBeschreibung = (termin, tag) => `Fortsetzung vom ${p.tagLang(t.tagPlus(tag, -1))}: ${beschreibung(termin, null)}`;
   // Vorstellung ohne Spielplan-Eintrag (z. B. geschlossene Schulvorstellung) – Praxistest I1.
@@ -381,6 +381,7 @@
                     <span class="z">{t.zeitText(termin)}</span>
                     <span class="n1">{termin.titel || t.artText(termin.art)}</span>
                     {#if zeile2(termin)}<span class="n2">{zeile2(termin)}</span>{/if}
+                    {#if t.abendspielleitungName(daten, termin)}<span class="n2" aria-hidden="true">Leitung: {t.abendspielleitungName(daten, termin)}</span>{/if}
                     {#if nichtOeffentlich(termin)}<span class="n2 nicht-oe" aria-hidden="true">nicht öffentlich</span>{/if}
                     {#if w}<span class="wz" aria-hidden="true" title={k.kurzText(w)}>⚠ {w.length === 1 ? "Warnung" : `${w.length} Warnungen`}</span>{/if}
                   </button>

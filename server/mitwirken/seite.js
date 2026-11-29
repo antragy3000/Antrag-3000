@@ -84,8 +84,8 @@ function tagListe(gruppen) {
       const li = el("li", "termin");
       li.append(el("p", "zeit", L.zeitText(t)));
       li.append(el("p", "was", L.titelText(t)));
-      const leitung = L.leitungText(t);
-      if (leitung) li.append(el("p", "leitung", leitung));
+      const leitung = L.leitung(t);
+      if (leitung) li.append(el("p", leitung.ich ? "leitung" : "leitung-andere", leitung.text));
       const ort = L.ortText(t.ort);
       if (ort) li.append(el("p", "ort", ort));
       if (String(t.hinweis ?? "").trim()) li.append(el("p", "hinweis", t.hinweis));

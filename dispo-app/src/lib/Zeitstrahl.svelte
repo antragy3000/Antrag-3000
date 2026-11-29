@@ -240,6 +240,7 @@
             <span class="z">{#if w && !b.fortsetzung}<span class="wz" aria-hidden="true" title={k.kurzText(w)}>⚠</span> {/if}{zeitZeile(b)}</span>
             <span class="n1">{b.termin.titel || t.artText(b.termin.art)}</span>
             {#if ortZeile(b.termin)}<span class="n2">{ortZeile(b.termin)}</span>{/if}
+            {#if !b.fortsetzung && t.abendspielleitungName(daten, b.termin)}<span class="n2" aria-hidden="true">Leitung: {t.abendspielleitungName(daten, b.termin)}</span>{/if}
             {#if !b.weiter && !blass(b.termin)}
               <!-- Griff zum Länge-Ändern; Tastatur: Umschalt+Alt+↑/↓ -->
               <span

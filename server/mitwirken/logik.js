@@ -82,8 +82,15 @@ export function titelText(t) {
   return prod && !grund.includes(prod) ? `${grund} – ${prod}` : grund;
 }
 
-/** Leitet die Person diesen Abend? (Server schickt nur ja/nein.) */
-export const leitungText = (t) => (t?.abendspielleitung === true ? "Du leitest diesen Abend (Abendspielleitung)." : "");
+/**
+ * Abendspielleitung: für die Person selbst „Du leitest …“, für die anderen
+ * Beteiligten der Rufname. -> { text, ich } oder null.
+ */
+export function leitung(t) {
+  if (t?.abendspielleitung === true) return { text: "Du leitest diesen Abend (Abendspielleitung).", ich: true };
+  const name = typeof t?.abendspielleitung_name === "string" ? t.abendspielleitung_name.trim() : "";
+  return name ? { text: `Abendspielleitung: ${name}`, ich: false } : null;
+}
 
 /** "Probebühne, Haupthaus" und die Adresse in einer Zeile. */
 export function ortText(o) {

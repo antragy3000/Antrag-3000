@@ -22,7 +22,8 @@ const DATEN = {
   termine: [
     { id: "f", art: "probe", titel: "Szene 2", datum: tag(-3), von: "10:00", bis: "13:00", hinweis: "", produktion: "Die Möwe", ort: null },
     { id: "h", art: "probe", titel: "Szene 4", datum: heute, von: "10:00", bis: "14:00", hinweis: "Bitte Textbuch mitbringen.", produktion: "Die Möwe", ort: { spielstaette: "Haupthaus", raum: "Probebühne", adresse: "Theaterplatz 1\n12345 Stadt" } },
-    { id: "v", art: "vorstellung", titel: "", datum: tag(5), von: "19:30", bis: "22:00", hinweis: "Maske 18:00 <b>nicht fett</b>", produktion: "Die Möwe", ort: { spielstaette: "Haupthaus", raum: "Großer Saal", adresse: "Theaterplatz 1" }, abendspielleitung: true },
+    { id: "v", art: "vorstellung", titel: "", datum: tag(5), von: "19:30", bis: "22:00", hinweis: "Maske 18:00 <b>nicht fett</b>", produktion: "Die Möwe", ort: { spielstaette: "Haupthaus", raum: "Großer Saal", adresse: "Theaterplatz 1" }, abendspielleitung: true, abendspielleitung_name: "Lea" },
+    { id: "v2", art: "vorstellung", titel: "", datum: tag(6), von: "19:30", bis: "22:00", hinweis: "", produktion: "Die Möwe", ort: null, abendspielleitung: false, abendspielleitung_name: "Pia" },
     { id: "r", art: "reise", titel: "", datum: tag(9), von: "", bis: "", hinweis: "", produktion: "", ort: null },
     { id: "n", art: "aufbau", titel: "Nachtaufbau", datum: tag(9), von: "22:00", bis: "02:00", hinweis: "", produktion: "", ort: null },
   ],

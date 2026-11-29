@@ -281,6 +281,12 @@ export const LEITUNG_ABTEILUNGEN = ["Regie", "Dramaturgie", "Produktion & Leitun
  * wenn sie schon gewählt sind.
  * -> [{ gruppe, personen: [Person, …] }] (leere Gruppen fehlen)
  */
+/** Rufname der Abendspielleitung (nur bei Vorstellungen), sonst "". */
+export function abendspielleitungName(daten, termin) {
+  if (termin?.art !== "vorstellung" || !termin.abendspielleitung_id) return "";
+  return person(daten, termin.abendspielleitung_id)?.rufname ?? "";
+}
+
 export function abendspielleitungAuswahl(daten, gewaehlt = null) {
   const leute = (daten.personen ?? [])
     .filter((x) => !x.archiviert || x.id === gewaehlt)

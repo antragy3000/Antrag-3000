@@ -105,4 +105,15 @@ test("Wochendispo: alle 7 Tage, leere Tage, Über-Nacht nur am Starttag, Dateina
   assert.equal(a.wochenDispo(beispiel(), "2026-12-28", a.OPTIONEN_STANDARD, stand).name, "Wochendispo 2026-KW53 Freie Bühne");
 });
 
+test("Abendspielleitung steht bei der Vorstellung (nur der Rufname)", () => {
+  const d = beispiel();
+  d.termine = d.termine.map((x) => (x.id === "e" ? { ...x, abendspielleitung_id: "lea" } : x));
+  const zeile = a.terminZeile(d, d.termine.find((x) => x.id === "e"));
+  assert.equal(zeile.zellen[1], "Vorstellung · Salz im Wind\nAbendspielleitung: Lea");
+  assert.ok(!JSON.stringify(zeile).includes("GEHEIM"));
+  // Bei einer Probe zählt das Feld nicht.
+  const probe = a.terminZeile(d, { ...d.termine[0], abendspielleitung_id: "lea" });
+  assert.ok(!probe.zellen[1].includes("Abendspielleitung"));
+});
+
 console.log(`\n${n} Tests bestanden.`);

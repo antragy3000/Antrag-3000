@@ -154,8 +154,11 @@ fn termin_zeilen(t: &TerminOeffentlich, plan_id: &str, dtstamp: &str, z: &mut Ve
     }
     // Beschreibung: zuerst, ob diese Person den Abend leitet, dann der Hinweis.
     let mut beschreibung: Vec<&str> = Vec::new();
+    let leitung = format!("Abendspielleitung: {}", t.abendspielleitung_name.trim());
     if t.abendspielleitung {
         beschreibung.push("Du leitest diesen Abend (Abendspielleitung).");
+    } else if !t.abendspielleitung_name.trim().is_empty() {
+        beschreibung.push(&leitung);
     }
     if !t.hinweis.trim().is_empty() {
         beschreibung.push(&t.hinweis);
@@ -216,6 +219,7 @@ mod tests {
             produktion: "Die Möwe".into(),
             ort: Some(Ort { spielstaette: "Haupthaus".into(), raum: "Probebühne".into(), adresse: "Theaterplatz 1\n12345 Stadt".into() }),
             abendspielleitung: false,
+            abendspielleitung_name: String::new(),
         }
     }
 
@@ -230,6 +234,10 @@ mod tests {
         let mit = ics(&[v]);
         assert!(entfaltet(&mit).contains(&"DESCRIPTION:Du leitest diesen Abend (Abendspielleitung).\\nMaske 18:00".to_string()));
         assert!(!ics(&[t("a", "2027-01-12", "10:00", "14:00")]).contains("DESCRIPTION"), "ohne Hinweis und ohne Leitung: keine Beschreibung");
+        // Andere Beteiligte: der Rufname.
+        let mut andere = t("v", "2027-01-20", "19:30", "22:00");
+        andere.abendspielleitung_name = "Pia".into();
+        assert!(entfaltet(&ics(&[andere])).contains(&"DESCRIPTION:Abendspielleitung: Pia".to_string()));
     }
 
     fn ics(termine: &[TerminOeffentlich]) -> String {

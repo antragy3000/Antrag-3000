@@ -216,8 +216,10 @@ pub struct TerminOeffentlich {
     pub produktion: String,
     pub ort: Option<Ort>,
     /// Leitet DIESE Person den Abend (Abendspielleitung, nur Vorstellungen)?
-    /// Nur ja/nein – wer sonst leitet, erfährt die Person nicht.
     pub abendspielleitung: bool,
+    /// Rufname der Abendspielleitung (für alle Beteiligten des Abends,
+    /// Nutzer 30.11.2026) – nur der Rufname, sonst "" .
+    pub abendspielleitung_name: String,
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
@@ -265,11 +267,21 @@ pub fn termine_von(paket: &Value, person_id: &str, heute: &str) -> Vec<TerminOef
                 produktion: produktion_titel(paket, t["produktion_id"].as_str()),
                 ort: ort_von(paket, t["raum_id"].as_str()),
                 abendspielleitung: t["art"].as_str() == Some("vorstellung") && t["abendspielleitung_id"].as_str() == Some(person_id),
+                abendspielleitung_name: if t["art"].as_str() == Some("vorstellung") { rufname(paket, t["abendspielleitung_id"].as_str()) } else { String::new() },
             })
         })
         .collect();
     raus.sort_by(|a, b| (&a.datum, &a.von, &a.id).cmp(&(&b.datum, &b.von, &b.id)));
     raus
+}
+
+fn rufname(paket: &Value, id: Option<&str>) -> String {
+    let Some(id) = id else { return String::new() };
+    liste(&paket["personen"])
+        .iter()
+        .find(|p| p["id"].as_str() == Some(id))
+        .map(|p| text(&p["rufname"]))
+        .unwrap_or_default()
 }
 
 fn produktion_titel(paket: &Value, id: Option<&str>) -> String {
@@ -550,17 +562,25 @@ mod tests {
         assert_eq!(ids, ["t1", "t2"], "sortiert, ohne alte, fremde und kaputte Termine");
         assert_eq!(v["termine"][1]["ort"], json!({"spielstaette": "Haupthaus", "raum": "Probebühne", "adresse": "Theaterplatz 1"}));
         assert_eq!(v["termine"][1]["produktion"], "Die Möwe");
-        // Abendspielleitung: nur ja/nein, nie die Kennung.
+        // Abendspielleitung: ja/nein und der Rufname, nie die Kennung.
         assert_eq!(v["termine"][1]["abendspielleitung"], true);
+        assert_eq!(v["termine"][1]["abendspielleitung_name"], "Lea");
+        assert_eq!(v["termine"][0]["abendspielleitung_name"], "", "Probe: keine Abendspielleitung");
         assert_eq!(v["termine"][0]["abendspielleitung"], false, "Probe: nie Abendspielleitung");
         assert!(!text.contains("abendspielleitung_id"));
     }
 
     #[test]
     fn abendspielleitung_nur_fuer_die_leitende_person() {
-        let von = |person: &str| -> Vec<(String, bool)> { termine_von(&paket(), person, HEUTE).into_iter().map(|t| (t.id, t.abendspielleitung)).collect() };
-        assert_eq!(von("lea"), [("t1".to_string(), false), ("t2".to_string(), true)]);
-        assert_eq!(von("max"), [("nur-max".to_string(), false), ("t2".to_string(), false)]);
+        let von = |person: &str| -> Vec<(String, bool, String)> { termine_von(&paket(), person, HEUTE).into_iter().map(|t| (t.id, t.abendspielleitung, t.abendspielleitung_name)).collect() };
+        let z = |id: &str, ich: bool, name: &str| (id.to_string(), ich, name.to_string());
+        assert_eq!(von("lea"), [z("t1", false, ""), z("t2", true, "Lea")]);
+        // Andere Beteiligte sehen den Rufnamen, leiten aber nicht.
+        assert_eq!(von("max"), [z("nur-max", false, ""), z("t2", false, "Lea")]);
+        // Kennung ohne Person (z. B. gelöscht): kein Name.
+        let mut p = paket();
+        p["termine"][0]["abendspielleitung_id"] = json!("weg");
+        assert_eq!(termine_von(&p, "max", HEUTE)[1].abendspielleitung_name, "");
     }
 
     #[tokio::test]
