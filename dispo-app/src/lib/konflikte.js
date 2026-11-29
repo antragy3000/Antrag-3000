@@ -79,6 +79,14 @@ export const regelnSetzen = (daten, wert) => ({ ...daten, regeln: { ...wert } })
 /** 10.5 -> "10,5" (für Anzeige und Formular) */
 export const zahlText = (n) => String(n).replace(".", ",");
 
+/** Grenzwerte -> Formularfelder (Text, Komma statt Punkt). */
+export const regelnFormular = (r) => ({
+  ruhezeit_h: zahlText(r.ruhezeit_h),
+  langer_tag_h: zahlText(r.langer_tag_h),
+  tage_am_stueck: String(r.tage_am_stueck),
+  reise_puffer_min: String(r.reise_puffer_min),
+});
+
 /** 570 -> "9 Std. 30 Min." */
 export function dauerText(min) {
   const h = Math.floor(min / 60);

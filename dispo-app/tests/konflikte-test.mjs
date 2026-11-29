@@ -241,6 +241,10 @@ test("Grenzwerte einstellen: prüfen, Komma erlaubt, ganze Tage", () => {
   assert.deepEqual(arten(d), ["lang"]);
   assert.match(k.konflikte(d)[0].text, /höchstens 9 Std\. 30 Min\./);
   assert.equal(k.zahlText(10.5), "10,5");
+  // Formular hin und zurück ergibt dieselben Werte
+  const form = k.regelnFormular({ ruhezeit_h: 11, langer_tag_h: 9.5, tage_am_stueck: 6, reise_puffer_min: 0 });
+  assert.deepEqual(form, { ruhezeit_h: "11", langer_tag_h: "9,5", tage_am_stueck: "6", reise_puffer_min: "0" });
+  assert.deepEqual(k.regelnPruefen(form).wert, { ruhezeit_h: 11, langer_tag_h: 9.5, tage_am_stueck: 6, reise_puffer_min: 0 });
 });
 
 console.log(`\n${n} Tests bestanden.`);

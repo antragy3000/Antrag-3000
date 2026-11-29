@@ -10,6 +10,7 @@
   import SeiteSpielstaetten from "./lib/SeiteSpielstaetten.svelte";
   import SeiteProduktionen from "./lib/SeiteProduktionen.svelte";
   import SeiteSicherung from "./lib/SeiteSicherung.svelte";
+  import SeiteEinstellungen from "./lib/SeiteEinstellungen.svelte";
   import SeiteTermine from "./lib/SeiteTermine.svelte";
   import SeiteWoche from "./lib/SeiteWoche.svelte";
   import SeiteSpielplan from "./lib/SeiteSpielplan.svelte";
@@ -361,7 +362,11 @@
           </ul>
         {/each}
       </nav>
-      <button class="knopf-2 sperr" onclick={sperren}>Sperren</button>
+      <!-- Unten wie in Papierkram 3000: Einstellungen und Sperren. -->
+      <div class="fuss">
+        <button class="punkt" class:an={seite === "einstellungen"} aria-current={seite === "einstellungen" ? "page" : undefined} onclick={() => gehe("einstellungen")}>Einstellungen</button>
+        <button class="knopf-2" onclick={sperren}>Sperren</button>
+      </div>
     </aside>
     <main class="inhalt" bind:this={hauptbereich}>
       {#if aktiv}
@@ -395,6 +400,8 @@
           <SeiteHonorare {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "sicherung"}
           <SeiteSicherung org={{ id: aktiv.id, name: daten.name }} eintraege={orgEintraege} warten={() => warteschlange} einlesen={sicherungEinlesen} />
+        {:else if seite === "einstellungen"}
+          <SeiteEinstellungen {daten} aendern={speichern} orgId={aktiv.id} {merkenMoeglich} {version} bearbeiten={() => (orgFenster = "bearbeiten")} />
         {:else}
           <SeiteUebersicht {daten} {version} {gehe} />
         {/if}
@@ -432,7 +439,7 @@
   .punkt.an{background:var(--marke-beere-tint);color:var(--marke-beere-dunkel);font-weight:600}
   .punkt.bald{color:var(--n-muted)}
   .nb{font-size:var(--fs-xs);color:var(--n-muted);white-space:nowrap}
-  .sperr{margin-top:auto}
+  .fuss{margin-top:auto;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--n-flaeche-3);padding-top:10px}
   .inhalt{flex:1;min-width:0;padding:24px 28px}
   .inhalt :global(h1:focus){outline:none}
   .seite{overflow-y:auto;max-height:100vh;position:sticky;top:0}

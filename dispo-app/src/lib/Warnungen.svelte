@@ -122,8 +122,9 @@
       </details>
     {/if}
     <p class="grenzen">
-      Grenzwerte: mindestens {k.zahlText(rg.ruhezeit_h)} Std. Ruhezeit · höchstens {k.zahlText(rg.langer_tag_h)} Std. am Tag · höchstens {rg.tage_am_stueck} Tage am Stück.
+      Grenzwerte: mindestens {k.zahlText(rg.ruhezeit_h)} Std. Ruhezeit · höchstens {k.zahlText(rg.langer_tag_h)} Std. am Tag · höchstens {rg.tage_am_stueck} Tage am Stück · Gastspiel: {rg.reise_puffer_min ? `mindestens ${k.dauerText(rg.reise_puffer_min)} zwischen Ankunft und Aufbau` : "Ankunft spätestens zum Aufbau"}.
       <button class="textknopf" bind:this={regelnKnopf} onclick={() => (regelnOffen = true)}>Grenzwerte ändern …</button>
+      <span class="leise-text">(auch unter Einstellungen)</span>
     </p>
   </section>
 {/if}

@@ -1,0 +1,165 @@
+<script>
+  // Seite "Einstellungen": alles Einstellbare an einem Ort.
+  //
+  // Zwei Gruppen, weil sie sich verschieden verhalten:
+  // - "Für diese Organisation" steht in der verschlüsselten Planung. Es kommt
+  //   also mit jeder Sicherung mit (Grenzwerte, Name).
+  // - "Auf diesem Computer" gilt nur hier (ohne Passwort öffnen, Version).
+  //
+  // Die Verbindungen zu anderen Programmen sind nur angekündigt: Es gibt noch
+  // keine Eingabefelder, und nichts wird gespeichert oder verschickt.
+  import { onMount } from "svelte";
+  import RegelnFelder from "./RegelnFelder.svelte";
+  import * as k from "./konflikte.js";
+  import * as tresor from "./tresor.js";
+
+  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten } = $props();
+
+  // ---- Grenzwerte ----
+  // WARUM {#key stand} unten: Die Seite bleibt offen. Macht jemand mit Strg+Z
+  // eine Änderung rückgängig, sollen die Felder den gespeicherten Stand
+  // zeigen, nicht den alten Formularinhalt.
+  let stand = $derived(JSON.stringify(k.regeln(daten)));
+  let felder = $state(null);
+  let rgMeldung = $state("");
+  let rgGespeichert = $state(""); // Stand direkt nach dem Speichern
+  let rgFehler = $state("");
+  let rgArbeitet = $state(false);
+  async function grenzwerteSpeichern() {
+    rgMeldung = rgFehler = "";
+    rgArbeitet = true;
+    try {
+      const wert = felder.pruefen();
+      const neu = await aendern((d) => k.regelnSetzen(d, wert));
+      rgGespeichert = JSON.stringify(k.regeln(neu));
+      rgMeldung = "Grenzwerte gespeichert. Die Warnungen rechnen ab jetzt damit.";
+    } catch (e) {
+      rgFehler = e?.message ?? String(e);
+    } finally {
+      rgArbeitet = false;
+    }
+  }
+
+  // ---- Ohne Passwort öffnen (nur Windows) ----
+  let gemerkt = $state(null); // null = wird noch gelesen
+  let mkMeldung = $state("");
+  let mkFehler = $state("");
+  let mkArbeitet = $state(false);
+  async function merkenLesen() {
+    gemerkt = (await tresor.merkenListe()).includes(orgId);
+  }
+  onMount(() => {
+    if (merkenMoeglich) merkenLesen();
+  });
+  async function merkenUmschalten() {
+    mkMeldung = mkFehler = "";
+    mkArbeitet = true;
+    const vorher = gemerkt;
+    try {
+      if (vorher) await tresor.merkenVergessen([orgId]);
+      else await tresor.merkenAnlegen([orgId]);
+    } catch (e) {
+      mkFehler = e?.message ?? String(e);
+    }
+    // Den echten Stand neu lesen, statt ihn anzunehmen.
+    await merkenLesen();
+    if (!mkFehler && gemerkt !== vorher) mkMeldung = gemerkt ? "Gemerkt: Beim nächsten Start öffnet sich diese Planung ohne Passwort." : "Nicht mehr gemerkt: Beim nächsten Start fragt Dispo wieder nach dem Passwort.";
+    mkArbeitet = false;
+  }
+
+  const VERBINDUNGEN = [
+    { name: "Antrag 3000", text: "Projekt aus dem Förderantrag übernehmen, Zuschauerzahlen für den Sachbericht, Förderfristen im Kalender." },
+    { name: "Papierkram 3000", text: "Erlöse und Honorare als Vorschlag zum Buchen. Papierkram bucht nichts von selbst." },
+    { name: "pretix (Kartenverkauf)", text: "Vorstellungen in den Kartenverkauf schicken, Verkaufszahlen zurückholen." },
+    { name: "Team", text: "Mit mehreren Personen planen und Mitwirkenden einen Link zu ihren Terminen geben." },
+  ];
+</script>
+
+<h1 tabindex="-1">Einstellungen</h1>
+
+<h2 class="gruppe-kopf">Für „{daten.name}“</h2>
+<p class="text leise">Steht in der verschlüsselten Planung und kommt mit jeder Sicherung mit.</p>
+
+<section class="karte" aria-labelledby="ei-org">
+  <h3 id="ei-org">Organisation</h3>
+  <p class="text">Name: <b>{daten.name}</b></p>
+  <button class="knopf-2" onclick={bearbeiten}>Umbenennen oder entfernen …</button>
+</section>
+
+<section class="karte" aria-labelledby="ei-rg">
+  <h3 id="ei-rg">Grenzwerte für Warnungen</h3>
+  <p class="text">Dispo warnt, wenn eine Person diese Werte überschreitet. Verboten wird nichts.</p>
+  {#key stand}
+    <RegelnFelder bind:this={felder} {daten} praefix="ei-rg" />
+  {/key}
+  <div class="aktion">
+    <button class="knopf" onclick={grenzwerteSpeichern} disabled={rgArbeitet}>{rgArbeitet ? "Bitte warten …" : "Grenzwerte speichern"}</button>
+  </div>
+  <div role="status">
+    <!-- Nach Strg+Z stimmt „gespeichert“ nicht mehr – dann verschwindet die Meldung. -->
+    {#if rgMeldung && rgGespeichert === stand}<p class="erfolg">{rgMeldung}</p>{/if}
+  </div>
+  {#if rgFehler}<div class="fehler" role="alert">{rgFehler}</div>{/if}
+</section>
+
+<section class="karte" aria-labelledby="ei-vb">
+  <h3 id="ei-vb">Verbindungen zu anderen Programmen</h3>
+  <p class="text">Hier verbindest du Dispo später mit anderen Programmen. Noch ist keine Verbindung eingebaut – Dispo schickt nichts ins Internet.</p>
+  <ul class="verbindungen">
+    {#each VERBINDUNGEN as v (v.name)}
+      <li>
+        <div>
+          <b>{v.name}</b>
+          <p class="leise">{v.text}</p>
+        </div>
+        <span class="bald">kommt später</span>
+      </li>
+    {/each}
+  </ul>
+</section>
+
+<h2 class="gruppe-kopf">Auf diesem Computer</h2>
+<p class="text leise">Gilt nur hier und kommt nicht mit der Sicherung mit.</p>
+
+{#if merkenMoeglich}
+  <section class="karte" aria-labelledby="ei-mk">
+    <h3 id="ei-mk">Ohne Passwort öffnen</h3>
+    {#if gemerkt === null}
+      <p class="text leise">Wird gelesen …</p>
+    {:else}
+      <p class="text">
+        {#if gemerkt}„{daten.name}“ öffnet sich auf diesem Computer <b>ohne Passwort</b>.{:else}„{daten.name}“ öffnet sich nur <b>mit Passwort</b>.{/if}
+        <br /><span class="leise">Wer an deinem Windows-Konto angemeldet ist, kann eine gemerkte Planung öffnen.</span>
+      </p>
+      <button class="knopf-2" onclick={merkenUmschalten} disabled={mkArbeitet}>
+        {mkArbeitet ? "Bitte warten …" : gemerkt ? "Nicht mehr merken" : "Auf diesem Computer merken"}
+      </button>
+    {/if}
+    <div role="status">
+      {#if mkMeldung}<p class="erfolg">{mkMeldung}</p>{/if}
+    </div>
+    {#if mkFehler}<div class="fehler" role="alert">{mkFehler}</div>{/if}
+  </section>
+{/if}
+
+<section class="karte" aria-labelledby="ei-ueber">
+  <h3 id="ei-ueber">Über Dispo 3000</h3>
+  <p class="text">Version {version}</p>
+</section>
+
+<style>
+  h1{font-size:var(--fs-xl);margin:0 0 10px}
+  .gruppe-kopf{font-size:var(--fs-lg);margin:26px 0 4px}
+  h3{font-size:var(--fs-md);margin:0 0 8px}
+  .text{max-width:680px;line-height:1.5;margin:0 0 10px}
+  .karte{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius);padding:14px 16px;margin:12px 0;max-width:760px}
+  .aktion{margin-top:14px}
+  .verbindungen{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+  .verbindungen li{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--n-flaeche-3)}
+  .verbindungen li:first-child{border-top:0;padding-top:2px}
+  .verbindungen p{margin:2px 0 0;font-size:var(--fs-sm)}
+  .bald{font-size:var(--fs-xs);color:var(--n-text-2);background:var(--n-flaeche-2);border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:12px 0 0;max-width:680px;overflow-wrap:anywhere}
+  .fehler{margin-top:12px;max-width:680px}
+  @media (max-width:640px){.verbindungen li{flex-direction:column;gap:4px}}
+</style>
