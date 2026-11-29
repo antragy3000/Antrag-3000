@@ -33,6 +33,16 @@ tauri-plugin-dialog = "2"
 # Antrag 3000 und Papierkram 3000. Den Zeichen-Code (pdf.rs) teilen wir mit
 # Papierkram, darum genau wie dort ohne Bilder-Funktion.
 genpdf = "0.2"
+# reqwest + rcgen (seit D3): Verbindung zum Team-Server (team.rs). Keine neuen
+# Bibliotheken fuers Projekt: gleiche Versionen und Einstellungen wie in
+# Antrag 3000 (src-tauri/src/sync.rs), dort im Sicherheits-Audit geprueft.
+# reqwest = verschluesselte Verbindung mit Geraete-Ausweis (mTLS, rustls statt
+# Windows-Bibliothek, damit es ueberall gleich arbeitet; "native-roots" fuer
+# den oeffentlichen Weg, falls ein Virenschutz dazwischen sitzt).
+# rcgen = erzeugt den Geraete-Schluessel LOKAL; nur der oeffentliche Teil geht
+# an den Server, der private verlaesst das Geraet nie.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
+rcgen = { version = "0.13", features = ["x509-parser"] }
 
 # Windows-Anmeldedatenschutz (DPAPI) – vom Tresor-Code fuer "Auf diesem
 # Geraet merken" verwendet (in D0 noch nicht freigeschaltet, aber der Code

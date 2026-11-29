@@ -1577,6 +1577,10 @@ struct EnrollAntwort {
     /// rein Service-CA-Gerät den Server validiert, muss der Server-Cert später
     /// unter die Service-CA (oder der Client die passende Server-Wurzel erhalten).
     service_ca_pem: String,
+    /// Mit welcher App das Gerät angelegt ist („antrag“/„dispo“). Eine neue App
+    /// prüft das: Ein älterer Server kennt das Feld nicht und hätte das Gerät
+    /// still als Antrag-Gerät angelegt.
+    app: String,
 }
 
 /// Gültigkeit frisch ausgestellter Team-Geräte-Ausweise (Tage). Kurzlebig
@@ -1643,10 +1647,21 @@ async fn enroll(
     // Schon eingelöst? Nur derselbe Schlüssel darf den Ausweis erneut abholen.
     if benutzt != 0 {
         return match (ausweis_gesp, pk_gesp) {
-            (Some(ausweis), Some(p)) if p == pk_fp => Ok(Json(EnrollAntwort {
-                ausweis_pem: ausweis,
-                service_ca_pem: ca.wurzel_cert_pem.clone(),
-            })),
+            (Some(ausweis), Some(p)) if p == pk_fp => {
+                // App des damals angelegten Geräts (nicht die der neuen Anfrage).
+                let fp = service_ca::fingerprint_von_pem(&ausweis).unwrap_or_default();
+                let app_alt: String = sqlx::query_scalar("SELECT app FROM geraet WHERE cert_fingerprint = ?")
+                    .bind(&fp)
+                    .fetch_optional(&st.pool)
+                    .await
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+                    .unwrap_or_else(|| "antrag".into());
+                Ok(Json(EnrollAntwort {
+                    ausweis_pem: ausweis,
+                    service_ca_pem: ca.wurzel_cert_pem.clone(),
+                    app: app_alt,
+                }))
+            }
             _ => Err(StatusCode::CONFLICT),
         };
     }
@@ -1718,6 +1733,7 @@ async fn enroll(
     Ok(Json(EnrollAntwort {
         ausweis_pem,
         service_ca_pem: ca.wurzel_cert_pem.clone(),
+        app: app.to_string(),
     }))
 }
 
@@ -1933,6 +1949,8 @@ struct TeamErstellenAntwort {
     ausweis_pem: String,
     service_ca_pem: String,
     konto_id: i64,
+    /// Wie bei EnrollAntwort: die App, mit der das Gerät angelegt ist.
+    app: String,
 }
 
 /// Team erstellen (POST /api/team): legt ein NEUES Konto an, macht das
@@ -2005,6 +2023,7 @@ async fn team_erstellen(
         ausweis_pem,
         service_ca_pem: ca.wurzel_cert_pem.clone(),
         konto_id,
+        app: app.to_string(),
     }))
 }
 
@@ -3659,6 +3678,7 @@ mod tests {
         .await
         .unwrap()
         .0;
+        assert_eq!(dispo.app, "dispo", "Antwort nennt die App");
         let k_dispo = kopf_aus_pem(&dispo.ausweis_pem);
         let app: String = sqlx::query_scalar("SELECT app FROM geraet WHERE cert_fingerprint = ?")
             .bind(service_ca::fingerprint_von_pem(&dispo.ausweis_pem).unwrap())
@@ -3690,6 +3710,7 @@ mod tests {
         .await
         .unwrap()
         .0;
+        assert_eq!(antrag.app, "antrag");
         let k_antrag = kopf_aus_pem(&antrag.ausweis_pem);
         assert!(board_lesen(State(st.clone()), k_antrag.clone()).await.is_ok());
         assert_eq!(
@@ -3719,6 +3740,16 @@ mod tests {
         .await
         .unwrap()
         .0;
+        assert_eq!(zweites.app, "dispo");
+        // Nochmal abholen (gleicher Schlüssel) meldet weiter „dispo“.
+        let wieder = enroll(
+            State(st.clone()),
+            Json(EnrollBody { token: "t-d".into(), pubkey_pem: key_d.public_key_pem(), name: None, app: None }),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(wieder.app, "dispo");
         assert_eq!(
             dispo::stufe3_lesen(State(st.clone()), kopf_aus_pem(&zweites.ausweis_pem), Path("plan".into())).await.unwrap_err(),
             StatusCode::NOT_FOUND,

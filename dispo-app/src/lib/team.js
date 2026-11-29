@@ -1,0 +1,127 @@
+// Team-Verbindung (D3): Zugang im Tresor + der EINZIGE Weg, auf dem der Plan
+// den Rechner verlässt.
+//
+// Der Zugang (daten.team) liegt verschlüsselt im Tresor der Organisation:
+//   { adresse, geraet_name, ausweis_pem, ca_pem, ausweis_am, plan_id,
+//     version, geteilt_am, eigentuemer }
+// eigentuemer = dieses Gerät hat das Team gegründet (nur es kann einladen).
+// ausweis_pem enthält den PRIVATEN Geräte-Schlüssel. Er steht in keinem
+// Paket (stufen.js kennt das Feld nicht – der Wächter-Test prüft das).
+//
+// WARUM ein einziger Sendeweg: planTeilen() baut das Paket selbst mit
+// stufe3Paket() aus den Daten. Niemand kann von außen „irgendetwas“ zum
+// Senden hineinreichen. tests/team-test.mjs prüft, dass der Rust-Befehl
+// plan_teilen nirgends sonst aufgerufen wird.
+//
+// Die Netz-Aufrufe kommen als Funktion `aufruf(befehl, args)` herein (in der
+// App: invoke aus Tauri) – so lässt sich alles ohne Netz testen.
+import { stufe3Paket } from "./stufen.js";
+
+/** Eingebaute Adressen (gehostet). */
+export const STANDARD = { teamUrl: "https://sync.antrag3000.de", adresse: "team.antrag3000.de:8443" };
+
+/** Ausweise gelten 90 Tage; ab Tag 45 erneuern wir beim nächsten Teilen. */
+export const ERNEUERN_NACH_TAGEN = 45;
+
+const tageZwischen = (von, bis) => Math.round((Date.parse(bis + "T00:00:00Z") - Date.parse(von + "T00:00:00Z")) / 86_400_000);
+
+/** Zufällige Plan-Kennung (wie der Server sie erlaubt). */
+export function neuePlanId(zufall = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+  return "plan-" + Array.from(zufall(12), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Antwort von team_gruenden/einladung_annehmen -> daten.team */
+export function zugangAus(info, heute, planId = neuePlanId(), eigentuemer = false) {
+  if (!info?.ausweis_pem?.includes("BEGIN CERTIFICATE")) throw new Error("Der Server hat keinen gültigen Ausweis geliefert.");
+  return {
+    adresse: String(info.adresse ?? ""),
+    geraet_name: String(info.geraet_name ?? ""),
+    ausweis_pem: info.ausweis_pem,
+    ca_pem: String(info.ca_pem ?? ""),
+    ausweis_am: heute,
+    plan_id: planId,
+    version: null,
+    geteilt_am: null,
+    eigentuemer: !!eigentuemer,
+  };
+}
+
+export const verbunden = (daten) => !!daten?.team?.ausweis_pem;
+
+/** Die Netz-Angaben für jeden Aufruf mit Ausweis. */
+const ausweis = (team) => ({ zugangAdresse: team.adresse, ausweisPem: team.ausweis_pem, caPem: team.ca_pem ?? "" });
+
+export const erneuernNoetig = (team, heute) => !team?.ausweis_am || tageZwischen(team.ausweis_am, heute) >= ERNEUERN_NACH_TAGEN;
+
+/**
+ * Rückgängig (Strg+Z) und andere „alter Stand zurück“: Der Plan geht zurück,
+ * die Team-Verbindung NICHT. Sonst wäre nach einem Strg+Z der neue Ausweis
+ * (privater Schlüssel) weg oder der Versionszähler falsch.
+ */
+export function mitAktuellemTeam(vorher, jetzt) {
+  const neu = { ...vorher };
+  if (jetzt?.team) neu.team = jetzt.team;
+  else delete neu.team;
+  return neu;
+}
+
+/**
+ * Den gültigen Plan teilen (nur Stufe 3). Erneuert vorher den Ausweis, wenn
+ * er alt wird. „Letzter gewinnt“: Hat ein anderes Dispo-Gerät inzwischen
+ * geteilt, wird überschrieben und das gemeldet.
+ * `merken(team)` speichert einen erneuerten Ausweis SOFORT im Tresor – noch
+ * bevor geteilt wird. WARUM: Der Server lässt den alten Ausweis nur kurz
+ * weiter gelten; scheitert danach das Teilen, darf der neue nicht verloren
+ * gehen.
+ * -> { team: neuer Zugang, ueberschrieben: bool }
+ */
+export async function planTeilen(daten, aufruf, heute, merken = async () => {}) {
+  let team = daten?.team;
+  if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
+  if (erneuernNoetig(team, heute)) {
+    const neuerAusweis = await aufruf("ausweis_erneuern", ausweis(team));
+    team = { ...team, ausweis_pem: neuerAusweis, ausweis_am: heute };
+    await merken(team);
+  }
+  const paketJson = JSON.stringify(stufe3Paket(daten));
+  const senden = (basis) => aufruf("plan_teilen", { ...ausweis(team), planId: team.plan_id, paketJson, basisVersion: basis });
+  let antwort = JSON.parse(await senden(team.version ?? null));
+  let ueberschrieben = false;
+  if (antwort.konflikt) {
+    ueberschrieben = true;
+    antwort = JSON.parse(await senden(antwort.version));
+  }
+  if (antwort.konflikt || !Number.isInteger(antwort.version)) throw new Error("Der Server hat den Plan nicht angenommen. Bitte gleich nochmal versuchen.");
+  return { team: { ...team, version: antwort.version, geteilt_am: heute }, ueberschrieben };
+}
+
+/** Plan vom Server nehmen (Team-Verbindung bleibt). */
+export async function planZurueckziehen(daten, aufruf) {
+  const team = daten?.team;
+  if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
+  await aufruf("plan_zurueckziehen", { ...ausweis(team), planId: team.plan_id });
+  return { ...team, version: null, geteilt_am: null };
+}
+
+/**
+ * Gerät einladen (nur Eigentümer). ziel = Dateipfad. -> { ablauf }
+ * Die Einladung nennt die Plan-Kennung: So teilt das neue Gerät denselben
+ * Plan, statt einen zweiten anzulegen.
+ */
+export async function einladen(daten, aufruf, geraetName, ziel) {
+  const team = daten?.team;
+  if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
+  return aufruf("einladung_erstellen", { ...ausweis(team), enrollUrl: STANDARD.teamUrl, geraetName, planId: team.plan_id, ziel });
+}
+
+/** Plan-Kennung für ein Gerät, das per Einladung beitritt. */
+export const planIdAusEinladung = (einladung) => (/^[A-Za-z0-9_-]{1,64}$/.test(einladung?.plan_id ?? "") ? einladung.plan_id : neuePlanId());
+
+/** Für die Anzeige: was über die Verbindung zu sagen ist. */
+export function zustandText(team, heute) {
+  if (!team?.ausweis_pem) return "Nicht mit einem Team verbunden.";
+  const geteilt = team.geteilt_am ? `Plan zuletzt geteilt am ${team.geteilt_am.split("-").reverse().join(".")}.` : "Plan noch nicht geteilt.";
+  const alt = team.ausweis_am ? tageZwischen(team.ausweis_am, heute) : 0;
+  const ablauf = alt >= 80 ? " Der Geräte-Ausweis läuft bald ab – bitte bald teilen, dann wird er erneuert." : "";
+  return `Verbunden als „${team.geraet_name}“. ${geteilt}${ablauf}`;
+}

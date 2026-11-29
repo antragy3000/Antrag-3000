@@ -127,6 +127,8 @@ function beispiel() {
       termine: [termin("vt", "fest", { art: "vorstellung", oeffentlich: true })],
     },
   ];
+  // Team-Zugang (privater Geräte-Schlüssel!) – darf in keinem Paket stehen.
+  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: "SCHLUESSEL", ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: 3, geteilt_am: "2026-11-29" };
   return normalisieren(d);
 }
 
@@ -282,6 +284,9 @@ const STUFE_1 = [
   "zeitraeume[].name",
   "angelegt_am",
   "app_version",
+  "team.ausweis_pem",
+  "team.adresse",
+  "team.geraet_name",
 ];
 
 const DRUCKEN = process.env.STUFEN_DRUCKEN === "1";

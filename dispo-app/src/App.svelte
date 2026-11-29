@@ -4,6 +4,7 @@
   // Ablauf: laden -> sperre (Sperrbildschirm mit Auswahl) -> offen
   import { tick } from "svelte";
   import * as tresor from "./lib/tresor.js";
+  import { mitAktuellemTeam } from "./lib/team.js";
   import SeiteUebersicht from "./lib/SeiteUebersicht.svelte";
   import SeiteZeitraeume from "./lib/SeiteZeitraeume.svelte";
   import SeitePersonen from "./lib/SeitePersonen.svelte";
@@ -127,7 +128,8 @@
    * (das Fenster bleibt offen und zeigt ihn) und nichts geht still verloren.
    */
   let warteschlange = Promise.resolve();
-  function aendern(id, fn, { rueck = false } = {}) {
+  // verlauf: false = nicht in den Strg+Z-Verlauf (z. B. Team-Verbindung).
+  function aendern(id, fn, { rueck = false, verlauf = !rueck } = {}) {
     const auftrag = warteschlange.then(async () => {
       const alt = organisationen.find((o) => o.id === id);
       if (!alt) throw new Error("Diese Planung ist nicht mehr geöffnet.");
@@ -137,7 +139,7 @@
       } catch (e) {
         throw new Error(`Speichern fehlgeschlagen: ${e?.message ?? e}`);
       }
-      if (!rueck) verlaufMerken(id, alt.daten);
+      if (verlauf) verlaufMerken(id, alt.daten);
       organisationen = organisationen.map((o) => (o.id === id ? { id, daten } : o));
       if (alt.daten.name !== daten.name) {
         // umbenannt: Namensschild für den Sperrbildschirm nachziehen
@@ -175,7 +177,8 @@
     if (!liste?.length) return zeigen("Nichts mehr rückgängig zu machen.");
     const vorher = liste.pop();
     try {
-      await aendern(id, () => vorher, { rueck: true });
+      // Der Plan geht zurück, die Team-Verbindung (Ausweis) bleibt aktuell.
+      await aendern(id, (aktuell) => mitAktuellemTeam(vorher, aktuell), { rueck: true });
       zeigen(`Letzte Änderung rückgängig gemacht.${liste.length ? "" : " (Weiter zurück geht es nicht.)"}`);
     } catch (e) {
       liste.push(vorher);
@@ -371,7 +374,7 @@
     <main class="inhalt" bind:this={hauptbereich}>
       {#if aktiv}
         {@const daten = aktiv.daten}
-        {@const speichern = (fn) => aendern(aktiv.id, fn)}
+        {@const speichern = (fn, wie) => aendern(aktiv.id, fn, wie)}
         <!-- Je Organisation frisch aufbauen: Nichts (Filter, Entwürfe) springt mit über. -->
         {#key aktiv.id}
         {#if seite === "woche"}

@@ -3,7 +3,8 @@
 // ============================================================
 //
 // Die Oberflaeche (Svelte) erledigt fast alles. Rust macht nur, was das
-// Fenster nicht sicher selbst kann: Verschluesselung und Dateizugriff.
+// Fenster nicht sicher selbst kann: Verschluesselung, Dateizugriff und (seit
+// D3) die verschluesselte Verbindung zum Team-Server.
 //
 // Der Tresor ist DERSELBE Code wie in Antrag 3000 (src-tauri/src/tresor.rs)
 // und Papierkram 3000. WARUM geteilt statt kopiert: Er ist im
@@ -37,6 +38,10 @@ mod pdf;
 // Tages- und Wochendispo als PDF speichern; Spielplan auch als Webseite/CSV.
 mod ausgabe;
 
+// Verbindung zum Team-Server (D3): Team gruenden/beitreten, einladen,
+// Ausweis erneuern, Plan (nur Stufe 3) teilen. Die EINZIGEN Netz-Wege.
+mod team;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -68,6 +73,16 @@ fn main() {
             sicherung::sicherung_lesen,
             ausgabe::pdf_speichern,
             ausgabe::text_speichern,
+            team::team_gruenden,
+            team::einladung_waehlen,
+            team::einladung_ziel_waehlen,
+            team::einladung_lesen,
+            team::einladung_annehmen,
+            team::einladung_erstellen,
+            team::ausweis_erneuern,
+            team::plan_teilen,
+            team::plan_abfragen,
+            team::plan_zurueckziehen,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");

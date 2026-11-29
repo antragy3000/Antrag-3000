@@ -6,10 +6,11 @@
   //   also mit jeder Sicherung mit (Grenzwerte, Name).
   // - "Auf diesem Computer" gilt nur hier (ohne Passwort öffnen, Version).
   //
-  // Die Verbindungen zu anderen Programmen sind nur angekündigt: Es gibt noch
-  // keine Eingabefelder, und nichts wird gespeichert oder verschickt.
+  // Die Verbindungen zu anderen Programmen sind nur angekündigt. Einzige
+  // Ausnahme (seit D3): die Karte „Team“ (TeamVerbindung.svelte).
   import { onMount } from "svelte";
   import RegelnFelder from "./RegelnFelder.svelte";
+  import TeamVerbindung from "./TeamVerbindung.svelte";
   import * as k from "./konflikte.js";
   import * as tresor from "./tresor.js";
 
@@ -71,7 +72,8 @@
     { name: "Antrag 3000", text: "Projekt aus dem Förderantrag übernehmen, Zuschauerzahlen für den Sachbericht, Förderfristen im Kalender." },
     { name: "Papierkram 3000", text: "Erlöse und Honorare als Vorschlag zum Buchen. Papierkram bucht nichts von selbst." },
     { name: "pretix (Kartenverkauf)", text: "Vorstellungen in den Kartenverkauf schicken, Verkaufszahlen zurückholen." },
-    { name: "Team", text: "Mit mehreren Personen planen und Mitwirkenden einen Link zu ihren Terminen geben." },
+    { name: "Link für Mitwirkende", text: "Mitwirkenden einen Link zu ihren Terminen geben und Abwesenheiten über den Link melden lassen." },
+    { name: "Gemeinsam planen", text: "Mit mehreren Geräten an Entwürfen und Versionen arbeiten (Ende-zu-Ende-verschlüsselt)." },
   ];
 </script>
 
@@ -102,9 +104,11 @@
   {#if rgFehler}<div class="fehler" role="alert">{rgFehler}</div>{/if}
 </section>
 
+<TeamVerbindung {daten} {aendern} heute={tresor.heute()} />
+
 <section class="karte" aria-labelledby="ei-vb">
   <h3 id="ei-vb">Verbindungen zu anderen Programmen</h3>
-  <p class="text">Hier verbindest du Dispo später mit anderen Programmen. Noch ist keine Verbindung eingebaut – Dispo schickt nichts ins Internet.</p>
+  <p class="text">Hier verbindest du Dispo später mit anderen Programmen. Noch ist keine davon eingebaut. Ins Internet geht nur, was du oben unter „Team“ selbst teilst.</p>
   <ul class="verbindungen">
     {#each VERBINDUNGEN as v (v.name)}
       <li>
