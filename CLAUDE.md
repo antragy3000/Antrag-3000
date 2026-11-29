@@ -19,6 +19,17 @@ nutzbare internationale Förderungen).
 3. Verlorenes lokales Passwort = Daten per Design nicht wiederherstellbar.
    Dafür existiert eine "Neu aufsetzen"-Funktion (lokale DB zurücksetzen
    und neu eingeben).
+4. AUSNAHME NUR FÜR DISPO 3000 – „Stufe 2, team-verschlüsselt“ (vom Nutzer
+   freigegeben am 29.11.2026): Dispo kennt drei Stufen statt zwei. Stufe 2
+   (Kontakte, Abwesenheitsgründe, Termin-Entwürfe, Dispoplan-Versionen und
+   Kommentare, Abendberichte …) darf auf den Server, aber AUSSCHLIESSLICH als
+   Ende-zu-Ende-verschlüsselter Block (Team-Schlüssel, AES-256-GCM, nur die
+   Planungsrechner haben ihn; der Server sieht nur Zeichensalat). Die Stufe
+   jedes Feldes steht fest im Code (Positivliste, neue Felder sind Stufe 1),
+   ein Wächter-Test prüft bei jedem Bau, dass nichts aus Stufe 1/2 im Klartext
+   gesendet wird. Stufe 1 (Honorare, Gagen, Verträge, Bankdaten, interne
+   Notizen, Probenberichte) verlässt das Gerät weiterhin NIE. Diese Ausnahme
+   gilt nicht für Antrag 3000 oder Papierkram 3000.
 
 ## Technik-Stack
 - Desktop: Tauri 2.x. Frontend: HTML/CSS/JS (React oder Svelte, einfach halten).

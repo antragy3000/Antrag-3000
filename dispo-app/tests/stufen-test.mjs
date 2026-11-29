@@ -1,0 +1,371 @@
+// Wächter-Test für die Datenstufen (src/lib/stufen.js). Start: npm test
+//
+// WAS er prüft: Kein Feld aus Stufe 1 gerät in ein Paket, und kein Feld aus
+// Stufe 2 in das (für den Server lesbare) Stufe-3-Paket.
+//
+// WIE: Statt einzelne Felder von Hand mit „GEHEIM“ zu füllen (dann prüft man
+// nur, woran man gedacht hat), bekommt JEDER Text im Beispiel eine Marke mit
+// seinem Pfad, z. B. «gastspiele[].notiz». Danach steht fest, welche Pfade in
+// welchem Paket auftauchen – und das wird mit der Liste unten verglichen.
+// Ändert jemand die Stufe eines Textfeldes, schlägt der Test fehl und zeigt
+// den Unterschied. Zahlen und ja/nein-Werte tragen keine Marke; für sie prüft
+// der Test die Geldbeträge und die genaue Liste der Paket-Teile. Zusätzlich bekommt jedes Objekt in jeder Tiefe ein unbekanntes
+// Feld „neu_x“ – es darf in keinem Paket landen (neue Felder = Stufe 1).
+import assert from "node:assert/strict";
+import * as st from "../src/lib/stufen.js";
+import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
+
+let n = 0;
+const test = (titel, fn) => {
+  fn();
+  n++;
+  console.log("  ✓ " + titel);
+};
+console.log("stufen.js");
+
+// ---- Beispiel mit allen Feldern, die es heute gibt ------------------------------
+const termin = (id, status, extra = {}) => ({
+  id,
+  art: "probe",
+  titel: "Szene 4",
+  datum: "2027-01-12",
+  von: "10:00",
+  bis: "14:00",
+  produktion_id: "p",
+  raum_id: "r1",
+  status,
+  beteiligte: [{ typ: "besetzung", produktion_id: "p" }, { typ: "gruppe", produktion_id: "p", gruppe_id: "g1" }, { typ: "abteilung", abteilung: "Technik" }, { typ: "person", person_id: "lea" }],
+  hinweis: "Probenkleidung",
+  notiz: "intern",
+  barrierefrei: { angebote: ["uebertitel"], sprachen: ["en"], uebertitel: "Englisch", tastfuehrung: "18:30" },
+  oeffentlich: true,
+  gastspiel_id: "gx",
+  serie: { id: "se", tag: "2027-01-12" },
+  ...extra,
+});
+
+function beispiel() {
+  const d = neueOrganisation("Freie Bühne", "2026-11-29T10:00:00.000Z", "0.2.0");
+  d.zeitraeume = [{ id: "z1", name: "Spielzeit", art: "spielzeit", von: "2026-09-01", bis: "2027-07-31", archiviert: false }];
+  d.personen = [
+    {
+      id: "lea",
+      rufname: "Lea",
+      name: "Lea Muster",
+      abteilungen: ["Ensemble"],
+      kontakt: { email: "lea@example.org", telefon: "0170" },
+      sperrtermine: [{ id: "s", von_datum: "2027-01-12", bis_datum: "2027-01-12", ganztags: false, von: "09:00", bis: "12:00", grund: "Arzt" }],
+      archiviert: false,
+    },
+  ];
+  d.spielstaetten = [
+    {
+      id: "s1",
+      name: "Halle Nord",
+      adresse: "Hafenstr. 1",
+      raeume: [{ id: "r1", name: "Saal", kapazitaet: 120, rollstuhl: 4, begleitung: 4, merkmale: ["hoeranlage"], archiviert: false }],
+      barrierefrei: { merkmale: ["wc"], anfahrt: "Bus 5", kontakt: { name: "Kim", telefon: "040", email: "bf@example.org" } },
+      vor_ort: { name: "Haustechnik", telefon: "041", email: "vo@example.org", technik: "Strom 32A", laden: "Rampe hinten" },
+      archiviert: false,
+    },
+  ];
+  d.produktionen = [
+    {
+      id: "p",
+      titel: "Salz im Wind",
+      dauer_min: 90,
+      pause_min: 15,
+      inhaltshinweise: [{ id: "i1", art: "sonstiges", text: "Nebel", zeitpunkt: "Anfang" }],
+      ticketlink: "https://example.org/karten",
+      besetzung: [{ id: "b1", art: "rolle", rolle: "Ina", person_id: "lea" }],
+      gruppen: [{ id: "g1", name: "Chor", rollen: ["b1"] }],
+      archiviert: false,
+    },
+  ];
+  d.termine = [
+    termin("fest1", "fest"),
+    termin("entw1", "entwurf"),
+    termin("abg1", "abgesagt"),
+    termin("vor1", "fest", { art: "vorstellung", von: "19:30", bis: "21:00" }),
+  ];
+  d.serien = [{ id: "se", vorlage: { ...termin("x", "fest"), id: undefined }, muster: { tage: ["mo"], von_datum: "2027-01-01", bis_datum: "2027-02-01" }, ausnahmen: ["2027-01-19"] }];
+  d.quittungen = [{ schluessel: "k", grund: "bewusst so", wert: 1, am: "2027-01-01" }];
+  d.regeln = { max_tag_std: 10 };
+  d.gastspiele = [
+    {
+      id: "gx",
+      name: "Tour",
+      richtung: "wir_reisen",
+      produktion_id: "p",
+      spielstaette_id: "s1",
+      kontakt: { name: "Gastgeberin", rolle: "Leitung", telefon: "042", email: "gast@example.org" },
+      unterkunft: { name: "Hotel", adresse: "Bahnhofstr. 2", telefon: "043", hinweise: "Zimmer 4" },
+      anreise: "Zug 8:10",
+      rider: "2 Beamer",
+      notiz: "intern",
+      archiviert: false,
+    },
+  ];
+  d.honorare = [{ id: "h", person_id: "lea", produktion_id: "p", posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654, menge: null }], vertrag: { status: "unterschrieben", am: "2027-01-01" }, von: "", bis: "", notiz: "intern", geaendert_am: "" }];
+  d.gagen = [{ id: "ga", gastspiel_id: "gx", betrag_cent: 876543, reisekosten: { art: "pauschal", betrag_cent: 765432 }, vertrag: { status: "keiner", am: "" }, notiz: "intern", geaendert_am: "" }];
+  d.berichte = [
+    { id: "bp", termin_id: "fest1", art: "probe", von: "10:00", bis: "14:00", geprobt: "Szene 4", abwesend: [{ person_id: "lea", wie: "fehlte" }], punkte: [{ id: "pk", text: "Requisite", erledigt: false }], geaendert_am: "2027-01-12" },
+    { id: "ba", termin_id: "vor1", art: "abend", einlass: "19:00", beginn: "19:30", pause_von: "20:15", pause_bis: "20:30", ende: "21:05", zuschauer: 98765, rollstuhl: 3, quelle: "hand", keine_vorkommnisse: false, vorkommnisse: "Licht fiel aus", geaendert_am: "2027-01-12" },
+    { id: "bz", termin_id: "fest1", art: "zukunft", text: "unbekannte Berichtsart" },
+  ];
+  d.versionen = [
+    {
+      id: "vx",
+      name: "Variante B",
+      ausschnitt: { von: "2027-01-01", bis: "2027-03-31", produktionen: ["p"], raeume: ["r1"] },
+      grundlage: "plan",
+      angelegt_am: "2026-11-29",
+      status: "offen",
+      archiviert: false,
+      basis: [termin("fest1", "fest")],
+      termine: [termin("vt", "fest", { art: "vorstellung", oeffentlich: true })],
+    },
+  ];
+  return normalisieren(d);
+}
+
+// Werte, an denen die Pakete Entscheidungen treffen, bleiben echt.
+const ECHT = new Set(["id", "status", "art", "typ", "format"]);
+const echt = (k) => ECHT.has(k) || k.endsWith("_id");
+
+/** Jeder Text wird zu «pfad» (Listen als []). */
+function markieren(x, pfad = "") {
+  if (typeof x === "string") return `«${pfad}»`;
+  if (Array.isArray(x)) return x.map((y) => markieren(y, pfad + "[]"));
+  if (x && typeof x === "object") {
+    const raus = {};
+    for (const [k, v] of Object.entries(x)) raus[k] = echt(k) && typeof v === "string" ? v : markieren(v, pfad ? `${pfad}.${k}` : k);
+    return raus;
+  }
+  return x;
+}
+
+/** In jedes Objekt (jede Tiefe) ein unbekanntes Feld legen. */
+function unbekannteFelder(x) {
+  if (Array.isArray(x)) return x.map(unbekannteFelder);
+  if (x && typeof x === "object") {
+    const raus = { neu_x: "NEU-GEHEIM", neu_y: { a: "NEU-GEHEIM" }, neu_z: ["NEU-GEHEIM"] };
+    for (const [k, v] of Object.entries(x)) raus[k] = unbekannteFelder(v);
+    return raus;
+  }
+  return x;
+}
+
+const marken = (paket) => [...new Set([...JSON.stringify(paket).matchAll(/«([^»]*)»/g)].map((m) => m[1]))].sort();
+
+// ---- Die erwartete Zuteilung (Positivliste, als Text zum Nachlesen) ----------------
+// Was hier steht, darf in das jeweilige Paket. Alles andere ist Stufe 1.
+const ERWARTET_3 = [
+  "name",
+  "personen[].abteilungen[]",
+  "personen[].rufname",
+  "produktionen[].besetzung[].rolle",
+  "produktionen[].gruppen[].name",
+  "produktionen[].gruppen[].rollen[]",
+  "produktionen[].inhaltshinweise[].text",
+  "produktionen[].inhaltshinweise[].zeitpunkt",
+  "produktionen[].ticketlink",
+  "produktionen[].titel",
+  "spielstaetten[].adresse",
+  "spielstaetten[].barrierefrei.anfahrt",
+  "spielstaetten[].barrierefrei.kontakt.email",
+  "spielstaetten[].barrierefrei.kontakt.name",
+  "spielstaetten[].barrierefrei.kontakt.telefon",
+  "spielstaetten[].barrierefrei.merkmale[]",
+  "spielstaetten[].name",
+  "spielstaetten[].raeume[].merkmale[]",
+  "spielstaetten[].raeume[].name",
+  "termine[].barrierefrei.angebote[]",
+  "termine[].barrierefrei.sprachen[]",
+  "termine[].barrierefrei.tastfuehrung",
+  "termine[].barrierefrei.uebertitel",
+  "termine[].beteiligte[].abteilung",
+  "termine[].bis",
+  "termine[].datum",
+  "termine[].hinweis",
+  "termine[].titel",
+  "termine[].von",
+];
+const ERWARTET_2 = [
+  "berichte[].beginn",
+  "berichte[].einlass",
+  "berichte[].ende",
+  "berichte[].geaendert_am",
+  "berichte[].pause_bis",
+  "berichte[].pause_von",
+  "berichte[].quelle",
+  "berichte[].vorkommnisse",
+  "gastspiele[].anreise",
+  "gastspiele[].kontakt.email",
+  "gastspiele[].kontakt.name",
+  "gastspiele[].kontakt.rolle",
+  "gastspiele[].kontakt.telefon",
+  "gastspiele[].name",
+  "gastspiele[].richtung",
+  "gastspiele[].rider",
+  "gastspiele[].unterkunft.adresse",
+  "gastspiele[].unterkunft.hinweise",
+  "gastspiele[].unterkunft.name",
+  "gastspiele[].unterkunft.telefon",
+  "personen[].kontakt.email",
+  "personen[].kontakt.telefon",
+  "personen[].name",
+  "personen[].sperrtermine[].bis",
+  "personen[].sperrtermine[].bis_datum",
+  "personen[].sperrtermine[].grund",
+  "personen[].sperrtermine[].von",
+  "personen[].sperrtermine[].von_datum",
+  "spielstaetten[].vor_ort.email",
+  "spielstaetten[].vor_ort.laden",
+  "spielstaetten[].vor_ort.name",
+  "spielstaetten[].vor_ort.technik",
+  "spielstaetten[].vor_ort.telefon",
+  "termine[].barrierefrei.angebote[]",
+  "termine[].barrierefrei.sprachen[]",
+  "termine[].barrierefrei.tastfuehrung",
+  "termine[].barrierefrei.uebertitel",
+  "termine[].beteiligte[].abteilung",
+  "termine[].bis",
+  "termine[].datum",
+  "termine[].hinweis",
+  "termine[].titel",
+  "termine[].von",
+  "versionen[].angelegt_am",
+  "versionen[].ausschnitt.bis",
+  "versionen[].ausschnitt.produktionen[]",
+  "versionen[].ausschnitt.raeume[]",
+  "versionen[].ausschnitt.von",
+  "versionen[].basis[].barrierefrei.angebote[]",
+  "versionen[].basis[].barrierefrei.sprachen[]",
+  "versionen[].basis[].barrierefrei.tastfuehrung",
+  "versionen[].basis[].barrierefrei.uebertitel",
+  "versionen[].basis[].beteiligte[].abteilung",
+  "versionen[].basis[].bis",
+  "versionen[].basis[].datum",
+  "versionen[].basis[].hinweis",
+  "versionen[].basis[].titel",
+  "versionen[].basis[].von",
+  "versionen[].grundlage",
+  "versionen[].name",
+  "versionen[].termine[].barrierefrei.angebote[]",
+  "versionen[].termine[].barrierefrei.sprachen[]",
+  "versionen[].termine[].barrierefrei.tastfuehrung",
+  "versionen[].termine[].barrierefrei.uebertitel",
+  "versionen[].termine[].beteiligte[].abteilung",
+  "versionen[].termine[].bis",
+  "versionen[].termine[].datum",
+  "versionen[].termine[].hinweis",
+  "versionen[].termine[].titel",
+  "versionen[].termine[].von",
+];
+
+// Stichproben, die NIE in einem Paket stehen dürfen (Stufe 1).
+const STUFE_1 = [
+  "termine[].notiz",
+  "versionen[].termine[].notiz",
+  "versionen[].basis[].notiz",
+  "gastspiele[].notiz",
+  "honorare[].notiz",
+  "gagen[].notiz",
+  "berichte[].geprobt",
+  "berichte[].punkte[].text",
+  "berichte[].text",
+  "quittungen[].grund",
+  "serien[].vorlage.notiz",
+  "serien[].vorlage.titel",
+  "zeitraeume[].name",
+  "angelegt_am",
+  "app_version",
+];
+
+const DRUCKEN = process.env.STUFEN_DRUCKEN === "1";
+const d = markieren(beispiel());
+const p3 = st.stufe3Paket(d);
+const p2 = st.stufe2Paket(d);
+if (DRUCKEN) console.log(JSON.stringify({ stufe3: marken(p3), stufe2: marken(p2) }, null, 1));
+
+test("Stufe 3 enthält genau die freigegebenen Felder", () => {
+  assert.deepEqual(marken(p3), [...ERWARTET_3].sort());
+});
+
+test("Stufe 2 enthält genau die freigegebenen Felder", () => {
+  assert.deepEqual(marken(p2), [...ERWARTET_2].sort());
+});
+
+test("Nichts aus Stufe 2 steht im Stufe-3-Paket", () => {
+  const nur2 = ERWARTET_2.filter((x) => !ERWARTET_3.includes(x) && !x.startsWith("versionen[]") && !x.startsWith("termine[]"));
+  assert.ok(nur2.length > 20, "Prüfliste zu kurz");
+  for (const x of nur2) assert.ok(!marken(p3).includes(x), "Stufe 2 im Stufe-3-Paket: " + x);
+});
+
+test("Stufe-1-Felder stehen in keinem Paket (auch nicht in Versionen oder Serien)", () => {
+  // Das Beispiel muss sie wirklich enthalten – sonst prüft der Test nichts.
+  const alleMarken = marken(d);
+  for (const x of STUFE_1) {
+    assert.ok(alleMarken.includes(x), "Beispiel enthält nicht: " + x);
+    assert.ok(!marken(p3).includes(x) && !marken(p2).includes(x), "Stufe 1 in einem Paket: " + x);
+  }
+});
+
+test("Unbekannte neue Felder sind automatisch Stufe 1 – in jeder Tiefe", () => {
+  const voll = unbekannteFelder(beispiel());
+  for (const paket of [st.stufe3Paket(voll), st.stufe2Paket(voll)]) {
+    const s = JSON.stringify(paket);
+    assert.ok(!s.includes("NEU-GEHEIM") && !s.includes("neu_"), "Neues Feld im Paket: " + s.slice(Math.max(0, s.indexOf("neu_") - 60), s.indexOf("neu_") + 40));
+  }
+});
+
+test("Geldbeträge und Honorare, Gagen, Quittungen, Regeln, Serien fehlen ganz", () => {
+  const b = beispiel();
+  const s3 = JSON.stringify(st.stufe3Paket(b));
+  const s2 = JSON.stringify(st.stufe2Paket(b));
+  for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
+  assert.deepEqual(Object.keys(st.stufe3Paket(b)).sort(), ["format", "name", "personen", "produktionen", "spielstaetten", "termine", "version"]);
+  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["berichte", "format", "gastspiele", "personen", "spielstaetten", "termine", "version", "versionen"]);
+  // Zuschauerzahl des Abends: team-verschlüsselt, nicht für den Server lesbar.
+  assert.ok(s2.includes("98765") && !s3.includes("98765"));
+});
+
+test("Stufe 3: nur feste Termine des gültigen Plans", () => {
+  const b = beispiel();
+  const ids = st.stufe3Paket(b).termine.map((t) => t.id).sort();
+  assert.deepEqual(ids, ["fest1", "vor1"], "kein Entwurf, nichts Abgesagtes, kein Termin aus einer Version");
+  const t = st.stufe3Paket(b).termine.find((x) => x.id === "fest1");
+  assert.equal(t.notiz, undefined);
+  assert.equal(t.serie, undefined);
+  assert.equal(t.gastspiel_id, "gx");
+  assert.equal(t.beteiligte.length, 4);
+});
+
+test("Stufe 2: Entwürfe und Abgesagtes, Versionen, nur Abendberichte", () => {
+  const b = beispiel();
+  const p = st.stufe2Paket(b);
+  assert.deepEqual(p.termine.map((t) => t.id).sort(), ["abg1", "entw1"]);
+  assert.deepEqual(p.berichte.map((x) => x.id), ["ba"], "kein Probenbericht, keine unbekannte Berichtsart");
+  assert.equal(p.versionen[0].termine[0].id, "vt");
+  assert.equal(p.versionen[0].termine[0].notiz, undefined);
+  // Stufe-2-Einträge tragen ihre Kennung, aber keine Stufe-3-Angaben doppelt.
+  assert.deepEqual(Object.keys(p.personen[0]).sort(), ["id", "kontakt", "name", "sperrtermine"]);
+  assert.deepEqual(Object.keys(p.spielstaetten[0]).sort(), ["id", "vor_ort"]);
+});
+
+test("Kaputte oder leere Daten ergeben leere Pakete statt Fehler", () => {
+  for (const x of [undefined, null, {}, { personen: "x", termine: [null, 3, "a"], berichte: [null] }]) {
+    const p3x = st.stufe3Paket(x);
+    const p2x = st.stufe2Paket(x);
+    assert.deepEqual(p3x.termine, []);
+    assert.deepEqual(p3x.personen, []);
+    assert.deepEqual(p2x.berichte, []);
+  }
+  // Ein Objekt, wo ein einfacher Wert stehen sollte, wird nicht mitgenommen.
+  const b = beispiel();
+  b.personen[0].rufname = { versteckt: "NEU-GEHEIM" };
+  assert.ok(!JSON.stringify(st.stufe3Paket(b)).includes("NEU-GEHEIM"));
+});
+
+console.log(`  ${n} Tests bestanden.`);

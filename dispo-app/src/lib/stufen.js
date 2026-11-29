@@ -1,0 +1,225 @@
+// Datenstufen von Dispo 3000 (D3a) – welche Angabe darf wohin?
+//
+// Dispo teilt jede Angabe einer von drei Stufen zu (CLAUDE.md, Grundprinzip 4):
+//   Stufe 1 – nur dieser Rechner: Honorare, Gagen, Verträge, interne Notizen,
+//             Probenberichte, Einstellungen … verlässt das Gerät NIE.
+//   Stufe 2 – team-verschlüsselt: Kontakte, Abwesenheitsgründe, Entwürfe,
+//             Versionen, Gastspiel-Angaben, Abendberichte. Darf später auf den
+//             Server, aber nur als verschlüsselter Block (das macht nicht diese
+//             Datei, sondern ein späterer Schritt mit dem Team-Schlüssel).
+//   Stufe 3 – für den Server lesbar: feste Termine, Orte, Rufnamen, Rollen,
+//             öffentliche Barrierefreiheit. Daraus entstehen
+//             Web-Link und Kalender-Abo.
+//
+// WARUM eine Positivliste: Hier steht für jede Stufe ausdrücklich, welche
+// Felder hinein dürfen. Alles, was hier nicht steht – auch jedes Feld, das
+// künftig dazukommt – fehlt in beiden Paketen und ist damit automatisch
+// Stufe 1. Wer ein neues Feld teilen will, muss es bewusst hier eintragen.
+// Der Wächter-Test (tests/stufen-test.mjs) prüft das bei jedem `npm test`.
+//
+// WARUM nur „auswählen“, nie „kopieren und dann löschen“: Würden wir ein
+// Objekt kopieren und Geheimes herausstreichen, käme ein neues Feld ungefragt
+// mit. Darum wird jedes Paket Feld für Feld neu zusammengebaut.
+//
+// Diese Datei sendet nichts und verschlüsselt nichts – sie baut nur die
+// beiden Pakete. Alles, was später über das Netz geht, MUSS hier entstehen.
+
+/**
+ * Schema-Sprache der Positivliste:
+ *   feld: true      -> einfacher Wert (Text, Zahl, ja/nein, leer) oder eine
+ *                      Liste solcher Werte. Objekte werden NICHT mitgenommen.
+ *   feld: { … }     -> Unterobjekt, wieder nur die genannten Felder.
+ *   feld: [{ … }]   -> Liste von Objekten, jedes nur mit den genannten Feldern.
+ */
+const einfach = (v) => v === null || ["string", "number", "boolean"].includes(typeof v);
+
+function waehlen(quelle, schema) {
+  if (!quelle || typeof quelle !== "object" || Array.isArray(quelle)) return null;
+  const raus = {};
+  for (const [feld, regel] of Object.entries(schema)) {
+    if (!Object.hasOwn(quelle, feld)) continue;
+    const v = quelle[feld];
+    if (regel === true) {
+      if (einfach(v)) raus[feld] = v;
+      else if (Array.isArray(v)) raus[feld] = v.filter(einfach);
+    } else if (Array.isArray(regel)) {
+      raus[feld] = Array.isArray(v) ? v.map((x) => waehlen(x, regel[0])).filter(Boolean) : [];
+    } else {
+      const unter = waehlen(v, regel);
+      if (unter) raus[feld] = unter;
+    }
+  }
+  return raus;
+}
+const alle = (liste, schema) => (Array.isArray(liste) ? liste.map((x) => waehlen(x, schema)).filter(Boolean) : []);
+
+// ---- Stufe 3: für den Server lesbar ------------------------------------------
+
+// Ein Termin, wie ihn Mitwirkende sehen dürfen. „hinweis“ ist der „Hinweis für
+// Mitwirkende“ (steht auch auf der gedruckten Dispo); „notiz“ ist intern und
+// fehlt darum. Die Serie fehlt ebenfalls (Serien bleiben vorerst Stufe 1).
+const TERMIN = {
+  id: true,
+  art: true,
+  titel: true,
+  datum: true,
+  von: true,
+  bis: true,
+  status: true,
+  produktion_id: true,
+  raum_id: true,
+  gastspiel_id: true, // nur die Kennung – das Gastspiel selbst ist Stufe 2
+  hinweis: true,
+  oeffentlich: true,
+  beteiligte: [{ typ: true, produktion_id: true, gruppe_id: true, abteilung: true, person_id: true }],
+  barrierefrei: { angebote: true, sprachen: true, uebertitel: true, tastfuehrung: true },
+};
+
+const PERSON_3 = {
+  id: true,
+  rufname: true,
+  abteilungen: true,
+  archiviert: true,
+  // Sperrtermine (wann jemand nicht kann) fehlen hier bewusst: Vorsichtig
+  // erst einmal Stufe 2. Freigeben ginge später mit einer Zeile – vom Server
+  // zurückholen ginge nicht.
+};
+
+// Orte mit Adresse stehen im Web-Link; die Barrierefreiheit ist öffentlich
+// (sie steht auch im öffentlichen Spielplan, samt Ansprechperson dafür).
+// Kontakte „vor Ort“ (Haustechnik, Laden) sind Stufe 2.
+const SPIELSTAETTE_3 = {
+  id: true,
+  name: true,
+  adresse: true,
+  archiviert: true,
+  raeume: [{ id: true, name: true, kapazitaet: true, rollstuhl: true, begleitung: true, merkmale: true, archiviert: true }],
+  barrierefrei: { merkmale: true, anfahrt: true, kontakt: { name: true, telefon: true, email: true } },
+};
+
+const PRODUKTION_3 = {
+  id: true,
+  titel: true,
+  dauer_min: true,
+  pause_min: true,
+  ticketlink: true,
+  archiviert: true,
+  inhaltshinweise: [{ id: true, art: true, text: true, zeitpunkt: true }],
+  besetzung: [{ id: true, art: true, rolle: true, person_id: true }],
+  gruppen: [{ id: true, name: true, rollen: true }],
+};
+
+export const STUFE3_FORMAT = "dispo-stufe3";
+export const STUFE2_FORMAT = "dispo-stufe2";
+export const PAKET_VERSION = 1;
+
+/**
+ * Stufe-3-Paket: alles, was der Server lesen darf. Termine NUR aus dem
+ * gültigen Plan und NUR mit Status „fest“ – Entwürfe, Abgesagtes und alles
+ * aus Versionen bleibt draußen.
+ */
+export function stufe3Paket(daten) {
+  return {
+    format: STUFE3_FORMAT,
+    version: PAKET_VERSION,
+    name: typeof daten?.name === "string" ? daten.name : "",
+    personen: alle(daten?.personen, PERSON_3),
+    spielstaetten: alle(daten?.spielstaetten, SPIELSTAETTE_3),
+    produktionen: alle(daten?.produktionen, PRODUKTION_3),
+    termine: alle(
+      (daten?.termine ?? []).filter((t) => t?.status === "fest"),
+      TERMIN,
+    ),
+  };
+}
+
+// ---- Stufe 2: team-verschlüsselt ---------------------------------------------
+//
+// Form: NUR die Stufe-2-Angaben, je Eintrag mit seiner Kennung (id). Die
+// Stufe-3-Angaben derselben Person/Spielstätte stehen schon im Stufe-3-Paket;
+// ein Planungsrechner legt beides später übereinander. So steht nichts doppelt.
+// Ausnahme: Termine, die nicht „fest“ sind (Entwürfe, Abgesagtes), und Termine
+// in Versionen kommen vollständig hierher, weil sie in Stufe 3 gar nicht stehen.
+
+const PERSON_2 = {
+  id: true,
+  name: true, // voller Name – brauchen Planende für Mappen und Listen
+  kontakt: { email: true, telefon: true },
+  sperrtermine: [{ id: true, von_datum: true, bis_datum: true, ganztags: true, von: true, bis: true, grund: true }],
+};
+
+const SPIELSTAETTE_2 = {
+  id: true,
+  vor_ort: { name: true, telefon: true, email: true, technik: true, laden: true },
+};
+
+// Gastspiele ohne „notiz“ (intern, Stufe 1). Die Gage hängt in daten.gagen
+// und ist Stufe 1.
+const GASTSPIEL_2 = {
+  id: true,
+  name: true,
+  richtung: true,
+  produktion_id: true,
+  spielstaette_id: true,
+  archiviert: true,
+  kontakt: { name: true, rolle: true, telefon: true, email: true },
+  unterkunft: { name: true, adresse: true, telefon: true, hinweise: true },
+  anreise: true,
+  rider: true,
+};
+
+const VERSION_2 = {
+  id: true,
+  name: true,
+  grundlage: true,
+  angelegt_am: true,
+  status: true,
+  archiviert: true,
+  ausschnitt: { von: true, bis: true, produktionen: true, raeume: true },
+  basis: [TERMIN],
+  termine: [TERMIN],
+};
+
+// Nur Abendberichte – Probenberichte (mit Abwesenden) bleiben Stufe 1.
+const ABENDBERICHT_2 = {
+  id: true,
+  termin_id: true,
+  art: true,
+  geaendert_am: true,
+  einlass: true,
+  beginn: true,
+  pause_von: true,
+  pause_bis: true,
+  ende: true,
+  zuschauer: true,
+  rollstuhl: true,
+  quelle: true,
+  keine_vorkommnisse: true,
+  vorkommnisse: true,
+};
+
+/** Stufe-2-Paket: wird später NUR verschlüsselt verschickt. */
+export function stufe2Paket(daten) {
+  return {
+    format: STUFE2_FORMAT,
+    version: PAKET_VERSION,
+    personen: alle(daten?.personen, PERSON_2),
+    spielstaetten: alle(daten?.spielstaetten, SPIELSTAETTE_2),
+    gastspiele: alle(daten?.gastspiele, GASTSPIEL_2),
+    termine: alle(
+      (daten?.termine ?? []).filter((t) => t && t.status !== "fest"),
+      TERMIN,
+    ),
+    versionen: alle(daten?.versionen, VERSION_2),
+    berichte: alle(
+      (daten?.berichte ?? []).filter((b) => b?.art === "abend"),
+      ABENDBERICHT_2,
+    ),
+  };
+}
+
+// Was in KEINEM Paket steht (Stufe 1), zur Übersicht und für den Test:
+// honorare, gagen, quittungen, regeln, serien, zeitraeume, Probenberichte,
+// termin.notiz, termin.serie, gastspiel.notiz, sowie format/version/
+// angelegt_am/app_version der Organisation. Serien, Zeiträume und Regeln
+// entscheiden wir neu, wenn das gemeinsame Planen (D3d) sie braucht.
