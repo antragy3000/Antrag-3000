@@ -7,9 +7,9 @@
   //   Tagesliste. Bearbeiten geht wie in der Terminliste über das gewohnte
   //   Termin-Fenster – aber auf der SICHT der Version (versionen.js), damit
   //   jede Änderung nur in der Version landet.
-  // - ABWEICHUNG vom Konzept („Bearbeiten wie im Wochenplan“): vorerst eine
-  //   Tagesliste statt des Wochenrasters – sie ist einfacher, gut vorlesbar
-  //   und reicht für Ausschnitte von einigen Wochen.
+  // - Paket 5: Standard ist der KALENDER (die Wochen-Seite mit `version`,
+  //   Termine des übrigen Plans schraffiert zum Ansehen). Die Tagesliste
+  //   bleibt als Ansicht „Liste“ (gut vorlesbar, Überblick über viele Wochen).
   // - Warnungen werden gegen den Rest des Plans gerechnet und hier nur
   //   gezeigt; „bewusst so“ bestätigt man im gültigen Plan.
   // - D2f-2: zweite Ansicht „Nebeneinander vergleichen“ (VersionVergleich).
@@ -23,6 +23,7 @@
   import VersionFenster from "./VersionFenster.svelte";
   import VersionVergleich from "./VersionVergleich.svelte";
   import FestlegenFenster from "./FestlegenFenster.svelte";
+  import SeiteWoche from "./SeiteWoche.svelte";
 
   let { daten, aendern, heute } = $props();
 
@@ -45,13 +46,13 @@
   let offeneW = $derived(k.offene(warnungen));
   let marken = $derived(k.jeTermin(offeneW));
 
-  let ansicht = $state("eine"); // "eine" | "vergleich"
+  let ansicht = $state("kalender"); // "kalender" | "liste" | "vergleich"
   let meldung = $state("");
   function festgelegt(name, sicherungsId) {
     const s = v.versionFinden(daten, sicherungsId);
     meldung = `„${name}“ ist jetzt der gültige Plan.${s ? ` Der alte Stand liegt als Version „${s.name}“ bereit.` : ""}`;
     if (s) gewaehlt = s.id;
-    ansicht = "eine";
+    ansicht = "kalender";
   }
   let fenster = $state(null); // {art: "version", version} | {art: "termin", termin, neu}
   function neuerTermin() {
@@ -64,6 +65,8 @@
   // Änderungen aus dem Termin-Fenster landen NUR in der Version.
   const inVersion = (fn) => aendern(v.inVersion(ver.id, fn));
   const wer = (termin) => t.beteiligteAufloesen(sicht, termin.beteiligte);
+  // Für den Kalender: welche Termine gehören zur Version?
+  let kalender = $derived(ver ? { name: ver.name, eigene: new Set(ver.termine.map((x) => x.id)), von: ver.ausschnitt.von, nurLesen: !!ver.archiviert } : null);
   const angelegt = (x) => (x.angelegt_am ? `angelegt ${new Date(x.angelegt_am).toLocaleDateString("de-DE")}` : "");
 </script>
 
@@ -102,7 +105,8 @@
 
   <fieldset class="ansicht">
     <legend class="nur-vorleser">Ansicht</legend>
-    <label class:an={ansicht === "eine"}><input type="radio" name="ve-ansicht" value="eine" bind:group={ansicht} /> Version bearbeiten</label>
+    <label class:an={ansicht === "kalender"}><input type="radio" name="ve-ansicht" value="kalender" bind:group={ansicht} /> Kalender</label>
+    <label class:an={ansicht === "liste"}><input type="radio" name="ve-ansicht" value="liste" bind:group={ansicht} /> Liste</label>
     <label class:an={ansicht === "vergleich"}><input type="radio" name="ve-ansicht" value="vergleich" bind:group={ansicht} /> Nebeneinander vergleichen</label>
   </fieldset>
 
@@ -115,7 +119,7 @@
         <div class="knoepfe">
           <button class="knopf-2" onclick={() => (fenster = { art: "version", version: ver })}>Umbenennen / archivieren …</button>
           {#if !ver.archiviert}<button class="knopf-2" onclick={() => (fenster = { art: "festlegen" })}>Festlegen …</button>{/if}
-          {#if !ver.archiviert}<button class="knopf" onclick={neuerTermin}>+ Termin in dieser Version</button>{/if}
+          {#if !ver.archiviert && ansicht === "liste"}<button class="knopf" onclick={neuerTermin}>+ Termin in dieser Version</button>{/if}
         </div>
       </div>
       <p class="leise klein">Ausschnitt: {v.ausschnittText(daten, ver.ausschnitt)}</p>
@@ -142,7 +146,11 @@
         </div>
       {/if}
 
-      {#if !tage.length}
+      {#if ansicht === "kalender"}
+        <div class="kalender">
+          {#key ver.id}<SeiteWoche daten={sicht} aendern={inVersion} {heute} version={kalender} />{/key}
+        </div>
+      {:else if !tage.length}
         <p class="leer-zeile">In dieser Version gibt es noch keine Termine.</p>
       {:else}
         <div class="tabelle-rahmen">
@@ -218,6 +226,7 @@
   .zeit{white-space:nowrap;font-variant-numeric:tabular-nums}
   .abgesagt td:not(:last-child){text-decoration:line-through;color:var(--n-text-2)}
   .chip{margin-left:6px}
+  .kalender{margin-top:16px}
   .warn{background:var(--sig-warnung-bg);color:var(--sig-warnung-text)}
   .st-fest{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text)}
   .st-entwurf{background:var(--marke-beere-tint);color:var(--marke-beere-dunkel)}

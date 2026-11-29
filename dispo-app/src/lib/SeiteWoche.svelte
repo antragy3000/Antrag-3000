@@ -14,6 +14,12 @@
   // - Warnungen (Doppelbelegung, Ruhezeit …, Etappe D1e): Termine mit offener
   //   Warnung tragen ein ⚠ mit Text (nicht nur Farbe); darunter die Liste
   //   der Warnungen dieser Woche mit „Bewusst so“.
+  // - Version (Paket 5): Mit `version` zeigt die Seite den Kalender einer
+  //   Dispoplan-Version. daten ist dann die SICHT der Version (versionen.js),
+  //   aendern landet nur in der Version. Termine des übrigen Plans stehen
+  //   schraffiert daneben und sind nur zum Ansehen (Nutzerwunsch 29.11.).
+  //   Kein PDF, keine „Bewusst so“-Knöpfe (die gehören in den gültigen Plan).
+  //   version = { name, eigene: Set der Termin-Kennungen, von, nurLesen }
   import { tick } from "svelte";
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
@@ -24,9 +30,14 @@
   import DispoPdfFenster from "./DispoPdfFenster.svelte";
   import Zeitstrahl from "./Zeitstrahl.svelte";
 
-  let { daten, aendern, heute, modusStart = "raeume" } = $props();
+  let { daten, aendern, heute, modusStart = "raeume", version = null } = $props();
 
-  let start = $state(p.wochenStart(heute));
+  // svelte-ignore state_referenced_locally
+  let start = $state(p.wochenStart(version?.von ?? heute));
+  // In einer Version: Termin aus dem übrigen Plan (nur ansehen)?
+  const ausPlan = (termin) => !!version && !version.eigene.has(termin.id);
+  const nurLesenText = () =>
+    version?.nurLesen ? "Diese Version ist archiviert – nur zum Ansehen." : "";
   let modus = $state(modusStart);
   // Ansicht: "tabelle" (Zeilen × Tage) oder "zeitstrahl" (Tage × Stunden, Paket 3b).
   let ansicht = $state("tabelle");
@@ -50,7 +61,8 @@
   let zeitraum = $derived(daten.zeitraeume.find((z) => !z.archiviert && z.von <= letzter && z.bis >= r.tage[0]) ?? null);
 
   // Warnungen: über ALLE Termine gerechnet, angezeigt für diese Woche.
-  let alle = $derived(k.konflikte(daten));
+  // In einer Version nur die, an denen ein Termin der Version beteiligt ist.
+  let alle = $derived(version ? k.zuTerminen(k.konflikte(daten), [...version.eigene]) : k.konflikte(daten));
   let marken = $derived(k.jeTermin(k.offene(alle)));
   let wochenIds = $derived(daten.termine.filter((x) => x.datum >= r.tage[0] && x.datum <= letzter).map((x) => x.id));
   let wochenWarnungen = $derived(k.zuTerminen(alle, wochenIds));
@@ -85,6 +97,7 @@
   // ---- anlegen / öffnen ----
   let offen = $state(null); // {termin, neu}
   function neuIn(z, s) {
+    if (version?.nurLesen) return melden(nurLesenText());
     const zeile = r.zeilen[z];
     const aktive = daten.produktionen.filter((x) => !x.archiviert);
     let prod = modus === "produktionen" ? zeile.schluessel || null : aktive.length === 1 ? aktive[0].id : null;
@@ -95,6 +108,7 @@
   }
   // Im Zeitstrahl: an Tag s, ab der angeklickten Stunde (2 Std. lang).
   function neuAm(s, stunde) {
+    if (version?.nurLesen) return melden(nurLesenText());
     const aktive = daten.produktionen.filter((x) => !x.archiviert);
     const termin = t.neuerTermin(b.neueId(), r.tage[s], aktive.length === 1 ? aktive[0].id : null);
     if (stunde !== null) {
@@ -106,7 +120,10 @@
   const melden = (text) => (meldung = pdfMeldung = text);
   const oeffnen = (id) => {
     const termin = daten.termine.find((x) => x.id === id);
-    if (termin) offen = { termin, neu: false };
+    if (!termin) return;
+    if (ausPlan(termin)) return melden(`„${t.terminTitel(daten, termin)}“ gehört zum gültigen Plan, nicht zur Version – hier nur zum Ansehen.`);
+    if (version?.nurLesen) return melden(nurLesenText());
+    offen = { termin, neu: false };
   };
 
   // ---- verschieben ----
@@ -116,6 +133,14 @@
   async function verschieben(id, datum, raum = undefined) {
     const alt = daten.termine.find((x) => x.id === id);
     if (!alt) return false;
+    if (ausPlan(alt)) {
+      melden("Termine des gültigen Plans lassen sich in der Version nicht verschieben.");
+      return false;
+    }
+    if (version?.nurLesen) {
+      melden(nurLesenText());
+      return false;
+    }
     const neu = { ...alt, datum, ...(raum !== undefined ? { raum_id: raum || null } : {}) };
     if (neu.datum === alt.datum && neu.raum_id === alt.raum_id) return false;
     try {
@@ -181,7 +206,7 @@
     return t.raumFinden(daten, termin.raum_id)?.raum.name ?? "";
   };
   const beschreibung = (termin, w) =>
-    [t.terminTitel(daten, termin), t.zeitText(termin), t.raumText(daten, termin.raum_id), t.statusText(termin.status), nichtOeffentlich(termin) ? "nicht öffentlich" : "", termin.serie ? "Serie" : "", w ? `Warnung: ${k.kurzText(w)}` : ""].filter(Boolean).join(", ");
+    [ausPlan(termin) ? "Gültiger Plan, nur zum Ansehen" : "", t.terminTitel(daten, termin), t.zeitText(termin), t.raumText(daten, termin.raum_id), t.statusText(termin.status), nichtOeffentlich(termin) ? "nicht öffentlich" : "", termin.serie ? "Serie" : "", w ? `Warnung: ${k.kurzText(w)}` : ""].filter(Boolean).join(", ");
   // Termin über Nacht: am Folgetag als „Fortsetzung“ (Praxistest-Wunsch).
   const fortBeschreibung = (termin, tag) => `Fortsetzung vom ${p.tagLang(t.tagPlus(tag, -1))}: ${beschreibung(termin, null)}`;
   // Vorstellung ohne Spielplan-Eintrag (z. B. geschlossene Schulvorstellung) – Praxistest I1.
@@ -191,18 +216,26 @@
 <div class="kopf">
   <div class="blaettern">
     <button class="knopf-2 pfeil" aria-label="Vorige Woche" onclick={() => blaettern(-7)}>‹</button>
-    <button class="knopf-2" onclick={() => { start = p.wochenStart(heute); meldung = p.wochenTitel(start, anzahl); }}>Heute</button>
+    {#if version}
+      <button class="knopf-2" onclick={() => { start = p.wochenStart(version.von); meldung = p.wochenTitel(start, anzahl); }}>Anfang</button>
+    {:else}
+      <button class="knopf-2" onclick={() => { start = p.wochenStart(heute); meldung = p.wochenTitel(start, anzahl); }}>Heute</button>
+    {/if}
     <button class="knopf-2 pfeil" aria-label="Nächste Woche" onclick={() => blaettern(7)}>›</button>
   </div>
   <div class="titel">
-    <h1 tabindex="-1">{personenplan ? "Personenplan" : "Woche"}: {titel}</h1>
+    {#if version}
+      <h3>Woche: {titel}</h3>
+    {:else}
+      <h1 tabindex="-1">{personenplan ? "Personenplan" : "Woche"}: {titel}</h1>
+    {/if}
     <p class="leise">{p.kwText(start, anzahl)}{zeitraum ? ` · ${zeitraum.name}` : ""}</p>
   </div>
   <div class="aktionen">
-    {#if !personenplan}<button class="knopf-2" onclick={() => { pdfMeldung = ""; pdfOffen = true; }}>Dispo als PDF …</button>{/if}
+    {#if !personenplan && !version}<button class="knopf-2" onclick={() => { pdfMeldung = ""; pdfOffen = true; }}>Dispo als PDF …</button>{/if}
     <!-- Im Personenplan kein „+ Termin“: Dort legt man über „frei“ in der Zeile der Person an (Nutzer 29.11.).
          Im Zeitstrahl ohne Raum-Vorgabe, weil dort keine Raum-Zeilen zu sehen sind. -->
-    {#if !personenplan}
+    {#if !personenplan && !version?.nurLesen}
       <button class="knopf" onclick={() => (zeitstrahl ? neuAm(Math.max(0, r.tage.indexOf(heute)), null) : neuIn(0, Math.max(0, r.tage.indexOf(heute))))}>+ Termin</button>
     {/if}
   </div>
@@ -244,8 +277,9 @@
   <label class="archiv-schalter"><input type="checkbox" bind:checked={entwuerfe} /> Entwürfe zeigen</label>
   <label class="archiv-schalter"><input type="checkbox" bind:checked={abgesagte} /> Abgesagte zeigen</label>
   <div class="legende" aria-hidden="true">
-    <span><i></i>Probe</span><span><i class="vor"></i>Vorstellung</span><span><i class="tech"></i>Technik &amp; Aufbau</span><span><i class="reise"></i>Reise</span><span><i class="entwurf"></i>Entwurf</span>
+    <span><i></i>Probe</span><span><i class="vor"></i>Vorstellung</span><span><i class="tech"></i>Technik &amp; Aufbau</span><span><i class="reise"></i>Reise</span><span><i class="entwurf"></i>Entwurf</span>{#if version}<span><i class="plan"></i>Gültiger Plan (nur ansehen)</span>{/if}
   </div>
+  {#if version}<p class="nur-vorleser">Termine des gültigen Plans stehen zum Vergleich mit im Kalender, sind aber nur zum Ansehen.</p>{/if}
 </div>
 
 {#if zeitstrahl}
@@ -263,9 +297,10 @@
     {neuAm}
     {verschieben}
     {melden}
+    blass={ausPlan}
   />
   <p class="leise klein">Gleichzeitige Termine stehen nebeneinander. Block anklicken öffnet ihn · leere Stelle anklicken legt dort einen an · Block auf einen anderen Tag ziehen verschiebt ihn. Tastatur: Pfeiltasten wandern, Enter öffnet, N legt an, Alt+←/→ verschiebt um einen Tag, Strg+Z macht rückgängig.</p>
-  <Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift="Warnungen dieser Woche" leer={wochenIds.length ? "Keine Warnungen in dieser Woche." : ""} />
+  {#if !version}<Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift="Warnungen dieser Woche" leer={wochenIds.length ? "Keine Warnungen in dieser Woche." : ""} />{/if}
 {:else if !r.zeilen.length}
   <div class="leer-hinweis">
     <p>{personenplan ? (wer ? "Zu dieser Auswahl gehört niemand." : "Noch keine Personen angelegt (Seite Personen).") : "Noch nichts angelegt."}</p>
@@ -304,6 +339,7 @@
                   {@const ks = p.zielSchluessel(termin, z, s, true)}
                   <button
                     class="t fort {artKlasse(termin.art)}"
+                    class:plan={ausPlan(termin)}
                     class:entwurf={termin.status === "entwurf"}
                     class:abgesagt={termin.status === "abgesagt"}
                     data-k={ks}
@@ -323,13 +359,14 @@
                   {@const w = markenFuer(termin, zeile)}
                   <button
                     class="t {artKlasse(termin.art)}"
+                    class:plan={ausPlan(termin)}
                     class:entwurf={termin.status === "entwurf"}
                     class:abgesagt={termin.status === "abgesagt"}
                     class:warn={!!w}
                     data-k={ks}
                     tabindex={aktivGueltig === ks ? 0 : -1}
                     aria-label={beschreibung(termin, w)}
-                    draggable="true"
+                    draggable={!ausPlan(termin) && !version?.nurLesen}
                     ondragstart={() => (ziehen = { id: termin.id, z })}
                     ondragend={() => (ziehen = null)}
                     onfocus={() => (aktiv = ks)}
@@ -367,7 +404,7 @@
     <p class="leise klein"><b>Frei</b> heißt: an dem Tag kein Termin (abgesagte zählen nicht, Entwürfe nur, wenn sie gezeigt werden) und kein Sperrtermin – auch kein stundenweiser. Sperrtermine trägst du bei der Person ein (Bestand → Personen).</p>
   {/if}
   <p class="leise klein">Termin anklicken öffnet ihn · leere Stelle anklicken legt einen an · Termine ziehen zum Verschieben. Tastatur: Pfeiltasten wandern, Enter öffnet, N legt an, Alt+Pfeil verschiebt, Strg+Z macht rückgängig.</p>
-  <Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift={personenplan ? "Warnungen in diesen zwei Wochen" : "Warnungen dieser Woche"} leer={wochenIds.length ? (personenplan ? "Keine Warnungen in diesen zwei Wochen." : "Keine Warnungen in dieser Woche.") : ""} />
+  {#if !version}<Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift={personenplan ? "Warnungen in diesen zwei Wochen" : "Warnungen dieser Woche"} leer={wochenIds.length ? (personenplan ? "Keine Warnungen in diesen zwei Wochen." : "Keine Warnungen in dieser Woche.") : ""} />{/if}
 {/if}
 <p class="nur-vorleser" aria-live="polite">{meldung}</p>
 
@@ -382,7 +419,7 @@
 {/if}
 
 {#if offen}
-  <TerminFenster {daten} termin={offen.termin} neu={offen.neu} {aendern} schliessen={() => (offen = null)} />
+  <TerminFenster {daten} termin={offen.termin} neu={offen.neu} {aendern} version={version?.name ?? null} schliessen={() => (offen = null)} />
 {/if}
 
 <style>
@@ -435,6 +472,10 @@
   .t.abgesagt{text-decoration:line-through;color:var(--n-text-2)}
   .nicht-oe{font-style:italic}
   .t.fort{border-top-style:dashed;border-top-left-radius:0;border-top-right-radius:0}
+  /* Version: Termin des übrigen Plans – schraffiert statt blass (Schrift bleibt lesbar) */
+  .t.plan,.legende i.plan{background:repeating-linear-gradient(135deg,var(--n-flaeche-3) 0 5px,var(--n-flaeche-2) 5px 10px);border-color:var(--n-rand);border-style:solid;color:var(--n-text-2);cursor:default}
+  .t.plan .n2{color:var(--n-text-2)}
+  h3{margin:0;font-size:var(--fs-md)}
   .t:hover{border-color:var(--marke-beere-dunkel)}
   .t.warn{box-shadow:inset 3px 0 0 var(--sig-warnung)}
   .t .wz{margin-top:2px;align-self:flex-start;max-width:100%;overflow-wrap:anywhere;background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:4px;padding:0 4px;font-weight:600}

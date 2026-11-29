@@ -15,7 +15,7 @@
   import * as t from "./termine.js";
   import * as k from "./konflikte.js";
 
-  let { daten, start, entwuerfe, abgesagte, heute, warnungen, beschreibung, fortBeschreibung, artKlasse, oeffnen, neuAm, verschieben, melden } = $props();
+  let { daten, start, entwuerfe, abgesagte, heute, warnungen, beschreibung, fortBeschreibung, artKlasse, oeffnen, neuAm, verschieben, melden, blass = () => false } = $props();
 
   const H = 40; // Pixel je Stunde
   let z = $derived(p.zeitstrahl(daten, start, { entwuerfe, abgesagte }));
@@ -126,6 +126,7 @@
           {@const w = warnungen(b.termin)}
           <button
             class="b {artKlasse(b.termin.art)}"
+            class:plan={blass(b.termin)}
             class:entwurf={b.termin.status === "entwurf"}
             class:abgesagt={b.termin.status === "abgesagt"}
             class:fort={b.fortsetzung}
@@ -137,7 +138,7 @@
             tabindex={aktivGueltig === b.schluessel ? 0 : -1}
             aria-label={b.fortsetzung ? fortBeschreibung(b.termin, z.tage[s]) : beschreibung(b.termin, w)}
             title={b.fortsetzung ? fortBeschreibung(b.termin, z.tage[s]) : beschreibung(b.termin, w)}
-            draggable="true"
+            draggable={!blass(b.termin)}
             ondragstart={() => (ziehen = b.termin.id)}
             ondragend={() => (ziehen = null)}
             onfocus={() => (aktiv = b.schluessel)}
@@ -182,6 +183,7 @@
   .b.abgesagt{text-decoration:line-through;color:var(--n-text-2)}
   .b.weiter{border-bottom-style:dashed;border-bottom-left-radius:0;border-bottom-right-radius:0}
   .b.fort{border-top-style:dashed;border-top-left-radius:0;border-top-right-radius:0}
+  .b.plan{background:repeating-linear-gradient(135deg,var(--n-flaeche-3) 0 5px,var(--n-flaeche-2) 5px 10px);border-color:var(--n-rand);border-style:solid;color:var(--n-text-2);cursor:default;z-index:0}
   .b.warn{box-shadow:inset 3px 0 0 var(--sig-warnung)}
   .b .wz{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:4px;padding:0 2px}
 </style>

@@ -13,9 +13,10 @@
   // - Datenstufen: Der Hinweis für Mitwirkende wird später (D3) im Web-Link
   //   gezeigt; die interne Notiz bleibt immer nur auf diesem Computer.
   // - Version (D2f): Mit `version` (Name) bearbeitet man einen Termin einer
-  //   Dispoplan-Version. Dann gibt es keine Serien („Wiederholen“) – in einer
-  //   Version ist jeder Termin ein einzelner –, und Löschen heißt „aus der
-  //   Version entfernen“. daten ist dabei die Sicht der Version (versionen.js).
+  //   Dispoplan-Version. „Wiederholen“ legt dort EINZELNE Termine an (Paket 5):
+  //   Serien gibt es nur im gültigen Plan; versionen.uebernehmen streicht die
+  //   Serien-Angabe. Löschen heißt „aus der Version entfernen“. daten ist
+  //   dabei die Sicht der Version (versionen.js).
   import Dialog from "./Dialog.svelte";
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
@@ -186,7 +187,7 @@
     return `Diesen und alle folgenden Termine der Serie löschen (${zahl(n, "Termin", "Termine")})?${w} Das lässt sich nicht rückgängig machen.`;
   });
   let titel = $derived(
-    version ? (neu ? `Neuer Termin in „${version}“` : `Termin in „${version}“`) : neu ? (wiederholen ? "Neue Terminserie" : "Neuer Termin") : serienModus ? "Serie ab hier ändern" : "Termin bearbeiten",
+    version ? (neu ? (wiederholen ? `Neue Termine in „${version}“` : `Neuer Termin in „${version}“`) : `Termin in „${version}“`) : neu ? (wiederholen ? "Neue Terminserie" : "Neuer Termin") : serienModus ? "Serie ab hier ändern" : "Termin bearbeiten",
   );
   let knopf = $derived(neu && wiederholen && anzahl ? `${zahl(anzahl, "Termin", "Termine")} anlegen` : "Speichern");
   const beschr = (feld, id) => (ff[feld] ? id : undefined);
@@ -274,8 +275,9 @@
         </div>
       </div>
 
-      {#if neu && !version}
-        <label class="haken"><input type="checkbox" bind:checked={wiederholen} /> <span>Wiederholen – als Serie an mehreren Tagen anlegen</span></label>
+      {#if neu}
+        <label class="haken"><input type="checkbox" bind:checked={wiederholen} /> <span>{version ? "Wiederholen – an mehreren Tagen anlegen" : "Wiederholen – als Serie an mehreren Tagen anlegen"}</span></label>
+        {#if version && wiederholen}<p class="leise klein">In einer Version entstehen einzelne Termine. Beim Festlegen kommen sie als einzelne Termine in den Plan, nicht als Serie.</p>{/if}
       {/if}
       {#if serienModus}
         <div class="muster">
