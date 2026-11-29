@@ -19,8 +19,8 @@ function beispiel() {
     { id: "lea", rufname: `${G}-rufname`, name: `${G}-name`, abteilungen: [], kontakt: { email: `${G}@mail.de`, telefon: `${G}-tel` }, sperrtermine: [{ id: "s", von_datum: "2027-01-14", bis_datum: "2027-01-14", ganztags: true, von: "", bis: "", grund: `${G}-grund` }], archiviert: false },
   ];
   d.spielstaetten = [
-    { id: "s1", name: "Halle Nord", adresse: "Nordstraße 12\n22000 Hamburg", raeume: [{ id: "r1", name: "Studiobühne", kapazitaet: 120, rollstuhl: 4, begleitung: 4 }, { id: "r2", name: "Probebühne", kapazitaet: null }],
-      barrierefrei: { merkmale: ["stufenlos", "wc"], anfahrt: "U3 Nordstraße (Aufzug)", kontakt: { name: "Mia Öffentlich", telefon: "+49 40 123", email: "zugang@halle.de" } } },
+    { id: "s1", name: "Halle Nord", adresse: "Nordstraße 12\n22000 Hamburg", raeume: [{ id: "r1", name: "Studiobühne", kapazitaet: 120, rollstuhl: 4, begleitung: 4, merkmale: ["stufenlos"] }, { id: "r2", name: "Probebühne", kapazitaet: null, merkmale: [] }],
+      barrierefrei: { merkmale: ["wc"], anfahrt: "U3 Nordstraße (Aufzug)", kontakt: { name: "Mia Öffentlich", telefon: "+49 40 123", email: "zugang@halle.de" } } },
     { id: "s2", name: "Unbenutzt", adresse: "", raeume: [{ id: "r9", name: "X" }], barrierefrei: { merkmale: [], anfahrt: "", kontakt: { name: "Nicht drin", telefon: "", email: "" } } },
   ];
   d.produktionen = [
@@ -91,8 +91,9 @@ test("Inhalt: Barrierefreiheit, Inhaltshinweise, Dauer, Ticketlink (nur http/htt
   assert.equal(m.produktionen.find((x) => x.titel === "Anderes Stück").ticketlink, "", "javascript: fällt weg");
   assert.equal(m.spielstaetten.length, 1);
   const s = m.spielstaetten[0];
-  assert.equal(s.merkmale, "stufenlos, barrierefreies WC");
-  assert.deepEqual(s.raeume, [{ name: "Studiobühne", plaetze: 120, rollstuhl: "4 Rollstuhl- und 4 Begleitplätze" }]);
+  assert.equal(s.merkmale, "barrierefreies WC");
+  assert.deepEqual(s.raeume, [{ name: "Studiobühne", plaetze: 120, merkmale: "stufenlos", rollstuhl: "4 Rollstuhl- und 4 Begleitplätze" }]);
+  assert.deepEqual(sp.raumZeilen(s), ["Studiobühne: stufenlos, 4 Rollstuhl- und 4 Begleitplätze"]);
   const html = sp.alsHtml(m);
   assert.ok(html.includes("Mia Öffentlich") && html.includes("zugang@halle.de"));
   assert.ok(JSON.stringify(sp.alsDok(m)).includes("Mia Öffentlich"));
@@ -120,6 +121,8 @@ test("CSV: BOM, Semikolon, CRLF, Anführungszeichen; Formeln entschärft; ohne A
   assert.ok(zeilen[2].includes(`"'=HYPERLINK(""http://boese"")"`), "Formel bekommt ein ' davor");
   assert.ok(!csv.includes("Mia Öffentlich") && !csv.includes("+49"));
   assert.ok(zeilen[1].includes('"Nordstraße 12, 22000 Hamburg"'));
+  // Haus und Raum der Vorstellung zusammen in einer Spalte
+  assert.ok(zeilen[1].includes('"barrierefreies WC, stufenlos"'));
 });
 
 test("PDF: Datum in jeder Zeile, Erklärung oben, Abschnitte Stücke und Spielstätten", () => {

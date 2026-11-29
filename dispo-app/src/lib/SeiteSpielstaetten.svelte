@@ -1,8 +1,9 @@
 <script>
   // Seite "Spielstätten": die Bibliothek aller Orte mit ihren Räumen,
   // über Zeiträume hinweg wiederverwendet.
-  // Barrierefreiheit (D2a): was das Haus immer bietet, Anfahrt,
-  // Ansprechperson; Rollstuhl- und Begleitplätze je Raum. Alles davon ist
+  // Barrierefreiheit (D2a): was das ganze Haus bietet, Anfahrt,
+  // Ansprechperson; je Raum: stufenlos, Höranlage, Rollstuhl- und
+  // Begleitplätze (nicht jeder Saal eines Hauses ist stufenlos erreichbar). Alles davon ist
   // öffentlich gedacht (später im Spielplan und in pretix).
   import * as b from "./bestand.js";
   import * as pub from "./publikum.js";
@@ -21,14 +22,14 @@
   function oeffnen(s) {
     neu = !s;
     ff = {};
-    const alsFeld = (r) => ({ ...r, kapazitaet: r.kapazitaet ?? "", rollstuhl: r.rollstuhl ?? "", begleitung: r.begleitung ?? "" });
+    const alsFeld = (r) => ({ ...r, kapazitaet: r.kapazitaet ?? "", rollstuhl: r.rollstuhl ?? "", begleitung: r.begleitung ?? "", merkmale: r.merkmale ?? [] });
     entwurf = s
       ? JSON.parse(JSON.stringify({ ...s, raeume: s.raeume.map(alsFeld), barrierefrei: { ...pub.leerSpielstaette(), ...s.barrierefrei }, vor_ort: { ...b.leerVorOrt(), ...s.vor_ort } }))
       : { id: b.neueId(), name: "", adresse: "", raeume: [neuerRaum()], barrierefrei: pub.leerSpielstaette(), vor_ort: b.leerVorOrt(), archiviert: false };
   }
   const zu = () => (entwurf = null);
 
-  const neuerRaum = () => ({ id: b.neueId(), name: "", kapazitaet: "", rollstuhl: "", begleitung: "" });
+  const neuerRaum = () => ({ id: b.neueId(), name: "", kapazitaet: "", rollstuhl: "", begleitung: "", merkmale: [] });
   function raumDazu() {
     entwurf.raeume.push(neuerRaum());
   }
@@ -36,6 +37,10 @@
     const m = entwurf.barrierefrei.merkmale;
     entwurf.barrierefrei.merkmale = an ? [...m, k] : m.filter((x) => x !== k);
   }
+  function raumMerkmal(r, k, an) {
+    r.merkmale = an ? [...r.merkmale, k] : r.merkmale.filter((x) => x !== k);
+  }
+  const raumName = (r, i) => r.name.trim() || `Raum ${i + 1}`;
   function raumWeg(i) {
     entwurf.raeume.splice(i, 1);
   }
@@ -74,7 +79,11 @@
                 <span class="chip">{r.name}{r.kapazitaet != null ? ` (${r.kapazitaet}${r.rollstuhl ? `, davon ${r.rollstuhl} Rollstuhl` : ""})` : ""}</span>
               {:else}<span class="leise">–</span>{/each}
             </td>
-            <td class="klein-text">{pub.merkmaleText(s.barrierefrei) || "–"}</td>
+            <td class="klein-text">
+              {pub.merkmaleText(s.barrierefrei)}
+              {#each s.raeume.filter((r) => !r.archiviert && pub.raumMerkmaleText(r)) as r (r.id)}<br />{r.name}: {pub.raumMerkmaleText(r)}{/each}
+              {#if !pub.merkmaleText(s.barrierefrei) && !s.raeume.some((r) => !r.archiviert && pub.raumMerkmaleText(r))}–{/if}
+            </td>
           </tr>
         {/each}
       </tbody>
@@ -126,11 +135,25 @@
 
     <fieldset class="feld bf">
       <legend>Barrierefreiheit <span class="datenstufe">öffentlich im Spielplan</span></legend>
-      <div class="haken-liste spalte">
-        {#each pub.MERKMALE as m (m.k)}
+      <p class="unterkopf" id="sp-haus-k">Im ganzen Haus</p>
+      <div class="haken-liste spalte" role="group" aria-labelledby="sp-haus-k">
+        {#each pub.HAUS_MERKMALE as m (m.k)}
           <label><input type="checkbox" checked={entwurf.barrierefrei.merkmale.includes(m.k)} onchange={(e) => merkmal(m.k, e.currentTarget.checked)} /> {m.text}</label>
         {/each}
       </div>
+      {#if entwurf.raeume.length}
+        <p class="unterkopf" id="sp-raum-k">Je Raum</p>
+        <div class="raum-bf-liste" role="group" aria-labelledby="sp-raum-k">
+          {#each entwurf.raeume as r, i (r.id)}
+            <div class="raum-bf" role="group" aria-label={raumName(r, i)}>
+              <span class="raum-bf-name" aria-hidden="true">{raumName(r, i)}</span>
+              {#each pub.RAUM_MERKMALE as m (m.k)}
+                <label><input type="checkbox" checked={r.merkmale.includes(m.k)} onchange={(e) => raumMerkmal(r, m.k, e.currentTarget.checked)} /> {m.text}</label>
+              {/each}
+            </div>
+          {/each}
+        </div>
+      {/if}
       <div class="feld">
         <label for="sp-anfahrt">Anfahrt und Hinweise</label>
         <textarea id="sp-anfahrt" bind:value={entwurf.barrierefrei.anfahrt} rows="2" placeholder="z. B. U3 Nordstraße (Aufzug), 3 Minuten zu Fuß. Behindertenparkplatz vor dem Haupteingang."></textarea>
@@ -190,6 +213,12 @@
   .kopfzeile{font-size:var(--fs-xs);color:var(--n-text-2);margin-bottom:4px}
   @media (max-width:640px){.raum{grid-template-columns:1fr 1fr 1fr 38px}.raum > div:first-child{grid-column:1/-1}.kopfzeile{display:none}}
   .spalte{flex-direction:column;margin-bottom:12px}
+  .raum-bf-liste{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+  .raum-bf{display:grid;grid-template-columns:minmax(120px,1fr) auto auto;gap:4px 16px;align-items:center}
+  .raum-bf label{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--n-text);font-weight:400;margin:0;cursor:pointer}
+  .raum-bf input{width:auto;flex:none;padding:0}
+  .raum-bf-name{font-size:var(--fs-sm);font-weight:600;overflow-wrap:anywhere}
+  @media (max-width:640px){.raum-bf{grid-template-columns:1fr}}
   .unterkopf{font-weight:600;margin:4px 0 2px}
   .drei{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:0 10px}
   .klein{margin:4px 0 8px}

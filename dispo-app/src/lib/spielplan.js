@@ -81,7 +81,7 @@ export function spielplanModell(daten, { von, bis, ueberschrift, stand, ...optio
       merkmale: pub.merkmaleText(s.barrierefrei),
       raeume: s.raeume
         .filter((r) => raumIds.has(r.id))
-        .map((r) => ({ name: r.name, plaetze: r.kapazitaet ?? null, rollstuhl: pub.rollstuhlText(r) })),
+        .map((r) => ({ name: r.name, plaetze: r.kapazitaet ?? null, merkmale: pub.raumMerkmaleText(r), rollstuhl: pub.rollstuhlText(r) })),
       anfahrt: s.barrierefrei?.anfahrt ?? "",
       kontakt: {
         name: s.barrierefrei?.kontakt?.name ?? "",
@@ -101,6 +101,13 @@ export function spielplanModell(daten, { von, bis, ueberschrift, stand, ...optio
 
 const wasText = (v) => [`${v.abgesagt ? "ABGESAGT – " : ""}${v.produktion || "Vorstellung"}`, v.titel].filter(Boolean).join(" · ");
 const kontaktText = (k) => [k.name, k.telefon, k.email].filter(Boolean).join(" · ");
+
+/** Je Raum mit Angaben eine Zeile: "Studiobühne: stufenlos, 4 Rollstuhlplätze". */
+export const raumZeilen = (s) =>
+  s.raeume
+    .map((r) => ({ name: r.name, was: [r.merkmale, r.rollstuhl].filter(Boolean).join(", ") }))
+    .filter((r) => r.was)
+    .map((r) => `${r.name}: ${r.was}`);
 
 // ---- PDF ------------------------------------------------------------------
 /** Beschreibung für pdf.rs (wie die Dispo-PDFs). */
@@ -153,7 +160,7 @@ export function alsDok(m) {
       zeilen: m.spielstaetten.map((s) => ({
         zellen: [
           [s.name, s.adresse].filter(Boolean).join("\n"),
-          [s.merkmale, ...s.raeume.filter((r) => r.rollstuhl).map((r) => `${r.name}: ${r.rollstuhl}`)].filter(Boolean).join("\n") || "keine Angaben",
+          [s.merkmale, ...raumZeilen(s)].filter(Boolean).join("\n") || "keine Angaben",
           s.anfahrt || "–",
           [s.kontakt.name, s.kontakt.telefon, s.kontakt.email].filter(Boolean).join("\n") || "–",
         ],
@@ -210,9 +217,8 @@ export function alsHtml(m) {
       ${s.adresse ? `<p>${zeilen(s.adresse)}</p>` : ""}
       <ul>
         ${s.merkmale ? `<li>${esc(s.merkmale)}</li>` : ""}
-        ${s.raeume
-          .filter((r) => r.rollstuhl)
-          .map((r) => `<li>${esc(r.name)}: ${esc(r.rollstuhl)}</li>`)
+        ${raumZeilen(s)
+          .map((z) => `<li>${esc(z)}</li>`)
           .join("")}
         ${s.anfahrt ? `<li>Anfahrt: ${esc(s.anfahrt.replace(/\n/g, " "))}</li>` : ""}
         ${kontaktText(s.kontakt) ? `<li>Fragen zur Barrierefreiheit: ${esc(kontaktText(s.kontakt))}</li>` : ""}
@@ -292,7 +298,7 @@ export function alsCsv(m) {
     const r = s?.raeume.find((x) => x.name === v.raum);
     return [
       datumDeutsch(v.datum), v.tag.split(",")[0], v.beginn, v.ende, v.produktion, v.titel, v.raum, v.spielstaette, (s?.adresse ?? "").replace(/\n/g, ", "),
-      v.angebote, s?.merkmale ?? "", r?.rollstuhl ?? "", (p?.inhaltshinweise ?? []).join(" · "), p?.dauer ?? "", p?.ticketlink ?? "", v.abgesagt ? "abgesagt" : "",
+      v.angebote, [s?.merkmale, r?.merkmale].filter(Boolean).join(", "), r?.rollstuhl ?? "", (p?.inhaltshinweise ?? []).join(" · "), p?.dauer ?? "", p?.ticketlink ?? "", v.abgesagt ? "abgesagt" : "",
     ];
   });
   return "﻿" + [CSV_SPALTEN, ...reihen].map((z) => z.map(zelle).join(";")).join("\r\n") + "\r\n";

@@ -1,9 +1,11 @@
 // Barrierefreiheit für das Publikum (Etappe D2a).
 //
 // Drei Orte, je einmal erfasst (Konzept, „Barrierefreiheit für das Publikum“):
-// - SPIELSTÄTTE: was das Haus immer bietet (stufenlos, WC, Höranlage …),
-//   Anfahrt und eine Ansprechperson für Fragen. Rollstuhl- und Begleitplätze
-//   stehen am RAUM, weil jeder Saal andere hat.
+// - SPIELSTÄTTE: was das ganze Haus bietet (WC, Ruheraum …), Anfahrt und
+//   eine Ansprechperson für Fragen.
+// - RAUM: was je Saal verschieden sein kann – stufenloser Zugang, Höranlage,
+//   Rollstuhl- und Begleitplätze (das Studio im 2. Stock ohne Aufzug ist
+//   nicht stufenlos, auch wenn der große Saal es ist).
 // - VORSTELLUNG: was es an diesem Abend zusätzlich gibt (Audiodeskription,
 //   Gebärdensprache, Übertitel …). Nur bei Termin-Art „Vorstellung“.
 // - PRODUKTION: Inhaltshinweise (Stroboskop, Nebel …) mit ungefährem
@@ -18,12 +20,16 @@
 // ihre Felder; so entsteht kein Kreis von Importen.
 
 export const MERKMALE = [
-  { k: "stufenlos", text: "Stufenloser Zugang bis zum Saal", kurz: "stufenlos" },
+  { k: "stufenlos", text: "Stufenlos erreichbar", kurz: "stufenlos", raum: true },
   { k: "wc", text: "Barrierefreies WC", kurz: "barrierefreies WC" },
-  { k: "hoeranlage", text: "Induktive Höranlage", kurz: "Höranlage" },
+  { k: "hoeranlage", text: "Induktive Höranlage", kurz: "Höranlage", raum: true },
   { k: "ruheraum", text: "Ruheraum während der Vorstellung", kurz: "Ruheraum" },
   { k: "assistenzhunde", text: "Assistenzhunde willkommen", kurz: "Assistenzhunde willkommen" },
 ];
+/** Gilt fürs ganze Haus (Häkchen an der Spielstätte). */
+export const HAUS_MERKMALE = MERKMALE.filter((m) => !m.raum);
+/** Kann je Raum verschieden sein (Häkchen je Raum). */
+export const RAUM_MERKMALE = MERKMALE.filter((m) => m.raum);
 
 export const ANGEBOTE = [
   { k: "audiodeskription", text: "Audiodeskription", kurz: "AD" },
@@ -65,12 +71,31 @@ export const leerSpielstaette = () => ({ merkmale: [], anfahrt: "", kontakt: { n
 export function spielstaetteBf(f) {
   const fehler = {};
   const wert = {
-    merkmale: nurBekannte(f?.merkmale, MERKMALE),
+    merkmale: nurBekannte(f?.merkmale, HAUS_MERKMALE),
     anfahrt: mehrzeilig(f?.anfahrt, 600),
     kontakt: { name: text(f?.kontakt?.name, 80), telefon: text(f?.kontakt?.telefon, 40), email: text(f?.kontakt?.email) },
   };
   if (wert.kontakt.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(wert.kontakt.email)) fehler["bf-email"] = "Die Mailadresse sieht unvollständig aus.";
   return { fehler, wert };
+}
+
+/** Merkmale eines Raums (stufenlos, Höranlage) – nur bekannte, feste Reihenfolge. */
+export const raumMerkmale = (liste) => nurBekannte(liste, RAUM_MERKMALE);
+
+/**
+ * Ältere Daten: „stufenlos“ und „Höranlage“ waren fürs ganze Haus angehakt.
+ * Dann galten sie für jeden Raum – also dorthin übertragen. Gibt die
+ * Spielstätte unverändert zurück, wenn nichts zu tun ist.
+ */
+export function raumMerkmaleUebertragen(s) {
+  const haus = Array.isArray(s.barrierefrei?.merkmale) ? s.barrierefrei.merkmale : [];
+  const alt = haus.filter((k) => RAUM_MERKMALE.some((m) => m.k === k));
+  if (!alt.length) return s;
+  return {
+    ...s,
+    raeume: s.raeume.map((r) => ({ ...r, merkmale: raumMerkmale([...(r.merkmale ?? []), ...alt]) })),
+    barrierefrei: { ...s.barrierefrei, merkmale: haus.filter((k) => !alt.includes(k)) },
+  };
 }
 
 /** Rollstuhl- und Begleitplätze eines Raums prüfen (Teil von spielstaettePruefen). */
@@ -141,6 +166,9 @@ export function angeboteText(bf, kurz = false) {
     })
     .join(", ");
 }
+
+/** Raum-Merkmale als Text, z. B. "stufenlos, Höranlage". */
+export const raumMerkmaleText = (r) => raumMerkmale(r?.merkmale).map((k) => MERKMALE.find((m) => m.k === k).kurz).join(", ");
 
 /** "4 Rollstuhl- und 4 Begleitplätze" – leer, wenn keine angegeben. */
 export function rollstuhlText(r) {

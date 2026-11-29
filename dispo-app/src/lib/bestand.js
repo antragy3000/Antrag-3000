@@ -34,7 +34,8 @@ export const ZEITRAUM_ARTEN = [
 export const ABTEILUNGEN = [
   "Ensemble",
   "Musik",
-  "Regie & Dramaturgie",
+  "Regie",
+  "Dramaturgie",
   "Ausstattung & Kostüm",
   "Technik",
   "Produktion & Leitung",
@@ -149,6 +150,7 @@ export function spielstaettePruefen(f) {
     kapazitaet: ganzzahl(r.kapazitaet, 0, 100000),
     rollstuhl: ganzzahl(r.rollstuhl, 0, 10000),
     begleitung: ganzzahl(r.begleitung, 0, 10000),
+    merkmale: pub.raumMerkmale(r.merkmale),
     archiviert: !!r.archiviert,
   }));
   const bf = pub.spielstaetteBf(f.barrierefrei);

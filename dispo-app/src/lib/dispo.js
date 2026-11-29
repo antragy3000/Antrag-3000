@@ -8,7 +8,7 @@
 // Programmversion alte Daten und kann sie gezielt ergaenzen (normalisieren),
 // statt an fehlenden Feldern zu scheitern.
 
-import { leerSpielstaette, leerVorstellung } from "./publikum.js";
+import { leerSpielstaette, leerVorstellung, raumMerkmaleUebertragen } from "./publikum.js";
 import { leerVorOrt } from "./bestand.js";
 import { richtungGueltig } from "./gastspiele.js";
 
@@ -57,6 +57,17 @@ export function neueOrganisation(name, jetzt, appVersion) {
   };
 }
 
+// Bis D2f gab es die Abteilung „Regie & Dramaturgie“, jetzt sind es zwei.
+// Wer drin war, steht danach in beiden (niemand fällt aus einer Einladung
+// heraus) – wer nur eins macht, nimmt bei der Person das andere Häkchen ab.
+const ALT_REGIE = "Regie & Dramaturgie";
+const abteilungenNeu = (liste) => (Array.isArray(liste) ? liste.flatMap((a) => (a === ALT_REGIE ? ["Regie", "Dramaturgie"] : [a])) : []);
+const beteiligteNeu = (liste) =>
+  Array.isArray(liste)
+    ? liste.flatMap((e) => (e?.typ === "abteilung" && e.abteilung === ALT_REGIE ? [{ typ: "abteilung", abteilung: "Regie" }, { typ: "abteilung", abteilung: "Dramaturgie" }] : [e]))
+    : [];
+const termineNeu = (liste) => (Array.isArray(liste) ? liste.map((x) => (x && typeof x === "object" ? { ...x, beteiligte: beteiligteNeu(x.beteiligte) } : x)) : liste);
+
 /**
  * Daten aus dem Tresor pruefen und um fehlende Felder ergaenzen.
  * Fremde oder zu neue Dateien werden abgelehnt, nie still "repariert".
@@ -71,12 +82,14 @@ export function normalisieren(daten) {
   const neu = { ...daten, version: FORMAT_VERSION, name: nameBereinigen(daten.name) || "Ohne Namen" };
   // Ab Version 2: Listen des Bestands (fehlen in D0-Daten).
   for (const l of LISTEN) if (!Array.isArray(neu[l])) neu[l] = [];
-  neu.spielstaetten = neu.spielstaetten.map((s) => ({
-    ...s,
-    raeume: Array.isArray(s.raeume) ? s.raeume : [],
-    barrierefrei: s.barrierefrei && typeof s.barrierefrei === "object" ? s.barrierefrei : leerSpielstaette(), // ab D2a
-    vor_ort: s.vor_ort && typeof s.vor_ort === "object" ? s.vor_ort : leerVorOrt(), // ab D2d
-  }));
+  neu.spielstaetten = neu.spielstaetten.map((s) =>
+    raumMerkmaleUebertragen({
+      ...s,
+      raeume: (Array.isArray(s.raeume) ? s.raeume : []).map((r) => ({ ...r, merkmale: Array.isArray(r.merkmale) ? r.merkmale : [] })), // Merkmale je Raum ab D2f
+      barrierefrei: s.barrierefrei && typeof s.barrierefrei === "object" ? s.barrierefrei : leerSpielstaette(), // ab D2a
+      vor_ort: s.vor_ort && typeof s.vor_ort === "object" ? s.vor_ort : leerVorOrt(), // ab D2d
+    }),
+  );
   neu.produktionen = neu.produktionen.map((p) => ({
     ...p,
     besetzung: Array.isArray(p.besetzung) ? p.besetzung : [],
@@ -86,7 +99,7 @@ export function normalisieren(daten) {
   }));
   neu.termine = neu.termine.map((t) => ({
     ...t,
-    beteiligte: Array.isArray(t.beteiligte) ? t.beteiligte : [],
+    beteiligte: beteiligteNeu(t.beteiligte),
     barrierefrei: t.barrierefrei && typeof t.barrierefrei === "object" ? t.barrierefrei : leerVorstellung(), // ab D2a
     oeffentlich: t.oeffentlich !== false, // ab D2b
     gastspiel_id: t.gastspiel_id ?? null, // ab D2d
@@ -96,6 +109,9 @@ export function normalisieren(daten) {
     ...p,
     kontakt: p.kontakt && typeof p.kontakt === "object" ? p.kontakt : { email: "", telefon: "" },
     sperrtermine: Array.isArray(p.sperrtermine) ? p.sperrtermine : [], // ab D1e-2
+    abteilungen: abteilungenNeu(p.abteilungen),
   }));
+  // Versionen tragen eigene Kopien der Termine (und den gemerkten Stand).
+  neu.versionen = neu.versionen.map((v) => (v && typeof v === "object" ? { ...v, termine: termineNeu(v.termine), basis: termineNeu(v.basis) } : v));
   return neu;
 }

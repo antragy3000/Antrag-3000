@@ -179,7 +179,7 @@
           <li>
             <b>{s.name}</b>{#if s.adresse} – {s.adresse.replace(/\n/g, ", ")}{/if}
             <br />Barrierefreiheit: {s.merkmale || "keine Angaben (Seite Spielstätten)"}
-            {#each s.raeume.filter((r) => r.rollstuhl) as r, j (j)}<br />{r.name}: {r.rollstuhl}{/each}
+            {#each sp.raumZeilen(s) as z, j (j)}<br />{z}{/each}
             {#if s.anfahrt}<br />Anfahrt: {s.anfahrt.replace(/\n/g, " ")}{/if}
             {#if s.kontakt.name || s.kontakt.telefon || s.kontakt.email}<br />Fragen zur Barrierefreiheit: {[s.kontakt.name, s.kontakt.telefon, s.kontakt.email].filter(Boolean).join(" · ")} <span class="leise">(nicht in der CSV)</span>{/if}
           </li>
