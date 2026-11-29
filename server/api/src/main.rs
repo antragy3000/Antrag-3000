@@ -563,6 +563,13 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let _ = sqlx::query("UPDATE nutzer SET ist_eigentuemer = 1 WHERE id = 1")
         .execute(pool)
         .await;
+    // Dispo 3000 (D3): Mit welcher App ist ein Gerät verbunden? „antrag“
+    // (Standard, alle bisherigen Geräte) oder „dispo“. Ein Team kann beide Apps
+    // nutzen, aber jede App sieht nur ihre eigenen Daten (Nutzer-Entscheidung
+    // 29.11.2026). Idempotenter ALTER wie oben.
+    let _ = sqlx::query("ALTER TABLE geraet ADD COLUMN app TEXT NOT NULL DEFAULT 'antrag'")
+        .execute(pool)
+        .await;
     // Roadmap 6c: Freigabe-Zeitstempel je Förderer-Programm nachziehen.
     let _ = sqlx::query("ALTER TABLE foerderer_programm ADD COLUMN freigegeben_am TEXT")
         .execute(pool)
@@ -721,16 +728,63 @@ async fn abo_gate_ok(pool: &SqlitePool, konto_id: i64, zusatz_geraet: i64) -> bo
 /// Ermittelt zu einem Request das Konto (und die Geräte-id). Unbekannte,
 /// aber von Caddy gegen unsere CA geprüfte Geräte werden – sofern erlaubt –
 /// automatisch dem Standard-Team-Konto zugeordnet ("Trust on first use").
+/// Die Apps, die ein Gerät haben kann. Unbekanntes wird abgewiesen.
+pub(crate) const APPS: [&str; 2] = ["antrag", "dispo"];
+
+/// App aus einer Anfrage (Enroll/Team erstellen): leer = „antrag“ (ältere
+/// Antrag-Versionen schicken nichts mit).
+fn app_aus(wert: Option<&str>) -> Result<&'static str, StatusCode> {
+    match wert.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok("antrag"),
+        Some(a) => APPS.iter().copied().find(|x| *x == a).ok_or(StatusCode::BAD_REQUEST),
+    }
+}
+
+/// Gerät für die ANTRAG-Daten (Board, Katalog, Logos, Meldungen, Förderer).
+/// Ein Dispo-Gerät desselben Teams bekommt hier nichts (403).
 async fn konto_und_geraet(
     pool: &SqlitePool,
     headers: &HeaderMap,
 ) -> Result<(i64, i64), StatusCode> {
+    let (konto_id, geraet_id, app) = geraet_pruefen(pool, headers, true).await?;
+    if app != "antrag" {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok((konto_id, geraet_id))
+}
+
+/// Gerät für Team-Verwaltung (einladen, Mitglieder, Ausweis erneuern) – gilt
+/// für Geräte beider Apps.
+async fn konto_und_geraet_jede_app(
+    pool: &SqlitePool,
+    headers: &HeaderMap,
+) -> Result<(i64, i64), StatusCode> {
+    let (konto_id, geraet_id, _) = geraet_pruefen(pool, headers, true).await?;
+    Ok((konto_id, geraet_id))
+}
+
+/// Gerät für die DISPO-Daten. Nur Dispo-Geräte; unbekannte Geräte werden hier
+/// nie automatisch angelegt (das Auto-Enroll legt nur Antrag-Geräte an).
+pub(crate) async fn dispo_geraet(pool: &SqlitePool, headers: &HeaderMap) -> Result<(i64, i64), StatusCode> {
+    let (konto_id, geraet_id, app) = geraet_pruefen(pool, headers, false).await?;
+    if app != "dispo" {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok((konto_id, geraet_id))
+}
+
+/// Erkennt das Gerät am Ausweis. -> (konto_id, geraet_id, app)
+async fn geraet_pruefen(
+    pool: &SqlitePool,
+    headers: &HeaderMap,
+    auto_enroll: bool,
+) -> Result<(i64, i64, String), StatusCode> {
     let fp = fingerprint(headers).ok_or(StatusCode::UNAUTHORIZED)?;
 
     // Bekanntes Gerät? (Status MIT abfragen, nicht im WHERE filtern – sonst
     // würde ein gesperrtes Gerät unten einfach neu auto-enrollt.)
-    if let Some((geraet_id, konto_id, status)) = sqlx::query_as::<_, (i64, i64, String)>(
-        "SELECT g.id, n.konto_id, g.status
+    if let Some((geraet_id, konto_id, status, app)) = sqlx::query_as::<_, (i64, i64, String, String)>(
+        "SELECT g.id, n.konto_id, g.status, g.app
          FROM geraet g JOIN nutzer n ON n.id = g.nutzer_id
          WHERE g.cert_fingerprint = ? OR g.cert_fingerprint_vorher = ?",
     )
@@ -749,7 +803,7 @@ async fn konto_und_geraet(
             .bind(geraet_id)
             .execute(pool)
             .await;
-        return Ok((konto_id, geraet_id));
+        return Ok((konto_id, geraet_id, app));
     }
 
     // Ein verbundener FÖRDERER darf nicht als Team-Gerät auto-enrollt werden
@@ -765,7 +819,7 @@ async fn konto_und_geraet(
     }
 
     // Unbekanntes Gerät: nur anlegen, wenn Auto-Enroll erlaubt ist.
-    if !auto_enroll_erlaubt() {
+    if !auto_enroll || !auto_enroll_erlaubt() {
         return Err(StatusCode::FORBIDDEN);
     }
 
@@ -787,7 +841,7 @@ async fn konto_und_geraet(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
 
-    Ok((1, res.last_insert_rowid()))
+    Ok((1, res.last_insert_rowid(), "antrag".into()))
 }
 
 /// Prüft, dass der Aufrufer ein **Eigentümer-Gerät** ist (gültiges mTLS-Gerät,
@@ -798,7 +852,7 @@ async fn eigentuemer_pruefen(
     pool: &SqlitePool,
     headers: &HeaderMap,
 ) -> Result<(i64, i64), StatusCode> {
-    let (konto_id, geraet_id) = konto_und_geraet(pool, headers).await?;
+    let (konto_id, geraet_id) = konto_und_geraet_jede_app(pool, headers).await?;
     let ist_eig: i64 = sqlx::query_scalar(
         "SELECT n.ist_eigentuemer FROM geraet g JOIN nutzer n ON n.id = g.nutzer_id WHERE g.id = ?",
     )
@@ -1507,6 +1561,9 @@ struct EnrollBody {
     #[serde(rename = "pubkeyPem", alias = "pubkey_pem")]
     pubkey_pem: String,
     name: Option<String>,
+    /// „antrag“ (Standard) oder „dispo“ – mit welcher App sich das Gerät verbindet.
+    #[serde(default)]
+    app: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -1564,6 +1621,7 @@ async fn enroll(
     }
     let name = body.name.as_deref().unwrap_or("").trim();
     let name = if name.is_empty() { "Team-Gerät" } else { name };
+    let app = app_aus(body.app.as_deref())?;
     if name.len() > FELD_MAX {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
     }
@@ -1646,12 +1704,13 @@ async fn enroll(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     sqlx::query(
-        "INSERT INTO geraet (nutzer_id, bezeichnung, cert_fingerprint, status)
-         VALUES (?, ?, ?, 'aktiv')",
+        "INSERT INTO geraet (nutzer_id, bezeichnung, cert_fingerprint, status, app)
+         VALUES (?, ?, ?, 'aktiv', ?)",
     )
     .bind(nutzer.last_insert_rowid())
     .bind(name)
     .bind(&cert_fp)
+    .bind(app)
     .execute(&st.pool)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -1699,7 +1758,7 @@ async fn ausweis_erneuern(
     }
     // Aufrufer identifizieren (bestehendes, aktives mTLS-Gerät). Ein gesperrtes
     // oder unbekanntes Gerät bekommt hier nichts (konto_und_geraet → FORBIDDEN).
-    let (_konto_id, geraet_id) = konto_und_geraet(&st.pool, &headers).await?;
+    let (_konto_id, geraet_id) = konto_und_geraet_jede_app(&st.pool, &headers).await?;
     let alt_fp = fingerprint(&headers).ok_or(StatusCode::UNAUTHORIZED)?;
 
     // Anzeigenamen (CN) des Geräts beibehalten.
@@ -1864,6 +1923,9 @@ struct TeamErstellenBody {
     name: Option<String>,
     /// Anzeigename des Teams.
     team_name: Option<String>,
+    /// „antrag“ (Standard) oder „dispo“.
+    #[serde(default)]
+    app: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -1895,6 +1957,7 @@ async fn team_erstellen(
     }
     let geraet_name = body.name.as_deref().unwrap_or("").trim();
     let geraet_name = if geraet_name.is_empty() { "Team-Gerät" } else { geraet_name };
+    let app = app_aus(body.app.as_deref())?;
     let team_name = body.team_name.as_deref().unwrap_or("").trim();
     let team_name = if team_name.is_empty() { "Team" } else { team_name };
     if geraet_name.len() > FELD_MAX || team_name.len() > FELD_MAX {
@@ -1927,12 +1990,13 @@ async fn team_erstellen(
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     sqlx::query(
-        "INSERT INTO geraet (nutzer_id, bezeichnung, cert_fingerprint, status)
-         VALUES (?, ?, ?, 'aktiv')",
+        "INSERT INTO geraet (nutzer_id, bezeichnung, cert_fingerprint, status, app)
+         VALUES (?, ?, ?, 'aktiv', ?)",
     )
     .bind(nutzer.last_insert_rowid())
     .bind(geraet_name)
     .bind(&cert_fp)
+    .bind(app)
     .execute(&st.pool)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -3310,6 +3374,7 @@ mod tests {
         let antwort = enroll(
             State(st.clone()),
             Json(EnrollBody {
+                app: None,
                 token: "tok1".into(),
                 pubkey_pem: pubkey_pem.clone(),
                 name: Some("Laptop".into()),
@@ -3333,6 +3398,7 @@ mod tests {
         let wieder = enroll(
             State(st.clone()),
             Json(EnrollBody {
+                app: None,
                 token: "tok1".into(),
                 pubkey_pem: pubkey_pem.clone(),
                 name: Some("Laptop".into()),
@@ -3352,6 +3418,7 @@ mod tests {
         let err = enroll(
             State(st.clone()),
             Json(EnrollBody {
+                app: None,
                 token: "tok1".into(),
                 pubkey_pem: anderer.public_key_pem(),
                 name: None,
@@ -3377,6 +3444,7 @@ mod tests {
         let err = enroll(
             State(st.clone()),
             Json(EnrollBody {
+                app: None,
                 token: "alt".into(),
                 pubkey_pem: geraet_key.public_key_pem(),
                 name: None,
@@ -3401,6 +3469,7 @@ mod tests {
         let err = enroll(
             State(st.clone()),
             Json(EnrollBody {
+                app: None,
                 token: "gibtsnicht".into(),
                 pubkey_pem: geraet_key.public_key_pem(),
                 name: None,
@@ -3566,12 +3635,105 @@ mod tests {
     /// Team erstellen: legt ein neues Konto an, macht das erste Gerät zum
     /// Eigentümer (kopiersicher signiert), und zwei Aufrufe ergeben zwei Konten.
     #[tokio::test]
+    async fn app_trennung_antrag_und_dispo() {
+        // Ausweis-PEM -> Kopfzeile, wie Caddy sie setzt (DER, base64).
+        fn kopf_aus_pem(pem: &str) -> HeaderMap {
+            // Nur das erste Zertifikat (das Gerät selbst; danach folgt die Zwischen-CA).
+            let b64: String = pem.lines().skip(1).take_while(|l| !l.starts_with("-----")).collect();
+            let der = base64::engine::general_purpose::STANDARD.decode(b64.trim()).unwrap();
+            hdr(&der)
+        }
+        let st = test_state().await;
+
+        // Dispo-Gerät gründet ein Team.
+        let key = rcgen::KeyPair::generate().unwrap();
+        let dispo = team_erstellen(
+            State(st.clone()),
+            Json(TeamErstellenBody {
+                app: Some("dispo".into()),
+                pubkey_pem: key.public_key_pem(),
+                name: Some("Planungsrechner".into()),
+                team_name: Some("Freie Bühne".into()),
+            }),
+        )
+        .await
+        .unwrap()
+        .0;
+        let k_dispo = kopf_aus_pem(&dispo.ausweis_pem);
+        let app: String = sqlx::query_scalar("SELECT app FROM geraet WHERE cert_fingerprint = ?")
+            .bind(service_ca::fingerprint_von_pem(&dispo.ausweis_pem).unwrap())
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(app, "dispo");
+
+        // Dispo-Gerät: Dispoplan ja (noch leer -> 404), Antrag-Board nein,
+        // Team verwalten (einladen) ja.
+        assert_eq!(
+            dispo::stufe3_lesen(State(st.clone()), k_dispo.clone(), Path("plan".into())).await.unwrap_err(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(board_lesen(State(st.clone()), k_dispo.clone()).await.err(), Some(StatusCode::FORBIDDEN));
+        assert!(eigentuemer_pruefen(&st.pool, &k_dispo).await.is_ok());
+
+        // Ein Antrag-Gerät tritt demselben Team bei (Einladung) – ohne app-Angabe.
+        sqlx::query("INSERT INTO einladung (token, konto_id, ablauf) VALUES ('t-a', ?, datetime('now', '+1 hour'))")
+            .bind(dispo.konto_id)
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let key_a = rcgen::KeyPair::generate().unwrap();
+        let antrag = enroll(
+            State(st.clone()),
+            Json(EnrollBody { token: "t-a".into(), pubkey_pem: key_a.public_key_pem(), name: None, app: None }),
+        )
+        .await
+        .unwrap()
+        .0;
+        let k_antrag = kopf_aus_pem(&antrag.ausweis_pem);
+        assert!(board_lesen(State(st.clone()), k_antrag.clone()).await.is_ok());
+        assert_eq!(
+            dispo::stufe3_lesen(State(st.clone()), k_antrag.clone(), Path("plan".into())).await.unwrap_err(),
+            StatusCode::FORBIDDEN
+        );
+
+        // Zweites Dispo-Gerät per Einladung; Unsinn als App wird abgewiesen.
+        sqlx::query("INSERT INTO einladung (token, konto_id, ablauf) VALUES ('t-d', ?, datetime('now', '+1 hour'))")
+            .bind(dispo.konto_id)
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let key_x = rcgen::KeyPair::generate().unwrap();
+        let err = enroll(
+            State(st.clone()),
+            Json(EnrollBody { token: "t-d".into(), pubkey_pem: key_x.public_key_pem(), name: None, app: Some("quatsch".into()) }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err, StatusCode::BAD_REQUEST);
+        let key_d = rcgen::KeyPair::generate().unwrap();
+        let zweites = enroll(
+            State(st.clone()),
+            Json(EnrollBody { token: "t-d".into(), pubkey_pem: key_d.public_key_pem(), name: None, app: Some("dispo".into()) }),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(
+            dispo::stufe3_lesen(State(st.clone()), kopf_aus_pem(&zweites.ausweis_pem), Path("plan".into())).await.unwrap_err(),
+            StatusCode::NOT_FOUND,
+            "zweites Dispo-Gerät ist gleichberechtigt"
+        );
+    }
+
+    #[tokio::test]
     async fn team_erstellen_bootstrappt_eigentuemer() {
         let st = test_state().await;
         let key = rcgen::KeyPair::generate().unwrap();
         let antw = team_erstellen(
             State(st.clone()),
             Json(TeamErstellenBody {
+                app: None,
                 pubkey_pem: key.public_key_pem(),
                 name: Some("Mein-Laptop".into()),
                 team_name: Some("Ateliers".into()),
@@ -3603,6 +3765,7 @@ mod tests {
         let antw2 = team_erstellen(
             State(st.clone()),
             Json(TeamErstellenBody {
+                app: None,
                 pubkey_pem: key2.public_key_pem(),
                 name: None,
                 team_name: None,

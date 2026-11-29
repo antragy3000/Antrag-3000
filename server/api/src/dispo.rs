@@ -4,8 +4,11 @@
 //! (feste Termine, Orte, Rufnamen, Rollen, öffentliche Barrierefreiheit) und
 //! holt es wieder ab. Daraus entstehen später Web-Link und Kalender-Abo.
 //!
-//! WER: Nur Geräte mit gültigem Geräte-Ausweis (mTLS über Caddy :8443), genau
-//! wie beim Antrag-Board. Jedes Team (Konto) sieht nur seine eigenen Pläne.
+//! WER: Nur Geräte mit gültigem Geräte-Ausweis (mTLS über Caddy :8443), die
+//! über DISPO verbunden sind (geraet.app = 'dispo'), alle gleichberechtigt.
+//! Ein Team kann auch Antrag nutzen – dessen Geräte sehen den Dispoplan nicht,
+//! und Dispo-Geräte nicht das Antrag-Board (Nutzer-Entscheidung 29.11.2026).
+//! Jedes Team (Konto) sieht nur seine eigenen Pläne.
 //! Die öffentliche Seite (:443) leitet diese Adressen NICHT weiter – Caddy
 //! gibt dort nur eine feste Liste frei.
 //!
@@ -33,7 +36,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::sqlite::SqlitePool;
 
-use crate::{abo_gate_ok, konto_und_geraet, tempo_ok, AppState};
+use crate::{abo_gate_ok, dispo_geraet, tempo_ok, AppState};
 
 /// Die Positivliste (aus Dispo erzeugt, siehe stufen.js: STUFE3_SCHEMA).
 const SCHEMA_TEXT: &str = include_str!("dispo_stufe3_schema.json");
@@ -164,7 +167,7 @@ pub async fn stufe3_lesen(
     headers: HeaderMap,
     Path(plan_id): Path<String>,
 ) -> Result<Json<PlanAntwort>, StatusCode> {
-    let (konto_id, _) = konto_und_geraet(&st.pool, &headers).await?;
+    let (konto_id, _) = dispo_geraet(&st.pool, &headers).await?;
     if !plan_id_ok(&plan_id) {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -208,7 +211,7 @@ pub async fn stufe3_schreiben(
     Json(body): Json<Stufe3Schreiben>,
 ) -> Result<Json<Stufe3Antwort>, (StatusCode, String)> {
     let fehler = |s: StatusCode| (s, String::new());
-    let (konto_id, geraet_id) = konto_und_geraet(&st.pool, &headers).await.map_err(fehler)?;
+    let (konto_id, geraet_id) = dispo_geraet(&st.pool, &headers).await.map_err(fehler)?;
     if !abo_gate_ok(&st.pool, konto_id, 0).await {
         return Err(fehler(StatusCode::PAYMENT_REQUIRED));
     }
@@ -280,7 +283,7 @@ pub async fn stufe3_loeschen(
     headers: HeaderMap,
     Path(plan_id): Path<String>,
 ) -> Result<StatusCode, StatusCode> {
-    let (konto_id, geraet_id) = konto_und_geraet(&st.pool, &headers).await?;
+    let (konto_id, geraet_id) = dispo_geraet(&st.pool, &headers).await?;
     if !tempo_ok(&st, geraet_id) {
         return Err(StatusCode::TOO_MANY_REQUESTS);
     }
@@ -345,7 +348,7 @@ mod tests {
             sqlx::query(s).execute(&st.pool).await.unwrap();
         }
         for (nutzer, der) in [(1, b"team-1".as_slice()), (2, b"team-2".as_slice())] {
-            sqlx::query("INSERT INTO geraet (nutzer_id, bezeichnung, cert_fingerprint, status) VALUES (?, 'x', ?, 'aktiv')")
+            sqlx::query("INSERT INTO geraet (nutzer_id, bezeichnung, cert_fingerprint, status, app) VALUES (?, 'x', ?, 'aktiv', 'dispo')")
                 .bind(nutzer)
                 .bind(fp(der))
                 .execute(&st.pool)
@@ -476,6 +479,17 @@ mod tests {
         // Einen bestehenden Plan aktualisieren geht weiter; ein anderes Team ist nicht betroffen.
         assert!(stufe3_schreiben(State(st.clone()), kopf(b"team-1"), Path("p0".into()), schreiben(beispiel(), None)).await.is_ok());
         assert!(stufe3_schreiben(State(st.clone()), kopf(b"team-2"), Path("p0".into()), schreiben(beispiel(), None)).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn unbekanntes_geraet_wird_hier_nie_angelegt() {
+        // Auch wenn Auto-Enroll an ist (Standard ohne ENV): Ein unbekannter
+        // Ausweis bekommt an der Dispo-Adresse 403 und es entsteht KEIN Gerät.
+        let st = zwei_teams().await;
+        let vorher: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM geraet").fetch_one(&st.pool).await.unwrap();
+        assert_eq!(stufe3_lesen(State(st.clone()), kopf(b"unbekannt"), Path("p".into())).await.unwrap_err(), StatusCode::FORBIDDEN);
+        let nachher: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM geraet").fetch_one(&st.pool).await.unwrap();
+        assert_eq!(vorher, nachher);
     }
 
     #[tokio::test]
