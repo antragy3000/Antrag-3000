@@ -129,6 +129,55 @@ test("Über Nacht: Fortsetzung am Folgetag, auch von Sonntag in den Montag", () 
   assert.equal(p.nachbar(l, start, "ArrowRight").fortsetzung, true, "→ führt zur Fortsetzung am Folgetag");
 });
 
+test("Zeitstrahl: Blöcke je Tag, Gleichzeitiges in Spuren, Nacht geteilt", () => {
+  const d = beispiel();
+  d.termine.push(
+    { ...d.termine[0], id: "n", datum: "2027-01-13", von: "20:00", bis: "02:00" },
+    { ...d.termine[0], id: "so", datum: "2027-01-10", von: "22:00", bis: "01:00" },
+    { ...d.termine[0], id: "x", datum: "2027-01-12", von: "14:00", bis: "16:00" }, // beginnt, wenn a endet
+    { ...d.termine[0], id: "kaputt", datum: "2027-01-12", von: "", bis: "" },
+  );
+  const z = p.zeitstrahl(d, "2027-01-11");
+  const ids = (s) => z.spalten[s].map((b) => b.termin.id);
+  // Di: b 08–14, a 10–14 überschneiden sich -> 2 Spuren; x 14–16 beginnt danach -> eigene Gruppe
+  assert.deepEqual(ids(1), ["b", "a", "x"]);
+  const [b, a, x] = z.spalten[1];
+  assert.deepEqual([b.spur, b.spuren, a.spur, a.spuren, x.spur, x.spuren], [0, 2, 1, 2, 0, 1]);
+  assert.deepEqual([a.beginn, a.ende], [600, 840]);
+  // Über Nacht: Mi bis 24:00 (weiter), Do 0:00–2:00 (Fortsetzung); Sonntag davor -> Montag
+  const n1 = z.spalten[2].find((b) => b.termin.id === "n");
+  assert.deepEqual([n1.beginn, n1.ende, n1.weiter, n1.fortsetzung], [1200, 1440, true, false]);
+  const n2 = z.spalten[3].find((b) => b.termin.id === "n");
+  assert.deepEqual([n2.beginn, n2.ende, n2.fortsetzung], [0, 120, true]);
+  assert.deepEqual(ids(0), ["so"]);
+  // Stunden: wegen der Nacht ab 0 Uhr, bis mindestens 22 bzw. 24 Uhr
+  assert.deepEqual([z.vonStunde, z.bisStunde], [0, 24]);
+  // Ohne Nacht: Standardbereich 8–22
+  const ruhig = p.zeitstrahl(beispiel(), "2027-01-11");
+  assert.deepEqual([ruhig.vonStunde, ruhig.bisStunde], [8, 22]);
+  // Abgesagt/Entwurf-Filter wie im Raster
+  assert.deepEqual(ruhig.spalten[2].map((b) => b.termin.id), ["c"]);
+  assert.deepEqual(p.zeitstrahl(beispiel(), "2027-01-11", { entwuerfe: false }).spalten[2], []);
+  assert.deepEqual(p.zeitstrahl(beispiel(), "2027-01-11", { abgesagte: true }).spalten[3].map((b) => b.termin.id), ["d"]);
+  // Schlüssel eindeutig
+  const l = p.zeitZiele(z);
+  assert.equal(new Set(l.map((x) => x.schluessel)).size, l.length);
+});
+
+test("Zeitstrahl: Pfeiltasten", () => {
+  const d = beispiel();
+  d.termine.push({ ...d.termine[0], id: "spaet", datum: "2027-01-15", von: "13:00", bis: "15:00" });
+  const l = p.zeitZiele(p.zeitstrahl(d, "2027-01-11"));
+  const k = (id) => l.find((x) => x.termin.id === id).schluessel;
+  assert.equal(p.zeitNachbar(l, k("b"), "ArrowDown").termin.id, "a");
+  assert.equal(p.zeitNachbar(l, k("b"), "ArrowUp").termin.id, "b", "oben bleibt stehen");
+  assert.equal(p.zeitNachbar(l, k("a"), "ArrowRight").termin.id, "c", "nächster Tag mit Terminen");
+  // Fr hat e (10:00) und spaet (13:00): von c (Mi 10:00) über leeren Do zum ähnlichsten Beginn
+  assert.equal(p.zeitNachbar(l, k("c"), "ArrowRight").termin.id, "e");
+  assert.equal(p.zeitNachbar(l, k("b"), "ArrowLeft").termin.id, "b", "links nichts mehr");
+  assert.equal(p.zeitNachbar(l, "weg", "ArrowDown"), l[0]);
+});
+
 test("Tastatur: Pfeile wandern durchs Raster", () => {
   const r = p.raster(beispiel(), "2027-01-11", "raeume");
   const l = p.ziele(r);

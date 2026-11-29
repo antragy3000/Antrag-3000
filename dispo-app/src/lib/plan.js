@@ -12,7 +12,7 @@
 // Zellen selbst unverändert nur die am Tag BEGINNENDEN Termine enthalten –
 // für Warnungen, Honorare und PDF gehört ein Termin weiter zum Starttag).
 import { datumDeutsch, sichtbar } from "./bestand.js";
-import { tagNummer, tagPlus, wochentag, sortiert, raumFinden, beteiligteAufloesen, sperrenAm, ueberNacht, WOCHENTAGE } from "./termine.js";
+import { tagNummer, tagPlus, wochentag, sortiert, raumFinden, beteiligteAufloesen, sperrenAm, ueberNacht, zeitGueltig, zeitspanne, WOCHENTAGE } from "./termine.js";
 
 export const MODI = [
   { wert: "raeume", text: "Räume" },
@@ -147,3 +147,94 @@ export function nachbar(liste, aktuell, taste) {
   if (s < 0 || s > 6) return a;
   return liste.find((x) => x.s === s && x.z === a.z) ?? a;
 }
+
+// ---- Zeitstrahl (Paket 3b) ----
+// Oben die 7 Tage, an der Seite die Stunden. Jeder Termin ist ein Block in
+// seiner echten Länge. Was sich zeitlich überschneidet, steht nebeneinander
+// in „Spuren“ – so sieht man Gleichzeitiges auf einen Blick.
+// Ein Termin über Mitternacht wird geteilt: bis 24:00 am Starttag, der Rest
+// als Fortsetzung am Folgetag (wie im Raster).
+
+/** Stunden, die der Zeitstrahl mindestens zeigt (früher/später nur bei Bedarf). */
+export const ZEIT_STANDARD = { von: 8, bis: 22 };
+
+/**
+ * -> { tage, vonStunde, bisStunde, spalten: [7 × [Block]] }
+ * Block: { schluessel, termin, s, beginn, ende (Minuten ab 0:00 des Tages,
+ *          ende höchstens 1440), fortsetzung, weiter (geht am Folgetag weiter),
+ *          spur, spuren (Anzahl Spuren in seiner Überschneidungs-Gruppe) }
+ */
+export function zeitstrahl(daten, start, { entwuerfe = true, abgesagte = false } = {}) {
+  const tage = wocheTage(start);
+  const vortag = tagPlus(tage[0], -1);
+  const termine = sortiert(daten.termine).filter(
+    (t) => t.datum >= vortag && t.datum <= tage[6] && zeitGueltig(t.von) && zeitGueltig(t.bis) && (entwuerfe || t.status !== "entwurf") && (abgesagte || t.status !== "abgesagt"),
+  );
+  const spalten = tage.map(() => []);
+  const block = (termin, s, beginn, ende, fortsetzung, weiter) => ({ schluessel: `z:${termin.id}:${s}`, termin, s, beginn, ende, fortsetzung, weiter, spur: 0, spuren: 1 });
+  for (const t of termine) {
+    const s = tage.indexOf(t.datum); // -1 = Vortag (nur seine Fortsetzung zählt)
+    const { beginn, ende } = zeitspanne(t);
+    const a = beginn - tagNummer(t.datum) * 1440;
+    const e = a + (ende - beginn);
+    if (s >= 0) spalten[s].push(block(t, s, a, Math.min(e, 1440), false, e > 1440));
+    if (e > 1440 && s + 1 <= 6) spalten[s + 1].push(block(t, s + 1, 0, e - 1440, true, false));
+  }
+  for (const liste of spalten) spurenVerteilen(liste);
+  const alle = spalten.flat();
+  const vonStunde = Math.min(ZEIT_STANDARD.von, ...alle.map((b) => Math.floor(b.beginn / 60)));
+  const bisStunde = Math.max(ZEIT_STANDARD.bis, ...alle.map((b) => Math.ceil(b.ende / 60)));
+  return { tage, vonStunde, bisStunde, spalten };
+}
+
+// Spuren wie in einem Kalender: Ein Block nimmt die erste Spur, die zu
+// seinem Beginn frei ist. Alle Blöcke, die über Überschneidungen
+// zusammenhängen, teilen sich die Breite gleichmäßig (spuren).
+function spurenVerteilen(liste) {
+  liste.sort((x, y) => x.beginn - y.beginn || y.ende - x.ende);
+  let gruppe = [];
+  let gruppenEnde = -1;
+  let spurEnden = [];
+  const abschliessen = () => {
+    for (const b of gruppe) b.spuren = spurEnden.length;
+  };
+  for (const b of liste) {
+    if (b.beginn >= gruppenEnde) {
+      abschliessen();
+      gruppe = [];
+      spurEnden = [];
+    }
+    let i = spurEnden.findIndex((e) => e <= b.beginn);
+    if (i < 0) i = spurEnden.push(b.ende) - 1;
+    else spurEnden[i] = b.ende;
+    b.spur = i;
+    gruppe.push(b);
+    gruppenEnde = Math.max(gruppenEnde, b.ende);
+  }
+  abschliessen();
+}
+
+/** Tastatur im Zeitstrahl: alle Blöcke Tag für Tag, im Tag nach Beginn. */
+export const zeitZiele = (z) => z.spalten.flat();
+
+/**
+ * Nächster Block für eine Pfeiltaste: ↑/↓ früher/später am selben Tag,
+ * ←/→ zum nächsten Tag mit Terminen, dort der Block mit dem ähnlichsten Beginn.
+ */
+export function zeitNachbar(liste, aktuell, taste) {
+  const a = liste.find((x) => x.schluessel === aktuell);
+  if (!a) return liste[0] ?? null;
+  const gleicherTag = liste.filter((x) => x.s === a.s);
+  const i = gleicherTag.indexOf(a);
+  if (taste === "ArrowUp") return gleicherTag[i - 1] ?? a;
+  if (taste === "ArrowDown") return gleicherTag[i + 1] ?? a;
+  const schritt = taste === "ArrowRight" ? 1 : -1;
+  for (let s = a.s + schritt; s >= 0 && s <= 6; s += schritt) {
+    const dort = liste.filter((x) => x.s === s);
+    if (dort.length) return dort.reduce((best, x) => (Math.abs(x.beginn - a.beginn) < Math.abs(best.beginn - a.beginn) ? x : best));
+  }
+  return a;
+}
+
+/** "08:00" für die Stunden-Achse */
+export const stundeText = (h) => `${String(h).padStart(2, "0")}:00`;

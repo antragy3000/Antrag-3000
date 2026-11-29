@@ -20,11 +20,15 @@
   import TerminFenster from "./TerminFenster.svelte";
   import Warnungen from "./Warnungen.svelte";
   import DispoPdfFenster from "./DispoPdfFenster.svelte";
+  import Zeitstrahl from "./Zeitstrahl.svelte";
 
   let { daten, aendern, heute, modusStart = "raeume" } = $props();
 
   let start = $state(p.wochenStart(heute));
   let modus = $state(modusStart);
+  // Ansicht: "tabelle" (Zeilen × Tage) oder "zeitstrahl" (Tage × Stunden, Paket 3b).
+  let ansicht = $state("tabelle");
+  let zeitstrahl = $derived(ansicht === "zeitstrahl" && !personenplan);
   let entwuerfe = $state(true);
   let abgesagte = $state(false);
   let r = $derived(p.raster(daten, start, modus, { entwuerfe, abgesagte }));
@@ -77,6 +81,17 @@
     if (modus === "personen") termin.beteiligte = [{ typ: "person", person_id: zeile.schluessel }];
     offen = { termin, neu: true };
   }
+  // Im Zeitstrahl: an Tag s, ab der angeklickten Stunde (2 Std. lang).
+  function neuAm(s, stunde) {
+    const aktive = daten.produktionen.filter((x) => !x.archiviert);
+    const termin = t.neuerTermin(b.neueId(), r.tage[s], aktive.length === 1 ? aktive[0].id : null);
+    if (stunde !== null) {
+      termin.von = p.stundeText(stunde);
+      termin.bis = p.stundeText((stunde + 2) % 24);
+    }
+    offen = { termin, neu: true };
+  }
+  const melden = (text) => (meldung = pdfMeldung = text);
   const oeffnen = (id) => {
     const termin = daten.termine.find((x) => x.id === id);
     if (termin) offen = { termin, neu: false };
@@ -85,16 +100,17 @@
   // ---- verschieben ----
   // Tag ändern; bei "Räume" auch den Raum. Ein Tag aus einer Serie wird
   // dadurch zum eigens geänderten Tag (die Serie selbst bleibt).
+  // -> true, wenn verschoben (der Zeitstrahl setzt den Fokus dann selbst).
   async function verschieben(id, datum, raum = undefined) {
     const alt = daten.termine.find((x) => x.id === id);
-    if (!alt) return;
+    if (!alt) return false;
     const neu = { ...alt, datum, ...(raum !== undefined ? { raum_id: raum || null } : {}) };
-    if (neu.datum === alt.datum && neu.raum_id === alt.raum_id) return;
+    if (neu.datum === alt.datum && neu.raum_id === alt.raum_id) return false;
     try {
       await aendern((d) => t.terminSetzen(d, neu));
     } catch (e) {
       meldung = pdfMeldung = e?.message ?? String(e);
-      return;
+      return false;
     }
     if (datum < r.tage[0] || datum > r.tage[6]) start = p.wochenStart(datum);
     await tick();
@@ -102,8 +118,10 @@
     const w = marken.get(id) ?? [];
     meldung = `Verschoben auf ${p.tagLang(datum)}${ort ? `, ${ort}` : ""}.${w.length ? ` Achtung, Warnung: ${k.kurzText(w)}.` : ""} Strg+Z macht es rückgängig.`;
     pdfMeldung = meldung; // auch sichtbar (Praxistest D3: nur das Vorleseprogramm hatte es gesagt)
+    if (zeitstrahl) return true;
     const ziel = p.ziele(r).find((x) => x.id === id && !x.fortsetzung); // zurück auf den Starttag
     if (ziel) fokus(ziel.schluessel);
+    return true;
   }
 
   function taste(e, ziel) {
@@ -177,11 +195,19 @@
 <p class="pdf-meldung">{pdfMeldung}</p>
 
 <div class="leiste">
-  <div class="seg" role="group" aria-label="Zeilen zeigen nach">
-    {#each p.MODI as m (m.wert)}
-      <button aria-pressed={modus === m.wert} onclick={() => (modus = m.wert)}>{m.text}</button>
-    {/each}
-  </div>
+  {#if !personenplan}
+    <div class="seg" role="group" aria-label="Ansicht">
+      <button aria-pressed={ansicht === "tabelle"} onclick={() => (ansicht = "tabelle")}>Tabelle</button>
+      <button aria-pressed={ansicht === "zeitstrahl"} onclick={() => (ansicht = "zeitstrahl")}>Zeitstrahl</button>
+    </div>
+  {/if}
+  {#if !zeitstrahl}
+    <div class="seg" role="group" aria-label="Zeilen zeigen nach">
+      {#each p.MODI as m (m.wert)}
+        <button aria-pressed={modus === m.wert} onclick={() => (modus = m.wert)}>{m.text}</button>
+      {/each}
+    </div>
+  {/if}
   <label class="archiv-schalter"><input type="checkbox" bind:checked={entwuerfe} /> Entwürfe zeigen</label>
   <label class="archiv-schalter"><input type="checkbox" bind:checked={abgesagte} /> Abgesagte zeigen</label>
   <div class="legende" aria-hidden="true">
@@ -189,7 +215,25 @@
   </div>
 </div>
 
-{#if !r.zeilen.length}
+{#if zeitstrahl}
+  <Zeitstrahl
+    {daten}
+    {start}
+    {entwuerfe}
+    {abgesagte}
+    {heute}
+    warnungen={(termin) => marken.get(termin.id) ?? null}
+    {beschreibung}
+    {fortBeschreibung}
+    {artKlasse}
+    {oeffnen}
+    {neuAm}
+    {verschieben}
+    {melden}
+  />
+  <p class="leise klein">Gleichzeitige Termine stehen nebeneinander. Block anklicken öffnet ihn · leere Stelle anklicken legt dort einen an · Block auf einen anderen Tag ziehen verschiebt ihn. Tastatur: Pfeiltasten wandern, Enter öffnet, N legt an, Alt+←/→ verschiebt um einen Tag, Strg+Z macht rückgängig.</p>
+  <Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift="Warnungen dieser Woche" leer={wochenIds.length ? "Keine Warnungen in dieser Woche." : ""} />
+{:else if !r.zeilen.length}
   <div class="leer-hinweis">
     <p>{personenplan ? "Noch keine Personen angelegt (Seite Personen)." : "Noch nichts angelegt."}</p>
   </div>
