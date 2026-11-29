@@ -72,6 +72,9 @@ const TERMIN = {
   produktion_id: true,
   raum_id: true,
   gastspiel_id: true, // nur die Kennung – das Gastspiel selbst ist Stufe 2
+  // Wer den Abend leitet (nur die Kennung). Freigegeben vom Nutzer am
+  // 30.11.2026: Die Person soll im Web-Link sehen, dass sie den Abend leitet.
+  abendspielleitung_id: true,
   hinweis: true,
   oeffentlich: true,
   beteiligte: [{ typ: true, produktion_id: true, gruppe_id: true, abteilung: true, person_id: true }],

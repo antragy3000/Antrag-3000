@@ -82,6 +82,9 @@ export function titelText(t) {
   return prod && !grund.includes(prod) ? `${grund} – ${prod}` : grund;
 }
 
+/** Leitet die Person diesen Abend? (Server schickt nur ja/nein.) */
+export const leitungText = (t) => (t?.abendspielleitung === true ? "Du leitest diesen Abend (Abendspielleitung)." : "");
+
 /** "Probebühne, Haupthaus" und die Adresse in einer Zeile. */
 export function ortText(o) {
   if (!o) return "";

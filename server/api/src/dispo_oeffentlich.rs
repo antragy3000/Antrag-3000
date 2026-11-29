@@ -215,6 +215,9 @@ pub struct TerminOeffentlich {
     pub hinweis: String,
     pub produktion: String,
     pub ort: Option<Ort>,
+    /// Leitet DIESE Person den Abend (Abendspielleitung, nur Vorstellungen)?
+    /// Nur ja/nein – wer sonst leitet, erfährt die Person nicht.
+    pub abendspielleitung: bool,
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
@@ -261,6 +264,7 @@ pub fn termine_von(paket: &Value, person_id: &str, heute: &str) -> Vec<TerminOef
                 hinweis: text(&t["hinweis"]),
                 produktion: produktion_titel(paket, t["produktion_id"].as_str()),
                 ort: ort_von(paket, t["raum_id"].as_str()),
+                abendspielleitung: t["art"].as_str() == Some("vorstellung") && t["abendspielleitung_id"].as_str() == Some(person_id),
             })
         })
         .collect();
@@ -456,11 +460,11 @@ mod tests {
                 "inhaltshinweise": [], "besetzung": [{"id": "b", "art": "rolle", "rolle": "Nina", "person_id": "lea"}], "gruppen": []}],
             "termine": [
                 {"id": "t2", "art": "vorstellung", "titel": "", "datum": "2027-01-20", "von": "19:30", "bis": "22:00", "status": "fest",
-                 "produktion_id": "p1", "raum_id": "r1", "gastspiel_id": null, "hinweis": "Maske 18:00", "oeffentlich": true,
+                 "produktion_id": "p1", "raum_id": "r1", "gastspiel_id": null, "abendspielleitung_id": "lea", "hinweis": "Maske 18:00", "oeffentlich": true,
                  "beteiligte": [{"typ": "produktion", "produktion_id": "p1", "gruppe_id": null, "abteilung": null, "person_id": null}],
                  "barrierefrei": {"angebote": [], "sprachen": [], "uebertitel": false, "tastfuehrung": false}, "personen": ["lea", "max"]},
                 {"id": "t1", "art": "probe", "titel": "Szene 4", "datum": "2027-01-12", "von": "10:00", "bis": "14:00", "status": "fest",
-                 "produktion_id": "p1", "raum_id": "r1", "hinweis": "", "personen": ["lea"]},
+                 "produktion_id": "p1", "raum_id": "r1", "hinweis": "", "abendspielleitung_id": "lea", "personen": ["lea"]},
                 {"id": "nur-max", "art": "probe", "titel": "MAX-GEHEIM", "datum": "2027-01-13", "von": "10:00", "bis": "14:00", "status": "fest", "personen": ["max"]},
                 {"id": "alt", "art": "probe", "titel": "zu alt", "datum": "2026-10-01", "von": "", "bis": "", "status": "fest", "personen": ["lea"]},
                 {"id": "kaputt1", "art": "probe", "titel": "x", "datum": "2027-02-30", "von": "", "bis": "", "status": "fest", "personen": ["lea"]},
@@ -546,6 +550,17 @@ mod tests {
         assert_eq!(ids, ["t1", "t2"], "sortiert, ohne alte, fremde und kaputte Termine");
         assert_eq!(v["termine"][1]["ort"], json!({"spielstaette": "Haupthaus", "raum": "Probebühne", "adresse": "Theaterplatz 1"}));
         assert_eq!(v["termine"][1]["produktion"], "Die Möwe");
+        // Abendspielleitung: nur ja/nein, nie die Kennung.
+        assert_eq!(v["termine"][1]["abendspielleitung"], true);
+        assert_eq!(v["termine"][0]["abendspielleitung"], false, "Probe: nie Abendspielleitung");
+        assert!(!text.contains("abendspielleitung_id"));
+    }
+
+    #[test]
+    fn abendspielleitung_nur_fuer_die_leitende_person() {
+        let von = |person: &str| -> Vec<(String, bool)> { termine_von(&paket(), person, HEUTE).into_iter().map(|t| (t.id, t.abendspielleitung)).collect() };
+        assert_eq!(von("lea"), [("t1".to_string(), false), ("t2".to_string(), true)]);
+        assert_eq!(von("max"), [("nur-max".to_string(), false), ("t2".to_string(), false)]);
     }
 
     #[tokio::test]

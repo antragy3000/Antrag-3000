@@ -62,6 +62,10 @@ test("Datum, Zeit, Titel, Ort", () => {
   assert.equal(L.titelText({ titel: "Szene 4", art: "probe", produktion: "" }), "Szene 4");
   assert.equal(L.ortText({ raum: "Probebühne", spielstaette: "Haupthaus", adresse: "Theaterplatz 1\n12345 Stadt\n" }), "Probebühne, Haupthaus, Theaterplatz 1, 12345 Stadt");
   assert.equal(L.ortText(null), "");
+  assert.equal(L.leitungText({ abendspielleitung: true }), "Du leitest diesen Abend (Abendspielleitung).");
+  assert.equal(L.leitungText({ abendspielleitung: false }), "");
+  assert.equal(L.leitungText({ abendspielleitung: "ja" }), "", "nur echtes true");
+  assert.equal(L.leitungText({}), "");
 });
 
 test("Nach Tagen: heute zuerst markiert, Frühere getrennt und neueste oben", () => {

@@ -358,7 +358,7 @@
       </div>
       {#if entwurf.art === "vorstellung"}
         <div class="feld">
-          <label for="te-leitung">Abendspielleitung <span class="datenstufe">nur dieser Computer</span></label>
+          <label for="te-leitung">Abendspielleitung <span class="datenstufe">im Web-Link der Person</span></label>
           <select id="te-leitung" bind:value={entwurf.abendspielleitung_id} onchange={leitungGewaehlt} aria-describedby="te-leitung-h">
             <option value={null}>– noch niemand –</option>
             {#each leitungAuswahl as g (g.gruppe)}

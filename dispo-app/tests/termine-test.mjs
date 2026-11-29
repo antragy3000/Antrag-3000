@@ -350,14 +350,14 @@ test("Abendspielleitung-Auswahl: Regie, Dramaturgie, Produktion & Leitung oben, 
   assert.deepEqual(t.abendspielleitungAuswahl({ personen: [] }), []);
 });
 
-test("Abendspielleitung bleibt Stufe 1 (nicht im Paket für den Server) und schützt die Person vor dem Löschen", () => {
+test("Abendspielleitung: im Paket nur bei festen Terminen (Stufe 3, Nutzer 30.11.), schützt die Person vor dem Löschen", () => {
   const d = beispiel();
   d.termine = [
     { ...t.neuerTermin("v", "2027-01-23", "p"), art: "vorstellung", status: "fest", abendspielleitung_id: "tom" },
     { ...t.neuerTermin("w", "2027-01-24", "p"), art: "vorstellung", abendspielleitung_id: "tom" },
   ];
-  assert.ok(!JSON.stringify(stufe3Paket(d)).includes("abendspielleitung"));
-  assert.ok(!JSON.stringify(stufe2Paket(d)).includes("abendspielleitung"));
+  assert.deepEqual(stufe3Paket(d).termine.map((x) => [x.id, x.abendspielleitung_id]), [["v", "tom"]]);
+  assert.deepEqual(stufe2Paket(d).termine.map((x) => [x.id, x.abendspielleitung_id]), [["w", "tom"]]);
   assert.equal(b.verweise(d, "personen", "tom").length, 1);
 });
 

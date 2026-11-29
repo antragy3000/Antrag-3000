@@ -349,7 +349,7 @@ export function terminPruefen(f, daten) {
     // Gastspiel (D2d): nur, wenn es das Gastspiel gibt.
     gastspiel_id: (daten.gastspiele ?? []).some((g) => g.id === f.gastspiel_id) ? f.gastspiel_id : null,
     // Abendspielleitung: nur bei Vorstellungen und nur, wenn es die Person gibt.
-    // Stufe 1 (steht nicht in stufen.js): bleibt vorerst auf diesem Computer.
+    // Stufe 3 seit 30.11.2026 (Nutzer): Die Person sieht es in ihrem Web-Link.
     abendspielleitung_id: art === "vorstellung" && person(daten, f.abendspielleitung_id) ? f.abendspielleitung_id : null,
     serie: (daten.serien ?? []).some((s) => s.id === f.serie?.id) && datumGueltig(f.serie?.tag) ? { id: f.serie.id, tag: f.serie.tag } : null,
   };

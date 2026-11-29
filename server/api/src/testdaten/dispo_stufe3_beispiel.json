@@ -91,6 +91,7 @@
    "produktion_id": "p",
    "raum_id": "r1",
    "gastspiel_id": null,
+   "abendspielleitung_id": null,
    "hinweis": "Probenkleidung",
    "oeffentlich": true,
    "beteiligte": [
@@ -124,6 +125,7 @@
    "produktion_id": "p",
    "raum_id": "r1",
    "gastspiel_id": null,
+   "abendspielleitung_id": "lea",
    "hinweis": "Probenkleidung",
    "oeffentlich": true,
    "beteiligte": [
