@@ -187,7 +187,32 @@ function anfrageKarte(a, daten, link, heute) {
   const zeile = el("p", "zeitraum");
   zeile.append(el("b", null, t.zeitraum), document.createTextNode(` · ${t.frist}`));
   box.append(zeile);
-  box.append(
+
+  // Nach dem Senden eingeklappt: nur die Kurzfassung und ein Knopf zum Aufklappen.
+  const inhalt = el("div", "anfrage-inhalt");
+  inhalt.id = `anf-${nr}-inhalt`;
+  const kurz = el("p", "kurz");
+  const klappKnopf = el("button", "knopf-2");
+  klappKnopf.type = "button";
+  klappKnopf.setAttribute("aria-controls", inhalt.id);
+  let zu = L.eingeklappt(a, karte, server);
+  function klappZeigen() {
+    const gesendet = L.antwortListe(a, server).length > 0;
+    const zeit = L.standText(L.serverZeit(gespeichertAm));
+    kurz.textContent = `${zeit ? `Gesendet am ${zeit}` : "Gesendet"}: ${L.kurzfassung(a, server)}`;
+    kurz.hidden = !zu;
+    inhalt.hidden = zu;
+    klappKnopf.hidden = !gesendet;
+    klappKnopf.textContent = zu ? "Antworten ansehen oder ändern" : "Einklappen";
+    klappKnopf.setAttribute("aria-expanded", String(!zu));
+  }
+  klappKnopf.addEventListener("click", () => {
+    zu = !zu;
+    klappZeigen();
+  });
+  box.append(kurz, klappKnopf, inhalt);
+
+  inhalt.append(
     el(
       "p",
       "klein leise",
@@ -216,7 +241,7 @@ function anfrageKarte(a, daten, link, heute) {
   alleKann.type = "button";
   const knoepfe = el("p", "knoepfe");
   knoepfe.append(alleKann);
-  box.append(knoepfe);
+  inhalt.append(knoepfe);
 
   const liste = el("div", "tage");
   const radios = [];
@@ -251,7 +276,7 @@ function anfrageKarte(a, daten, link, heute) {
     if (schon.length) block.append(el("p", "schon klein", `Schon eingeplant: ${schon.join(" · ")}`));
     liste.append(block);
   }
-  box.append(liste);
+  inhalt.append(liste);
 
   alleKann.addEventListener("click", () => {
     karte = L.leereSetzen(a, karte, "kann");
@@ -280,6 +305,11 @@ function anfrageKarte(a, daten, link, heute) {
         inKopie.gespeichert_am = gespeichertAm;
         speicherSchreiben(sp);
       }
+      // Erledigt: einklappen. Der Senden-Knopf verschwindet dabei – darum
+      // den Fokus auf den Aufklapp-Knopf setzen (sonst wäre er „im Nichts“).
+      zu = true;
+      klappZeigen();
+      klappKnopf.focus();
     } else if (erg.status === 410) {
       // Anfrage gibt es nicht mehr: Entwurf verwerfen, nichts mehr wählbar.
       entwurfMerken(s, a.id, null);
@@ -289,6 +319,8 @@ function anfrageKarte(a, daten, link, heute) {
         x.r.disabled = true;
       }
       alleKann.disabled = true;
+      zu = false;
+      klappZeigen();
     }
     standZeigen();
     if (e.neuLaden) {
@@ -300,8 +332,10 @@ function anfrageKarte(a, daten, link, heute) {
 
   const unten = el("div", "senden-zeile");
   unten.append(stand, sendeKnopf);
-  box.append(unten, sendeMeldung);
+  inhalt.append(unten);
+  box.append(sendeMeldung);
   standZeigen();
+  klappZeigen();
   return box;
 }
 

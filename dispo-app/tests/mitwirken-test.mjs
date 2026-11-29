@@ -153,6 +153,19 @@ test("Antworten: nur Passendes, sortiert, Fortschritt, „alle leeren: kann“",
   assert.deepEqual(L.fortschritt({ ...ANF, halbtage: true }, {}), { fertig: 0, alle: 8 });
 });
 
+test("Nach dem Senden eingeklappt: Kurzfassung und wann die Karte zu ist", () => {
+  const k = { "2027-01-30|": "kann", "2027-01-31|": "kann", "2027-02-01|": "kann_nicht" };
+  assert.equal(L.kurzfassung(ANF, k), "2 × kann · 1 × kann nicht · 1 offen");
+  assert.equal(L.kurzfassung(ANF, L.leereSetzen(ANF, k, "vielleicht")), "2 × kann · 1 × vielleicht · 1 × kann nicht");
+  assert.equal(L.kurzfassung(ANF, {}), "4 offen");
+  // Noch nichts gesendet: offen.
+  assert.ok(!L.eingeklappt(ANF, k, {}));
+  // Gesendet, nichts Neues auf dem Handy: zu.
+  assert.ok(L.eingeklappt(ANF, k, { ...k }));
+  // Gesendet, aber auf dem Handy schon wieder geändert (Entwurf): offen.
+  assert.ok(!L.eingeklappt(ANF, { ...k, "2027-02-01|": "kann" }, k));
+});
+
 test("Antworten: gleiche Werte und Halbtage wie der Server (dispo_anfrage.rs)", () => {
   const rust = readFileSync(new URL("../../server/api/src/dispo_anfrage.rs", import.meta.url), "utf8");
   const liste = (name) => JSON.parse(rust.match(new RegExp(`pub const ${name}: \\[&str; \\d\\] = (\\[[^\\]]*\\]);`))[1]);

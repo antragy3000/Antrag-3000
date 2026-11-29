@@ -214,6 +214,23 @@ export function antwortListe(a, karte) {
 
 export const karteGleich = (a, x, y) => JSON.stringify(antwortListe(a, x)) === JSON.stringify(antwortListe(a, y));
 
+/** Kurzfassung der Antworten, z. B. „5 × kann · 2 × kann nicht · 1 offen“. */
+export function kurzfassung(a, karte) {
+  const zahl = { kann: 0, vielleicht: 0, kann_nicht: 0 };
+  for (const x of antwortListe(a, karte)) zahl[x.wert]++;
+  const f = fortschritt(a, karte);
+  const teile = WERTE.filter((w) => zahl[w]).map((w) => `${zahl[w]} × ${WERT_TEXT[w]}`);
+  if (f.alle > f.fertig) teile.push(`${f.alle - f.fertig} offen`);
+  return teile.join(" · ");
+}
+
+/**
+ * Karte eingeklappt zeigen? Ja, wenn schon etwas gesendet ist und auf dem
+ * Handy nichts Ungesendetes wartet. WARUM: Nach dem Senden ist die lange
+ * Tagesliste erledigt – sie würde nur die Termine darunter wegschieben.
+ */
+export const eingeklappt = (a, karte, server) => antwortListe(a, server).length > 0 && karteGleich(a, karte, server);
+
 /** Wie viele Felder (Tage bzw. Halbtage) sind beantwortet? -> { fertig, alle } */
 export function fortschritt(a, karte) {
   return { fertig: antwortListe(a, karte).length, alle: tageVon(a).length * teileVon(a).length };

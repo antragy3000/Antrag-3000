@@ -195,3 +195,7 @@ form .knopf { margin-top: 10px; }
 }
 
 [hidden] { display: none !important; }
+
+/* Nach dem Senden eingeklappt (Kurzfassung statt Tagesliste). */
+.anfrage .kurz { font-weight: 600; margin: 8px 0; overflow-wrap: anywhere; }
+.anfrage > .knopf-2 { margin: 0 0 4px; }
