@@ -127,10 +127,11 @@
   };
 
   // ---- verschieben ----
-  // Tag ändern; bei "Räume" auch den Raum. Ein Tag aus einer Serie wird
-  // dadurch zum eigens geänderten Tag (die Serie selbst bleibt).
+  // Tag ändern; bei "Räume" auch den Raum, im Zeitstrahl auch die Uhrzeit
+  // (zeit = {von, bis}). Ein Tag aus einer Serie wird dadurch zum eigens
+  // geänderten Tag (die Serie selbst bleibt).
   // -> true, wenn verschoben (der Zeitstrahl setzt den Fokus dann selbst).
-  async function verschieben(id, datum, raum = undefined) {
+  async function verschieben(id, datum, raum = undefined, zeit = undefined) {
     const alt = daten.termine.find((x) => x.id === id);
     if (!alt) return false;
     if (ausPlan(alt)) {
@@ -141,8 +142,8 @@
       melden(nurLesenText());
       return false;
     }
-    const neu = { ...alt, datum, ...(raum !== undefined ? { raum_id: raum || null } : {}) };
-    if (neu.datum === alt.datum && neu.raum_id === alt.raum_id) return false;
+    const neu = { ...alt, datum, ...(raum !== undefined ? { raum_id: raum || null } : {}), ...(zeit ?? {}) };
+    if (neu.datum === alt.datum && neu.raum_id === alt.raum_id && neu.von === alt.von && neu.bis === alt.bis) return false;
     try {
       await aendern((d) => t.terminSetzen(d, neu));
     } catch (e) {
@@ -153,7 +154,9 @@
     await tick();
     const ort = t.raumText(daten, neu.raum_id);
     const w = marken.get(id) ?? [];
-    meldung = `Verschoben auf ${p.tagLang(datum)}${ort ? `, ${ort}` : ""}.${w.length ? ` Achtung, Warnung: ${k.kurzText(w)}.` : ""} Strg+Z macht es rückgängig.`;
+    const uhr = zeit ? `, ${t.zeitText(neu)}` : "";
+    const wohin = zeit && datum === alt.datum && neu.raum_id === alt.raum_id ? "Neue Zeit:" : "Verschoben auf";
+    meldung = `${wohin} ${p.tagLang(datum)}${uhr}${ort ? `, ${ort}` : ""}.${w.length ? ` Achtung, Warnung: ${k.kurzText(w)}.` : ""} Strg+Z macht es rückgängig.`;
     pdfMeldung = meldung; // auch sichtbar (Praxistest D3: nur das Vorleseprogramm hatte es gesagt)
     if (zeitstrahl) return true;
     const ziel = p.ziele(r).find((x) => x.id === id && !x.fortsetzung); // zurück auf den Starttag
@@ -299,7 +302,7 @@
     {melden}
     blass={ausPlan}
   />
-  <p class="leise klein">Gleichzeitige Termine stehen nebeneinander. Block anklicken öffnet ihn · leere Stelle anklicken legt dort einen an · Block auf einen anderen Tag ziehen verschiebt ihn. Tastatur: Pfeiltasten wandern, Enter öffnet, N legt an, Alt+←/→ verschiebt um einen Tag, Strg+Z macht rückgängig.</p>
+  <p class="leise klein">Gleichzeitige Termine stehen nebeneinander. Block anklicken öffnet ihn · leere Stelle anklicken legt dort einen an · Block ziehen verschiebt ihn: zur Seite auf einen anderen Tag, nach oben oder unten auf eine andere Uhrzeit (in Viertelstunden, die Dauer bleibt) · unteren Rand ziehen ändert die Länge. Tastatur: Pfeiltasten wandern, Enter öffnet, N legt an, Alt+←/→ verschiebt um einen Tag, Alt+↑/↓ um 15 Minuten, Umschalt+Alt+↑/↓ macht 15 Minuten kürzer/länger, Strg+Z macht rückgängig.</p>
   {#if !version}<Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift="Warnungen dieser Woche" leer={wochenIds.length ? "Keine Warnungen in dieser Woche." : ""} />{/if}
 {:else if !r.zeilen.length}
   <div class="leer-hinweis">

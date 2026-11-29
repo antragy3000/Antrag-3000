@@ -5,10 +5,19 @@
   //
   // Bedienung:
   // - Maus: Block anklicken öffnet den Termin; leere Stelle anklicken legt
-  //   dort einen an (zur vollen Stunde); Block auf einen anderen Tag ziehen
-  //   verschiebt ihn (Uhrzeit bleibt).
+  //   dort einen an (zur vollen Stunde); Block ziehen verschiebt ihn – zur
+  //   Seite auf einen anderen Tag, nach oben/unten auf eine andere Uhrzeit
+  //   (Viertelstunden, Dauer bleibt). Beim Ziehen zeigt ein gestrichelter
+  //   Rahmen mit Uhrzeit, wo der Termin landet.
   // - Tastatur: ↑/↓ früher/später am selben Tag, ←/→ zum Nachbartag, Enter
-  //   öffnet, N legt am selben Tag an, Alt+←/→ verschiebt um einen Tag.
+  //   öffnet, N legt am selben Tag an, Alt+←/→ verschiebt um einen Tag,
+  //   Alt+↑/↓ um 15 Minuten, Umschalt+Alt+↑/↓ 15 Minuten kürzer/länger.
+  // - Länge: Der untere Rand des Blocks, in dem der Termin ENDET (bei
+  //   Terminen über Nacht also die Fortsetzung am Folgetag), ist ein Griff.
+  //   Ziehen ändert das Ende, der Beginn bleibt (Zeiger-Ereignisse, damit es
+  //   auch mit Stift und Finger geht).
+  // - Eine Fortsetzung vom Vortag (Termin über Nacht) behält beim Ziehen
+  //   ihre Uhrzeit; geändert wird die Zeit am Tag, an dem er beginnt.
   //   „+“ im Tageskopf legt an diesem Tag an (auch für leere Tage).
   import { tick, untrack } from "svelte";
   import * as p from "./plan.js";
@@ -49,13 +58,30 @@
   const zeitZeile = (b) => (b.fortsetzung ? `bis ${b.termin.bis}` : t.zeitText(b.termin).replace(" (+1 Tag)", ""));
   const ortZeile = (termin) => t.raumFinden(daten, termin.raum_id)?.raum.name ?? "";
 
-  async function tagVerschieben(b, schritt) {
-    const id = b.termin.id;
-    const ziel = t.tagPlus(b.termin.datum, schritt);
-    if (!(await verschieben(id, ziel))) return;
+  async function nachher(id) {
     await tick();
     const neu = p.zeitZiele(z).find((x) => x.termin.id === id && !x.fortsetzung);
     if (neu) fokus(neu.schluessel);
+  }
+  async function tagVerschieben(b, schritt) {
+    const id = b.termin.id;
+    const ziel = t.tagPlus(b.termin.datum, schritt);
+    if (await verschieben(id, ziel)) nachher(id);
+  }
+  // Umschalt+Alt+↑/↓: 15 Minuten kürzer/länger.
+  async function laengeSchritt(b, schritt) {
+    const id = b.termin.id;
+    const zeit = p.dauerGeaendert(b.termin, p.endeMinuten(b.termin) + schritt * p.ZEIT_RASTER);
+    if (zeit.bis === b.termin.bis) return melden(schritt < 0 ? "Kürzer als 15 Minuten geht nicht." : "Länger geht nicht.");
+    if (await verschieben(id, b.termin.datum, undefined, zeit)) nachher(id);
+  }
+  // Alt+↑/↓: 15 Minuten früher/später.
+  async function zeitSchritt(b, schritt) {
+    if (b.fortsetzung) return melden("Die Uhrzeit änderst du am Tag, an dem der Termin beginnt.");
+    const id = b.termin.id;
+    const zeit = p.zeitVerschoben(b.termin, p.beginnMinuten(b.termin) + schritt * p.ZEIT_RASTER);
+    if (zeit.von === b.termin.von) return melden(schritt < 0 ? "Früher geht an diesem Tag nicht." : "Später geht an diesem Tag nicht.");
+    if (await verschieben(id, b.termin.datum, undefined, zeit)) nachher(id);
   }
 
   function taste(e, b) {
@@ -63,8 +89,8 @@
     if (pfeil && e.altKey) {
       e.preventDefault();
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") return tagVerschieben(b, e.key === "ArrowRight" ? 1 : -1);
-      melden("Die Uhrzeit änderst du im Termin selbst (Enter öffnet ihn).");
-      return;
+      if (e.shiftKey) return laengeSchritt(b, e.key === "ArrowDown" ? 1 : -1);
+      return zeitSchritt(b, e.key === "ArrowDown" ? 1 : -1);
     }
     if (pfeil && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
       e.preventDefault();
@@ -84,15 +110,81 @@
     neuAm(s, stunde);
   }
 
-  // Ziehen auf einen anderen Tag (Tastatur-Ersatz: Alt+←/→).
-  let ziehen = $state(null); // Termin-Id
-  function ablegen(e, s) {
+  // Ziehen auf einen anderen Tag und/oder eine andere Uhrzeit
+  // (Tastatur-Ersatz: Alt+←/→ und Alt+↑/↓).
+  let ziehen = $state(null); // { b: Block, griff: Pixel vom Blockanfang bis zum Mauszeiger }
+  let vorschau = $state(null); // { s, zeit: {von, bis} } – wo der Termin landen würde
+  function anfassen(e, b) {
+    if (dehnen) return e.preventDefault(); // gerade am Rand gepackt: nicht den ganzen Block ziehen
+    ziehen = { b, griff: b.fortsetzung ? 0 : e.clientY - e.currentTarget.getBoundingClientRect().top };
+    e.dataTransfer?.setData("text/plain", b.termin.id); // manche Systeme ziehen sonst nicht
+  }
+  // Beginn aus der Mausposition in der Spalte (abzüglich der Stelle, an der man den Block gepackt hat).
+  const zeitBei = (e) => {
+    const y = e.clientY - e.currentTarget.getBoundingClientRect().top - ziehen.griff;
+    return p.zeitVerschoben(ziehen.b.termin, z.vonStunde * 60 + (y / H) * 60);
+  };
+  function ueber(e, s) {
+    if (!ziehen) return;
+    e.preventDefault();
+    vorschau = { s, zeit: ziehen.b.fortsetzung ? null : zeitBei(e) };
+  }
+  function loslassen() {
+    ziehen = null;
+    vorschau = null;
+  }
+  async function ablegen(e, s) {
     e.preventDefault();
     if (!ziehen) return;
-    const id = ziehen;
-    ziehen = null;
-    verschieben(id, z.tage[s]);
+    const { b } = ziehen;
+    const zeit = b.fortsetzung ? undefined : zeitBei(e);
+    loslassen();
+    if (await verschieben(b.termin.id, b.fortsetzung ? t.tagPlus(z.tage[s], -1) : z.tage[s], undefined, zeit)) nachher(b.termin.id);
   }
+  // ---- Länge ändern: unteren Rand ziehen ----
+  let dehnen = $state(null); // { b, s, spalte }
+  let geradeGedehnt = false; // der Klick nach dem Loslassen soll den Termin nicht öffnen
+  // Ende aus der Zeigerhöhe; in der Fortsetzung zählt der Folgetag (+24 h).
+  const endeBei = (e) => {
+    const y = e.clientY - dehnen.spalte.getBoundingClientRect().top;
+    return p.dauerGeaendert(dehnen.b.termin, z.vonStunde * 60 + (y / H) * 60 + (dehnen.b.fortsetzung ? 1440 : 0));
+  };
+  function randPacken(e, b, s) {
+    e.preventDefault();
+    e.stopPropagation();
+    dehnen = { b, s, spalte: e.currentTarget.closest(".spalte") };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+  function randZiehen(e) {
+    if (!dehnen) return;
+    vorschau = { s: dehnen.s, zeit: endeBei(e), fort: dehnen.b.fortsetzung };
+  }
+  async function randLoslassen(e) {
+    if (!dehnen) return;
+    const { b } = dehnen;
+    const zeit = endeBei(e);
+    dehnen = null;
+    vorschau = null;
+    geradeGedehnt = true;
+    setTimeout(() => (geradeGedehnt = false), 0);
+    if (zeit.bis !== b.termin.bis && (await verschieben(b.termin.id, b.termin.datum, undefined, zeit))) nachher(b.termin.id);
+  }
+  function randAbbrechen() {
+    dehnen = null;
+    vorschau = null;
+  }
+  const klick = (b) => {
+    if (!geradeGedehnt) oeffnen(b.termin.id);
+  };
+
+  // Vorschau-Rahmen: Lage und Höhe in Pixeln (über Nacht: bis zum Tagesende;
+  // in der Fortsetzung ab 0:00 des Folgetags).
+  const vorschauStil = (zeit, fort = false) => {
+    const von = fort ? 0 : p.beginnMinuten(zeit);
+    let bis = p.beginnMinuten({ von: zeit.bis });
+    if (!fort && bis <= von) bis = 24 * 60;
+    return `top:${((von - z.vonStunde * 60) / 60) * H}px;height:${Math.max(((bis - von) / 60) * H - 2, 20)}px`;
+  };
 </script>
 
 <div class="zs-rahmen" bind:this={rahmen}>
@@ -117,7 +209,7 @@
         style="height:{stunden.length * H}px"
         role="group"
         aria-label={`${p.tagLang(z.tage[s])}: ${bloecke.length ? (bloecke.length === 1 ? "1 Termin" : `${bloecke.length} Termine`) : "nichts geplant"}`}
-        ondragover={(e) => ziehen && e.preventDefault()}
+        ondragover={(e) => ueber(e, s)}
         ondrop={(e) => ablegen(e, s)}
       >
         <!-- Fläche hinter den Blöcken: Klick legt zur angeklickten Stunde an. Für die Tastatur gibt es „+“ im Tageskopf. -->
@@ -138,18 +230,33 @@
             tabindex={aktivGueltig === b.schluessel ? 0 : -1}
             aria-label={b.fortsetzung ? fortBeschreibung(b.termin, z.tage[s]) : beschreibung(b.termin, w)}
             title={b.fortsetzung ? fortBeschreibung(b.termin, z.tage[s]) : beschreibung(b.termin, w)}
-            draggable={!blass(b.termin)}
-            ondragstart={() => (ziehen = b.termin.id)}
-            ondragend={() => (ziehen = null)}
+            draggable={!blass(b.termin) && !dehnen}
+            ondragstart={(e) => anfassen(e, b)}
+            ondragend={loslassen}
             onfocus={() => (aktiv = b.schluessel)}
-            onclick={() => oeffnen(b.termin.id)}
+            onclick={() => klick(b)}
             onkeydown={(e) => taste(e, b)}
           >
             <span class="z">{#if w && !b.fortsetzung}<span class="wz" aria-hidden="true" title={k.kurzText(w)}>⚠</span> {/if}{zeitZeile(b)}</span>
             <span class="n1">{b.termin.titel || t.artText(b.termin.art)}</span>
             {#if ortZeile(b.termin)}<span class="n2">{ortZeile(b.termin)}</span>{/if}
+            {#if !b.weiter && !blass(b.termin)}
+              <!-- Griff zum Länge-Ändern; Tastatur: Umschalt+Alt+↑/↓ -->
+              <span
+                class="griff"
+                aria-hidden="true"
+                title="Ziehen ändert das Ende"
+                onpointerdown={(e) => randPacken(e, b, s)}
+                onpointermove={randZiehen}
+                onpointerup={randLoslassen}
+                onpointercancel={randAbbrechen}
+              ></span>
+            {/if}
           </button>
         {/each}
+        {#if vorschau?.s === s && vorschau.zeit}
+          <div class="vorschau" aria-hidden="true" style={vorschauStil(vorschau.zeit, vorschau.fort)}>{vorschau.zeit.von}–{vorschau.zeit.bis}</div>
+        {/if}
       </div>
     {/each}
   </div>
@@ -185,5 +292,9 @@
   .b.fort{border-top-style:dashed;border-top-left-radius:0;border-top-right-radius:0}
   .b.plan{background:repeating-linear-gradient(135deg,var(--n-flaeche-3) 0 5px,var(--n-flaeche-2) 5px 10px);border-color:var(--n-rand);border-style:solid;color:var(--n-text-2);cursor:default;z-index:0}
   .b.warn{box-shadow:inset 3px 0 0 var(--sig-warnung)}
+  .griff{position:absolute;left:0;right:0;bottom:0;height:8px;cursor:ns-resize;touch-action:none}
+  .griff::after{content:"";position:absolute;left:50%;bottom:2px;width:22px;margin-left:-11px;height:3px;border-radius:2px;background:var(--n-muted);opacity:0}
+  .b:hover .griff::after,.b:focus-visible .griff::after{opacity:1}
+  .vorschau{position:absolute;left:2px;right:2px;box-sizing:border-box;border:2px dashed var(--marke-beere-dunkel);border-radius:6px;background:color-mix(in srgb, var(--marke-beere-tint) 70%, transparent);color:var(--n-text);font-weight:700;font-variant-numeric:tabular-nums;padding:2px 5px;pointer-events:none;z-index:3}
   .b .wz{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:4px;padding:0 2px}
 </style>

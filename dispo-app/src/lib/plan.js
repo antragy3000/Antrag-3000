@@ -290,3 +290,40 @@ export function zeitNachbar(liste, aktuell, taste) {
 
 /** "08:00" für die Stunden-Achse */
 export const stundeText = (h) => `${String(h).padStart(2, "0")}:00`;
+
+// ---- Uhrzeit durch Ziehen ändern (Zeitstrahl) ----
+/** Raster beim Ziehen und bei Alt+↑/↓: Viertelstunden. */
+export const ZEIT_RASTER = 15;
+const zeitMin = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
+const zeitAus = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/**
+ * Neuer Beginn (Minuten ab 0:00 des Tages), die Dauer bleibt gleich.
+ * Gerundet auf 15 Minuten, nicht vor 0:00 und nicht nach 23:45 – ein
+ * Termin wechselt so nie unbemerkt den Tag (dafür gibt es Alt+←/→).
+ * Endet er nach Mitternacht, gilt „bis“ wie immer als Folgetag.
+ * -> { von, bis }
+ */
+export function zeitVerschoben(termin, minuten) {
+  const dauer = (zeitMin(termin.bis) - zeitMin(termin.von) + 1440) % 1440;
+  const von = Math.min(1440 - ZEIT_RASTER, Math.max(0, Math.round(minuten / ZEIT_RASTER) * ZEIT_RASTER));
+  return { von: zeitAus(von), bis: zeitAus((von + dauer) % 1440) };
+}
+
+/** Beginn eines Termins in Minuten ab 0:00. */
+export const beginnMinuten = (termin) => zeitMin(termin.von);
+
+/** Ende in Minuten ab 0:00 des Starttags (über Nacht also über 1440). */
+export const endeMinuten = (termin) => zeitMin(termin.von) + ((zeitMin(termin.bis) - zeitMin(termin.von) + 1440) % 1440);
+
+/**
+ * Länge ändern (unteren Rand ziehen, Umschalt+Alt+↑/↓): neues Ende in
+ * Minuten ab 0:00 des Starttags, der Beginn bleibt. Gerundet auf 15 Minuten,
+ * mindestens 15 Minuten lang, höchstens bis 15 Minuten vor dem Beginn am
+ * Folgetag. -> { von, bis }
+ */
+export function dauerGeaendert(termin, ende) {
+  const von = zeitMin(termin.von);
+  const e = Math.min(von + 1440 - ZEIT_RASTER, Math.max(von + ZEIT_RASTER, Math.round(ende / ZEIT_RASTER) * ZEIT_RASTER));
+  return { von: termin.von, bis: zeitAus(e % 1440) };
+}

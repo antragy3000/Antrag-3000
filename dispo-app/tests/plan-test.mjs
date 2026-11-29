@@ -164,6 +164,30 @@ test("Zeitstrahl: Blöcke je Tag, Gleichzeitiges in Spuren, Nacht geteilt", () =
   assert.equal(new Set(l.map((x) => x.schluessel)).size, l.length);
 });
 
+test("Zeitstrahl: Uhrzeit verschieben behält die Dauer", () => {
+  const x = { von: "10:00", bis: "12:30" };
+  assert.deepEqual(p.zeitVerschoben(x, 14 * 60), { von: "14:00", bis: "16:30" });
+  assert.deepEqual(p.zeitVerschoben(x, 14 * 60 + 7), { von: "14:00", bis: "16:30" }, "auf 15 Minuten gerundet");
+  assert.deepEqual(p.zeitVerschoben(x, 14 * 60 + 8), { von: "14:15", bis: "16:45" });
+  assert.deepEqual(p.zeitVerschoben(x, -90), { von: "00:00", bis: "02:30" }, "nicht vor Mitternacht");
+  assert.deepEqual(p.zeitVerschoben(x, 23 * 60), { von: "23:00", bis: "01:30" }, "über Nacht -> bis am Folgetag");
+  assert.deepEqual(p.zeitVerschoben(x, 2000), { von: "23:45", bis: "02:15" }, "nicht nach 23:45");
+  assert.deepEqual(p.zeitVerschoben({ von: "22:00", bis: "01:00" }, 20 * 60), { von: "20:00", bis: "23:00" }, "Nachttermin wird zum Abendtermin");
+  assert.equal(p.beginnMinuten({ von: "09:45" }), 585);
+});
+
+test("Zeitstrahl: Länge ändern behält den Beginn", () => {
+  const x = { von: "10:00", bis: "12:00" };
+  assert.equal(p.endeMinuten(x), 720);
+  assert.equal(p.endeMinuten({ von: "22:00", bis: "01:00" }), 1500, "über Nacht");
+  assert.deepEqual(p.dauerGeaendert(x, 13 * 60 + 20), { von: "10:00", bis: "13:15" }, "auf 15 Minuten gerundet");
+  assert.deepEqual(p.dauerGeaendert(x, 9 * 60), { von: "10:00", bis: "10:15" }, "mindestens 15 Minuten");
+  assert.deepEqual(p.dauerGeaendert(x, 24 * 60), { von: "10:00", bis: "00:00" }, "bis Mitternacht");
+  assert.deepEqual(p.dauerGeaendert(x, 26 * 60), { von: "10:00", bis: "02:00" }, "über Nacht verlängert");
+  assert.deepEqual(p.dauerGeaendert(x, 40 * 60), { von: "10:00", bis: "09:45" }, "höchstens knapp 24 Stunden");
+  assert.deepEqual(p.dauerGeaendert({ von: "22:00", bis: "01:00" }, 1440 + 120), { von: "22:00", bis: "02:00" });
+});
+
 test("Zeitstrahl: Pfeiltasten", () => {
   const d = beispiel();
   d.termine.push({ ...d.termine[0], id: "spaet", datum: "2027-01-15", von: "13:00", bis: "15:00" });
