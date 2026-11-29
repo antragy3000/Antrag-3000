@@ -75,9 +75,18 @@ export function mitAktuellemTeam(vorher, jetzt) {
  * bevor geteilt wird. WARUM: Der Server lässt den alten Ausweis nur kurz
  * weiter gelten; scheitert danach das Teilen, darf der neue nicht verloren
  * gehen.
- * -> { team: neuer Zugang, ueberschrieben: bool }
+ *
+ * `ueberschreiben: false` (automatisches Senden, mitlaufen.js): Bei einem
+ * Konflikt NICHT überschreiben, sondern { konflikt: true } liefern. WARUM:
+ * Sonst würde ein zweiter Rechner (oder eine alte Sicherung) bei jeder
+ * kleinen Änderung still den ganzen Plan der anderen ersetzen.
+ *
+ * Das gelieferte team trägt zusätzlich `geteilt_stand` (Fingerabdruck genau
+ * des gesendeten Texts) und `gesendet_um` (Zeitpunkt) – daran erkennt
+ * mitlaufen.js, ob es etwas Neues zu senden gibt.
+ * -> { team: neuer Zugang, ueberschrieben: bool } oder { konflikt: true, team }
  */
-export async function planTeilen(daten, aufruf, heute, merken = async () => {}) {
+export async function planTeilen(daten, aufruf, heute, merken = async () => {}, { ueberschreiben = true, jetzt = new Date().toISOString() } = {}) {
   let team = daten?.team;
   if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
   if (erneuernNoetig(team, heute)) {
@@ -85,16 +94,65 @@ export async function planTeilen(daten, aufruf, heute, merken = async () => {}) 
     team = { ...team, ausweis_pem: neuerAusweis, ausweis_am: heute };
     await merken(team);
   }
-  const paketJson = JSON.stringify(stufe3Paket(daten));
+  const paketJson = paketText(daten);
+  const stand = await sha256Hex(paketJson);
   const senden = (basis) => aufruf("plan_teilen", { ...ausweis(team), planId: team.plan_id, paketJson, basisVersion: basis });
   let antwort = JSON.parse(await senden(team.version ?? null));
   let ueberschrieben = false;
+  if (antwort.konflikt && Number.isInteger(antwort.version) && gleicherInhalt(antwort.aktuell, paketJson)) {
+    // Der Server hat schon genau diesen Stand (z. B. ging unsere letzte
+    // Antwort unterwegs verloren): kein echter Konflikt – nur die Nummer übernehmen.
+    antwort = { version: antwort.version, konflikt: false };
+  }
   if (antwort.konflikt) {
+    if (!ueberschreiben) return { konflikt: true, team };
     ueberschrieben = true;
     antwort = JSON.parse(await senden(antwort.version));
   }
   if (antwort.konflikt || !Number.isInteger(antwort.version)) throw new Error("Der Server hat den Plan nicht angenommen. Bitte gleich nochmal versuchen.");
-  return { team: { ...team, version: antwort.version, geteilt_am: heute }, ueberschrieben };
+  return { team: { ...team, version: antwort.version, geteilt_am: heute, geteilt_stand: stand, gesendet_um: jetzt }, ueberschrieben };
+}
+
+/**
+ * Gleicher Inhalt, egal in welcher Reihenfolge die Felder stehen (der Server
+ * speichert das Paket neu geordnet).
+ */
+function gleicherInhalt(serverStand, paketJson) {
+  if (!serverStand || typeof serverStand !== "object") return false;
+  const geordnet = (v) =>
+    Array.isArray(v) ? v.map(geordnet) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, geordnet(v[k])])) : v;
+  try {
+    return JSON.stringify(geordnet(serverStand)) === JSON.stringify(geordnet(JSON.parse(paketJson)));
+  } catch {
+    return false;
+  }
+}
+
+/** Genau der Text, den planTeilen sendet (Stufe-3-Paket). */
+export const paketText = (daten) => JSON.stringify(stufe3Paket(daten));
+
+/** Fingerabdruck des Pakets, wie es jetzt gesendet würde. */
+export const paketStand = (daten) => sha256Hex(paketText(daten));
+
+/**
+ * Nach dem Teilen NUR die Felder des Teilens in den aktuellen Stand
+ * übernehmen – und gar nichts, wenn sich die Verbindung inzwischen geändert
+ * hat (getrennt, anderer Plan, anderer Ausweis) oder der Plan inzwischen
+ * zurückgezogen wurde (nurWennGeteilt, beim automatischen Senden).
+ */
+export function nachTeilen(daten, gesendet, { nurWennGeteilt = false } = {}) {
+  const t = daten?.team;
+  if (!t || t.plan_id !== gesendet.plan_id || t.ausweis_pem !== gesendet.ausweis_pem) return daten;
+  if (nurWennGeteilt && !t.geteilt_am) return daten;
+  const { version, geteilt_am, geteilt_stand, gesendet_um, ausweis_am } = gesendet;
+  return { ...daten, team: { ...t, version, geteilt_am, geteilt_stand, gesendet_um, ausweis_am } };
+}
+
+/** Einen erneuerten Ausweis sofort übernehmen (nur in dieselbe Verbindung). */
+export function ausweisUebernehmen(daten, neu) {
+  const t = daten?.team;
+  if (!t || t.plan_id !== neu.plan_id) return daten;
+  return { ...daten, team: { ...t, ausweis_pem: neu.ausweis_pem, ausweis_am: neu.ausweis_am } };
 }
 
 /** Plan vom Server nehmen (Team-Verbindung bleibt). */
@@ -222,8 +280,8 @@ export const planIdAusEinladung = (einladung) => (/^[A-Za-z0-9_-]{1,64}$/.test(e
 /** Für die Anzeige: was über die Verbindung zu sagen ist. */
 export function zustandText(team, heute) {
   if (!team?.ausweis_pem) return "Nicht mit einem Team verbunden.";
-  const geteilt = team.geteilt_am ? `Plan zuletzt geteilt am ${team.geteilt_am.split("-").reverse().join(".")}.` : "Plan noch nicht geteilt.";
+  const geteilt = team.geteilt_am ? "Der Plan wird automatisch aktuell gehalten." : "Plan noch nicht geteilt.";
   const alt = team.ausweis_am ? tageZwischen(team.ausweis_am, heute) : 0;
-  const ablauf = alt >= 80 ? " Der Geräte-Ausweis läuft bald ab – bitte bald teilen, dann wird er erneuert." : "";
+  const ablauf = alt >= 80 ? " Der Geräte-Ausweis läuft bald ab. Dispo erneuert ihn beim nächsten Senden – dafür muss dieser Computer online sein." : "";
   return `Verbunden als „${team.geraet_name}“. ${geteilt}${ablauf}`;
 }

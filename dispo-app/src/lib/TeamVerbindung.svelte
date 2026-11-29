@@ -2,10 +2,13 @@
   // Karte "Team" in den Einstellungen (D3): Team gründen oder per Einladung
   // beitreten, weitere Geräte einladen, den Plan teilen oder zurückziehen.
   //
-  // WARUM so vorsichtig: Nur von hier und von der Seite „Links für
-  // Mitwirkende“ schickt Dispo etwas ins Internet:
-  //  - der Plan nur, wenn jemand hier auf „Plan teilen“ drückt – und dann nur
-  //    das Stufe-3-Paket (feste Termine des gültigen Plans, stufen.js);
+  // WARUM so vorsichtig: Nur von hier, von der Seite „Links für
+  // Mitwirkende“, vom Eingang und von der Automatik (mitlaufen.js) schickt
+  // Dispo etwas ins Internet:
+  //  - der Plan erst, wenn jemand hier zum ersten Mal auf „Plan teilen“
+  //    drückt; danach hält die Automatik ihn aktuell, bis „Plan
+  //    zurückziehen“ oder „Verbindung trennen“. Immer nur das Stufe-3-Paket
+  //    (feste Termine des gültigen Plans, stufen.js);
   //  - die Links für Mitwirkende sofort bei jeder Änderung (und beim Teilen)
   //    – je Link nur Person, „gültig bis“ und Fingerabdrücke (stufen.js,
   //    linkMeldung), nie der Link selbst.
@@ -20,8 +23,12 @@
   import * as wl from "./weblinks.js";
   import * as anf from "./anfragen.js";
   import { stufe3Paket } from "./stufen.js";
+  import { statusText } from "./mitlaufen.js";
 
-  let { daten, aendern, heute } = $props();
+  // automatik (aus App.svelte): { status, jetzt(), anhalten() } – das
+  // automatische Senden dieser Organisation (mitlaufen.js).
+  let { daten, aendern, heute, automatik = null } = $props();
+  let automatikText = $derived(statusText(automatik?.status, daten.team, heute));
 
   let team = $derived(daten.team ?? null);
   let fenster = $state(null); // "gruenden" | "beitreten" | "einladen" | "zurueckziehen" | "trennen"
@@ -119,9 +126,20 @@
     arbeitet = true;
     try {
       const anzahl = stufe3Paket(daten).termine.length;
-      const erg = await tm.planTeilen(daten, invoke, heute, teamSetzen);
-      const neu = await teamSetzen(erg.team);
-      meldung = `Plan geteilt: ${anzahl} ${anzahl === 1 ? "fester Termin" : "feste Termine"}.` + (erg.ueberschrieben ? " Ein anderes Gerät hatte inzwischen geteilt – jetzt gilt dieser Stand." : "");
+      const erstesMal = !daten.team?.geteilt_am;
+      // Über die Automatik: dieselbe Warteschlange, keine zwei Sendungen gleichzeitig.
+      let erg;
+      if (automatik) erg = await automatik.jetzt();
+      else {
+        erg = await tm.planTeilen(daten, invoke, heute, (t) => aendern((d) => tm.ausweisUebernehmen(d, t), { verlauf: false }));
+        await aendern((d) => tm.nachTeilen(d, erg.team), { verlauf: false });
+      }
+      if (!erg) throw new Error("Diese Planung ist mit keinem Team verbunden.");
+      const neu = erg.daten ?? daten; // der gespeicherte Stand nach dem Teilen
+      meldung =
+        `Plan ${erstesMal ? "geteilt" : "gesendet"}: ${anzahl} ${anzahl === 1 ? "fester Termin" : "feste Termine"}.` +
+        (erg.ueberschrieben ? " Ein anderes Gerät hatte inzwischen geteilt – jetzt gilt dieser Stand." : "") +
+        (erstesMal ? " Ab jetzt hält Dispo den Plan auf dem Server automatisch aktuell." : "");
       // Links für Mitwirkende gleich mit anmelden (Fehler hier stoppen das Teilen nicht).
       try {
         const nachher = await tm.linksAbgleichen(neu, invoke, heute, (fn) => aendern(fn, { verlauf: false }));
@@ -145,9 +163,24 @@
     }
   }
 
-  async function zurueckziehen() {
-    // Vorher die Antworten der Mitwirkenden abholen: Der Server löscht sie mit.
-    // Klappt das nicht (offline), wird trotzdem zurückgezogen – das ist der Wunsch.
+  /**
+   * Die Automatik für die Dauer von fn festhalten: Keine Sendung darf den Plan
+   * mittendrin (oder danach) wieder auf den Server bringen. Freigegeben wird
+   * immer – auch nach einem Fehler, sonst bliebe das Mitlaufen aus.
+   */
+  async function festgehalten(fn) {
+    const freigeben = await automatik?.anhalten();
+    try {
+      return await fn();
+    } finally {
+      freigeben?.();
+    }
+  }
+
+  // Vorher die Antworten der Mitwirkenden abholen: Der Server löscht sie mit.
+  // Klappt das nicht (offline), wird trotzdem zurückgezogen – das ist der Wunsch.
+  const zurueckziehen = () => festgehalten(zurueckziehenJetzt);
+  async function zurueckziehenJetzt() {
     let stand = daten;
     try {
       stand = await tm.meldungenAbholen(daten, invoke, (fn) => aendern(fn, { verlauf: false }));
@@ -161,7 +194,8 @@
     meldung = "Plan vom Server genommen. Die Verbindung zum Team bleibt.";
   }
 
-  async function trennen() {
+  const trennen = () => festgehalten(trennenJetzt);
+  async function trennenJetzt() {
     // Offene Sperren zuerst noch melden – nach dem Trennen ginge das nie mehr.
     let stand = daten;
     if (wl.sperreOffen(stand).length) {
@@ -182,9 +216,10 @@
 <section class="karte" aria-labelledby="ei-team">
   <h3 id="ei-team">Team</h3>
   <p class="text">{tm.zustandText(team, heute)}</p>
+  <p class="text klein" role="status">{automatikText}</p>
   <details class="was klein">
     <summary>Was wird geteilt?</summary>
-    <p>Der Plan nur, wenn du auf „Plan teilen“ drückst – und nur, was Mitwirkende sehen sollen:</p>
+    <p>Der Plan erst, wenn du zum ersten Mal auf „Plan teilen“ drückst. Danach sendet Dispo jede Änderung daran von selbst (etwa 10 Sekunden nach der letzten Änderung), bis du den Plan zurückziehst oder die Verbindung trennst. Geteilt wird nur, was Mitwirkende sehen sollen:</p>
     <ul>
       <li>die <b>festen Termine des gültigen Plans</b>: Titel, Datum, Zeit, Ort, Hinweis und wer dabei ist (Abteilungen und Personen-Kennungen)</li>
       <li>Rufnamen und Abteilungen der Personen</li>
@@ -202,8 +237,9 @@
       <button class="knopf-2" onclick={einladungOeffnen}>Einladung öffnen …</button>
     </div>
   {:else}
+    {#if !team.geteilt_am}<p class="text klein">Ab dem ersten Teilen hält Dispo den Plan auf dem Server automatisch aktuell, bis du ihn zurückziehst.</p>{/if}
     <div class="zeile">
-      <button class="knopf" onclick={teilen} disabled={arbeitet}>{arbeitet ? "Bitte warten …" : "Plan jetzt teilen"}</button>
+      <button class="knopf" onclick={teilen} disabled={arbeitet}>{arbeitet ? "Bitte warten …" : team.geteilt_am ? "Jetzt senden" : "Plan teilen"}</button>
       {#if team.eigentuemer}<button class="knopf-2" onclick={() => oeffnen("einladen")} disabled={arbeitet}>Gerät einladen …</button>{/if}
       {#if team.geteilt_am}<button class="knopf-2" onclick={() => oeffnen("zurueckziehen")} disabled={arbeitet}>Plan zurückziehen …</button>{/if}
       <button class="knopf-2" onclick={() => oeffnen("trennen")} disabled={arbeitet}>Verbindung trennen …</button>

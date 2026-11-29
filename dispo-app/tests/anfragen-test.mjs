@@ -312,7 +312,7 @@ await test("Abholen passt zum Server: gleiche Feldnamen (dispo_anfrage.rs)", () 
 
 await test("Plan zurückziehen holt die Antworten vorher ab", () => {
   const tv = readFileSync(new URL("../src/lib/TeamVerbindung.svelte", import.meta.url), "utf8");
-  const f = tv.slice(tv.indexOf("async function zurueckziehen()"), tv.indexOf("async function trennen()"));
+  const f = tv.slice(tv.indexOf("async function zurueckziehenJetzt()"), tv.indexOf("async function trennenJetzt()"));
   assert.ok(f.indexOf("tm.meldungenAbholen(") > 0 && f.indexOf("tm.meldungenAbholen(") < f.indexOf("tm.planZurueckziehen("));
 });
 

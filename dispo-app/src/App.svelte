@@ -2,8 +2,10 @@
   // Dispo 3000 – Rahmen der App (Etappe D0, seit D1a mit Bestand und
   // mehreren Organisationen).
   // Ablauf: laden -> sperre (Sperrbildschirm mit Auswahl) -> offen
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
+  import { invoke } from "@tauri-apps/api/core";
   import * as tresor from "./lib/tresor.js";
+  import { mitlaufen } from "./lib/mitlaufen.js";
   import { mitAktuellemTeam } from "./lib/team.js";
   import { mitAktuellenLinks } from "./lib/weblinks.js";
   import { mitAktuellenAnfragen } from "./lib/anfragen.js";
@@ -112,6 +114,7 @@
   }
 
   async function sperren() {
+    await automatik.alleAnhalten(); // keine Sendung mehr nach dem Sperren
     await warteschlange; // erst laufende Speichervorgänge abschließen
     await tresor.sperren();
     await geraetLaden();
@@ -155,6 +158,27 @@
     warteschlange = auftrag.catch(() => {});
     return auftrag;
   }
+
+  // ---- Geteilten Plan automatisch aktuell halten (mitlaufen.js) ----
+  // Für ALLE offenen Organisationen, nicht nur die angezeigte: Wer in A etwas
+  // ändert und gleich zu B wechselt, dessen Änderung geht trotzdem raus.
+  const teilStatus = $state({}); // id -> Anzeige für die Team-Karte
+  const automatik = mitlaufen({
+    lesen: (id) => organisationen.find((o) => o.id === id)?.daten ?? null,
+    speichern: (id, fn) => aendern(id, fn, { verlauf: false }),
+    aufruf: invoke,
+    heute: () => tresor.heute(),
+    melden: (id, status) => {
+      teilStatus[id] = status;
+    },
+  });
+  // Nach jeder Änderung (organisationen bekommt dann einen neuen Stand)
+  // nachsehen. untrack: Die Prüfung selbst liest und schreibt Zustand, der
+  // diesen Effekt nicht erneut auslösen darf.
+  $effect(() => {
+    const ids = organisationen.map((o) => o.id);
+    untrack(() => ids.forEach((id) => automatik.pruefen(id)));
+  });
 
   // ---- Rückgängig (Strg+Z) ----
   // Die letzten Stände je Organisation, nur im Arbeitsspeicher (nie auf der
@@ -250,9 +274,13 @@
   }
 
   async function orgEntfernen() {
-    await warteschlange;
     const weg = aktiv.id;
-    await tresor.entfernen(weg, tresor.heute());
+    const freigeben = await automatik.anhalten(weg);
+    await warteschlange;
+    await tresor.entfernen(weg, tresor.heute()).catch((e) => {
+      freigeben(); // nicht entfernt: weiter aktuell halten
+      throw e;
+    });
     organisationen = organisationen.filter((o) => o.id !== weg);
     sperrname.vergessenFuer(speicher, weg);
     await geraetLaden();
@@ -278,7 +306,12 @@
     sperrname.merken(speicher, organisationen);
     if (ersetzt) {
       if (organisationen.some((o) => o.id === ersetzt.id)) {
-        await tresor.entfernen(ersetzt.id, tresor.heute());
+        const freigeben = await automatik.anhalten(ersetzt.id);
+        await warteschlange;
+        await tresor.entfernen(ersetzt.id, tresor.heute()).catch((e) => {
+          freigeben();
+          throw e;
+        });
         organisationen = organisationen.filter((o) => o.id !== ersetzt.id);
       } else {
         await tresor.gesperrteNeuAufsetzen(ersetzt.id, tresor.heute());
@@ -413,7 +446,16 @@
         {:else if seite === "sicherung"}
           <SeiteSicherung org={{ id: aktiv.id, name: daten.name }} eintraege={orgEintraege} warten={() => warteschlange} einlesen={sicherungEinlesen} />
         {:else if seite === "einstellungen"}
-          <SeiteEinstellungen {daten} aendern={speichern} orgId={aktiv.id} {merkenMoeglich} {version} bearbeiten={() => (orgFenster = "bearbeiten")} />
+          {@const orgId = aktiv.id}
+          <SeiteEinstellungen
+            {daten}
+            aendern={speichern}
+            {orgId}
+            {merkenMoeglich}
+            {version}
+            bearbeiten={() => (orgFenster = "bearbeiten")}
+            teilen={{ status: teilStatus[orgId] ?? null, jetzt: () => automatik.teilen(orgId), anhalten: () => automatik.anhalten(orgId) }}
+          />
         {:else}
           <SeiteUebersicht {daten} aendern={speichern} heute={tresor.heute()} {gehe} />
         {/if}
