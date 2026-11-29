@@ -93,7 +93,7 @@
     try {
       await aendern((d) => t.terminSetzen(d, neu));
     } catch (e) {
-      meldung = e?.message ?? String(e);
+      meldung = pdfMeldung = e?.message ?? String(e);
       return;
     }
     if (datum < r.tage[0] || datum > r.tage[6]) start = p.wochenStart(datum);
@@ -101,6 +101,7 @@
     const ort = t.raumText(daten, neu.raum_id);
     const w = marken.get(id) ?? [];
     meldung = `Verschoben auf ${p.tagLang(datum)}${ort ? `, ${ort}` : ""}.${w.length ? ` Achtung, Warnung: ${k.kurzText(w)}.` : ""} Strg+Z macht es rückgängig.`;
+    pdfMeldung = meldung; // auch sichtbar (Praxistest D3: nur das Vorleseprogramm hatte es gesagt)
     const ziel = p.ziele(r).find((x) => x.id === id);
     if (ziel) fokus(ziel.schluessel);
   }
@@ -150,7 +151,9 @@
     return t.raumFinden(daten, termin.raum_id)?.raum.name ?? "";
   };
   const beschreibung = (termin, w) =>
-    [t.terminTitel(daten, termin), t.zeitText(termin), t.raumText(daten, termin.raum_id), t.statusText(termin.status), termin.serie ? "Serie" : "", w ? `Warnung: ${k.kurzText(w)}` : ""].filter(Boolean).join(", ");
+    [t.terminTitel(daten, termin), t.zeitText(termin), t.raumText(daten, termin.raum_id), t.statusText(termin.status), nichtOeffentlich(termin) ? "nicht öffentlich" : "", termin.serie ? "Serie" : "", w ? `Warnung: ${k.kurzText(w)}` : ""].filter(Boolean).join(", ");
+  // Vorstellung ohne Spielplan-Eintrag (z. B. geschlossene Schulvorstellung) – Praxistest I1.
+  const nichtOeffentlich = (termin) => termin.art === "vorstellung" && termin.oeffentlich === false;
 </script>
 
 <div class="kopf">
@@ -168,6 +171,7 @@
     <button class="knopf" onclick={() => neuIn(0, Math.max(0, r.tage.indexOf(heute)))}>+ Termin</button>
   </div>
 </div>
+<!-- Sichtbare Rückmeldung (PDF gespeichert, Termin verschoben). Vorgelesen wird „meldung“ unten. -->
 <p class="pdf-meldung">{pdfMeldung}</p>
 
 <div class="leiste">
@@ -228,6 +232,7 @@
                     <span class="z">{t.zeitText(termin)}</span>
                     <span class="n1">{termin.titel || t.artText(termin.art)}</span>
                     {#if zeile2(termin)}<span class="n2">{zeile2(termin)}</span>{/if}
+                    {#if nichtOeffentlich(termin)}<span class="n2 nicht-oe" aria-hidden="true">nicht öffentlich</span>{/if}
                     {#if w}<span class="wz" aria-hidden="true" title={k.kurzText(w)}>⚠ {w.length === 1 ? "Warnung" : `${w.length} Warnungen`}</span>{/if}
                   </button>
                 {:else}
@@ -306,6 +311,7 @@
   .t.reise,.legende i.reise{border-style:dashed;background:var(--n-flaeche-2)}
   .t.entwurf,.legende i.entwurf{border-style:dotted;border-width:2px;background:transparent}
   .t.abgesagt{text-decoration:line-through;color:var(--n-text-2)}
+  .nicht-oe{font-style:italic}
   .t:hover{border-color:var(--marke-beere-dunkel)}
   .t.warn{box-shadow:inset 3px 0 0 var(--sig-warnung)}
   .t .wz{margin-top:2px;align-self:flex-start;max-width:100%;overflow-wrap:anywhere;background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:4px;padding:0 4px;font-weight:600}

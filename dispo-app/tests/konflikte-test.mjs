@@ -226,14 +226,18 @@ test("Nicht verfügbar: Termin im Sperrtermin – ganztägig und mit Uhrzeit, ü
 });
 
 test("Grenzwerte einstellen: prüfen, Komma erlaubt, ganze Tage", () => {
-  assert.deepEqual(k.regelnPruefen({ ruhezeit_h: "12", langer_tag_h: "10,5", tage_am_stueck: "5" }), {
+  assert.deepEqual(k.regelnPruefen({ ruhezeit_h: "12", langer_tag_h: "10,5", tage_am_stueck: "5", reise_puffer_min: "0" }), {
     fehler: {},
-    wert: { ruhezeit_h: 12, langer_tag_h: 10.5, tage_am_stueck: 5 },
+    wert: { ruhezeit_h: 12, langer_tag_h: 10.5, tage_am_stueck: 5, reise_puffer_min: 0 },
   });
-  const f = k.regelnPruefen({ ruhezeit_h: "", langer_tag_h: "30", tage_am_stueck: "5,5" }).fehler;
-  assert.deepEqual(Object.keys(f).sort(), ["langer_tag_h", "ruhezeit_h", "tage_am_stueck"]);
+  const f = k.regelnPruefen({ ruhezeit_h: "", langer_tag_h: "30", tage_am_stueck: "5,5", reise_puffer_min: "12,5" }).fehler;
+  assert.deepEqual(Object.keys(f).sort(), ["langer_tag_h", "reise_puffer_min", "ruhezeit_h", "tage_am_stueck"]);
   assert.match(f.tage_am_stueck, /ganze Tage/);
-  const d = k.regelnSetzen(basis([T("2027-01-12", "09:00", "19:00")]), { ruhezeit_h: 11, langer_tag_h: 9.5, tage_am_stueck: 6 });
+  assert.match(f.reise_puffer_min, /ganze Minuten/);
+  // Puffer 0 ist erlaubt (= nur „zu spät“ warnen); ältere Daten ohne Puffer bekommen den Vorschlag.
+  assert.equal(k.regeln({ regeln: { reise_puffer_min: 0 } }).reise_puffer_min, 0);
+  assert.equal(k.regeln({ regeln: { ruhezeit_h: 11 } }).reise_puffer_min, 60);
+  const d = k.regelnSetzen(basis([T("2027-01-12", "09:00", "19:00")]), { ruhezeit_h: 11, langer_tag_h: 9.5, tage_am_stueck: 6, reise_puffer_min: 60 });
   assert.deepEqual(arten(d), ["lang"]);
   assert.match(k.konflikte(d)[0].text, /höchstens 9 Std\. 30 Min\./);
   assert.equal(k.zahlText(10.5), "10,5");

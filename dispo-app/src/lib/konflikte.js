@@ -33,7 +33,8 @@
 import { datumGueltig, mehrzeilig } from "./bestand.js";
 import * as t from "./termine.js";
 
-export const REGELN_STANDARD = { ruhezeit_h: 11, langer_tag_h: 10, tage_am_stueck: 6 };
+// reise_puffer_min: so viel Zeit soll zwischen Ankunft und Aufbau liegen (0 = nur „zu spät“ warnen).
+export const REGELN_STANDARD = { ruhezeit_h: 11, langer_tag_h: 10, tage_am_stueck: 6, reise_puffer_min: 60 };
 
 export const ARTEN = {
   sperre: "Nicht verfügbar",
@@ -49,13 +50,13 @@ const REIHENFOLGE = Object.keys(ARTEN);
 /** Die geltenden Grenzwerte (einstellbar über daten.regeln, siehe regelnPruefen). */
 export function regeln(daten) {
   const r = { ...REGELN_STANDARD };
-  for (const [k, v] of Object.entries(daten?.regeln ?? {})) if (k in r && Number.isFinite(v) && v > 0) r[k] = v;
+  for (const [k, v] of Object.entries(daten?.regeln ?? {})) if (k in r && Number.isFinite(v) && (v > 0 || (k === "reise_puffer_min" && v === 0))) r[k] = v;
   r.tage_am_stueck = Math.max(1, Math.floor(r.tage_am_stueck)); // ganze Tage
   return r;
 }
 
 // Erlaubte Bereiche fürs Einstellen.
-export const REGELN_GRENZEN = { ruhezeit_h: [1, 24], langer_tag_h: [1, 24], tage_am_stueck: [1, 14] };
+export const REGELN_GRENZEN = { ruhezeit_h: [1, 24], langer_tag_h: [1, 24], tage_am_stueck: [1, 14], reise_puffer_min: [0, 600] };
 
 /** Formular -> {fehler, wert}. Kommazahlen wie „10,5“ sind erlaubt (außer bei Tagen). */
 export function regelnPruefen(f) {
@@ -66,6 +67,7 @@ export function regelnPruefen(f) {
     const n = roh === "" ? NaN : Number(roh);
     if (!Number.isFinite(n) || n < min || n > max) fehler[k] = `Bitte eine Zahl von ${min} bis ${max} eingeben.`;
     else if (k === "tage_am_stueck" && !Number.isInteger(n)) fehler[k] = "Bitte ganze Tage angeben.";
+    else if (k === "reise_puffer_min" && !Number.isInteger(n)) fehler[k] = "Bitte ganze Minuten angeben.";
     else wert[k] = n;
   }
   return { fehler, wert };
@@ -278,7 +280,9 @@ export function konflikte(daten) {
   // ---- Reise knapp (Gastspiele) ----
   // Anker = erster Aufbau des Gastspiels (gibt es keinen: der erste Termin,
   // der keine Reise ist). Jede Reise, die VOR dem Anker beginnt, ist eine
-  // Anreise; endet sie erst nach seinem Beginn, kommt man zu spät.
+  // Anreise; endet sie erst nach seinem Beginn, kommt man zu spät. Endet sie
+  // weniger als den Puffer (Grenzwert reise_puffer_min) davor, ist es knapp.
+  // wert = Ankunft minus Anker-Beginn in Minuten (größer = schlimmer, wie früher).
   // Reisen Technik und Ensemble getrennt (keine gemeinsamen Personen), ist
   // das kein Problem – dann keine Warnung.
   const jeGastspiel = new Map();
@@ -289,7 +293,7 @@ export function konflikte(daten) {
     if (!anker) continue;
     const vorOrt = ids(anker.t);
     for (const r of l) {
-      if (r.t.art !== "reise" || r.beginn >= anker.beginn || r.ende <= anker.beginn) continue;
+      if (r.t.art !== "reise" || r.beginn >= anker.beginn || r.ende <= anker.beginn - rg.reise_puffer_min) continue;
       const reisende = ids(r.t);
       if (reisende.length && vorOrt.length && !reisende.some((p) => vorOrt.includes(p))) continue;
       const betroffen = (reisende.length ? reisende.filter((p) => !vorOrt.length || vorOrt.includes(p)) : vorOrt).sort();
@@ -297,7 +301,10 @@ export function konflikte(daten) {
       liste.push({
         schluessel: `reise|${gid}|${r.t.id}|${anker.t.id}`,
         art: "reise",
-        text: `Ankunft laut Reise „${titel(r.t)}“: ${zeitpunkt(r.ende)}. „${titel(anker.t)}“ beginnt am Gastspielort aber schon ${zeitpunkt(anker.beginn)} – ${dauerText(spaet)} zu spät.`,
+        text:
+          spaet > 0
+            ? `Ankunft laut Reise „${titel(r.t)}“: ${zeitpunkt(r.ende)}. „${titel(anker.t)}“ beginnt am Gastspielort aber schon ${zeitpunkt(anker.beginn)} – ${dauerText(spaet)} zu spät.`
+            : `Ankunft laut Reise „${titel(r.t)}“: ${zeitpunkt(r.ende)}. „${titel(anker.t)}“ beginnt am Gastspielort ${zeitpunkt(anker.beginn)} – ${spaet === 0 ? "ohne Puffer" : `nur ${dauerText(-spaet)} Puffer`} (Vorschlag: mindestens ${dauerText(rg.reise_puffer_min)}).`,
         datum: anker.t.datum,
         termine: [r.t.id, anker.t.id],
         personen: betroffen,

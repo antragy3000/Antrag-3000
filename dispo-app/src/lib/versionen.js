@@ -422,6 +422,19 @@ export function festlegenZaehler(schritte) {
  * Schritt mit Konflikt. -> neue Daten.
  * jetzt = Zeitstempel (ISO), heute = "JJJJ-MM-TT" (für den Namen der Sicherung).
  */
+/**
+ * Name der Sicherung beim Festlegen (Praxistest N12: „… (2)“ war verwirrend):
+ * „Stand vor „B: später“ (29.11.2026)“; legt man eine Sicherung fest, heißt
+ * die neue „Stand vor dem Zurückholen (29.11.2026)“.
+ */
+export function sicherungsName(daten, version, heute) {
+  const basis = version.sicherung ? `Stand vor dem Zurückholen (${datumDeutsch(heute)})` : `Stand vor „${version.name}“ (${datumDeutsch(heute)})`;
+  const namen = new Set((daten.versionen ?? []).map((x) => x.name.toLowerCase()));
+  let name = basis;
+  for (let i = 2; namen.has(name.toLowerCase()); i++) name = `${basis}, ${i}. Mal`;
+  return name;
+}
+
 export function festlegen(daten, id, entscheidungen, { jetzt, heute, neueId }) {
   const v = versionFinden(daten, id);
   if (!v) throw new Error("Diese Version gibt es nicht (mehr).");
@@ -453,12 +466,10 @@ export function festlegen(daten, id, entscheidungen, { jetzt, heute, neueId }) {
   //    mit Terminen, die aus dem Ausschnitt hinaus verschoben wurden. So macht
   //    das Festlegen der Sicherung die Änderungen wieder rückgängig.
   const zurueck = new Set([...vorher.map((x) => x.id), ...schritte.map((s) => s.id), ...planImAusschnitt(d, v.ausschnitt).map((x) => x.id)]);
-  let name = `Stand vor dem Festlegen am ${datumDeutsch(heute)}`;
-  const namen = new Set((d.versionen ?? []).map((x) => x.name.toLowerCase()));
-  for (let i = 2; namen.has(name.toLowerCase()); i++) name = `Stand vor dem Festlegen am ${datumDeutsch(heute)} (${i})`;
   d = versionSetzen(d, {
     id: neueId(),
-    name,
+    name: sicherungsName(d, v, heute),
+    sicherung: true,
     ausschnitt: kopie(v.ausschnitt),
     grundlage: "plan",
     angelegt_am: jetzt,

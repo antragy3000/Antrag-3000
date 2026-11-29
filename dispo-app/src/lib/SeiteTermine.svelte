@@ -42,7 +42,7 @@
 <div class="seitenkopf">
   <h1 tabindex="-1">Termine</h1>
   <div class="filter">
-    <label for="te-zr" class="nur-vorleser">Zeitraum</label>
+    <label for="te-zr" class="filter-label">Zeitraum</label>
     <select id="te-zr" class="eingabe" bind:value={zeitraumId}>
       <option value="">Alle Termine</option>
       {#each zeitraeume as z (z.id)}<option value={z.id}>{z.name}</option>{/each}
@@ -99,6 +99,7 @@
 <style>
   .filter{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
   .filter select{width:auto;min-width:200px}
+  .filter-label{font-size:var(--fs-sm);font-weight:600;color:var(--n-text);margin:0 -6px 0 0}
   .tag th{background:var(--n-flaeche-2);color:var(--n-text);font-size:var(--fs-sm);padding:8px 12px}
   .zeit{white-space:nowrap;font-variant-numeric:tabular-nums}
   .abgesagt td:not(:last-child){text-decoration:line-through;color:var(--n-text-2)}

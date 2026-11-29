@@ -22,7 +22,7 @@
   const zahl = (n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`;
   const zusammen = [z.entfernt && `${z.entfernt} entfernt`, z.neu && `${z.neu} neu`, z.verschoben && `${z.verschoben} verschoben`, z.geaendert && `${z.geaendert} geändert`].filter(Boolean).join(", ");
   const entwuerfe = plan.schritte.filter((s) => s.neu?.status === "entwurf").length;
-  const sicherung = `Stand vor dem Festlegen am ${b.datumDeutsch(heute)}`;
+  let sicherung = $derived(v.sicherungsName(daten, version, heute));
 
   // Warnungen danach (offene Fragen zählen vorerst als „Plan so lassen“).
   let danach = $derived.by(() => {

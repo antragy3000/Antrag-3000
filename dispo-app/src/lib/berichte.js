@@ -46,7 +46,7 @@ export const berichtFinden = (daten, terminId) => (daten.berichte ?? []).find((b
 export function leerBericht(id, termin, art = berichtArtFuer(termin)) {
   const basis = { id, termin_id: termin.id, art, geaendert_am: "" };
   if (art === "abend") {
-    return { ...basis, einlass: "", beginn: termin.von ?? "", pause_von: "", pause_bis: "", ende: termin.bis ?? "", zuschauer: "", rollstuhl: "", quelle: "hand", vorkommnisse: "" };
+    return { ...basis, einlass: "", beginn: termin.von ?? "", pause_von: "", pause_bis: "", ende: termin.bis ?? "", zuschauer: "", rollstuhl: "", quelle: "hand", vorkommnisse: "", keine_vorkommnisse: false };
   }
   return { ...basis, von: termin.von ?? "", bis: termin.bis ?? "", geprobt: "", abwesend: [], punkte: [] };
 }
@@ -91,7 +91,9 @@ export function berichtPruefen(f, daten, jetzt = "") {
       rollstuhl,
       // Woher die Zahl kommt: jetzt immer von Hand, ab D4 auch aus dem pretix-Einlass.
       quelle: f.quelle === "pretix" ? "pretix" : "hand",
-      vorkommnisse: mehrzeilig(f.vorkommnisse, 3000),
+      // „Keine Vorkommnisse“ angehakt (Praxistest J2): klar von „nichts eingetragen“ unterschieden.
+      keine_vorkommnisse: !!f.keine_vorkommnisse,
+      vorkommnisse: f.keine_vorkommnisse ? "" : mehrzeilig(f.vorkommnisse, 3000),
     };
     if (!fehler.pause_von && !fehler.pause_bis && !!wert.pause_von !== !!wert.pause_bis) {
       fehler[wert.pause_von ? "pause_bis" : "pause_von"] = "Für die Pause bitte Anfang und Ende eintragen – oder beides leer lassen.";

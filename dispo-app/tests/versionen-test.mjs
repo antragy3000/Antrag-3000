@@ -224,8 +224,8 @@ test("Festlegen ohne Konflikt: verschoben, geändert, neu, gelöscht (Serie + Be
   assert.deepEqual(e.termine.find((x) => x.id === "b").serie, { id: "se", tag: "2027-02-03" }, "bleibt in der Serie");
   assert.deepEqual(e.berichte, [], "Bericht des gelöschten Termins ist weg");
   // Sicherung
-  const sich = e.versionen.find((x) => x.name === "Stand vor dem Festlegen am 29.11.2026");
-  assert.ok(sich && !sich.archiviert);
+  const sich = e.versionen.find((x) => x.name === "Stand vor „B: später“ (29.11.2026)");
+  assert.ok(sich && !sich.archiviert && sich.sicherung);
   assert.deepEqual(sich.termine.map((x) => x.id), ["a", "b", "c"]);
   assert.deepEqual(sich.basis.map((x) => x.id).sort(), ["b", "c", "n1"], "Ausgangsstand = Plan nach dem Festlegen");
   assert.ok(sich.termine.every((x) => x.serie === null));
@@ -237,10 +237,13 @@ test("Festlegen ohne Konflikt: verschoben, geändert, neu, gelöscht (Serie + Be
   assert.equal(ver.festgelegt_am, FEST.jetzt);
   assert.throws(() => v.festlegen(e, "v1", {}, { ...FEST, neueId: ids() }), /archiviert/);
   // Sicherung festlegen = alter Stand zurück (a wieder da, n1 wieder weg; nur der Bericht bleibt verloren)
-  const z = v.festlegen(e, sich.id, {}, { ...FEST, neueId: ids() });
+  // Eigene Kennungen (z1, z2 …): sonst bekäme die neue Sicherung dieselbe wie die alte.
+  const zIds = (() => { let i = 0; return () => `z${++i}`; })();
+  const z = v.festlegen(e, sich.id, {}, { ...FEST, neueId: zIds });
   assert.deepEqual(z.termine.map((x) => [x.id, x.datum, x.titel]).sort(), [["a", "2027-02-01", ""], ["b", "2027-02-03", ""], ["c", "2027-02-12", ""], ["drau", "2027-03-05", ""], ["q1", "2027-02-01", ""]]);
   assert.deepEqual(z.termine.find((x) => x.id === "b").serie, { id: "se", tag: "2027-02-03" });
-  assert.ok(z.versionen.some((x) => x.name === "Stand vor dem Festlegen am 29.11.2026 (2)"), "zweite Sicherung mit eigenem Namen");
+  assert.ok(z.versionen.some((x) => x.name === "Stand vor dem Zurückholen (29.11.2026)"), "Sicherung der Sicherung heißt verständlich");
+  assert.equal(v.sicherungsName(z, { name: "B: später" }, "2026-11-29"), "Stand vor „B: später“ (29.11.2026), 2. Mal", "gleicher Name am selben Tag");
 });
 
 test("Festlegen mit Konflikten: Plan inzwischen geändert / gelöscht; Wahl je Termin; später dazugekommene bleiben", () => {
@@ -285,7 +288,7 @@ test("Festlegen: aus dem Ausschnitt hinausgeschoben – die Sicherung holt ihn z
   d = v.inVersion("v1", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "a"), datum: "2027-03-10" }))(d);
   d = v.festlegen(d, "v1", {}, { ...FEST, neueId: ids() });
   assert.equal(d.termine.find((x) => x.id === "a").datum, "2027-03-10");
-  const sich = d.versionen.find((x) => x.name.startsWith("Stand vor dem Festlegen"));
+  const sich = d.versionen.find((x) => x.sicherung);
   assert.ok(sich.basis.some((x) => x.id === "a"), "auch außerhalb des Ausschnitts im Ausgangsstand");
   d = v.festlegen(d, sich.id, {}, { ...FEST, neueId: ids() });
   assert.equal(d.termine.find((x) => x.id === "a").datum, "2027-02-01");

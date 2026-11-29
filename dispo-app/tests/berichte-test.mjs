@@ -80,6 +80,12 @@ test("Abendbericht prüfen: Uhrzeiten nur Format (über Mitternacht ok), Pause g
   const mehr = r.berichtPruefen({ ...basis, zuschauer: "2", rollstuhl: "5" }, d);
   assert.ok(mehr.fehler.rollstuhl);
   assert.throws(() => r.berichtPruefen({ ...basis, termin_id: "gibtsnicht" }, d), /gibt es nicht/);
+  // „Keine Vorkommnisse“ angehakt: Text fällt weg, Haken bleibt gespeichert
+  const keine = r.berichtPruefen({ ...basis, keine_vorkommnisse: true, vorkommnisse: "alt" }, d).wert;
+  assert.equal(keine.keine_vorkommnisse, true);
+  assert.equal(keine.vorkommnisse, "");
+  assert.equal(basis.keine_vorkommnisse, false);
+  assert.equal(r.berichtPruefen({ ...basis, vorkommnisse: "Lichtpult aus" }, d).wert.keine_vorkommnisse, false);
 });
 
 test("Speichern: ein Bericht je Termin; Liste der Seite (vergangen, fest, passend) neueste zuerst", () => {

@@ -19,7 +19,7 @@
 // Diese Datei darf bestand.js benutzen, aber nicht umgekehrt (bestand.js
 // liest die Termine nur roh, um Löschen zu verhindern).
 import { text, mehrzeilig, datumGueltig, datumDeutsch, ABTEILUNGEN } from "./bestand.js";
-import { vorstellungBf, leerVorstellung } from "./publikum.js";
+import { vorstellungBf, leerVorstellung, vorstellungKanon } from "./publikum.js";
 
 export const TERMIN_ARTEN = [
   { wert: "probe", text: "Probe" },
@@ -382,7 +382,8 @@ const gleich = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 // Serie, alter Termin), zählt es als leer – sonst gälte jeder alte Tag
 // plötzlich als „eigens geändert“.
 const FELD_STANDARD = { barrierefrei: leerVorstellung, oeffentlich: () => true, gastspiel_id: () => null };
-const feld = (x, f) => x?.[f] ?? FELD_STANDARD[f]?.() ?? null;
+// Barrierefreiheit immer in gleicher Form (ältere Termine ohne „sprachen“).
+const feld = (x, f) => (f === "barrierefrei" ? vorstellungKanon(x?.[f]) : (x?.[f] ?? FELD_STANDARD[f]?.() ?? null));
 
 /** Nur die Felder der Vorlage, als Kopie. */
 export function vorlageAus(t) {

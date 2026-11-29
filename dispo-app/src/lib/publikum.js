@@ -40,6 +40,17 @@ export const ANGEBOTE = [
   { k: "einfache_sprache", text: "Einfache Sprache", kurz: "Einfache Sprache" },
 ];
 
+// Übertitel-Sprachen zum Anhaken; seltene Sprachen als Freitext („weitere“).
+export const SPRACHEN = [
+  { k: "de", text: "Deutsch", kurz: "DE" },
+  { k: "en", text: "Englisch", kurz: "EN" },
+  { k: "fr", text: "Französisch", kurz: "FR" },
+  { k: "it", text: "Italienisch", kurz: "IT" },
+  { k: "tr", text: "Türkisch", kurz: "TR" },
+  { k: "ar", text: "Arabisch", kurz: "AR" },
+  { k: "uk", text: "Ukrainisch", kurz: "UK" },
+];
+
 export const HINWEIS_ARTEN = [
   { k: "stroboskop", text: "Stroboskop-Licht" },
   { k: "nebel", text: "Nebel" },
@@ -108,7 +119,16 @@ export function raumPlaetzeFehler(r, i) {
 }
 
 // ---- Vorstellung ----
-export const leerVorstellung = () => ({ angebote: [], uebertitel: "", tastfuehrung: "" });
+// sprachen = angehakte Übertitel-Sprachen (ab Praxistest), uebertitel = weitere als Text.
+export const leerVorstellung = () => ({ angebote: [], sprachen: [], uebertitel: "", tastfuehrung: "" });
+
+/** Immer gleiche Form (ältere Termine haben kein „sprachen“) – für Vergleiche. */
+export const vorstellungKanon = (bf) => ({
+  angebote: Array.isArray(bf?.angebote) ? bf.angebote : [],
+  sprachen: Array.isArray(bf?.sprachen) ? bf.sprachen : [],
+  uebertitel: bf?.uebertitel ?? "",
+  tastfuehrung: bf?.tastfuehrung ?? "",
+});
 
 /** -> {fehler, wert}. Nur Vorstellungen tragen Angebote; sonst bleibt es leer. */
 export function vorstellungBf(f, art) {
@@ -118,6 +138,7 @@ export function vorstellungBf(f, art) {
   const wert = {
     angebote,
     // Zusatzangaben nur, wenn das Angebot gewählt ist – sonst bliebe Altes stehen.
+    sprachen: angebote.includes("uebertitel") ? nurBekannte(f?.sprachen, SPRACHEN) : [],
     uebertitel: angebote.includes("uebertitel") ? text(f?.uebertitel, 40) : "",
     tastfuehrung: angebote.includes("tastfuehrung") ? text(f?.tastfuehrung, 5) : "",
   };
@@ -154,13 +175,20 @@ export function inhaltText(h) {
 /** "stufenlos, barrierefreies WC, Höranlage" – leer, wenn nichts angegeben. */
 export const merkmaleText = (bf) => (bf?.merkmale ?? []).map((k) => MERKMALE.find((m) => m.k === k)?.kurz ?? k).join(", ");
 
+/** Sprachen der Übertitel: "Deutsch, Englisch, Polnisch" bzw. kurz "DE/EN/Polnisch". */
+export function uebertitelText(bf, kurz = false) {
+  const l = (bf?.sprachen ?? []).map((k) => SPRACHEN.find((s) => s.k === k)).filter(Boolean).map((s) => (kurz ? s.kurz : s.text));
+  if (bf?.uebertitel) l.push(bf.uebertitel);
+  return l.join(kurz ? "/" : ", ");
+}
+
 /** "Audiodeskription, Übertitel (DE/EN), Tastführung 19:00" (lang) bzw. mit Kurzformen. */
 export function angeboteText(bf, kurz = false) {
   return (bf?.angebote ?? [])
     .map((k) => {
       const a = ANGEBOTE.find((x) => x.k === k);
       const name = a ? (kurz ? a.kurz : a.text) : k;
-      if (k === "uebertitel" && bf.uebertitel) return `${name} (${bf.uebertitel})`;
+      if (k === "uebertitel" && uebertitelText(bf, kurz)) return `${name} (${uebertitelText(bf, kurz)})`;
       if (k === "tastfuehrung" && bf.tastfuehrung) return `${name} ${bf.tastfuehrung}`;
       return name;
     })

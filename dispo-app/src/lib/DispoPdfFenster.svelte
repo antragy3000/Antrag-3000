@@ -27,7 +27,9 @@
 
   async function speichern() {
     if (!ergebnis) throw new Error("Bitte ein Datum wählen.");
-    const pfad = await pdfSpeichern(ergebnis.dok, ergebnis.name);
+    // Mit Entwürfen ein eigener Name – so überschreibt die eine Fassung die
+    // andere nicht (Praxistest F3).
+    const pfad = await pdfSpeichern(ergebnis.dok, entwuerfe ? `${ergebnis.name} mit Entwürfen` : ergebnis.name);
     // Abgebrochen: Fenster bleibt offen, nichts passiert.
     if (pfad) gespeichert(pfad);
   }

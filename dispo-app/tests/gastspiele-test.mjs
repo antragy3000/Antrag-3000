@@ -96,6 +96,29 @@ test("Spielstätte „vor Ort“: geprüft, alte Daten ergänzt; Bestand weiß v
   assert.equal(norm.termine[0].gastspiel_id, null);
 });
 
+test("Reise knapp: weniger als der Puffer zwischen Ankunft und Aufbau; Puffer 0 = nur „zu spät“", () => {
+  const reise = (d) => k.konflikte(d).filter((x) => x.art === "reise");
+  const d = beispiel();
+  d.termine.find((x) => x.id === "a").bis = "13:30"; // Aufbau 14:00 -> 30 Min. Puffer, Vorschlag 60
+  const w = reise(d);
+  assert.equal(w.length, 1);
+  assert.equal(w[0].wert, -30);
+  assert.match(w[0].text, /nur 30 Min\. Puffer \(Vorschlag: mindestens 1 Std\.\)/);
+  d.termine.find((x) => x.id === "a").bis = "14:00";
+  assert.match(reise(d)[0].text, /ohne Puffer/);
+  // Puffer selbst eingestellt
+  assert.deepEqual(reise({ ...d, regeln: { reise_puffer_min: 0 } }), [], "0 = Ankunft genau zum Aufbau ist ok");
+  d.termine.find((x) => x.id === "a").bis = "13:00";
+  assert.deepEqual(reise(d), [], "genau 60 Min. Puffer reicht");
+  assert.equal(reise({ ...d, regeln: { reise_puffer_min: 90 } }).length, 1);
+  // Bewusst so bei knappem Puffer bleibt still, wird es zu spät, meldet es sich wieder
+  d.termine.find((x) => x.id === "a").bis = "13:30";
+  const q = k.quittieren(d, reise(d)[0], "", "2027-01-01");
+  assert.ok(reise(q)[0].quittung);
+  q.termine.find((x) => x.id === "a").bis = "14:30";
+  assert.equal(reise(q)[0].schlimmer, true);
+});
+
 test("Reise knapp: Anreise endet nach Aufbau-Beginn; Abreise, Abgesagtes, getrennte Reisen zählen nicht", () => {
   const reise = (d) => k.konflikte(d).filter((x) => x.art === "reise");
   const d = beispiel();

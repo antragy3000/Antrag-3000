@@ -83,10 +83,16 @@ test("Vorstellung: Angebote nur bei Art „Vorstellung“; Zusatzangaben nur mit
     barrierefrei: { angebote: ["uebertitel", "audiodeskription", "tastfuehrung"], uebertitel: "DE/EN", tastfuehrung: "19:00" } };
   const { fehler, wert } = t.terminPruefen(f, d);
   assert.deepEqual(fehler, {});
-  assert.deepEqual(wert.barrierefrei, { angebote: ["audiodeskription", "uebertitel", "tastfuehrung"], uebertitel: "DE/EN", tastfuehrung: "19:00" });
+  assert.deepEqual(wert.barrierefrei, { angebote: ["audiodeskription", "uebertitel", "tastfuehrung"], sprachen: [], uebertitel: "DE/EN", tastfuehrung: "19:00" });
   assert.equal(pub.angeboteText(wert.barrierefrei), "Audiodeskription, Übertitel (DE/EN), Tastführung 19:00");
   assert.equal(pub.angeboteText(wert.barrierefrei, true), "AD, Übertitel (DE/EN), Tastführung 19:00");
   assert.deepEqual(t.terminPruefen(wert, d).wert, wert, "zweimal speichern ändert nichts");
+  // Sprachen zum Anhaken + weitere als Text; feste Reihenfolge, Unbekanntes fällt weg
+  const mitSprachen = t.terminPruefen({ ...f, barrierefrei: { ...f.barrierefrei, sprachen: ["en", "xx", "de"], uebertitel: "Polnisch" } }, d).wert;
+  assert.deepEqual(mitSprachen.barrierefrei.sprachen, ["de", "en"]);
+  assert.equal(pub.angeboteText(mitSprachen.barrierefrei), "Audiodeskription, Übertitel (Deutsch, Englisch, Polnisch), Tastführung 19:00");
+  assert.equal(pub.angeboteText(mitSprachen.barrierefrei, true), "AD, Übertitel (DE/EN/Polnisch), Tastführung 19:00");
+  assert.deepEqual(t.terminPruefen({ ...f, barrierefrei: { ...mitSprachen.barrierefrei, angebote: ["audiodeskription"] } }, d).wert.barrierefrei.sprachen, []);
   // Haken weg -> Sprachen verschwinden mit
   assert.equal(t.terminPruefen({ ...f, barrierefrei: { ...f.barrierefrei, angebote: ["audiodeskription"] } }, d).wert.barrierefrei.uebertitel, "");
   // Probe trägt keine Angebote

@@ -83,7 +83,7 @@
         {#each [["einlass", "Einlass"], ["beginn", "Beginn"], ["pause_von", "Pause von"], ["pause_bis", "Pause bis"], ["ende", "Ende"]] as [feld, name] (feld)}
           <div class="feld">
             <label for={`be-${feld}`}>{name}</label>
-            <input id={`be-${feld}`} bind:value={entwurf[feld]} placeholder="hh:mm" inputmode="numeric" autocomplete="off" aria-invalid={!!ff[feld]} aria-describedby={beschr(feld, `be-${feld}-f`)} />
+            <input id={`be-${feld}`} bind:value={entwurf[feld]} type="time" aria-invalid={!!ff[feld]} aria-describedby={beschr(feld, `be-${feld}-f`)} />
             {#if ff[feld]}<p class="fehlertext" id={`be-${feld}-f`}>{ff[feld]}</p>{/if}
           </div>
         {/each}
@@ -105,16 +105,20 @@
       </div>
       <p class="leise klein">Von Hand gezählt. Später (mit der pretix-Anbindung) kann die Zahl auch aus dem Einlass kommen.</p>
     </fieldset>
-    <div class="feld">
-      <label for="be-vork">Vorkommnisse</label>
-      <textarea id="be-vork" rows="5" bind:value={entwurf.vorkommnisse} placeholder="z. B. Lichtpult fiel in Szene 5 kurz aus; Zuschauer:in mit Kreislaufproblem, versorgt"></textarea>
-    </div>
+    <fieldset class="feld">
+      <legend>Vorkommnisse</legend>
+      <label class="haken"><input type="checkbox" bind:checked={entwurf.keine_vorkommnisse} /> Keine Vorkommnisse</label>
+      {#if !entwurf.keine_vorkommnisse}
+        <label for="be-vork" class="nur-vorleser">Was ist vorgefallen?</label>
+        <textarea id="be-vork" rows="5" bind:value={entwurf.vorkommnisse} placeholder="z. B. Lichtpult fiel in Szene 5 kurz aus; Zuschauer:in mit Kreislaufproblem, versorgt"></textarea>
+      {/if}
+    </fieldset>
   {:else}
     <div class="zahlen">
       {#each [["von", "Tatsächlich von"], ["bis", "bis"]] as [feld, name] (feld)}
         <div class="feld">
           <label for={`be-${feld}`}>{name}</label>
-          <input id={`be-${feld}`} bind:value={entwurf[feld]} placeholder="hh:mm" inputmode="numeric" autocomplete="off" aria-invalid={!!ff[feld]} aria-describedby={beschr(feld, `be-${feld}-f`)} />
+          <input id={`be-${feld}`} bind:value={entwurf[feld]} type="time" aria-invalid={!!ff[feld]} aria-describedby={beschr(feld, `be-${feld}-f`)} />
           {#if ff[feld]}<p class="fehlertext" id={`be-${feld}-f`}>{ff[feld]}</p>{/if}
         </div>
       {/each}

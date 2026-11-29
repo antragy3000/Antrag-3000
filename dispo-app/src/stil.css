@@ -57,3 +57,8 @@ fieldset.feld legend{font-size:var(--fs-xs);color:var(--n-text-2);font-weight:60
 /* Haken mit längerem Text (z. B. „Auf diesem Computer merken“). */
 .haken{display:flex;gap:8px;align-items:flex-start;font-size:var(--fs-sm);margin:0 0 12px;cursor:pointer;line-height:1.4}
 .haken input{margin-top:3px}
+/* Häkchen und Auswahlknöpfe in Formularen: nie volle Breite, und ein
+   umschließendes .haken-Label bleibt eine Zeile neben dem Kästchen
+   (sonst greifen die allgemeinen .feld-Regeln – Praxistest G1/H1). */
+.feld input[type="checkbox"],.feld input[type="radio"]{width:auto;flex:none;padding:0}
+.feld label.haken{display:flex;font-size:var(--fs-sm);color:var(--n-text);font-weight:400;margin:0 0 12px}

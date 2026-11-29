@@ -33,6 +33,10 @@
   let ort = $derived(t.raumFinden(daten, entwurf.raum_id));
   let vomHaus = $derived(ort ? [pub.merkmaleText(ort.spielstaette.barrierefrei), pub.rollstuhlText(ort.raum)].filter(Boolean).join(" · ") : "");
   let inhalt = $derived((daten.produktionen.find((p) => p.id === entwurf.produktion_id)?.inhaltshinweise ?? []).map(pub.inhaltText));
+  function sprache(kk, an) {
+    const s = entwurf.barrierefrei.sprachen;
+    entwurf.barrierefrei.sprachen = an ? [...s, kk] : s.filter((x) => x !== kk);
+  }
   function angebot(kk, an) {
     const a = entwurf.barrierefrei.angebote;
     entwurf.barrierefrei.angebote = an ? [...a, kk] : a.filter((x) => x !== kk);
@@ -125,9 +129,18 @@
 
   // Bei einem NEUEN Termin ohne Beteiligte: mit der Produktion gleich ihre
   // ganze Besetzung vorschlagen (sichtbar und mit ✕ entfernbar).
+  // Wird danach eine andere Produktion gewählt, wechselt der Vorschlag mit
+  // (Praxistest O1: die alte Besetzung blieb sonst stehen). Was ihr selbst
+  // hinzugefügt habt, bleibt.
+  let vorschlag = entwurf.beteiligte.length === 1 && entwurf.beteiligte[0].typ === "besetzung" && entwurf.beteiligte[0].produktion_id === entwurf.produktion_id ? entwurf.produktion_id : null;
   function produktionGewaehlt() {
-    if (neu && entwurf.produktion_id && !entwurf.beteiligte.length) {
+    if (!neu) return;
+    const alt = vorschlag ? entwurf.beteiligte.findIndex((e) => e.typ === "besetzung" && e.produktion_id === vorschlag) : -1;
+    if (alt >= 0) entwurf.beteiligte.splice(alt, 1);
+    vorschlag = null;
+    if (entwurf.produktion_id && (alt >= 0 || !entwurf.beteiligte.length)) {
       entwurf.beteiligte.push({ typ: "besetzung", produktion_id: entwurf.produktion_id });
+      vorschlag = entwurf.produktion_id;
     }
   }
 
@@ -385,14 +398,20 @@
           <label><input type="checkbox" checked={entwurf.barrierefrei.angebote.includes(a.k)} onchange={(e) => angebot(a.k, e.currentTarget.checked)} /> {a.text}</label>
         {/each}
       </div>
-      {#if entwurf.barrierefrei.angebote.includes("uebertitel") || entwurf.barrierefrei.angebote.includes("tastfuehrung")}
+      {#if entwurf.barrierefrei.angebote.includes("uebertitel")}
+        <div class="feld zusatz">
+          <p class="unterkopf" id="te-uet-k">Übertitel in welchen Sprachen?</p>
+          <div class="haken-liste" role="group" aria-labelledby="te-uet-k">
+            {#each pub.SPRACHEN as s (s.k)}
+              <label><input type="checkbox" checked={entwurf.barrierefrei.sprachen.includes(s.k)} onchange={(e) => sprache(s.k, e.currentTarget.checked)} /> {s.text}</label>
+            {/each}
+          </div>
+          <label for="te-uet" class="weitere">Weitere Sprachen <span class="leise">(freiwillig)</span></label>
+          <input id="te-uet" bind:value={entwurf.barrierefrei.uebertitel} placeholder="z. B. Polnisch, Leichte Sprache" autocomplete="off" />
+        </div>
+      {/if}
+      {#if entwurf.barrierefrei.angebote.includes("tastfuehrung")}
         <div class="zwei zusatz">
-          {#if entwurf.barrierefrei.angebote.includes("uebertitel")}
-            <div class="feld">
-              <label for="te-uet">Übertitel in welchen Sprachen?</label>
-              <input id="te-uet" bind:value={entwurf.barrierefrei.uebertitel} placeholder="z. B. DE/EN" autocomplete="off" />
-            </div>
-          {/if}
           {#if entwurf.barrierefrei.angebote.includes("tastfuehrung")}
             <div class="feld">
               <label for="te-tast">Tastführung um <span class="leise">(freiwillig)</span></label>
@@ -452,6 +471,7 @@
   .warnbox ul{margin:0;padding-left:18px}
   .warnbox li{margin:2px 0}
   .zusatz{margin-top:10px}
+  .weitere{margin-top:10px}
   .unterkopf{font-weight:600;font-size:var(--fs-sm);margin:4px 0 6px}
   .bf-info{font-size:var(--fs-sm);color:var(--n-text-2);margin-top:8px}
   .bf-info p{margin:0 0 4px}
