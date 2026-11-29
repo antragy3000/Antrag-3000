@@ -133,4 +133,66 @@ test("Löschschutz: Termine in Versionen zählen mit (Person, Raum, Produktion, 
   assert.ok(g.gastspielVerweise(d, "g1").includes("Version „B: später“ (1 Termin)"));
 });
 
+test("Vergleich: neu, verschoben (mit vorher), geändert, entfernt – über die Kennung", () => {
+  let d = anlegen(beispiel());
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "c"), datum: "2027-02-19" }))(d);
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "a"), titel: "Neu betitelt" }))(d);
+  d = v.inVersion("v1", (s) => t.terminLoeschen(s, "b"))(d);
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, t.neuerTermin("n1", "2027-02-08", "p")))(d);
+  const L = v.seite(d, "plan", v.versionFinden(d, "v1").ausschnitt);
+  const R = v.seite(d, "v1");
+  assert.equal(L.name, "Gültiger Plan");
+  assert.deepEqual(L.termine.map((x) => x.id), ["a", "b", "c"]);
+  const x = v.vergleich(L.termine, R.termine);
+  assert.deepEqual(Object.fromEntries([...x.marken].map(([id, m]) => [id, m.art])), { a: "geaendert", c: "verschoben", n1: "neu" });
+  assert.deepEqual(x.entfernt.map((y) => y.id), ["b"]);
+  assert.deepEqual(x.zaehler, { neu: 1, verschoben: 1, geaendert: 1, entfernt: 1 });
+  assert.equal(v.vorherText(d, x.marken.get("c").vorher, R.termine.find((y) => y.id === "c")), "vorher 12.02.");
+  // Serie allein ist kein Unterschied (Kopien haben nie eine)
+  assert.ok(!v.vergleich([d.termine[1]], [{ ...d.termine[1], serie: null }]).marken.size);
+});
+
+test("Übertragen: aus dem Plan nur kopieren; entfernter Plan-Termin kommt als derselbe zurück", () => {
+  let d = anlegen(beispiel());
+  d = v.inVersion("v1", (s) => t.terminLoeschen(s, "b"))(d);
+  const vorher = JSON.stringify(ohneVersionen(d));
+  let i = 0;
+  const id = () => `neu${++i}`;
+  assert.throws(() => v.uebertragen(d, { von: "plan", nach: "v1", terminId: "b", verschieben: true }, id), /nur kopieren/);
+  d = v.uebertragen(d, { von: "plan", nach: "v1", terminId: "b" }, id);
+  assert.ok(v.versionFinden(d, "v1").termine.some((x) => x.id === "b" && x.serie === null), "gleiche Kennung");
+  // nochmal: jetzt gibt es b schon -> zusätzlicher Termin mit neuer Kennung
+  d = v.uebertragen(d, { von: "plan", nach: "v1", terminId: "b" }, id);
+  assert.ok(v.hatTermin(d, "v1", "neu1"));
+  // ersetzen: gleiche Kennung, kein weiterer Termin
+  const n = v.versionFinden(d, "v1").termine.length;
+  d = v.uebertragen(d, { von: "plan", nach: "v1", terminId: "a", ersetzen: true }, id);
+  assert.equal(v.versionFinden(d, "v1").termine.length, n);
+  // Plan-Termin AUSSERHALB des Ausschnitts bekommt eine neue Kennung
+  d = v.uebertragen(d, { von: "plan", nach: "v1", terminId: "drau" }, id);
+  assert.ok(v.hatTermin(d, "v1", "neu2") && !v.hatTermin(d, "v1", "drau"));
+  assert.equal(v.sicht(d, "v1").termine.filter((x) => x.id === "drau").length, 1);
+  assert.equal(JSON.stringify(ohneVersionen(d)), vorher, "der gültige Plan bleibt");
+});
+
+test("Übertragen zwischen Versionen: kopieren und verschieben; archiviert = Ziel gesperrt", () => {
+  let d = anlegen(beispiel());
+  d = v.versionSetzen(d, v.versionPruefen({ id: "v2", name: "C", grundlage: "leer", ausschnitt: A }, d).wert);
+  let i = 0;
+  const id = () => `x${++i}`;
+  d = v.uebertragen(d, { von: "v1", nach: "v2", terminId: "c" }, id);
+  assert.ok(v.hatTermin(d, "v1", "c") && v.hatTermin(d, "v2", "c"));
+  d = v.uebertragen(d, { von: "v1", nach: "v2", terminId: "a", verschieben: true }, id);
+  assert.ok(!v.hatTermin(d, "v1", "a") && v.hatTermin(d, "v2", "a"));
+  // verschieben, obwohl das Ziel die Kennung schon hat: ersetzt dort, keine Doppelung
+  d = v.inVersion("v1", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "c"), datum: "2027-02-19" }))(d);
+  d = v.uebertragen(d, { von: "v1", nach: "v2", terminId: "c", verschieben: true }, id);
+  assert.ok(!v.hatTermin(d, "v1", "c"));
+  assert.deepEqual(v.versionFinden(d, "v2").termine.filter((x) => x.id === "c").map((x) => x.datum), ["2027-02-19"]);
+  assert.equal(i, 0, "keine neue Kennung");
+  d = v.versionAendern(d, "v2", { archiviert: true });
+  assert.throws(() => v.uebertragen(d, { von: "v1", nach: "v2", terminId: "b" }, id), /archiviert/);
+  assert.throws(() => v.uebertragen(d, { von: "v1", nach: "v1", terminId: "b" }, id));
+});
+
 console.log(`\n${n} Tests bestanden.`);

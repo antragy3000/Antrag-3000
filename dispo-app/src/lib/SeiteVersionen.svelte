@@ -12,13 +12,15 @@
   //   und reicht für Ausschnitte von einigen Wochen.
   // - Warnungen werden gegen den Rest des Plans gerechnet und hier nur
   //   gezeigt; „bewusst so“ bestätigt man im gültigen Plan.
-  // - Vergleichen (D2f-2) und Festlegen (D2f-3) kommen als Nächstes.
+  // - D2f-2: zweite Ansicht „Nebeneinander vergleichen“ (VersionVergleich).
+  // - Festlegen (D2f-3) kommt als Nächstes.
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
   import * as k from "./konflikte.js";
   import * as v from "./versionen.js";
   import TerminFenster from "./TerminFenster.svelte";
   import VersionFenster from "./VersionFenster.svelte";
+  import VersionVergleich from "./VersionVergleich.svelte";
 
   let { daten, aendern, heute } = $props();
 
@@ -41,6 +43,7 @@
   let offeneW = $derived(k.offene(warnungen));
   let marken = $derived(k.jeTermin(offeneW));
 
+  let ansicht = $state("eine"); // "eine" | "vergleich"
   let fenster = $state(null); // {art: "version", version} | {art: "termin", termin, neu}
   function neuerTermin() {
     const aktive = daten.produktionen.filter((p) => !p.archiviert);
@@ -87,7 +90,15 @@
     {/each}
   </ul>
 
-  {#if ver}
+  <fieldset class="ansicht">
+    <legend class="nur-vorleser">Ansicht</legend>
+    <label class:an={ansicht === "eine"}><input type="radio" name="ve-ansicht" value="eine" bind:group={ansicht} /> Version bearbeiten</label>
+    <label class:an={ansicht === "vergleich"}><input type="radio" name="ve-ansicht" value="vergleich" bind:group={ansicht} /> Nebeneinander vergleichen</label>
+  </fieldset>
+
+  {#if ansicht === "vergleich"}
+    {#key gewaehlt}<VersionVergleich {daten} {aendern} rechtsStart={gewaehlt ?? liste[0]?.id} />{/key}
+  {:else if ver}
     <section class="version" aria-labelledby="ve-titel">
       <div class="kopf">
         <h2 id="ve-titel">{ver.name}</h2>
@@ -173,6 +184,10 @@
   .karte .name{font-weight:600}
   .klein{font-size:var(--fs-sm)}
   .warnt{color:var(--sig-warnung-text);font-weight:600}
+  .ansicht{display:flex;flex-wrap:wrap;gap:6px;border:0;padding:0;margin:0 0 14px}
+  .ansicht label{display:flex;align-items:center;gap:6px;padding:4px 12px;border:1px solid var(--n-rand);border-radius:999px;font-weight:400;cursor:pointer;background:#fff}
+  .ansicht label.an{border-color:var(--marke-beere);background:var(--marke-beere-tint);color:var(--marke-beere-dunkel);font-weight:600}
+  .ansicht input{width:auto}
   .version{border-top:1px solid var(--n-rand);padding-top:14px}
   .kopf{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
   .kopf h2{margin:0;font-size:var(--fs-lg, 1.15rem)}

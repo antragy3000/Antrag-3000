@@ -213,3 +213,115 @@ export function versionWarnungen(daten, id) {
 // Löschschutz: siehe versionStellen in bestand.js (Termine der Versionen
 // zählen dort mit, damit nichts gelöscht wird, das beim Festlegen wieder
 // im Plan stünde).
+
+// ---- Vergleichen und Hin-und-her (D2f-2) ------------------------------------------
+// Eine SEITE des Vergleichs ist der gültige Plan ("plan") oder eine Version
+// (ihre Kennung). Der gültige Plan ist im Vergleich nur zum Lesen: Termine
+// lassen sich von dort in eine Version KOPIEREN, aber nie verschieben –
+// sonst änderte sich der Plan schon vor dem Festlegen.
+
+/**
+ * Eine Seite -> {wahl, name, version, termine, sicht, zahlen}.
+ * Beim Plan: die Plan-Termine im Ausschnitt der Version auf der anderen
+ * Seite (gibt es keine, ist die Seite leer).
+ */
+export function seite(daten, wahl, ausschnitt = null) {
+  if (wahl === "plan") {
+    const termine = ausschnitt ? planImAusschnitt(daten, ausschnitt) : [];
+    return { wahl, name: "Gültiger Plan", version: null, termine, sicht: daten, zahlen: zahlen(daten, termine) };
+  }
+  const v = versionFinden(daten, wahl);
+  if (!v) return null;
+  const s = sicht(daten, v.id);
+  return { wahl, name: v.name, version: v, termine: v.termine, sicht: s, zahlen: zahlen(s, v.termine) };
+}
+
+const LAGE = ["datum", "von", "bis", "raum_id"];
+const inhalt = (t) => JSON.stringify({ ...t, serie: null, ...Object.fromEntries(LAGE.map((f) => [f, null])) });
+
+/**
+ * Was hat die rechte Seite gegenüber der linken? Verglichen wird über die
+ * Kennung (Kopien behalten sie, siehe oben).
+ * -> { marken: Map(id -> {art: "neu"|"verschoben"|"geaendert", vorher}),
+ *      entfernt: [Termine nur links], zaehler: {neu, verschoben, geaendert, entfernt} }
+ * "verschoben" = Tag, Zeit oder Raum anders (auch wenn sonst etwas anders ist);
+ * "geaendert" = nur anderes (Titel, Status, Beteiligte …).
+ */
+export function vergleich(links, rechts) {
+  const l = new Map(links.map((t) => [t.id, t]));
+  const r = new Set(rechts.map((t) => t.id));
+  const marken = new Map();
+  for (const t of rechts) {
+    const alt = l.get(t.id);
+    if (!alt) marken.set(t.id, { art: "neu", vorher: null });
+    else if (LAGE.some((f) => (alt[f] ?? null) !== (t[f] ?? null))) marken.set(t.id, { art: "verschoben", vorher: alt });
+    else if (inhalt(alt) !== inhalt(t)) marken.set(t.id, { art: "geaendert", vorher: alt });
+  }
+  const entfernt = links.filter((t) => !r.has(t.id));
+  const zaehler = { neu: 0, verschoben: 0, geaendert: 0, entfernt: entfernt.length };
+  for (const m of marken.values()) zaehler[m.art]++;
+  return { marken, entfernt, zaehler };
+}
+
+/** „verschoben von Fr 12.02. 19:30“ – nur, was sich an der Lage geändert hat. */
+export function vorherText(daten, alt, neu) {
+  const teile = [];
+  if (alt.datum !== neu.datum) teile.push(datumDeutsch(alt.datum).slice(0, 6));
+  if (alt.von !== neu.von || alt.bis !== neu.bis) teile.push(`${alt.von}–${alt.bis}`);
+  if ((alt.raum_id ?? null) !== (neu.raum_id ?? null)) {
+    let raum = "ohne Raum";
+    for (const s of daten.spielstaetten ?? []) {
+      const x = (s.raeume ?? []).find((r) => r.id === alt.raum_id);
+      if (x) raum = x.name;
+    }
+    teile.push(raum);
+  }
+  return teile.length ? `vorher ${teile.join(", ")}` : "";
+}
+
+/**
+ * Welche Kennung bekommt ein Termin, der in die Version `ziel` kommt?
+ * - Hat die Version schon einen Termin mit dieser Kennung: eine neue
+ *   (es ist dann ein ZUSÄTZLICHER Termin) – außer beim Ersetzen.
+ * - Gehört die Kennung zum Plan AUSSERHALB des Ausschnitts der Version:
+ *   eine neue (sonst gäbe es sie in der Sicht doppelt).
+ * - Sonst bleibt sie: So wird ein in der Version entfernter Plan-Termin beim
+ *   Zurückkopieren wieder „derselbe“ Termin.
+ */
+function zielId(daten, ziel, id, ersetzen, neueId) {
+  if (ziel.termine.some((t) => t.id === id)) return ersetzen ? id : neueId();
+  const imPlan = (daten.termine ?? []).some((t) => t.id === id);
+  if (imPlan && !basisIds(ziel).has(id)) return neueId();
+  return id;
+}
+
+/** Gibt es diese Kennung in der Version schon? (Für das Menü: „ersetzen“ anbieten.) */
+export const hatTermin = (daten, versionId, terminId) => !!versionFinden(daten, versionId)?.termine.some((t) => t.id === terminId);
+
+/**
+ * Termin von einer Seite in eine Version bringen.
+ * { von: "plan" | versionId, nach: versionId, terminId,
+ *   verschieben: false, ersetzen: false }
+ * Verschieben geht nur aus einer Version (der Plan bleibt unberührt).
+ * Verschieben ERSETZT im Ziel einen Termin mit derselben Kennung – es ist ja
+ * „derselbe“ Termin; eine Doppelung entsteht nur beim ausdrücklichen
+ * „zusätzlich kopieren“.
+ */
+export function uebertragen(daten, { von, nach, terminId, verschieben = false, ersetzen = false }, neueId) {
+  if (von === nach) throw new Error("Quelle und Ziel sind dieselbe Version.");
+  const ziel = versionFinden(daten, nach);
+  if (!ziel) throw new Error("Diese Version gibt es nicht (mehr).");
+  if (ziel.archiviert) throw new Error("Die Ziel-Version ist archiviert.");
+  if (verschieben && von === "plan") throw new Error("Aus dem gültigen Plan lässt sich nur kopieren – er ändert sich erst beim Festlegen.");
+  const quelle = von === "plan" ? null : versionFinden(daten, von);
+  if (von !== "plan" && !quelle) throw new Error("Diese Version gibt es nicht (mehr).");
+  if (verschieben && quelle.archiviert) throw new Error("Aus einer archivierten Version lässt sich nur kopieren.");
+  const t = (quelle ? quelle.termine : daten.termine ?? []).find((x) => x.id === terminId);
+  if (!t) throw new Error("Diesen Termin gibt es nicht (mehr).");
+  const id = zielId(daten, ziel, t.id, ersetzen || verschieben, neueId);
+  const neu = { ...kopie(t), id, serie: null };
+  const termine = ziel.termine.some((x) => x.id === id) ? ziel.termine.map((x) => (x.id === id ? neu : x)) : [...ziel.termine, neu];
+  let d = versionSetzen(daten, { ...ziel, termine });
+  if (verschieben) d = versionSetzen(d, { ...quelle, termine: quelle.termine.filter((x) => x.id !== terminId) });
+  return d;
+}
