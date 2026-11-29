@@ -1,6 +1,8 @@
 <script>
   // Seite "Woche" (Vorlage: UI-Entwurf, Bildschirm 1) – zugleich der
-  // Personenplan (Zeilen = Personen).
+  // Personenplan (modusStart "personen"): Zeilen = Personen, 14 Tage, Auswahl
+  // „Wer?“ und eine Zeile „Frei“ (Paket 3c). Die Woche selbst hat nur noch
+  // die Zeilen Räume/Produktionen und den Zeitstrahl.
   //
   // Bedienung:
   // - Maus: Termin anklicken öffnet ihn; leere Stelle anklicken legt dort
@@ -31,16 +33,26 @@
   let zeitstrahl = $derived(ansicht === "zeitstrahl" && !personenplan);
   let entwuerfe = $state(true);
   let abgesagte = $state(false);
-  let r = $derived(p.raster(daten, start, modus, { entwuerfe, abgesagte }));
-  let liste = $derived(p.ziele(r));
-  let titel = $derived(p.wochenTitel(start));
-  let zeitraum = $derived(daten.zeitraeume.find((z) => !z.archiviert && z.von <= r.tage[6] && z.bis >= r.tage[0]) ?? null);
   let personenplan = $derived(modus === "personen");
+  let anzahl = $derived(personenplan ? p.PERSONENPLAN_TAGE : 7);
+  // Personenplan: „Wer?“ – alle, Besetzung einer Produktion oder eine Abteilung.
+  let wer = $state(""); // "" | "p:<produktion_id>" | "a:<abteilung>"
+  let werEintrag = $derived(
+    wer.startsWith("p:") ? { typ: "besetzung", produktion_id: wer.slice(2) } : wer.startsWith("a:") ? { typ: "abteilung", abteilung: wer.slice(2) } : null,
+  );
+  let werProduktionen = $derived(daten.produktionen.filter((x) => !x.archiviert && x.besetzung?.length));
+  let werAbteilungen = $derived([...new Set(daten.personen.filter((x) => !x.archiviert).flatMap((x) => x.abteilungen ?? []))].sort((a, c) => a.localeCompare(c, "de")));
+  let r = $derived(p.raster(daten, start, modus, { entwuerfe, abgesagte, tage: anzahl, wer: personenplan ? werEintrag : null }));
+  let letzter = $derived(r.tage[r.tage.length - 1]);
+  let frei = $derived(personenplan ? p.freiJeTag(r) : []);
+  let liste = $derived(p.ziele(r));
+  let titel = $derived(p.wochenTitel(start, anzahl));
+  let zeitraum = $derived(daten.zeitraeume.find((z) => !z.archiviert && z.von <= letzter && z.bis >= r.tage[0]) ?? null);
 
   // Warnungen: über ALLE Termine gerechnet, angezeigt für diese Woche.
   let alle = $derived(k.konflikte(daten));
   let marken = $derived(k.jeTermin(k.offene(alle)));
-  let wochenIds = $derived(daten.termine.filter((x) => x.datum >= r.tage[0] && x.datum <= r.tage[6]).map((x) => x.id));
+  let wochenIds = $derived(daten.termine.filter((x) => x.datum >= r.tage[0] && x.datum <= letzter).map((x) => x.id));
   let wochenWarnungen = $derived(k.zuTerminen(alle, wochenIds));
   // Im Personenplan steht ein Termin in der Zeile JEDER beteiligten Person –
   // dort nur Warnungen zeigen, die diese Person (oder den Raum) betreffen.
@@ -67,7 +79,7 @@
 
   function blaettern(tage) {
     start = t.tagPlus(start, tage);
-    meldung = p.wochenTitel(start);
+    meldung = p.wochenTitel(start, anzahl);
   }
 
   // ---- anlegen / öffnen ----
@@ -112,7 +124,7 @@
       meldung = pdfMeldung = e?.message ?? String(e);
       return false;
     }
-    if (datum < r.tage[0] || datum > r.tage[6]) start = p.wochenStart(datum);
+    if (datum < r.tage[0] || datum > letzter) start = p.wochenStart(datum);
     await tick();
     const ort = t.raumText(daten, neu.raum_id);
     const w = marken.get(id) ?? [];
@@ -179,16 +191,20 @@
 <div class="kopf">
   <div class="blaettern">
     <button class="knopf-2 pfeil" aria-label="Vorige Woche" onclick={() => blaettern(-7)}>‹</button>
-    <button class="knopf-2" onclick={() => { start = p.wochenStart(heute); meldung = p.wochenTitel(start); }}>Heute</button>
+    <button class="knopf-2" onclick={() => { start = p.wochenStart(heute); meldung = p.wochenTitel(start, anzahl); }}>Heute</button>
     <button class="knopf-2 pfeil" aria-label="Nächste Woche" onclick={() => blaettern(7)}>›</button>
   </div>
   <div class="titel">
     <h1 tabindex="-1">{personenplan ? "Personenplan" : "Woche"}: {titel}</h1>
-    <p class="leise">KW {p.kalenderwoche(start)}{zeitraum ? ` · ${zeitraum.name}` : ""}</p>
+    <p class="leise">{p.kwText(start, anzahl)}{zeitraum ? ` · ${zeitraum.name}` : ""}</p>
   </div>
   <div class="aktionen">
-    <button class="knopf-2" onclick={() => { pdfMeldung = ""; pdfOffen = true; }}>Dispo als PDF …</button>
-    <button class="knopf" onclick={() => neuIn(0, Math.max(0, r.tage.indexOf(heute)))}>+ Termin</button>
+    {#if !personenplan}<button class="knopf-2" onclick={() => { pdfMeldung = ""; pdfOffen = true; }}>Dispo als PDF …</button>{/if}
+    <!-- Im Personenplan kein „+ Termin“: Dort legt man über „frei“ in der Zeile der Person an (Nutzer 29.11.).
+         Im Zeitstrahl ohne Raum-Vorgabe, weil dort keine Raum-Zeilen zu sehen sind. -->
+    {#if !personenplan}
+      <button class="knopf" onclick={() => (zeitstrahl ? neuAm(Math.max(0, r.tage.indexOf(heute)), null) : neuIn(0, Math.max(0, r.tage.indexOf(heute))))}>+ Termin</button>
+    {/if}
   </div>
 </div>
 <!-- Sichtbare Rückmeldung (PDF gespeichert, Termin verschoben). Vorgelesen wird „meldung“ unten. -->
@@ -201,7 +217,24 @@
       <button aria-pressed={ansicht === "zeitstrahl"} onclick={() => (ansicht = "zeitstrahl")}>Zeitstrahl</button>
     </div>
   {/if}
-  {#if !zeitstrahl}
+  {#if personenplan}
+    <div class="wer">
+      <label for="pp-wer">Wer?</label>
+      <select id="pp-wer" bind:value={wer}>
+        <option value="">Alle Personen</option>
+        {#if werProduktionen.length}
+          <optgroup label="Besetzung von">
+            {#each werProduktionen as x (x.id)}<option value="p:{x.id}">{x.titel}</option>{/each}
+          </optgroup>
+        {/if}
+        {#if werAbteilungen.length}
+          <optgroup label="Abteilung">
+            {#each werAbteilungen as a (a)}<option value="a:{a}">{a}</option>{/each}
+          </optgroup>
+        {/if}
+      </select>
+    </div>
+  {:else if !zeitstrahl}
     <div class="seg" role="group" aria-label="Zeilen zeigen nach">
       {#each p.MODI as m (m.wert)}
         <button aria-pressed={modus === m.wert} onclick={() => (modus = m.wert)}>{m.text}</button>
@@ -235,21 +268,30 @@
   <Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift="Warnungen dieser Woche" leer={wochenIds.length ? "Keine Warnungen in dieser Woche." : ""} />
 {:else if !r.zeilen.length}
   <div class="leer-hinweis">
-    <p>{personenplan ? "Noch keine Personen angelegt (Seite Personen)." : "Noch nichts angelegt."}</p>
+    <p>{personenplan ? (wer ? "Zu dieser Auswahl gehört niemand." : "Noch keine Personen angelegt (Seite Personen).") : "Noch nichts angelegt."}</p>
   </div>
 {:else}
   <div class="tabelle-rahmen" bind:this={rahmen}>
-    <table class="raster">
-      <caption class="nur-vorleser">Termine nach {p.MODI.find((m) => m.wert === modus).text} und Tag, {titel}. Pfeiltasten wandern durchs Raster, Enter öffnet, N legt an, Alt+Pfeil verschiebt.</caption>
+    <table class="raster" class:lang={anzahl > 7}>
+      <caption class="nur-vorleser">Termine nach {p.modusText(modus)} und Tag, {titel}. Pfeiltasten wandern durchs Raster, Enter öffnet, N legt an, Alt+Pfeil verschiebt.</caption>
       <thead>
         <tr>
-          <th scope="col" class="kopfzelle">{p.MODI.find((m) => m.wert === modus).text}</th>
+          <th scope="col" class="kopfzelle">{p.modusText(modus)}</th>
           {#each r.tage as d (d)}
             <th scope="col" class:heute={d === heute}><span aria-hidden="true">{p.spaltenText(d)}</span><span class="nur-vorleser">{p.tagLang(d)}</span>{#if d === heute} <span class="chip">heute</span>{/if}</th>
           {/each}
         </tr>
       </thead>
       <tbody>
+        {#if personenplan}
+          <!-- Wie viele sind frei? Regel steht unter der Tabelle. -->
+          <tr class="frei-zeile">
+            <th scope="row" class="zeilenkopf">Frei<span class="leise">von {r.zeilen.length} {r.zeilen.length === 1 ? "Person" : "Personen"}</span></th>
+            {#each frei as f, s (r.tage[s])}
+              <td class:alle={f.frei === f.von} class:heute={r.tage[s] === heute}>{f.frei === f.von ? "alle" : f.frei === 0 ? "niemand" : `${f.frei} von ${f.von}`}</td>
+            {/each}
+          </tr>
+        {/if}
         {#each r.zeilen as zeile, z (zeile.schluessel || "ohne")}
           <tr>
             <th scope="row" class="zeilenkopf">{zeile.titel}{#if zeile.untertitel}<span class="leise">{zeile.untertitel}</span>{/if}</th>
@@ -305,13 +347,14 @@
                   {@const ks = `leer:${z}:${s}`}
                   <button
                     class="frei"
+                    class:sichtbar={personenplan && !gesperrt.length}
                     data-k={ks}
                     tabindex={aktivGueltig === ks ? 0 : -1}
                     aria-label={`${zeile.titel}, ${p.tagLang(r.tage[s])}: ${gesperrt.length ? `nicht verfügbar (${gesperrt.join(", ")})` : personenplan ? "frei" : "nichts geplant"} – Enter legt einen Termin an`}
                     onfocus={() => (aktiv = ks)}
                     onclick={() => neuIn(z, s)}
                     onkeydown={(e) => taste(e, { schluessel: ks, z, s, id: null })}
-                  ><span aria-hidden="true">+</span></button>
+                  ><span aria-hidden="true">{personenplan && !gesperrt.length ? "frei" : "+"}</span></button>
                 {/if}
               </td>
             {/each}
@@ -320,8 +363,11 @@
       </tbody>
     </table>
   </div>
+  {#if personenplan}
+    <p class="leise klein"><b>Frei</b> heißt: an dem Tag kein Termin (abgesagte zählen nicht, Entwürfe nur, wenn sie gezeigt werden) und kein Sperrtermin – auch kein stundenweiser. Sperrtermine trägst du bei der Person ein (Bestand → Personen).</p>
+  {/if}
   <p class="leise klein">Termin anklicken öffnet ihn · leere Stelle anklicken legt einen an · Termine ziehen zum Verschieben. Tastatur: Pfeiltasten wandern, Enter öffnet, N legt an, Alt+Pfeil verschiebt, Strg+Z macht rückgängig.</p>
-  <Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift="Warnungen dieser Woche" leer={wochenIds.length ? "Keine Warnungen in dieser Woche." : ""} />
+  <Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift={personenplan ? "Warnungen in diesen zwei Wochen" : "Warnungen dieser Woche"} leer={wochenIds.length ? (personenplan ? "Keine Warnungen in diesen zwei Wochen." : "Keine Warnungen in dieser Woche.") : ""} />
 {/if}
 <p class="nur-vorleser" aria-live="polite">{meldung}</p>
 
@@ -361,7 +407,17 @@
   .raster th{font-size:var(--fs-xs);color:var(--n-text-2);text-align:left;padding:8px 6px;font-weight:600;border-bottom:1px solid var(--n-rand)}
   .raster th.heute{color:var(--marke-beere-dunkel)}
   .kopfzelle{width:140px}
-  .zeilenkopf{vertical-align:top;font-size:var(--fs-sm)!important;color:var(--n-text)!important;border-top:1px solid var(--n-flaeche-3)}
+  .raster.lang{min-width:1320px}
+  /* Hält auch die unsichtbaren Vorlese-Texte im scrollbaren Rahmen (sonst wird die ganze Seite breiter). */
+  .tabelle-rahmen{position:relative}
+  .raster.lang .kopfzelle{width:120px}
+  .zeilenkopf{vertical-align:top;font-size:var(--fs-sm)!important;color:var(--n-text)!important;border-top:1px solid var(--n-flaeche-3);position:sticky;left:0;z-index:1;background:#fff}
+  .kopfzelle{position:sticky;left:0;z-index:1;background:#fff}
+  .frei-zeile td{font-size:var(--fs-xs);font-weight:600;color:var(--n-text-2);padding:6px}
+  .frei-zeile td.alle{color:var(--sig-erfolg-text)}
+  .wer{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm)}
+  .wer label{font-weight:600}
+  .wer select{width:auto}
   .zeilenkopf .leise{display:block;font-weight:400;font-size:var(--fs-xs)}
   .raster td{vertical-align:top;padding:5px;border-top:1px solid var(--n-flaeche-3);border-left:1px solid var(--n-flaeche-3)}
   .raster td.heute{background:color-mix(in srgb, var(--marke-beere-tint) 45%, transparent)}
@@ -384,6 +440,7 @@
   .t .wz{margin-top:2px;align-self:flex-start;max-width:100%;overflow-wrap:anywhere;background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:4px;padding:0 4px;font-weight:600}
   .frei{display:block;width:100%;min-height:44px;border:1px dashed transparent;border-radius:6px;background:none;color:transparent;font:inherit;cursor:pointer}
   .frei:hover,.frei:focus-visible{border-color:var(--n-muted);color:var(--n-text-2)}
+  .frei.sichtbar{color:var(--sig-erfolg-text);background:var(--sig-erfolg-bg);font-size:var(--fs-xs);font-weight:600}
   .klein{font-size:var(--fs-xs);margin:8px 0 0}
   .leer-hinweis{background:#fff;border:1px dashed var(--n-muted);border-radius:var(--radius-gross);padding:22px;text-align:center;color:var(--n-text-2)}
 </style>

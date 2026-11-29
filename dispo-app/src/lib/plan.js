@@ -1,10 +1,11 @@
 // Wochenplan und Personenplan (Etappe D1d). Reine Logik ohne Fenster,
 // darum mit `npm test` prüfbar.
 //
-// Ein RASTER hat 7 Spalten (Mo–So) und Zeilen nach Wahl:
+// Ein RASTER hat eine Spalte je Tag (Woche: 7, Personenplan: 14) und Zeilen nach Wahl:
 //   "raeume"        eine Zeile je Raum (plus "Ohne Raum")
 //   "produktionen"  eine Zeile je Produktion (plus "Ohne Produktion")
-//   "personen"      eine Zeile je Person – das ist der Personenplan.
+//   "personen"      eine Zeile je Person – das ist der Personenplan (eigene
+//                   Seite, nicht mehr als Ansicht der Woche).
 //                   Eine leere Zelle heißt dort: an diesem Tag frei.
 // In jeder Zelle stehen die Termine dieses Tages, nach Beginn sortiert.
 // Geht ein Termin über Mitternacht (20:00–02:00), steht er am Folgetag
@@ -14,19 +15,23 @@
 import { datumDeutsch, sichtbar } from "./bestand.js";
 import { tagNummer, tagPlus, wochentag, sortiert, raumFinden, beteiligteAufloesen, sperrenAm, ueberNacht, zeitGueltig, zeitspanne, WOCHENTAGE } from "./termine.js";
 
+// Zeilen der Woche. „Personen“ hat seine eigene Seite (Personenplan, Paket 3c).
 export const MODI = [
   { wert: "raeume", text: "Räume" },
   { wert: "produktionen", text: "Produktionen" },
-  { wert: "personen", text: "Personen" },
 ];
+export const modusText = (modus) => (modus === "personen" ? "Personen" : (MODI.find((m) => m.wert === modus)?.text ?? ""));
+
+/** Wie viele Tage der Personenplan zeigt. */
+export const PERSONENPLAN_TAGE = 14;
 
 const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
 /** Montag der Woche, in der `datum` liegt. */
 export const wochenStart = (datum) => tagPlus(datum, 1 - wochentag(datum));
 
-/** Die 7 Tage ab Montag. */
-export const wocheTage = (start) => Array.from({ length: 7 }, (_, i) => tagPlus(start, i));
+/** Die 7 Tage ab Montag (bzw. `anzahl` Tage ab `start`). */
+export const wocheTage = (start, anzahl = 7) => Array.from({ length: anzahl }, (_, i) => tagPlus(start, i));
 
 /** Kalenderwoche nach ISO 8601 (die Woche mit dem ersten Donnerstag ist KW 1). */
 export function kalenderwoche(datum) {
@@ -37,10 +42,10 @@ export function kalenderwoche(datum) {
 
 const teile = (d) => ({ j: Number(d.slice(0, 4)), m: Number(d.slice(5, 7)), t: Number(d.slice(8, 10)) });
 
-/** "11.–17. Januar 2027" / "28. Juni – 4. Juli 2027" / "28. Dezember 2026 – 3. Januar 2027" */
-export function wochenTitel(start) {
+/** "11.–17. Januar 2027" / "28. Juni – 4. Juli 2027" / "28. Dezember 2026 – 3. Januar 2027" (anzahl = Tage) */
+export function wochenTitel(start, anzahl = 7) {
   const a = teile(start);
-  const e = teile(tagPlus(start, 6));
+  const e = teile(tagPlus(start, anzahl - 1));
   if (a.j !== e.j) return `${a.t}. ${MONATE[a.m - 1]} ${a.j} – ${e.t}. ${MONATE[e.m - 1]} ${e.j}`;
   if (a.m !== e.m) return `${a.t}. ${MONATE[a.m - 1]} – ${e.t}. ${MONATE[e.m - 1]} ${e.j}`;
   return `${a.t}.–${e.t}. ${MONATE[a.m - 1]} ${a.j}`;
@@ -52,31 +57,42 @@ export const spaltenText = (d) => `${WOCHENTAGE[wochentag(d) - 1]} ${Number(d.sl
 const LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 export const tagLang = (d) => `${LANG[wochentag(d) - 1]}, ${datumDeutsch(d)}`;
 
+/** "KW 2" bzw. über zwei Wochen "KW 2–3" */
+export function kwText(start, anzahl = 7) {
+  const a = kalenderwoche(start);
+  const e = kalenderwoche(tagPlus(start, anzahl - 1));
+  return a === e ? `KW ${a}` : `KW ${a}–${e}`;
+}
+
 /**
  * Das Raster einer Woche.
- * opt: { entwuerfe: true, abgesagte: false }
+ * opt: { entwuerfe: true, abgesagte: false, tage: 7,
+ *        wer: null | ein Beteiligten-Eintrag (nur Personenplan: z. B.
+ *             {typ:"besetzung", produktion_id} – nur diese Personen zeigen) }
  * -> { tage: [7 Daten], zeilen: [{ schluessel, titel, untertitel, zellen: [7 × [Termine]], fortsetzungen: [7 × [Termine vom Vortag]] }] }
  * Archivierte Räume/Produktionen/Personen erscheinen nur, wenn sie in dieser
  * Woche vorkommen (sonst wären Termine unsichtbar).
  */
-export function raster(daten, start, modus, { entwuerfe = true, abgesagte = false } = {}) {
-  const tage = wocheTage(start);
+export function raster(daten, start, modus, { entwuerfe = true, abgesagte = false, tage: anzahl = 7, wer: auswahl = null } = {}) {
+  const tage = wocheTage(start, anzahl);
+  const letzter = tage[tage.length - 1];
   // Ab dem Vortag: Ein Termin von Sonntagnacht reicht in den Montag hinein.
   const vortag = tagPlus(tage[0], -1);
   const termine = sortiert(daten.termine).filter(
-    (t) => t.datum >= vortag && t.datum <= tage[6] && (entwuerfe || t.status !== "entwurf") && (abgesagte || t.status !== "abgesagt"),
+    (t) => t.datum >= vortag && t.datum <= letzter && (entwuerfe || t.status !== "entwurf") && (abgesagte || t.status !== "abgesagt"),
   );
   const zeilen = [];
   if (modus === "personen") {
     // Wer ist bei welchem Termin dabei? Einmal ausrechnen, dann je Zeile filtern.
-    const wer = new Map(termine.map((t) => [t.id, new Set(beteiligteAufloesen(daten, t.beteiligte).personen.map((p) => p.id))]));
-    const benutzt = new Set([...wer.values()].flatMap((s) => [...s]));
-    for (const p of sichtbar(daten.personen.filter((x) => !x.archiviert || benutzt.has(x.id)), true, "rufname")) {
+    const dabei = new Map(termine.map((t) => [t.id, new Set(beteiligteAufloesen(daten, t.beteiligte).personen.map((p) => p.id))]));
+    const benutzt = new Set([...dabei.values()].flatMap((s) => [...s]));
+    const nur = auswahl ? new Set(beteiligteAufloesen(daten, [auswahl]).personen.map((p) => p.id)) : null;
+    for (const p of sichtbar(daten.personen.filter((x) => (!x.archiviert || benutzt.has(x.id)) && (!nur || nur.has(x.id))), true, "rufname")) {
       zeilen.push({
         schluessel: p.id,
         titel: p.rufname,
         untertitel: (p.abteilungen ?? []).join(", "),
-        passt: (t) => wer.get(t.id).has(p.id),
+        passt: (t) => dabei.get(t.id).has(p.id),
         // Sperrtermine je Tag: ["ganztägig", "ab 14:00", …]
         sperren: tage.map((d) => sperrenAm(p, d).map((x) => x.text)),
       });
@@ -121,7 +137,7 @@ export const reichtInFolgetag = (t) => ueberNacht(t) && t.bis !== "00:00";
  */
 export function ziele(r) {
   const liste = [];
-  for (let s = 0; s < 7; s++) {
+  for (let s = 0; s < r.tage.length; s++) {
     r.zeilen.forEach((zeile, z) => {
       const zelle = zeile.zellen[s];
       const fort = zeile.fortsetzungen?.[s] ?? [];
@@ -144,8 +160,22 @@ export function nachbar(liste, aktuell, taste) {
   if (taste === "ArrowDown") return liste.slice(i + 1).find((x) => x.s === a.s) ?? a;
   if (taste === "ArrowUp") return liste.slice(0, i).reverse().find((x) => x.s === a.s) ?? a;
   const s = a.s + (taste === "ArrowRight" ? 1 : -1);
-  if (s < 0 || s > 6) return a;
+  if (s < 0 || !liste.some((x) => x.s === s)) return a;
   return liste.find((x) => x.s === s && x.z === a.z) ?? a;
+}
+
+/**
+ * Personenplan: Wie viele der gezeigten Personen sind an jedem Tag frei?
+ * Frei = kein Termin (abgesagte zählen nie, Entwürfe nur, wenn sie gezeigt
+ * werden), auch keine Fortsetzung vom Vortag, und kein Sperrtermin – auch
+ * kein stundenweiser. -> [{ frei, von }] je Tag
+ */
+export function freiJeTag(r) {
+  const belegt = (liste) => (liste ?? []).some((t) => t.status !== "abgesagt");
+  return r.tage.map((_, s) => ({
+    frei: r.zeilen.filter((z) => !belegt(z.zellen[s]) && !belegt(z.fortsetzungen?.[s]) && !(z.sperren?.[s] ?? []).length).length,
+    von: r.zeilen.length,
+  }));
 }
 
 // ---- Zeitstrahl (Paket 3b) ----

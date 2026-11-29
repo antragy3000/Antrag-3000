@@ -178,6 +178,40 @@ test("Zeitstrahl: Pfeiltasten", () => {
   assert.equal(p.zeitNachbar(l, "weg", "ArrowDown"), l[0]);
 });
 
+test("Personenplan: 14 Tage, Auswahl nach Besetzung/Abteilung, frei je Tag", () => {
+  const d = beispiel();
+  d.personen[1].sperrtermine = [{ id: "s", von_datum: "2027-01-18", bis_datum: "2027-01-18", ganztags: false, von: "18:00", bis: "20:00", grund: "" }];
+  const r = p.raster(d, "2027-01-11", "personen", { tage: p.PERSONENPLAN_TAGE });
+  assert.equal(r.tage.length, 14);
+  assert.equal(r.tage[13], "2027-01-24");
+  const lea = r.zeilen.find((z) => z.titel === "Lea");
+  assert.deepEqual(lea.zellen[8].map((t) => t.id), ["f"], "Termin der zweiten Woche");
+  // frei je Tag (Alt, Lea, Tom): Di beide eingeteilt außer Alt; Do nur abgesagt -> frei; Mo 18. Tom gesperrt (stundenweise)
+  const frei = p.freiJeTag(r);
+  assert.deepEqual(frei[0], { frei: 3, von: 3 });
+  assert.deepEqual(frei[1], { frei: 1, von: 3 });
+  assert.deepEqual(frei[3], { frei: 3, von: 3 }, "abgesagt zählt nicht");
+  assert.deepEqual(frei[7], { frei: 2, von: 3 }, "stundenweise Sperre = nicht frei");
+  // Entwürfe ausgeblendet -> Lea am Mi frei
+  assert.equal(p.freiJeTag(p.raster(d, "2027-01-11", "personen", { tage: 14, entwuerfe: false }))[2].frei, 3);
+  assert.equal(frei[2].frei, 2);
+  // Auswahl: nur Besetzung von Salz bzw. Abteilung Technik
+  assert.deepEqual(p.raster(d, "2027-01-11", "personen", { tage: 14, wer: { typ: "besetzung", produktion_id: "p" } }).zeilen.map((z) => z.titel), ["Lea"]);
+  assert.deepEqual(p.raster(d, "2027-01-11", "personen", { wer: { typ: "abteilung", abteilung: "Technik" } }).zeilen.map((z) => z.titel), ["Tom"]);
+  // Tastatur reicht bis zum 14. Tag, dort bleibt sie stehen
+  const l = p.ziele(r);
+  const rand = l.find((x) => x.s === 13 && x.z === 0).schluessel;
+  assert.equal(p.nachbar(l, rand, "ArrowRight").schluessel, rand);
+  assert.equal(p.nachbar(l, l.find((x) => x.s === 12 && x.z === 0).schluessel, "ArrowRight").s, 13);
+  // Titel und KW über zwei Wochen
+  assert.equal(p.wochenTitel("2027-01-11", 14), "11.–24. Januar 2027");
+  assert.equal(p.kwText("2027-01-11", 14), "KW 2–3");
+  assert.equal(p.kwText("2027-01-11"), "KW 2");
+  // Woche kennt „Personen“ nicht mehr als Ansicht
+  assert.deepEqual(p.MODI.map((m) => m.wert), ["raeume", "produktionen"]);
+  assert.equal(p.modusText("personen"), "Personen");
+});
+
 test("Tastatur: Pfeile wandern durchs Raster", () => {
   const r = p.raster(beispiel(), "2027-01-11", "raeume");
   const l = p.ziele(r);
