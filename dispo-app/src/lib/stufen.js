@@ -109,6 +109,22 @@ const PRODUKTION_3 = {
   gruppen: [{ id: true, name: true, rollen: true }],
 };
 
+/**
+ * Die Form des ganzen Stufe-3-Pakets. Der Server prüft jedes hochgeladene
+ * Paket ein zweites Mal gegen genau diese Liste (server/api/src/
+ * dispo_stufe3_schema.json) und lehnt alles Unbekannte ab. Ein Test sorgt
+ * dafür, dass beide Listen gleich bleiben.
+ */
+export const STUFE3_SCHEMA = {
+  format: true,
+  version: true,
+  name: true,
+  personen: [PERSON_3],
+  spielstaetten: [SPIELSTAETTE_3],
+  produktionen: [PRODUKTION_3],
+  termine: [TERMIN],
+};
+
 export const STUFE3_FORMAT = "dispo-stufe3";
 export const STUFE2_FORMAT = "dispo-stufe2";
 export const PAKET_VERSION = 1;

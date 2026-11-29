@@ -1,0 +1,105 @@
+{
+  "format": true,
+  "version": true,
+  "name": true,
+  "personen": [
+    {
+      "id": true,
+      "rufname": true,
+      "abteilungen": true,
+      "archiviert": true
+    }
+  ],
+  "spielstaetten": [
+    {
+      "id": true,
+      "name": true,
+      "adresse": true,
+      "archiviert": true,
+      "raeume": [
+        {
+          "id": true,
+          "name": true,
+          "kapazitaet": true,
+          "rollstuhl": true,
+          "begleitung": true,
+          "merkmale": true,
+          "archiviert": true
+        }
+      ],
+      "barrierefrei": {
+        "merkmale": true,
+        "anfahrt": true,
+        "kontakt": {
+          "name": true,
+          "telefon": true,
+          "email": true
+        }
+      }
+    }
+  ],
+  "produktionen": [
+    {
+      "id": true,
+      "titel": true,
+      "dauer_min": true,
+      "pause_min": true,
+      "ticketlink": true,
+      "archiviert": true,
+      "inhaltshinweise": [
+        {
+          "id": true,
+          "art": true,
+          "text": true,
+          "zeitpunkt": true
+        }
+      ],
+      "besetzung": [
+        {
+          "id": true,
+          "art": true,
+          "rolle": true,
+          "person_id": true
+        }
+      ],
+      "gruppen": [
+        {
+          "id": true,
+          "name": true,
+          "rollen": true
+        }
+      ]
+    }
+  ],
+  "termine": [
+    {
+      "id": true,
+      "art": true,
+      "titel": true,
+      "datum": true,
+      "von": true,
+      "bis": true,
+      "status": true,
+      "produktion_id": true,
+      "raum_id": true,
+      "gastspiel_id": true,
+      "hinweis": true,
+      "oeffentlich": true,
+      "beteiligte": [
+        {
+          "typ": true,
+          "produktion_id": true,
+          "gruppe_id": true,
+          "abteilung": true,
+          "person_id": true
+        }
+      ],
+      "barrierefrei": {
+        "angebote": true,
+        "sprachen": true,
+        "uebertitel": true,
+        "tastfuehrung": true
+      }
+    }
+  ]
+}

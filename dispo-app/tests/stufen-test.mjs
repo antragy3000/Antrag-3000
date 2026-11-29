@@ -12,6 +12,7 @@
 // der Test die Geldbeträge und die genaue Liste der Paket-Teile. Zusätzlich bekommt jedes Objekt in jeder Tiefe ein unbekanntes
 // Feld „neu_x“ – es darf in keinem Paket landen (neue Felder = Stufe 1).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as st from "../src/lib/stufen.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 
@@ -366,6 +367,16 @@ test("Kaputte oder leere Daten ergeben leere Pakete statt Fehler", () => {
   const b = beispiel();
   b.personen[0].rufname = { versteckt: "NEU-GEHEIM" };
   assert.ok(!JSON.stringify(st.stufe3Paket(b)).includes("NEU-GEHEIM"));
+});
+
+test("Der Server prüft gegen dieselbe Liste (dispo_stufe3_schema.json)", () => {
+  // Der Server hat eine Kopie der Stufe-3-Liste. Weichen sie ab, lehnt er
+  // entweder gültige Pakete ab oder lässt Felder durch, die Dispo nie sendet.
+  // Neu erzeugen: siehe Kopf von server/api/src/dispo.rs.
+  const server = JSON.parse(readFileSync(new URL("../../server/api/src/dispo_stufe3_schema.json", import.meta.url), "utf8"));
+  assert.deepEqual(server, st.STUFE3_SCHEMA, "Server-Liste weicht von stufen.js ab");
+  // Und jedes Paket hat genau die Teile, die die Liste kennt.
+  assert.deepEqual(Object.keys(st.stufe3Paket(beispiel())).sort(), Object.keys(st.STUFE3_SCHEMA).sort());
 });
 
 console.log(`  ${n} Tests bestanden.`);

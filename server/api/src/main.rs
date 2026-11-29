@@ -23,6 +23,7 @@
 // `X-Client-Cert-DER`.
 // ============================================================
 
+mod dispo;
 mod service_ca;
 use service_ca::{Ca, StufenCa};
 
@@ -279,6 +280,11 @@ async fn main() {
         .route("/api/health", get(health))
         .route("/api/board", get(board_lesen))
         .route("/api/board/:projekt_id", put(board_schreiben).delete(board_loeschen))
+        // Dispo 3000 (D3): Stufe-3-Paket je Plan, nur per mTLS (:8443).
+        .route(
+            "/api/dispo/:plan_id/stufe3",
+            get(dispo::stufe3_lesen).put(dispo::stufe3_schreiben).delete(dispo::stufe3_loeschen),
+        )
         .route("/api/katalog", get(katalog_lesen))
         .route("/api/katalog/version", get(katalog_version))
         // Einzelplatz-Modus (ohne mTLS): oeffentlicher Katalog-Abruf. Wird
@@ -566,6 +572,8 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let _ = sqlx::query("ALTER TABLE foerderer ADD COLUMN cert_fingerprint_vorher TEXT")
         .execute(pool)
         .await;
+    // Dispo 3000 (D3): eigene Tabelle für die Stufe-3-Pakete.
+    dispo::schema_anlegen(pool).await?;
     Ok(())
 }
 

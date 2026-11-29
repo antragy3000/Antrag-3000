@@ -1,0 +1,148 @@
+{
+ "format": "dispo-stufe3",
+ "version": 1,
+ "name": "Freie Bühne",
+ "personen": [
+  {
+   "id": "lea",
+   "rufname": "Lea",
+   "abteilungen": [
+    "Ensemble"
+   ],
+   "archiviert": false
+  }
+ ],
+ "spielstaetten": [
+  {
+   "id": "s1",
+   "name": "Halle Nord",
+   "adresse": "Hafenstr. 1",
+   "archiviert": false,
+   "raeume": [
+    {
+     "id": "r1",
+     "name": "Saal",
+     "kapazitaet": 120,
+     "rollstuhl": 4,
+     "begleitung": 4,
+     "merkmale": [
+      "hoeranlage"
+     ],
+     "archiviert": false
+    }
+   ],
+   "barrierefrei": {
+    "merkmale": [
+     "wc"
+    ],
+    "anfahrt": "Bus 5",
+    "kontakt": {
+     "name": "Kim",
+     "telefon": "040",
+     "email": "bf@example.org"
+    }
+   }
+  }
+ ],
+ "produktionen": [
+  {
+   "id": "p",
+   "titel": "Salz im Wind",
+   "dauer_min": 90,
+   "pause_min": 15,
+   "ticketlink": "https://example.org/karten",
+   "archiviert": false,
+   "inhaltshinweise": [
+    {
+     "id": "i1",
+     "art": "sonstiges",
+     "text": "Nebel",
+     "zeitpunkt": "Anfang"
+    }
+   ],
+   "besetzung": [
+    {
+     "id": "b1",
+     "art": "rolle",
+     "rolle": "Ina",
+     "person_id": "lea"
+    }
+   ],
+   "gruppen": [
+    {
+     "id": "g1",
+     "name": "Chor",
+     "rollen": [
+      "b1"
+     ]
+    }
+   ]
+  }
+ ],
+ "termine": [
+  {
+   "id": "a",
+   "art": "probe",
+   "titel": "Szene 4",
+   "datum": "2027-01-12",
+   "von": "10:00",
+   "bis": "14:00",
+   "status": "fest",
+   "produktion_id": "p",
+   "raum_id": "r1",
+   "gastspiel_id": null,
+   "hinweis": "Probenkleidung",
+   "oeffentlich": true,
+   "beteiligte": [
+    {
+     "typ": "besetzung",
+     "produktion_id": "p"
+    },
+    {
+     "typ": "person",
+     "person_id": "lea"
+    }
+   ],
+   "barrierefrei": {
+    "angebote": [],
+    "sprachen": [],
+    "uebertitel": "",
+    "tastfuehrung": ""
+   }
+  },
+  {
+   "id": "v",
+   "art": "vorstellung",
+   "titel": "Szene 4",
+   "datum": "2027-01-12",
+   "von": "19:30",
+   "bis": "21:00",
+   "status": "fest",
+   "produktion_id": "p",
+   "raum_id": "r1",
+   "gastspiel_id": null,
+   "hinweis": "Probenkleidung",
+   "oeffentlich": true,
+   "beteiligte": [
+    {
+     "typ": "besetzung",
+     "produktion_id": "p"
+    },
+    {
+     "typ": "person",
+     "person_id": "lea"
+    }
+   ],
+   "barrierefrei": {
+    "angebote": [
+     "uebertitel"
+    ],
+    "sprachen": [
+     "en"
+    ],
+    "uebertitel": "Englisch",
+    "tastfuehrung": ""
+   }
+  }
+ ]
+}
