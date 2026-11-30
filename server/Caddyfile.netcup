@@ -105,6 +105,7 @@
 	#  /mitwirken/daten   die Termine EINER Person (api, W2b). Der Schlüssel
 	#                     kommt in der Kopfzeile X-Dispo-Link, nie im Pfad.
 	#  /mitwirken/antwort Antworten auf eine Verfügbarkeits-Anfrage (W4, nur POST).
+	#  /mitwirken/bericht Abendbericht in den Briefkasten (W5, nur POST, verschlossen).
 	# Sonst nur GET/HEAD; alles andere hier: 404 statt der Begrüßung unten.
 	# X-Real-IP = echte Adresse für die Bremse der api.
 	# (Die Methoden-Sperre steht IN jedem inneren handle: Caddy führt innere
@@ -131,6 +132,21 @@
 				max_size 16KB
 			}
 			rewrite * /api/dispo-oeffentlich/antwort
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Abendbericht in den Briefkasten (W5): NUR POST, höchstens 32 KB (die
+		# api prüft das ein zweites Mal). Der Inhalt ist schon auf dem Handy
+		# verschlossen – hier kommt nur Zeichensalat an.
+		@bericht path /mitwirken/bericht
+		handle @bericht {
+			@berichtAndereMethode not method POST
+			respond @berichtAndereMethode 404
+			request_body {
+				max_size 32KB
+			}
+			rewrite * /api/dispo-oeffentlich/bericht
 			reverse_proxy api:8080 {
 				header_up X-Real-IP {remote_host}
 			}

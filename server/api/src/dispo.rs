@@ -304,6 +304,10 @@ pub async fn stufe3_loeschen(
     crate::dispo_anfrage::plan_loeschen(&st.pool, konto_id, &plan_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // Abendberichte (W5-2): auch nicht abgeholte – ohne Plan gibt es keinen Weg zu Dispo.
+    crate::dispo_bericht::plan_loeschen(&st.pool, konto_id, &plan_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

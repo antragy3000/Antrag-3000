@@ -120,6 +120,9 @@ pub enum Art {
 /// Ein gültiger Link mit dem geteilten Plan.
 pub struct Gefunden {
     pub konto_id: i64,
+    /// Kennung des Links (W5: an ihr erkennt Dispo, mit welchem Link ein
+    /// Abendbericht kam, und rechnet dessen Bindung selbst nach).
+    pub link_id: String,
     pub plan_id: String,
     pub person_id: String,
     pub gueltig_bis: String,
@@ -135,10 +138,10 @@ pub async fn finden(pool: &SqlitePool, art: Art, schluessel: &str, heute: &str) 
     }
     // Zwei feste Abfragen statt zusammengesetztem SQL.
     let sql = match art {
-        Art::Seite => "SELECT konto_id, plan_id, person_id, gueltig_bis FROM dispo_link WHERE seite_hash = ? AND gesperrt_am IS NULL",
-        Art::Kalender => "SELECT konto_id, plan_id, person_id, gueltig_bis FROM dispo_link WHERE kalender_hash = ? AND gesperrt_am IS NULL",
+        Art::Seite => "SELECT konto_id, link_id, plan_id, person_id, gueltig_bis FROM dispo_link WHERE seite_hash = ? AND gesperrt_am IS NULL",
+        Art::Kalender => "SELECT konto_id, link_id, plan_id, person_id, gueltig_bis FROM dispo_link WHERE kalender_hash = ? AND gesperrt_am IS NULL",
     };
-    let (konto_id, plan_id, person_id, gueltig_bis) = sqlx::query_as::<_, (i64, String, String, String)>(sql)
+    let (konto_id, link_id, plan_id, person_id, gueltig_bis) = sqlx::query_as::<_, (i64, String, String, String, String)>(sql)
         .bind(fingerabdruck(schluessel))
         .fetch_optional(pool)
         .await
@@ -161,7 +164,7 @@ pub async fn finden(pool: &SqlitePool, art: Art, schluessel: &str, heute: &str) 
     .ok()??;
     let paket: Value = serde_json::from_str(&json).ok()?;
     person_von(&paket, &person_id)?;
-    Some(Gefunden { konto_id, plan_id, person_id, gueltig_bis, paket, stand })
+    Some(Gefunden { konto_id, link_id, plan_id, person_id, gueltig_bis, paket, stand })
 }
 
 fn text(v: &Value) -> String {
@@ -202,6 +205,9 @@ pub struct Seite {
     pub termine: Vec<TerminOeffentlich>,
     /// Offene Verfügbarkeits-Anfragen an diese Person (W4, dispo_anfrage.rs).
     pub anfragen: Vec<crate::dispo_anfrage::AnfrageOeffentlich>,
+    /// Eigene Abendberichte im Briefkasten – nur Stand, nie Inhalt (W5-2,
+    /// dispo_bericht.rs). Das Handy wirft seine Kopie erst bei „abgeholt“ weg.
+    pub berichte: Vec<crate::dispo_bericht::BerichtStand>,
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
@@ -314,6 +320,7 @@ pub fn seite_bauen(g: &Gefunden, heute: &str) -> Seite {
         stand: g.stand.clone(),
         termine: termine_von(&g.paket, &g.person_id, heute),
         anfragen: Vec::new(),
+        berichte: Vec::new(),
     }
 }
 
@@ -407,6 +414,7 @@ pub async fn seite_antwort(st: &AppState, headers: &HeaderMap, heute: &str) -> R
         Some(g) => {
             let mut seite = seite_bauen(&g, heute);
             seite.anfragen = crate::dispo_anfrage::fuer_person(&st.pool, &g, heute).await;
+            seite.berichte = crate::dispo_bericht::fuer_person(&st.pool, &g).await;
             let json = serde_json::to_string(&seite).unwrap_or_default();
             schuetzen(([(header::CONTENT_TYPE, "application/json; charset=utf-8")], json).into_response())
         }
@@ -555,7 +563,7 @@ mod tests {
         }
         let v: Value = serde_json::from_str(&text).unwrap();
         let schluessel: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(schluessel, ["anfragen", "format", "gueltig_bis", "rufname", "stand", "termine", "theater", "version"]);
+        assert_eq!(schluessel, ["anfragen", "berichte", "format", "gueltig_bis", "rufname", "stand", "termine", "theater", "version"]);
         assert_eq!(v["rufname"], "Lea");
         assert_eq!(v["theater"], "Freie Bühne");
         let ids: Vec<&str> = v["termine"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap()).collect();
