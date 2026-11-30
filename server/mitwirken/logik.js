@@ -8,28 +8,34 @@
 // Android-Browsern von 2020) – z. B. kein toSorted, kein AbortSignal.timeout.
 //
 // Der Link einer Person sieht so aus:
-//   https://sync.antrag3000.de/mitwirken/#s=<Seiten-Schlüssel>&k=<Kalender-Schlüssel>
+//   https://sync.antrag3000.de/mitwirken/#s=<Seiten-Schlüssel>&k=<Kalender-Schlüssel>&b=<Briefkasten>
+// (b = öffentlicher Teil des Briefkastens für Abendberichte, W5; ältere Links haben ihn nicht.)
 // Alles hinter # schickt der Browser NIE an einen Server – die Schlüssel
 // bleiben auf dem Handy. Die Seite schickt den Seiten-Schlüssel nur in einer
 // Kopfzeile an /mitwirken/daten; der Server kennt davon nur den Fingerabdruck.
 
 export const SCHLUESSEL = /^[A-Za-z0-9_-]{22}$/;
+// Öffentlicher Teil des Briefkastens (W5, briefkasten.js): 65 Byte P-256,
+// base64url = 87 Zeichen, beginnt immer mit „B“ (erstes Byte 4). Damit lassen
+// sich Abendberichte verschließen, aber nicht lesen – kein Geheimnis.
+export const BRIEFKASTEN = /^B[A-Za-z0-9_-]{86}$/;
 
-/** "#s=…&k=…" -> { s, k } (je null, wenn fehlend oder kaputt). */
+/** "#s=…&k=…&b=…" -> { s, k, b } (je null, wenn fehlend oder kaputt). */
 export function schluesselAusFragment(fragment) {
   const p = new URLSearchParams(String(fragment ?? "").replace(/^#/, ""));
   const gut = (v) => (v && SCHLUESSEL.test(v) ? v : null);
-  return { s: gut(p.get("s")), k: gut(p.get("k")) };
+  const b = p.get("b");
+  return { s: gut(p.get("s")), k: gut(p.get("k")), b: b && BRIEFKASTEN.test(b) ? b : null };
 }
 
-/** Eingefügter Link (ganze Adresse oder nur der Teil hinter #) -> { s, k }. */
+/** Eingefügter Link (ganze Adresse oder nur der Teil hinter #) -> { s, k, b }. */
 export function schluesselAusText(text) {
   const t = String(text ?? "").trim();
   const i = t.indexOf("#");
   return schluesselAusFragment(i >= 0 ? t.slice(i) : t);
 }
 
-export const fragmentVon = ({ s, k }) => `#s=${s}` + (k ? `&k=${k}` : "");
+export const fragmentVon = ({ s, k, b }) => `#s=${s}` + (k ? `&k=${k}` : "") + (b ? `&b=${b}` : "");
 
 /** Termin-Arten wie in Dispo (termine.js, TERMIN_ARTEN – ein Test prüft das). */
 export const ARTEN = {
@@ -294,7 +300,7 @@ function entwuerfeLesen(v) {
   return raus;
 }
 
-/** Gespeicherte Links: { links: { [s]: { s, k, kopie, entwuerfe } } } – robust gegen Unsinn. */
+/** Gespeicherte Links: { links: { [s]: { s, k, b, kopie, entwuerfe } } } – robust gegen Unsinn. */
 export function speicherLesen(text) {
   try {
     const v = JSON.parse(text);
@@ -302,7 +308,7 @@ export function speicherLesen(text) {
     const links = {};
     for (const [s, l] of Object.entries(v.links)) {
       if (SCHLUESSEL.test(s) && l && l.s === s)
-        links[s] = { s, k: SCHLUESSEL.test(l.k ?? "") ? l.k : null, kopie: l.kopie ?? null, entwuerfe: entwuerfeLesen(l.entwuerfe) };
+        links[s] = { s, k: SCHLUESSEL.test(l.k ?? "") ? l.k : null, b: BRIEFKASTEN.test(l.b ?? "") ? l.b : null, kopie: l.kopie ?? null, entwuerfe: entwuerfeLesen(l.entwuerfe) };
     }
     return { links };
   } catch {
@@ -310,10 +316,15 @@ export function speicherLesen(text) {
   }
 }
 
-/** Welcher Link ist gemeint? Fragment gewinnt; sonst der einzige gespeicherte. */
+/**
+ * Welcher Link ist gemeint? Fragment gewinnt; sonst der einzige gespeicherte.
+ * Fehlt im Fragment k oder b (z. B. alter Link ohne Briefkasten), gilt das
+ * Gemerkte für denselben Seiten-Schlüssel.
+ */
 export function linkWaehlen(fragment, speicher) {
   const f = schluesselAusFragment(fragment);
-  if (f.s) return { s: f.s, k: f.k ?? speicher.links[f.s]?.k ?? null };
+  const g = f.s ? speicher.links[f.s] : null;
+  if (f.s) return { s: f.s, k: f.k ?? g?.k ?? null, b: f.b ?? g?.b ?? null };
   const alle = Object.values(speicher.links);
-  return alle.length === 1 ? { s: alle[0].s, k: alle[0].k } : null;
+  return alle.length === 1 ? { s: alle[0].s, k: alle[0].k, b: alle[0].b ?? null } : null;
 }

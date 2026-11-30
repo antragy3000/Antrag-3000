@@ -430,10 +430,10 @@ async function ladenSchritte() {
   $("vergessen").hidden = !link;
   if (!link) return eingebenZeigen(sp);
 
-  // Link merken (auch den Kalender-Schlüssel) und in der Adresse lassen –
+  // Link merken (auch Kalender-Schlüssel und Briefkasten) und in der Adresse lassen –
   // so bleibt er beim „Zum Home-Bildschirm“ erhalten.
   const alt = sp.links[link.s];
-  sp.links[link.s] = { s: link.s, k: link.k, kopie: alt?.kopie ?? null, entwuerfe: alt?.entwuerfe ?? {} };
+  sp.links[link.s] = { s: link.s, k: link.k, b: link.b, kopie: alt?.kopie ?? null, entwuerfe: alt?.entwuerfe ?? {} };
   speicherSchreiben(sp);
   const frag = L.fragmentVon(link);
   if (location.hash !== frag) history.replaceState(null, "", frag);

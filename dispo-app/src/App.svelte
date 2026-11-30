@@ -9,6 +9,7 @@
   import { mitAktuellemTeam } from "./lib/team.js";
   import { mitAktuellenLinks } from "./lib/weblinks.js";
   import { mitAktuellenAnfragen } from "./lib/anfragen.js";
+  import * as briefkasten from "./lib/briefkasten.js";
   import SeiteEingang from "./lib/SeiteEingang.svelte";
   import SeiteLinks from "./lib/SeiteLinks.svelte";
   import SeiteUebersicht from "./lib/SeiteUebersicht.svelte";
@@ -120,6 +121,7 @@
     await geraetLaden();
     organisationen = [];
     verlauf = new Map(); // frühere Stände nicht im Speicher liegen lassen
+    nachruestenFehlgeschlagen = new Set(); // nach dem Entsperren neu versuchen
     aktivId = null;
     orgFenster = null;
     seite = "uebersicht";
@@ -180,6 +182,33 @@
     untrack(() => ids.forEach((id) => automatik.pruefen(id)));
   });
 
+  // ---- Briefkasten für Abendberichte (W5, briefkasten.js) ----
+  // Fehlt einer offenen Planung der Schlüssel (oder einem Link sein
+  // Fingerabdruck), wird er still ergänzt – nicht im Strg+Z-Verlauf.
+  // Je Planung nur ein Versuch gleichzeitig; schlägt er fehl, erst nach dem
+  // nächsten Entsperren wieder (sonst käme die Meldung bei jeder Änderung).
+  const nachruestenLaeuft = new Set();
+  let nachruestenFehlgeschlagen = new Set();
+  function nachruestenPruefen(id) {
+    const d = organisationen.find((o) => o.id === id)?.daten;
+    if (!briefkasten.noetig(d) || nachruestenLaeuft.has(id) || nachruestenFehlgeschlagen.has(id)) return;
+    nachruestenLaeuft.add(id);
+    aendern(id, (aktuell) => briefkasten.nachruesten(aktuell, invoke, tresor.heute()), { verlauf: false })
+      .then(() => {
+        nachruestenLaeuft.delete(id);
+        nachruestenPruefen(id); // inzwischen z. B. ein neuer Link dazugekommen?
+      })
+      .catch((e) => {
+        nachruestenLaeuft.delete(id);
+        nachruestenFehlgeschlagen.add(id);
+        zeigen(`Briefkasten für Abendberichte: ${e?.message ?? e}`);
+      });
+  }
+  $effect(() => {
+    const ids = organisationen.map((o) => o.id);
+    untrack(() => ids.forEach(nachruestenPruefen));
+  });
+
   // ---- Rückgängig (Strg+Z) ----
   // Die letzten Stände je Organisation, nur im Arbeitsspeicher (nie auf der
   // Festplatte, beim Sperren gelöscht). Rückgängig speichert den vorigen Stand
@@ -206,8 +235,8 @@
     const vorher = liste.pop();
     try {
       // Der Plan geht zurück; Team-Verbindung (Ausweis), Links für
-      // Mitwirkende und Verfügbarkeits-Anfragen bleiben aktuell.
-      await aendern(id, (aktuell) => mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), { rueck: true });
+      // Mitwirkende, Verfügbarkeits-Anfragen und Briefkasten bleiben aktuell.
+      await aendern(id, (aktuell) => briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), { rueck: true });
       zeigen(`Letzte Änderung rückgängig gemacht.${liste.length ? "" : " (Weiter zurück geht es nicht.)"}`);
     } catch (e) {
       liste.push(vorher);

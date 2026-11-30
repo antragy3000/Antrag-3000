@@ -43,7 +43,7 @@ mod ausgabe;
 mod team;
 
 // Briefkasten (W5): Abendberichte öffnen, die das Handy verschlossen hat.
-// Die Befehle für die Oberfläche kommen mit W5-1 dazu.
+// W5-1: Schlüsselpaar anlegen. Das Öffnen braucht die Oberfläche erst mit W5-4.
 #[allow(dead_code)]
 mod briefkasten;
 
@@ -91,6 +91,7 @@ fn main() {
             team::links_abgleichen,
             team::anfragen_abgleichen,
             team::meldungen_holen,
+            briefkasten::briefkasten_neu,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");

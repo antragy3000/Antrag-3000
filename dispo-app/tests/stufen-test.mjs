@@ -129,7 +129,9 @@ function beispiel() {
   ];
   // Team-Zugang (privater Geräte-Schlüssel!) – darf in keinem Paket stehen.
   // Links für Mitwirkende: die Schlüssel sind Stufe 1.
-  d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "SEITE", kalender_schluessel: "KAL", angelegt_am: "2026-11-29", gueltig_bis: "2027-07-31", gesperrt_am: null }];
+  d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "SEITE", kalender_schluessel: "KAL", seite_fp: "FP", angelegt_am: "2026-11-29", gueltig_bis: "2027-07-31", gesperrt_am: null }];
+  // Briefkasten für Abendberichte (W5): der private Teil ist Stufe 1.
+  d.briefkasten = { privat: "PRIVAT", oeffentlich: "OEFFENTLICH", angelegt_am: "2026-11-30" };
   d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: "SCHLUESSEL", ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: 3, geteilt_am: "2026-11-29" };
   return normalisieren(d);
 }
@@ -292,6 +294,10 @@ const STUFE_1 = [
   "team.geraet_name",
   "weblinks[].seite_schluessel",
   "weblinks[].kalender_schluessel",
+  "weblinks[].seite_fp",
+  "briefkasten.privat",
+  "briefkasten.oeffentlich",
+  "briefkasten.angelegt_am",
 ];
 
 const DRUCKEN = process.env.STUFEN_DRUCKEN === "1";

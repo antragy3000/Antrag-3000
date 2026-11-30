@@ -13,7 +13,8 @@
 // Keine eigene Kryptografie: Wir rufen nur „Schlüsselpaar ableiten“ und
 // „öffnen“ der Bibliothek auf.
 //
-// Schlüssel: Ein Paar je geteiltem Plan. Der ÖFFENTLICHE Teil (65 Byte) kommt
+// Schlüssel: Ein Paar je Planung auf diesem Computer (src/lib/briefkasten.js
+// legt es mit `briefkasten_neu` an). Der ÖFFENTLICHE Teil (65 Byte) kommt
 // in die Links der Mitwirkenden (Einwurfschlitz). Der PRIVATE Teil (32 Byte)
 // bleibt Stufe 1 im Tresor dieses Computers und verlässt ihn nie.
 //
@@ -40,6 +41,27 @@ pub fn neues_schluesselpaar() -> Result<(Vec<u8>, Vec<u8>), String> {
     let paar = schluesselpaar_aus(&ikm);
     zeroize::Zeroize::zeroize(&mut ikm);
     Ok(paar)
+}
+
+/// Antwort von `briefkasten_neu` an die Oberfläche (Bytes; die Oberfläche
+/// schreibt sie als kurzen Text in den Tresor).
+#[derive(serde::Serialize)]
+pub struct NeuesPaar {
+    privat: Vec<u8>,
+    oeffentlich: Vec<u8>,
+}
+
+/// Befehl für die Oberfläche (W5-1): neues Briefkasten-Schlüsselpaar.
+///
+/// WARUM hier in Rust und nicht im Browser-Teil: Das Handy und der Rust-Test
+/// prüfen genau dieses Ableiten (DeriveKeyPair aus RFC 9180). So entsteht der
+/// Schlüssel mit derselben Bibliothek, die ihn später zum Öffnen benutzt. Der
+/// private Teil geht nur an die eigene Oberfläche (im selben Programm) und
+/// wird dort im verschlüsselten Tresor gespeichert – nie ins Netz.
+#[tauri::command]
+pub fn briefkasten_neu() -> Result<NeuesPaar, String> {
+    let (privat, oeffentlich) = neues_schluesselpaar()?;
+    Ok(NeuesPaar { privat, oeffentlich })
 }
 
 /// Schlüsselpaar aus einem Startwert (für neues_schluesselpaar und Tests).

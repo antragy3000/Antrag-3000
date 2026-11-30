@@ -122,13 +122,16 @@ export function ablaufSetzen(daten, linkId, datum, heute) {
  * steht hinter „#“: Dieser Teil geht nie an einen Server (auch nicht in
  * dessen Protokolle); die Web-App liest ihn im Browser.
  */
-export function adressen(link) {
+export function adressen(link, briefkasten = null) {
   if (!link?.seite_schluessel) return null;
   return {
     // Beide Schlüssel hinter # (geht nie an einen Server): Die Handy-Seite
     // braucht den Kalender-Schlüssel für „Kalender abonnieren“. Umgekehrt
     // öffnet der Kalender-Link die Seite NICHT.
-    seite: `${WEB_BASIS}/mitwirken/#s=${link.seite_schluessel}&k=${link.kalender_schluessel}`,
+    // b = öffentlicher Teil des Briefkastens (W5, briefkasten.js): damit kann
+    // die Abendspielleitung Berichte verschließen, aber keine lesen. Nie im
+    // Kalender-Link.
+    seite: `${WEB_BASIS}/mitwirken/#s=${link.seite_schluessel}&k=${link.kalender_schluessel}` + (briefkasten ? `&b=${briefkasten}` : ""),
     kalender: `${WEB_BASIS}/kalender/${link.kalender_schluessel}.ics`,
   };
 }

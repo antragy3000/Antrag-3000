@@ -14,6 +14,7 @@
   import Dialog from "./Dialog.svelte";
   import * as wl from "./weblinks.js";
   import * as tm from "./team.js";
+  import * as bk from "./briefkasten.js";
   import { datumDeutsch } from "./bestand.js";
 
   let { daten, aendern, heute } = $props();
@@ -89,7 +90,14 @@
   async function kopieren(p, link, welcher) {
     meldung = fehler = "";
     gezeigt = null;
-    const text = wl.adressen(link)?.[welcher];
+    // Der Briefkasten entsteht beim Öffnen der Planung von selbst (App.svelte);
+    // ohne ihn fehlte im Link der Teil für Abendberichte.
+    const briefkasten = bk.oeffentlich(daten);
+    if (welcher === "seite" && !briefkasten) {
+      fehler = "Der Link ist gleich fertig – bitte in einem Moment noch einmal kopieren.";
+      return;
+    }
+    const text = wl.adressen(link, briefkasten)?.[welcher];
     if (!text) return;
     const name = welcher === "seite" ? "Link" : "Kalender-Link";
     try {

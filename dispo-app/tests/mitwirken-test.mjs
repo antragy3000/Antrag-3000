@@ -15,24 +15,35 @@ console.log("mitwirken/logik.js");
 
 const S = "AAAAAAAAAAAAAAAAAAAAAA";
 const K = "BBBBBBBBBBBBBBBBBBBBBB";
+// Öffentlicher Briefkasten-Teil (Form wie echt: 87 Zeichen, beginnt mit B).
+const BK = "B" + "x".repeat(86);
 
 test("Schlüssel aus der Adresse: beide geprüft, Unsinn = null", () => {
-  assert.deepEqual(L.schluesselAusFragment(`#s=${S}&k=${K}`), { s: S, k: K });
-  assert.deepEqual(L.schluesselAusFragment(`#s=${S}`), { s: S, k: null });
-  assert.deepEqual(L.schluesselAusFragment("#s=kurz&k=<script>"), { s: null, k: null });
-  assert.deepEqual(L.schluesselAusFragment(""), { s: null, k: null });
-  assert.deepEqual(L.schluesselAusText(` https://sync.antrag3000.de/mitwirken/#s=${S}&k=${K} `), { s: S, k: K });
-  assert.deepEqual(L.schluesselAusText(`s=${S}`), { s: S, k: null });
+  assert.deepEqual(L.schluesselAusFragment(`#s=${S}&k=${K}`), { s: S, k: K, b: null });
+  assert.deepEqual(L.schluesselAusFragment(`#s=${S}`), { s: S, k: null, b: null });
+  assert.deepEqual(L.schluesselAusFragment("#s=kurz&k=<script>"), { s: null, k: null, b: null });
+  assert.deepEqual(L.schluesselAusFragment(""), { s: null, k: null, b: null });
+  // Briefkasten: nur in genau der richtigen Form.
+  assert.deepEqual(L.schluesselAusFragment(`#s=${S}&k=${K}&b=${BK}`), { s: S, k: K, b: BK });
+  for (const kaputt of [BK.slice(1), "A" + BK.slice(1), BK + "x", BK.slice(0, -1) + "+"]) assert.equal(L.schluesselAusFragment(`#s=${S}&b=${kaputt}`).b, null, kaputt);
+  assert.deepEqual(L.schluesselAusText(` https://sync.antrag3000.de/mitwirken/#s=${S}&k=${K} `), { s: S, k: K, b: null });
+  assert.deepEqual(L.schluesselAusText(`s=${S}`), { s: S, k: null, b: null });
   assert.equal(L.fragmentVon({ s: S, k: K }), `#s=${S}&k=${K}`);
   assert.equal(L.fragmentVon({ s: S, k: null }), `#s=${S}`);
+  assert.equal(L.fragmentVon({ s: S, k: K, b: BK }), `#s=${S}&k=${K}&b=${BK}`);
 });
 
 test("Der Link aus Dispo passt zur Handy-Seite", () => {
   const link = { seite_schluessel: S, kalender_schluessel: K };
   const a = wl.adressen(link);
   assert.ok(a.seite.startsWith(`${wl.WEB_BASIS}/mitwirken/#`));
-  assert.deepEqual(L.schluesselAusText(a.seite), { s: S, k: K });
+  assert.deepEqual(L.schluesselAusText(a.seite), { s: S, k: K, b: null });
   assert.equal(L.kalenderAdressen(wl.WEB_BASIS, K).https, a.kalender);
+  // Mit Briefkasten: steht im Seiten-Link, NIE im Kalender-Link.
+  const mit = wl.adressen(link, BK);
+  assert.deepEqual(L.schluesselAusText(mit.seite), { s: S, k: K, b: BK });
+  assert.equal(mit.kalender, a.kalender);
+  assert.ok(!mit.kalender.includes(BK));
   // Der Kalender-Link enthält den Seiten-Schlüssel NICHT.
   assert.ok(!a.kalender.includes(S));
 });
@@ -108,16 +119,21 @@ test("Speicher auf dem Handy: robust, mehrere Theater, Adresse gewinnt", () => {
   assert.deepEqual(L.speicherLesen(null), { links: {} });
   assert.deepEqual(L.speicherLesen("{kaputt"), { links: {} });
   assert.deepEqual(L.speicherLesen(JSON.stringify({ links: { kurz: { s: "kurz" }, [S]: { s: "anders" } } })), { links: {} });
-  const sp = L.speicherLesen(JSON.stringify({ links: { [S]: { s: S, k: K, kopie: null }, fremd: 1 } }));
+  const sp = L.speicherLesen(JSON.stringify({ links: { [S]: { s: S, k: K, b: BK, kopie: null }, fremd: 1 } }));
   assert.deepEqual(Object.keys(sp.links), [S]);
   // Ohne Adresse: der einzige gespeicherte Link.
-  assert.deepEqual(L.linkWaehlen("", sp), { s: S, k: K });
-  // Adresse ohne k: k aus dem Speicher.
-  assert.deepEqual(L.linkWaehlen(`#s=${S}`, sp), { s: S, k: K });
+  assert.deepEqual(L.linkWaehlen("", sp), { s: S, k: K, b: BK });
+  // Adresse ohne k und b (alter Link): beides aus dem Speicher.
+  assert.deepEqual(L.linkWaehlen(`#s=${S}`, sp), { s: S, k: K, b: BK });
+  // Neuer Briefkasten im Link gewinnt.
+  const BK2 = "B" + "y".repeat(86);
+  assert.equal(L.linkWaehlen(`#s=${S}&b=${BK2}`, sp).b, BK2);
+  // Kaputter Briefkasten im Speicher fällt weg.
+  assert.equal(L.speicherLesen(JSON.stringify({ links: { [S]: { s: S, b: "<script>" } } })).links[S].b, null);
   // Zwei Theater gespeichert, keine Adresse: Auswahl nötig.
   const zwei = { links: { ...sp.links, [K]: { s: K, k: null, kopie: null } } };
   assert.equal(L.linkWaehlen("", zwei), null);
-  assert.deepEqual(L.linkWaehlen(`#s=${K}`, zwei), { s: K, k: null });
+  assert.deepEqual(L.linkWaehlen(`#s=${K}`, zwei), { s: K, k: null, b: null });
 });
 
 // ---- W4: Verfügbarkeit melden
