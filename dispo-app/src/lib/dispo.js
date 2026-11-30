@@ -21,7 +21,7 @@ export const FORMAT = "dispo-organisation";
 // "gastspiele", D2e die Listen "honorare" und "gagen", D2f die Liste "versionen" – alle ebenfalls ohne). Ältere Daten
 // werden beim Öffnen ergänzt.
 export const FORMAT_VERSION = 3;
-const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare", "gagen", "versionen", "weblinks", "anfragen"];
+const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare", "gagen", "versionen", "weblinks", "anfragen", "berichte_eingang"];
 export const NAME_MAX = 80;
 
 /** Name bereinigen: Leerraum zusammenfassen, Laenge begrenzen. */
@@ -56,6 +56,7 @@ export function neueOrganisation(name, jetzt, appVersion) {
     versionen: [],
     weblinks: [], // Links für Mitwirkende (D3, weblinks.js)
     anfragen: [], // Verfügbarkeit anfragen (W4, anfragen.js)
+    berichte_eingang: [], // Abendberichte vom Handy (W5-4, berichtEingang.js)
   };
 }
 

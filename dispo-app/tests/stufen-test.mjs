@@ -132,6 +132,8 @@ function beispiel() {
   d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "SEITE", kalender_schluessel: "KAL", seite_fp: "FP", angelegt_am: "2026-11-29", gueltig_bis: "2027-07-31", gesperrt_am: null }];
   // Briefkasten für Abendberichte (W5): der private Teil ist Stufe 1.
   d.briefkasten = { privat: "PRIVAT", oeffentlich: "OEFFENTLICH", angelegt_am: "2026-11-30" };
+  // Geöffnete Abendberichte vom Handy (W5-4): Stufe 1, bis sie übernommen sind.
+  d.berichte_eingang = [{ id: "be1", termin_id: "vor1", person_id: "lea", link_id: "wl-1", fassung: 2, eingegangen_am: "2026-11-30 21:40:00", geholt_am: "2026-11-30T22:00:00.000Z", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:45", zuschauer: 123456, rollstuhl: 2, keine_vorkommnisse: false, vorkommnisse: "Licht", geschrieben_am: "2026-11-30T21:39:00.000Z" }, erledigt: "", erledigt_am: "" }];
   d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: "SCHLUESSEL", ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: 3, geteilt_am: "2026-11-29" };
   return normalisieren(d);
 }
@@ -298,6 +300,10 @@ const STUFE_1 = [
   "briefkasten.privat",
   "briefkasten.oeffentlich",
   "briefkasten.angelegt_am",
+  "berichte_eingang[].eingegangen_am",
+  "berichte_eingang[].inhalt.vorkommnisse",
+  "berichte_eingang[].inhalt.einlass",
+  "berichte_eingang[].inhalt.geschrieben_am",
 ];
 
 const DRUCKEN = process.env.STUFEN_DRUCKEN === "1";
@@ -329,6 +335,13 @@ test("Stufe-1-Felder stehen in keinem Paket (auch nicht in Versionen oder Serien
   }
 });
 
+test("„Abgeholt“-Meldung: nur Abend, Person und Fassung – nie Inhalt", () => {
+  const m = st.abgeholtMeldung([...d.berichte_eingang, { termin_id: "x", person_id: "y", fassung: "1" }, null]);
+  assert.equal(m.length, 1);
+  assert.deepEqual(Object.keys(m[0]), st.ABGEHOLT_MELDUNG);
+  assert.ok(!JSON.stringify(m).includes("Licht"));
+});
+
 test("Unbekannte neue Felder sind automatisch Stufe 1 – in jeder Tiefe", () => {
   const voll = unbekannteFelder(beispiel());
   for (const paket of [st.stufe3Paket(voll), st.stufe2Paket(voll)]) {
@@ -341,7 +354,8 @@ test("Geldbeträge und Honorare, Gagen, Quittungen, Regeln, Serien fehlen ganz",
   const b = beispiel();
   const s3 = JSON.stringify(st.stufe3Paket(b));
   const s2 = JSON.stringify(st.stufe2Paket(b));
-  for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
+  // 123456 = Zuschauer eines Abendberichts, der noch im Eingang liegt (Stufe 1).
+  for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432", "123456"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
   assert.deepEqual(Object.keys(st.stufe3Paket(b)).sort(), ["format", "name", "personen", "produktionen", "spielstaetten", "termine", "version"]);
   assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["berichte", "format", "gastspiele", "personen", "spielstaetten", "termine", "version", "versionen"]);
   // Zuschauerzahl des Abends: team-verschlüsselt, nicht für den Server lesbar.

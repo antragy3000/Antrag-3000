@@ -70,6 +70,23 @@ pub fn schluesselpaar_aus(ikm: &[u8]) -> (Vec<u8>, Vec<u8>) {
     (privat.to_bytes().to_vec(), oeffentlich.to_bytes().to_vec())
 }
 
+/// Befehl für die Oberfläche (W5-4): einen Bericht aus dem Briefkasten öffnen.
+/// Alles kommt als Bytes (die Oberfläche wandelt den base64url-Text um).
+/// WARUM die Bindung von der Oberfläche: Sie rechnet sie aus IHREN
+/// Unterlagen (Abend + Fingerabdruck des Links), nicht aus dem, was der
+/// Server sagt – passt beides nicht zusammen, geht der Bericht nicht auf.
+/// -> Klartext (JSON vom Handy, geprüft wird er in der Oberfläche).
+#[tauri::command]
+pub fn bericht_oeffnen(privat: Vec<u8>, enc: Vec<u8>, text: Vec<u8>, bindung: String) -> Result<String, String> {
+    if text.len() > 32 * 1024 {
+        return Err("Bericht ist zu groß.".into());
+    }
+    let mut privat = privat;
+    let erg = oeffnen(&privat, &enc, &text, bindung.as_bytes());
+    zeroize::Zeroize::zeroize(&mut privat);
+    erg
+}
+
 /// Einen verschlossenen Bericht öffnen. bindung = Abend + Link (muss genau
 /// so sein wie beim Verschließen, sonst Fehler). -> Klartext (UTF-8).
 pub fn oeffnen(privat: &[u8], enc: &[u8], text: &[u8], bindung: &[u8]) -> Result<String, String> {

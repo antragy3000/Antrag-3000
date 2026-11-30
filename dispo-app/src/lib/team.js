@@ -51,7 +51,7 @@ export function zugangAus(info, heute, planId = neuePlanId(), eigentuemer = fals
 export const verbunden = (daten) => !!daten?.team?.ausweis_pem;
 
 /** Die Netz-Angaben für jeden Aufruf mit Ausweis. */
-const ausweis = (team) => ({ zugangAdresse: team.adresse, ausweisPem: team.ausweis_pem, caPem: team.ca_pem ?? "" });
+export const ausweis = (team) => ({ zugangAdresse: team.adresse, ausweisPem: team.ausweis_pem, caPem: team.ca_pem ?? "" });
 
 export const erneuernNoetig = (team, heute) => !team?.ausweis_am || tageZwischen(team.ausweis_am, heute) >= ERNEUERN_NACH_TAGEN;
 

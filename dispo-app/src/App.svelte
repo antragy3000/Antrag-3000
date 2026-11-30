@@ -10,6 +10,7 @@
   import { mitAktuellenLinks } from "./lib/weblinks.js";
   import { mitAktuellenAnfragen } from "./lib/anfragen.js";
   import * as briefkasten from "./lib/briefkasten.js";
+  import * as eingang from "./lib/berichtEingang.js";
   import SeiteEingang from "./lib/SeiteEingang.svelte";
   import SeiteLinks from "./lib/SeiteLinks.svelte";
   import SeiteUebersicht from "./lib/SeiteUebersicht.svelte";
@@ -236,7 +237,7 @@
     try {
       // Der Plan geht zurück; Team-Verbindung (Ausweis), Links für
       // Mitwirkende, Verfügbarkeits-Anfragen und Briefkasten bleiben aktuell.
-      await aendern(id, (aktuell) => briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), { rueck: true });
+      await aendern(id, (aktuell) => eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), { rueck: true });
       zeigen(`Letzte Änderung rückgängig gemacht.${liste.length ? "" : " (Weiter zurück geht es nicht.)"}`);
     } catch (e) {
       liste.push(vorher);

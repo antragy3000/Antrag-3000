@@ -313,6 +313,20 @@ export function anfrageMeldung(offen) {
   return { melden, entfernen };
 }
 
+// ---- „Abgeholt“-Meldung (Abendberichte, W5-4) ---------------------------------
+
+// Nur diese Felder gehen an den Server, wenn Dispo einen Abendbericht aus dem
+// Briefkasten sicher hat. Der Inhalt (Zeiten, Zuschauer, Vorkommnisse) steht
+// NIE darin – der bleibt im Eingang (berichte_eingang, Stufe 1).
+export const ABGEHOLT_MELDUNG = ["termin_id", "person_id", "fassung"];
+
+/** zeilen = Zeilen vom Server (oder Eingang-Einträge). -> [{termin_id, person_id, fassung}] */
+export function abgeholtMeldung(zeilen) {
+  return (zeilen ?? [])
+    .filter((z) => z && typeof z.termin_id === "string" && typeof z.person_id === "string" && Number.isInteger(z.fassung))
+    .map((z) => Object.fromEntries(ABGEHOLT_MELDUNG.map((f) => [f, z[f]])));
+}
+
 /** Stufe-2-Paket: wird später NUR verschlüsselt verschickt. */
 export function stufe2Paket(daten) {
   return {
@@ -335,6 +349,7 @@ export function stufe2Paket(daten) {
 
 // Was in KEINEM Paket steht (Stufe 1), zur Übersicht und für den Test:
 // honorare, gagen, quittungen, regeln, serien, zeitraeume, Probenberichte,
+// berichte_eingang (Abendberichte vom Handy, geöffnet), briefkasten,
 // termin.notiz, termin.serie, gastspiel.notiz, sowie format/version/
 // angelegt_am/app_version der Organisation. Serien, Zeiträume und Regeln
 // entscheiden wir neu, wenn das gemeinsame Planen (D3d) sie braucht.

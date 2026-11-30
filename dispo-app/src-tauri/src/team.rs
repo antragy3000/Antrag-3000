@@ -588,24 +588,94 @@ pub async fn meldungen_holen(zugang_adresse: String, ausweis_pem: String, ca_pem
     if !plan_id_ok(&plan_id) {
         return Err("Ungültige Plan-Kennung.".into());
     }
-    let mut r = client_team(&ausweis_pem, &ca_pem)?
-        .get(format!("{}/api/dispo/{plan_id}/meldungen", basis_url(&zugang_adresse)?))
+    holen_begrenzt(&zugang_adresse, &ausweis_pem, &ca_pem, &format!("/api/dispo/{plan_id}/meldungen"), MELDUNGEN_MAX_BYTES).await
+}
+
+/// GET über mTLS, Antwort höchstens `max` Byte (stückweise gelesen, Abbruch,
+/// sobald es zu viel wird). -> Text der Antwort
+async fn holen_begrenzt(zugang_adresse: &str, ausweis_pem: &str, ca_pem: &str, pfad: &str, max: usize) -> Result<String, String> {
+    let mut r = client_team(ausweis_pem, ca_pem)?
+        .get(format!("{}{pfad}", basis_url(zugang_adresse)?))
         .send()
         .await
         .map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))?;
     let status = r.status().as_u16();
-    if r.content_length().is_some_and(|n| n as usize > MELDUNGEN_MAX_BYTES) {
+    if r.content_length().is_some_and(|n| n as usize > max) {
         return Err("Die Antwort des Servers ist zu groß.".into());
     }
-    // Stückweise lesen und abbrechen, sobald es zu viel wird.
     let mut roh = Vec::new();
     while let Some(stueck) = r.chunk().await.map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))? {
         roh.extend_from_slice(&stueck);
-        if roh.len() > MELDUNGEN_MAX_BYTES {
+        if roh.len() > max {
             return Err("Die Antwort des Servers ist zu groß.".into());
         }
     }
     let text = String::from_utf8(roh).unwrap_or_default();
+    if !(200..300).contains(&status) {
+        return Err(status_text(status, &text));
+    }
+    Ok(text)
+}
+
+// ---- Abendberichte aus dem Briefkasten (W5-4) --------------------------------
+//
+// Der Server hält höchstens 1000 Berichte je Plan, jeder höchstens 32 KB
+// (dispo_bericht.rs). WARUM die Grenze darum so hoch: Sonst ließe sich ein
+// voller Briefkasten nie mehr leeren. Die Berichte bleiben verschlossen –
+// geöffnet wird erst danach (briefkasten.rs), mit dem Schlüssel aus dem Tresor.
+const BERICHTE_MAX_BYTES: usize = 40 * 1024 * 1024;
+/// So viele „abgeholt“-Meldungen höchstens je Aufruf (wie der Server).
+const ABGEHOLT_MAX: usize = 200;
+
+/// Noch nicht abgeholte Abendberichte holen. Antwort roh (JSON:
+/// {berichte: [{termin_id, person_id, link_id, fassung, enc, text, eingegangen_am}]}).
+/// Ändert auf dem Server nichts.
+#[tauri::command]
+pub async fn berichte_holen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String) -> Result<String, String> {
+    if !plan_id_ok(&plan_id) {
+        return Err("Ungültige Plan-Kennung.".into());
+    }
+    holen_begrenzt(&zugang_adresse, &ausweis_pem, &ca_pem, &format!("/api/dispo/{plan_id}/berichte"), BERICHTE_MAX_BYTES).await
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct AbgeholtEintrag {
+    termin_id: String,
+    person_id: String,
+    fassung: i64,
+}
+
+/// Baut den Text für den Server – nur Kennungen und Fassung, nie Inhalt.
+fn abgeholt_text(abgeholt_json: &str) -> Result<String, String> {
+    let liste: Vec<AbgeholtEintrag> = serde_json::from_str(abgeholt_json).map_err(|_| "Die Abgeholt-Liste ist kaputt – nichts gesendet.".to_string())?;
+    if liste.is_empty() || liste.len() > ABGEHOLT_MAX {
+        return Err("Leere oder zu lange Abgeholt-Liste – nichts gesendet.".into());
+    }
+    if liste.iter().any(|e| !plan_id_ok(&e.termin_id) || !plan_id_ok(&e.person_id) || e.fassung < 1) {
+        return Err("Eine Abgeholt-Meldung ist unvollständig – nichts gesendet.".into());
+    }
+    serde_json::to_string(&serde_json::json!({ "abgeholt": liste })).map_err(|e| e.to_string())
+}
+
+/// Dem Server sagen: Diese Berichte sind sicher hier (im Tresor). Er leert
+/// sie dann, und das Handy löscht seine Kopie. Antwort roh (JSON:
+/// {ergebnisse: [{termin_id, person_id, ergebnis: "ok"|"neuer"|"fehler"}]}).
+#[tauri::command]
+pub async fn berichte_abgeholt(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String, abgeholt_json: String) -> Result<String, String> {
+    let body = abgeholt_text(&abgeholt_json)?;
+    if !plan_id_ok(&plan_id) {
+        return Err("Ungültige Plan-Kennung.".into());
+    }
+    let r = client_team(&ausweis_pem, &ca_pem)?
+        .post(format!("{}/api/dispo/{plan_id}/berichte/abgeholt", basis_url(&zugang_adresse)?))
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))?;
+    let status = r.status().as_u16();
+    let text = r.text().await.unwrap_or_default();
     if !(200..300).contains(&status) {
         return Err(status_text(status, &text));
     }
@@ -650,6 +720,20 @@ pub async fn plan_zurueckziehen(zugang_adresse: String, ausweis_pem: String, ca_
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn abgeholt_nur_kennungen_und_fassung() {
+        let t = abgeholt_text(r#"[{"termin_id":"t1","person_id":"p1","fassung":2}]"#).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+        assert_eq!(v, serde_json::json!({ "abgeholt": [{ "termin_id": "t1", "person_id": "p1", "fassung": 2 }] }));
+        // Zusätzliche Felder (z. B. Inhalt) werden abgelehnt, nicht still mitgeschickt.
+        assert!(abgeholt_text(r#"[{"termin_id":"t1","person_id":"p1","fassung":2,"zuschauer":88}]"#).is_err());
+        assert!(abgeholt_text("[]").is_err(), "leer");
+        assert!(abgeholt_text(r#"[{"termin_id":"t 1","person_id":"p1","fassung":2}]"#).is_err(), "kaputte Kennung");
+        assert!(abgeholt_text(r#"[{"termin_id":"t1","person_id":"p1","fassung":0}]"#).is_err(), "Fassung 0");
+        let viele: Vec<String> = (0..=ABGEHOLT_MAX).map(|i| format!(r#"{{"termin_id":"t{i}","person_id":"p","fassung":1}}"#)).collect();
+        assert!(abgeholt_text(&format!("[{}]", viele.join(","))).is_err(), "zu viele");
+    }
 
     #[test]
     fn adressen() {

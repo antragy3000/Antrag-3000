@@ -22,6 +22,7 @@
   import * as tm from "./team.js";
   import * as wl from "./weblinks.js";
   import * as anf from "./anfragen.js";
+  import * as eingang from "./berichtEingang.js";
   import { stufe3Paket } from "./stufen.js";
   import { statusText } from "./mitlaufen.js";
 
@@ -177,13 +178,23 @@
     }
   }
 
-  // Vorher die Antworten der Mitwirkenden abholen: Der Server löscht sie mit.
-  // Klappt das nicht (offline), wird trotzdem zurückgezogen – das ist der Wunsch.
+  // Vorher die Antworten der Mitwirkenden und die Abendberichte abholen: Der
+  // Server löscht sie mit. Klappt das nicht (offline), wird trotzdem
+  // zurückgezogen – das ist der Wunsch.
   const zurueckziehen = () => festgehalten(zurueckziehenJetzt);
   async function zurueckziehenJetzt() {
     let stand = daten;
+    const speichernOhne = (fn) => aendern(fn, { verlauf: false });
     try {
-      stand = await tm.meldungenAbholen(daten, invoke, (fn) => aendern(fn, { verlauf: false }));
+      stand = await tm.meldungenAbholen(stand, invoke, speichernOhne);
+    } catch {
+      // weiter
+    }
+    let ungeoeffnet = 0;
+    try {
+      const r = await eingang.abholen(stand, invoke, speichernOhne);
+      stand = r?.daten ?? stand;
+      ungeoeffnet = r?.nichtZuOeffnen ?? 0;
     } catch {
       // weiter
     }
@@ -192,6 +203,8 @@
     await aendern((d) => anf.alleUngemeldet(d), { verlauf: false });
     fenster = null;
     meldung = "Plan vom Server genommen. Die Verbindung zum Team bleibt.";
+    // Was dieser Computer nicht öffnen konnte (Link eines anderen Planungsrechners), ist jetzt auch weg – sagen.
+    if (ungeoeffnet) meldung += ` ${ungeoeffnet === 1 ? "Ein Abendbericht ließ" : `${ungeoeffnet} Abendberichte ließen`} sich hier nicht öffnen und ${ungeoeffnet === 1 ? "ist" : "sind"} mit dem Plan gelöscht.`;
   }
 
   const trennen = () => festgehalten(trennenJetzt);
@@ -275,8 +288,8 @@
   </Dialog>
 {:else if fenster === "zurueckziehen"}
   <Dialog titel="Plan zurückziehen?" speichern={zurueckziehen} {schliessen} knopf="Ja, zurückziehen">
-    <p class="text">Der geteilte Plan wird vom Server gelöscht – auch für die anderen Geräte im Team –, ebenso alle Verfügbarkeits-Anfragen samt Antworten. Die Links für Mitwirkende zeigen dann nichts mehr. Hier auf diesem Computer bleibt alles, wie es ist.</p>
-    <p class="text">Die Antworten holt Dispo vorher noch ab. Teilst du den Plan später wieder, gehen die offenen Anfragen neu hinaus und fangen ohne Antworten an – was noch nicht übernommen ist, ist dann hier weg.</p>
+    <p class="text">Der geteilte Plan wird vom Server gelöscht – auch für die anderen Geräte im Team –, ebenso alle Verfügbarkeits-Anfragen samt Antworten und die Abendberichte im Briefkasten. Die Links für Mitwirkende zeigen dann nichts mehr. Hier auf diesem Computer bleibt alles, wie es ist.</p>
+    <p class="text">Die Antworten und Abendberichte holt Dispo vorher noch ab (Berichte, die nur ein anderer Planungsrechner öffnen kann, gehen dabei verloren). Teilst du den Plan später wieder, gehen die offenen Anfragen neu hinaus und fangen ohne Antworten an – was noch nicht übernommen ist, ist dann hier weg.</p>
   </Dialog>
 {:else if fenster === "trennen"}
   <Dialog titel="Verbindung trennen?" speichern={trennen} {schliessen} knopf="Ja, trennen">

@@ -45,6 +45,7 @@ test("Neue Organisation hat Format, Version und Zeitpunkt", () => {
     versionen: [],
     weblinks: [],
     anfragen: [],
+    berichte_eingang: [],
   });
 });
 

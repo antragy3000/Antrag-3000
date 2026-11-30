@@ -25,6 +25,13 @@ export function zuB64u(bytes) {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+/** base64url (mit oder ohne „=“) -> Uint8Array. Wirft bei Unsinn. */
+export function vonB64u(text) {
+  if (typeof text !== "string" || !/^[A-Za-z0-9_-]*=*$/.test(text)) throw new Error("Kein base64url-Text.");
+  const s = atob(text.replace(/=+$/, "").replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.replace(/=+$/, "").length + 3) % 4));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+
 // 32 Byte privat = 43 Zeichen; 65 Byte öffentlich (beginnt mit 0x04) = 87 Zeichen, erstes „B“.
 const PRIVAT = /^[A-Za-z0-9_-]{43}$/;
 const OEFFENTLICH = /^B[A-Za-z0-9_-]{86}$/;

@@ -16,7 +16,8 @@
   import * as anf from "./anfragen.js";
   import * as tm from "./team.js";
   import { datumDeutsch } from "./bestand.js";
-  import { tagPlus } from "./termine.js";
+  import { tagPlus, terminTitel } from "./termine.js";
+  import * as eingang from "./berichtEingang.js";
   import { linkVon, status as linkStatus } from "./weblinks.js";
 
   let { daten, aendern, heute } = $props();
@@ -105,6 +106,15 @@
       const f = $state.snapshot(entwurf);
       neu = await speichern((d) => (art === "neu" ? anf.anfrageAnlegen(d, f, heute) : anf.anfrageAendern(d, a.id, f, heute)));
       meldung = art === "neu" ? "Anfrage angelegt." : "Anfrage geändert.";
+    } else if (art === "verwerfen") {
+      const e = fenster.e;
+      await speichern((d) => eingang.verwerfen(d, e.id, new Date().toISOString()));
+      berichtMeldung = `Abendbericht für ${abendText(e)} verworfen.`;
+      schliessen();
+      // Der Knopf, der den Dialog geöffnet hat, ist weg: Fokus auf die Überschrift.
+      await tick();
+      document.getElementById("eb-titel")?.focus();
+      return;
     } else if (art === "beenden") {
       neu = await speichern((d) => anf.anfrageBeenden(d, a.id, heute));
       meldung = "Anfrage beendet.";
@@ -130,17 +140,88 @@
     if (!tm.verbunden(daten) || !daten.team?.geteilt_am) return;
     hole = true;
     holFehler = "";
+    berichtHinweis = "";
+    let stand = daten;
     try {
-      await tm.meldungenAbholen(daten, invoke, speichern);
+      stand = await tm.meldungenAbholen(daten, invoke, speichern);
     } catch (e) {
       const text = String(e?.message ?? e);
       holFehler = /\b404\b/.test(text)
         ? "Der Server kann noch keine Antworten liefern (die neue Server-Version ist noch nicht aufgespielt)."
         : `Antworten nicht abgeholt: ${text}`;
+    }
+    // Abendberichte (W5-4): erst sicher im Tresor, dann meldet Dispo „abgeholt“.
+    try {
+      const r = await eingang.abholen(stand, invoke, speichern);
+      if (r) berichtHinweis = berichtHinweisText(r);
+    } catch (e) {
+      const text = String(e?.message ?? e);
+      berichtHinweis = /\b404\b/.test(text)
+        ? "Der Server kann noch keine Abendberichte liefern (die neue Server-Version ist noch nicht aufgespielt)."
+        : `Abendberichte nicht abgeholt: ${text}`;
     } finally {
       hole = false;
     }
   }
+
+  // ---- Abendberichte vom Handy (W5-4) ----
+  let berichtHinweis = $state("");
+  // Nach Datum des Abends; Berichte ohne Termin (gelöscht) ans Ende.
+  let offeneBerichte = $derived(eingang.offene(daten).toSorted((a, b) => (eingang.termin(daten, a)?.datum ?? "9999").localeCompare(eingang.termin(daten, b)?.datum ?? "9999")));
+  let erledigteBerichte = $derived(eingang.erledigte(daten).toSorted((a, b) => b.erledigt_am.localeCompare(a.erledigt_am)));
+  let berichtMeldung = $state("");
+  let berichtFehler = $state("");
+
+  function berichtHinweisText(r) {
+    const saetze = [];
+    if (r.nichtZuOeffnen)
+      saetze.push(
+        `${r.nichtZuOeffnen === 1 ? "Ein Abendbericht lässt" : `${r.nichtZuOeffnen} Abendberichte lassen`} sich auf diesem Computer nicht öffnen – vermutlich kam er über einen Link, den ein anderer Planungsrechner ausgestellt hat. Er bleibt auf dem Server (höchstens etwa zwei Monate).`,
+      );
+    if (r.kaputt) saetze.push(`${r.kaputt === 1 ? "Ein Abendbericht war beschädigt und wurde" : `${r.kaputt} Abendberichte waren beschädigt und wurden`} nicht in den Eingang gelegt.`);
+    if (r.meldeFehler) saetze.push(`Dem Server konnte noch nicht gemeldet werden, dass die Berichte hier sind (${r.meldeFehler}). Das holt Dispo beim nächsten Abholen nach.`);
+    return saetze.join(" ");
+  }
+
+  const personName = (id) => (daten.personen ?? []).find((p) => p.id === id)?.rufname ?? "(Person gibt es nicht mehr)";
+  function abendText(e) {
+    const t = eingang.termin(daten, e);
+    return t ? `${datumDeutsch(t.datum)} · ${terminTitel(daten, t)}` : "Termin gibt es nicht mehr";
+  }
+  async function berichtUebernehmen(e) {
+    berichtFehler = berichtMeldung = "";
+    try {
+      await aendern((d) => eingang.uebernehmen(d, e.id, new Date().toISOString()));
+      berichtMeldung = `Abendbericht für ${abendText(e)} übernommen (Seite Berichte). Strg+Z macht es rückgängig.`;
+      // Der Knopf ist jetzt weg: Fokus auf die Überschrift, damit er nicht ins Leere fällt.
+      await tick();
+      document.getElementById("eb-titel")?.focus();
+    } catch (x) {
+      berichtFehler = String(x?.message ?? x);
+    }
+  }
+  async function berichtWiederOeffnen(e) {
+    berichtFehler = berichtMeldung = "";
+    try {
+      await speichern((d) => eingang.wiederOeffnen(d, e.id));
+      berichtMeldung = `Der Abendbericht für ${abendText(e)} liegt wieder bei den neuen.`;
+      await tick();
+      document.getElementById("eb-titel")?.focus();
+    } catch (x) {
+      berichtFehler = String(x?.message ?? x);
+    }
+  }
+  function verwerfenFragen(e) {
+    berichtFehler = berichtMeldung = "";
+    fenster = { art: "verwerfen", e };
+  }
+  const ZEIT_ZEILEN = [
+    ["einlass", "Einlass"],
+    ["beginn", "Beginn"],
+    ["pause_von", "Pause von"],
+    ["pause_bis", "Pause bis"],
+    ["ende", "Ende"],
+  ];
   onMount(abholen);
 
   /** Server-Zeit "JJJJ-MM-TT HH:MM:SS" (UTC) bzw. ISO -> "29.11.2026, 14:03" (Ortszeit) */
@@ -203,8 +284,8 @@
     produktionWahl = "";
   }
 
-  const TITEL = { neu: "Verfügbarkeit anfragen", aendern: "Anfrage ändern", beenden: "Anfrage beenden?", entfernen: "Aus der Liste entfernen?" };
-  const KNOPF = { neu: "Anfrage anlegen", aendern: "Speichern", beenden: "Ja, beenden", entfernen: "Ja, entfernen" };
+  const TITEL = { verwerfen: "Abendbericht verwerfen?", neu: "Verfügbarkeit anfragen", aendern: "Anfrage ändern", beenden: "Anfrage beenden?", entfernen: "Aus der Liste entfernen?" };
+  const KNOPF = { verwerfen: "Ja, verwerfen", neu: "Anfrage anlegen", aendern: "Speichern", beenden: "Ja, beenden", entfernen: "Ja, entfernen" };
 </script>
 
 <div class="seitenkopf">
@@ -215,17 +296,10 @@
   <b>Noch in Arbeit:</b> Bitte erst mit echten Mitwirkenden nutzen, wenn die Handy-Seite auf echten Handys ausprobiert ist.
 </p>
 
-<p class="text klein">
-  <b>Übernehmen</b> macht aus den Antworten Sperrtermine der Person: „kann nicht“ gibt eine Warnung „Nicht verfügbar“, „vielleicht“ nur eine
-  weiche Warnung, „kann“ nichts. Ändert jemand später seine Antworten, übernimmst du einfach neu – deine selbst eingetragenen Sperrtermine
-  bleiben dabei immer, wie sie sind.
-</p>
-<div role="status">{#if uebernahmeMeldung}<p class="erfolg">{uebernahmeMeldung}</p>{/if}</div>
-{#if uebernahmeFehler}<div class="fehler" role="alert">{uebernahmeFehler}</div>{/if}
 
 {#if geteilt}
   <div class="abholen">
-    <button class="knopf-2" onclick={abholen} disabled={hole}>{hole ? "Hole Antworten …" : "Antworten abholen"}</button>
+    <button class="knopf-2" onclick={abholen} disabled={hole}>{hole ? "Hole Antworten und Berichte …" : "Antworten und Berichte abholen"}</button>
     <span class="leise klein" role="status">{hole ? "" : abgeholt ? `Zuletzt abgeholt: ${zeitpunkt(abgeholt)}` : ""}</span>
   </div>
   {#if holFehler}<div class="fehler" role="alert">{holFehler}</div>{/if}
@@ -301,7 +375,82 @@
   </div>
 {/snippet}
 
-<section aria-labelledby="ea-titel">
+<section aria-labelledby="eb-titel" class="abschnitt">
+  <h2 id="eb-titel" tabindex="-1">Abendberichte vom Handy</h2>
+  <p class="text">
+    Wer einen Abend leitet, kann den Abendbericht auf der Handy-Seite des eigenen Links schreiben. Er kommt verschlüsselt an – lesen kann ihn
+    nur dieser Computer. Erst <b>Übernehmen</b> macht ihn zum Abendbericht im Plan (Seite Berichte).
+  </p>
+  <div role="status">{#if berichtHinweis}<p class="hinweis">{berichtHinweis}</p>{/if}</div>
+  <div role="status">{#if berichtMeldung}<p class="erfolg">{berichtMeldung}</p>{/if}</div>
+  {#if berichtFehler}<div class="fehler" role="alert">{berichtFehler}</div>{/if}
+
+  {#if !offeneBerichte.length}
+    <div class="leer"><p>Kein neuer Abendbericht.</p></div>
+  {:else}
+    <ul class="liste">
+      {#each offeneBerichte as e (e.id)}
+        {@const m = eingang.moeglich(daten, e)}
+        <li>
+          <div class="kopf">
+            <div>
+              <b>{abendText(e)}</b>
+              <p class="stand">von {personName(e.person_id)} · {eingang.kurz(e)}{#if zeitpunkt(e.eingegangen_am)}{` · gesendet ${zeitpunkt(e.eingegangen_am)}`}{/if}</p>
+            </div>
+            <div class="knoepfe">
+              {#if m === "uebernehmen"}
+                <button class="knopf-2" aria-label={`Abendbericht für ${abendText(e)} übernehmen`} onclick={() => berichtUebernehmen(e)}>Übernehmen</button>
+              {/if}
+              <button class="knopf-2" aria-label={`Abendbericht für ${abendText(e)} verwerfen`} onclick={() => verwerfenFragen(e)}>Verwerfen …</button>
+            </div>
+          </div>
+          {#if m === "vorhanden"}
+            <p class="stand alt">
+              Zu diesem Abend gibt es schon einen Bericht. Vergleichen und Feld für Feld übernehmen kommt mit dem nächsten Schritt – bis dahin
+              bleibt dieser hier liegen.
+            </p>
+          {:else if m === "ohne_termin"}
+            <p class="stand alt">Den Termin gibt es in der Planung nicht mehr. Du kannst den Bericht nur ansehen und verwerfen.</p>
+          {/if}
+          <details class="inhalt">
+            <summary>Ansehen</summary>
+            <dl>
+              {#each ZEIT_ZEILEN as [k, name] (k)}{#if e.inhalt[k]}<dt>{name}</dt><dd>{e.inhalt[k]}</dd>{/if}{/each}
+              <dt>Zuschauer:innen</dt>
+              <dd>{e.inhalt.zuschauer ?? "–"}</dd>
+              {#if e.inhalt.rollstuhl !== null}<dt>Rollstuhl-Plätze</dt><dd>{e.inhalt.rollstuhl}</dd>{/if}
+              <dt>Vorkommnisse</dt>
+              <dd class="mehrzeilig">{e.inhalt.keine_vorkommnisse ? "keine" : e.inhalt.vorkommnisse || "–"}</dd>
+            </dl>
+          </details>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if erledigteBerichte.length}
+    <details class="beendet">
+      <summary>Erledigte Abendberichte ({erledigteBerichte.length})</summary>
+      <ul class="liste">
+        {#each erledigteBerichte as e (e.id)}
+          <li>
+            <div class="kopf">
+              <div>
+                <b>{abendText(e)}</b>
+                <p class="stand">von {personName(e.person_id)} · {e.erledigt === "uebernommen" ? "übernommen" : "verworfen"}{#if zeitpunkt(e.erledigt_am)}{` am ${zeitpunkt(e.erledigt_am)}`}{/if}</p>
+              </div>
+              <div class="knoepfe">
+                <button class="textknopf" aria-label={`Abendbericht für ${abendText(e)} wieder zu den neuen legen`} onclick={() => berichtWiederOeffnen(e)}>Wieder öffnen</button>
+              </div>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+</section>
+
+<section aria-labelledby="ea-titel" class="abschnitt">
   <div class="zeile-kopf">
     <h2 id="ea-titel">Verfügbarkeit anfragen</h2>
     <button class="knopf" onclick={() => oeffnen("neu")}>Neue Anfrage …</button>
@@ -311,6 +460,13 @@
     Handy-Seite seines persönlichen Links und antwortet je Tag mit <i>kann</i>, <i>kann nicht</i> oder <i>vielleicht</i> – ohne Freitext.
     Die Anfrage erscheint dort, sobald der Plan geteilt ist.
   </p>
+  <p class="text klein">
+    <b>Übernehmen</b> macht aus den Antworten Sperrtermine der Person: „kann nicht“ gibt eine Warnung „Nicht verfügbar“, „vielleicht“ nur eine
+    weiche Warnung, „kann“ nichts. Ändert jemand später seine Antworten, übernimmst du einfach neu – deine selbst eingetragenen Sperrtermine
+    bleiben dabei immer, wie sie sind.
+  </p>
+  <div role="status">{#if uebernahmeMeldung}<p class="erfolg">{uebernahmeMeldung}</p>{/if}</div>
+  {#if uebernahmeFehler}<div class="fehler" role="alert">{uebernahmeFehler}</div>{/if}
 
   {#if !verbunden}
     <p class="text leise klein">Dispo ist mit keinem Team verbunden. Anfragen erreichen erst jemanden, wenn du unter Einstellungen › Team verbunden bist.</p>
@@ -450,6 +606,11 @@
       {#if fenster.art === "aendern"}
         <p class="leise klein">Schon gegebene Antworten, die nicht mehr passen (Tag außerhalb des Zeitraums, Person nicht mehr gefragt, ganze Tage ↔ Halbtage), löscht der Server.</p>
       {/if}
+    {:else if fenster.art === "verwerfen"}
+      <p class="text">
+        Der Abendbericht von {personName(fenster.e.person_id)} für {abendText(fenster.e)} wird nicht übernommen. Er bleibt unter „Erledigte
+        Abendberichte“ und lässt sich dort wieder öffnen.
+      </p>
     {:else if fenster.art === "beenden"}
       <p class="text">
         Die Anfrage für {anf.zeitraumText(fenster.a)} verschwindet von den Handy-Seiten, und der Server löscht alle Antworten dazu. Vorher holt
@@ -473,6 +634,15 @@
 
 <style>
   .text{max-width:720px;line-height:1.5;margin:0 0 12px}
+  .abschnitt{margin:0 0 22px}
+  .abschnitt > h2{margin:8px 0}
+  .abschnitt > h2:focus{outline:none}
+  .inhalt{margin:6px 0 0}
+  .inhalt summary{cursor:pointer;color:var(--n-text-2);font-size:var(--fs-sm)}
+  .inhalt dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:6px 0 0;font-size:var(--fs-sm)}
+  .inhalt dt{color:var(--n-text-2)}
+  .inhalt dd{margin:0}
+  .mehrzeilig{white-space:pre-wrap}
   .hinweis{max-width:720px}
   .klein{font-size:var(--fs-sm)}
   .zeile-kopf{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:960px;margin:8px 0}
