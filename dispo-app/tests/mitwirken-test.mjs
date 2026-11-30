@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import * as L from "../../server/mitwirken/logik.js";
 import { TERMIN_ARTEN } from "../src/lib/termine.js";
 import * as wl from "../src/lib/weblinks.js";
+import { berichtPruefen as dispoPruefen } from "../src/lib/berichte.js";
 
 let n = 0;
 const test = (titel, fn) => {
@@ -220,6 +221,128 @@ test("Entwürfe auf dem Handy: nur gültige Felder bleiben", () => {
   assert.deepEqual(sp.links[S].entwuerfe, { "an-1": { karte: { "2027-01-30|": "kann", "2027-01-30|v": "vielleicht" } } });
   // Ältere Speicher ohne Entwürfe: leer statt Fehler.
   assert.deepEqual(L.speicherLesen(JSON.stringify({ links: { [S]: { s: S } } })).links[S].entwuerfe, {});
+});
+
+// ---- W5: Abendbericht
+const VOR = { id: "vor1", art: "vorstellung", datum: "2027-01-20", von: "19:30", bis: "22:00", abendspielleitung: true, titel: "", produktion: "Die Möwe" };
+
+test("Abendbericht: nur eigene Vorstellungen, vom Tag selbst bis 7 Tage danach", () => {
+  assert.equal(L.berichtOffen(VOR, "2027-01-19"), false);
+  assert.equal(L.berichtOffen(VOR, "2027-01-20"), true);
+  assert.equal(L.berichtOffen(VOR, "2027-01-27"), true);
+  assert.equal(L.berichtOffen(VOR, "2027-01-28"), false);
+  assert.equal(L.berichtOffen({ ...VOR, abendspielleitung: false }, "2027-01-21"), false, "nicht meine Leitung");
+  assert.equal(L.berichtOffen({ ...VOR, art: "probe" }, "2027-01-21"), false, "keine Vorstellung");
+  assert.equal(L.berichtOffen({ ...VOR, id: "a b" }, "2027-01-21"), false, "kaputte Kennung");
+  assert.equal(L.tagPlus("2027-12-28", 7), "2028-01-04");
+  assert.equal(L.tagPlus("2028-02-25", 7), "2028-03-03", "Schaltjahr");
+  assert.deepEqual(L.berichtLeer(VOR), { einlass: "", beginn: "19:30", pause_von: "", pause_bis: "", ende: "22:00", zuschauer: "", rollstuhl: "", vorkommnisse: "", keine_vorkommnisse: false });
+  // Karten: offene Abende und solche mit nicht abgeholtem Bericht.
+  const daten = { termine: [VOR, { ...VOR, id: "alt", datum: "2027-01-02" }, { ...VOR, id: "fremd", abendspielleitung: false }] };
+  assert.deepEqual(L.berichtAbende(daten, {}, "2027-01-21").map((t) => t.id), ["vor1"]);
+  // Frist vorbei: nur ein gesendeter, nicht abgeholter Bericht hält die Karte.
+  assert.deepEqual(L.berichtAbende(daten, { alt: { felder: L.berichtLeer(VOR) } }, "2027-01-21").map((t) => t.id), ["vor1"]);
+  const gesendet = { felder: null, gesendet: { felder: L.berichtLeer(VOR), fassung: 1, eingegangen_am: "" }, abgeholt_fassung: 0 };
+  assert.deepEqual(L.berichtAbende(daten, { alt: gesendet }, "2027-01-21").map((t) => t.id), ["alt", "vor1"]);
+});
+
+test("Abendbericht aufräumen: Entwurf bis Fristende, Kopie bis abgeholt, Abend weg = alles weg", () => {
+  const f = L.berichtLeer(VOR);
+  const daten = { termine: [VOR] };
+  const entwurf = { felder: f, gesendet: null, abgeholt_fassung: 0 };
+  const kopie = { felder: null, gesendet: { felder: f, fassung: 1, eingegangen_am: "" }, abgeholt_fassung: 0 };
+  const abgeholt = { felder: null, gesendet: null, abgeholt_fassung: 3 };
+  // In der Frist: alles bleibt, gleiches Objekt.
+  const drin = { vor1: entwurf };
+  assert.deepEqual(L.berichteAufraeumen(drin, daten, "2027-01-27"), { eintraege: drin, geaendert: false });
+  // Frist vorbei: Entwurf und „abgeholt“-Merker weg, gesendete Kopie bleibt (ohne Entwurf darüber).
+  assert.deepEqual(L.berichteAufraeumen({ vor1: entwurf }, daten, "2027-01-28"), { eintraege: {}, geaendert: true });
+  assert.deepEqual(L.berichteAufraeumen({ vor1: abgeholt }, daten, "2027-01-28"), { eintraege: {}, geaendert: true });
+  assert.deepEqual(L.berichteAufraeumen({ vor1: kopie }, daten, "2027-01-28"), { eintraege: { vor1: kopie }, geaendert: false });
+  assert.deepEqual(L.berichteAufraeumen({ vor1: { ...kopie, felder: { ...f, zuschauer: "9" } } }, daten, "2027-01-28").eintraege, { vor1: kopie });
+  // Abend steht nicht mehr in den Terminen (30 Tage vorbei oder gestrichen): auch die Kopie geht.
+  assert.deepEqual(L.berichteAufraeumen({ vor1: kopie, weg: kopie }, daten, "2027-01-21"), { eintraege: { vor1: kopie }, geaendert: true });
+  // Im Briefkasten liegt einer von einem anderen Gerät: nicht als „neu“ zeigen.
+  const z = L.berichtZustand(null, { termin_id: "vor1", fassung: 1, eingegangen_am: "2027-01-20 21:40:00", abgeholt_am: "" });
+  assert.equal(z.zustand, "fremd");
+  assert.match(z.text, /anderen Gerät/);
+});
+
+test("Abendbericht prüfen: gleiche Regeln wie in Dispo (berichte.js)", () => {
+  const dispoDaten = { termine: [{ id: "vor1", art: "vorstellung" }] };
+  const faelle = [
+    { einlass: "19:00", beginn: "19:30", pause_von: "20:15", pause_bis: "20:30", ende: "21:05", zuschauer: "98", rollstuhl: "3", vorkommnisse: " Licht fiel aus \r\n", keine_vorkommnisse: false },
+    { einlass: "7 Uhr", beginn: "", pause_von: "20:15", pause_bis: "", ende: "25:00", zuschauer: "-1", rollstuhl: "x", vorkommnisse: "", keine_vorkommnisse: false },
+    { einlass: "", beginn: "23:30", pause_von: "", pause_bis: "", ende: "00:45", zuschauer: "5", rollstuhl: "6", vorkommnisse: "wird verworfen", keine_vorkommnisse: true },
+    { einlass: "", beginn: "", pause_von: "", pause_bis: "", ende: "", zuschauer: " 12 ", rollstuhl: "", vorkommnisse: "", keine_vorkommnisse: false },
+  ];
+  for (const f of faelle) {
+    const h = L.berichtPruefen(f);
+    const d = dispoPruefen({ ...f, id: "b1", termin_id: "vor1", art: "abend" }, dispoDaten, "");
+    assert.deepEqual(Object.keys(h.fehler).sort(), Object.keys(d.fehler).sort(), JSON.stringify(f));
+    for (const k of ["einlass", "beginn", "pause_von", "pause_bis", "ende", "zuschauer", "rollstuhl", "keine_vorkommnisse", "vorkommnisse"]) {
+      if (!h.fehler[k]) assert.deepEqual(h.wert[k], d.wert[k], `${k} in ${JSON.stringify(f)}`);
+    }
+  }
+  const lang = L.berichtPruefen({ vorkommnisse: "x".repeat(L.VORKOMMNISSE_MAX + 1) });
+  assert.ok(lang.fehler.vorkommnisse);
+  const inhalt = L.berichtInhalt("vor1", L.berichtPruefen(faelle[0]).wert, "2027-01-20T21:30:00.000Z");
+  assert.equal(inhalt.format, "dispo-abendbericht");
+  assert.equal(inhalt.termin_id, "vor1");
+  assert.equal(inhalt.zuschauer, 98);
+});
+
+test("Abendbericht: Kopie bleibt, bis Dispo GENAU diese (oder eine neuere) Fassung hat", () => {
+  const f = L.berichtLeer(VOR);
+  const e = { felder: null, gesendet: { felder: f, fassung: 2, eingegangen_am: "2027-01-20 21:40:00" }, abgeholt_fassung: 0 };
+  assert.equal(L.berichtZustand(e, null).zustand, "gesendet");
+  // Fehlt auf dem Server (z. B. Plan kurz zurückgezogen): Kopie bleibt!
+  assert.equal(L.berichtAbgleichen(e, undefined), e);
+  // Ältere Fassung abgeholt: Kopie bleibt.
+  assert.equal(L.berichtAbgleichen(e, { termin_id: "vor1", fassung: 1, abgeholt_am: "2027-01-21 08:00:00" }), e);
+  // Noch nicht abgeholt: bleibt.
+  assert.equal(L.berichtAbgleichen(e, { termin_id: "vor1", fassung: 2, abgeholt_am: "" }), e);
+  // Abgeholt: Kopie weg.
+  const weg = L.berichtAbgleichen(e, { termin_id: "vor1", fassung: 2, abgeholt_am: "2027-01-21 08:00:00" });
+  assert.deepEqual(weg, { felder: null, gesendet: null, abgeholt_fassung: 2 });
+  assert.equal(L.berichtZustand(weg, { abgeholt_am: "2027-01-21 08:00:00" }).zustand, "abgeholt");
+  // Entwurf: geändert gegenüber dem Gesendeten.
+  assert.equal(L.berichtZustand({ ...e, felder: { ...f, zuschauer: "5" } }, null).zustand, "entwurf");
+  assert.equal(L.berichtZustand({ ...e, felder: { ...f } }, null).zustand, "gesendet", "gleich wie gesendet = kein Entwurf");
+  assert.equal(L.berichtZustand(null, null).zustand, "neu");
+});
+
+test("Abendbericht im Handy-Speicher: robust, Unsinn fällt weg", () => {
+  const roh = {
+    links: {
+      [S]: {
+        s: S,
+        berichte: {
+          vor1: { felder: { zuschauer: "5", boese: "<script>", keine_vorkommnisse: "ja" }, gesendet: { felder: {}, fassung: 1, eingegangen_am: "2027-01-20 21:40:00" } },
+          "a b": { felder: {} },
+          leer: { felder: null, gesendet: { fassung: "x" } },
+          kaputt: "Unsinn",
+        },
+      },
+    },
+  };
+  const b = L.speicherLesen(JSON.stringify(roh)).links[S].berichte;
+  assert.deepEqual(Object.keys(b), ["vor1"]);
+  assert.equal(b.vor1.felder.zuschauer, "5");
+  assert.ok(!("boese" in b.vor1.felder));
+  assert.equal(b.vor1.felder.keine_vorkommnisse, false);
+  assert.equal(b.vor1.gesendet.fassung, 1);
+  assert.deepEqual(L.speicherLesen(JSON.stringify({ links: { [S]: { s: S } } })).links[S].berichte, {});
+  // Server-Stand: nur gültige Einträge.
+  assert.deepEqual(L.berichteVon({ berichte: [{ termin_id: "vor1", fassung: 1 }, { termin_id: "x y", fassung: 1 }, { termin_id: "v", fassung: 0 }, null] }), [{ termin_id: "vor1", fassung: 1 }]);
+  assert.deepEqual(L.berichteVon({}), []);
+});
+
+test("Abendbericht senden: was die Person danach liest", () => {
+  assert.equal(L.berichtSendeErgebnis({ status: 200 }).ok, true);
+  for (const st of [410, 404]) assert.equal(L.berichtSendeErgebnis({ status: st }).neuLaden, true);
+  for (const st of [429, 413, 422, 507]) assert.ok(/Handy|kürzen/.test(L.berichtSendeErgebnis({ status: st }).text), String(st));
+  assert.match(L.berichtSendeErgebnis({ fehler: true }).text, /keine Verbindung/);
 });
 
 console.log(`  ${n} Tests bestanden.`);

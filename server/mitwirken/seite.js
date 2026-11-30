@@ -1,4 +1,4 @@
-// Handy-Seite „Meine Termine“ (Dispo 3000, W3) – füllt index.html.
+// Handy-Seite „Meine Termine“ (Dispo 3000, W3; Abendbericht W5) – füllt index.html.
 //
 // Die Rechenarbeit steckt in logik.js (getestet). Hier: Link aus der Adresse
 // lesen, Termine holen, anzeigen, Kopie auf dem Handy merken.
@@ -60,7 +60,7 @@ function el(tag, klasse, text) {
 
 function zeigeNur(...ids) {
   for (const id of ["laden", "eingeben", "termine", "kalender", "nochmal-zeile", "warnung"]) $(id).hidden = !ids.includes(id);
-  if (!ids.includes("termine")) $("anfragen").hidden = true;
+  if (!ids.includes("termine")) $("anfragen").hidden = $("berichte").hidden = true;
 }
 
 function meldung(text) {
@@ -350,6 +350,288 @@ function anfragenZeigen(daten, link, heute) {
   fuellen($("anfragen-liste"), ...anfragen.map((a) => anfrageKarte(a, daten, link, heute)));
 }
 
+// ---- Abendbericht (W5) -------------------------------------------------------------
+//
+// Nur für Abende, die DU leitest. Jede Eingabe wird sofort auf dem Handy
+// gemerkt (Entwurf). „Senden“ verschließt den Bericht HIER (briefkasten.js,
+// erst dann geladen) und wirft nur Zeichensalat ein. Die Kopie bleibt, bis
+// Dispo den Bericht abgeholt hat – dann löscht das Handy sie.
+
+let gezeigteBerichte = "";
+
+function berichtEintrag(s, id) {
+  return speicherHolen().links[s]?.berichte?.[id] ?? null;
+}
+function berichtMerken(s, id, eintrag) {
+  const sp = speicherHolen();
+  if (!sp.links[s]) return;
+  const e = L.berichtEintragLesen(eintrag);
+  if (e) sp.links[s].berichte[id] = e;
+  else delete sp.links[s].berichte[id];
+  speicherSchreiben(sp);
+}
+
+async function sha256Hex(text) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(h), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Verschließen und einwerfen. -> { status, daten } | { fehler: true } | { verschluesseln: true } */
+async function berichtEinwerfen(link, t, wert) {
+  let verschlossen;
+  try {
+    const B = await import("./briefkasten.js");
+    const bindung = B.bindungText(t.id, await sha256Hex(link.s));
+    verschlossen = await B.verschliessen(link.b, L.berichtInhalt(t.id, wert, new Date().toISOString()), bindung);
+  } catch {
+    return { verschluesseln: true };
+  }
+  const abbruch = new AbortController();
+  const uhr = setTimeout(() => abbruch.abort(), WARTEN_MS);
+  try {
+    const r = await fetch("bericht", {
+      method: "POST",
+      headers: { "X-Dispo-Link": link.s, "Content-Type": "application/json" },
+      body: JSON.stringify({ termin_id: t.id, enc: verschlossen.enc, text: verschlossen.text }),
+      cache: "no-store",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: abbruch.signal,
+    });
+    let daten = null;
+    if (r.status === 200) daten = await r.json().catch(() => null);
+    return { status: r.status, daten };
+  } catch {
+    return { fehler: true };
+  } finally {
+    clearTimeout(uhr);
+  }
+}
+
+const FELD_TEXT = { einlass: "Einlass", beginn: "Beginn", pause_von: "Pause von", pause_bis: "Pause bis", ende: "Ende", zuschauer: "Zuschauer:innen", rollstuhl: "davon im Rollstuhl" };
+
+function berichtKarte(t, link, heute, server) {
+  const s = link.s;
+  const nr = t.id.replace(/[^A-Za-z0-9_-]/g, "");
+  const offen = L.berichtOffen(t, heute);
+  let eintrag = berichtEintrag(s, t.id);
+  // Formular: Entwurf, sonst die gesendete Kopie, sonst leer mit Zeiten aus dem Plan.
+  let felder = eintrag?.felder ?? eintrag?.gesendet?.felder ?? L.berichtLeer(t);
+
+  const box = el("section", "karte bericht");
+  box.setAttribute("aria-labelledby", `ber-${nr}`);
+  const kopf = el("h2", null, "Abendbericht");
+  kopf.id = `ber-${nr}`;
+  box.append(kopf);
+  box.append(el("p", "zeitraum", `${L.tagKurz(t.datum)}${t.datum.slice(0, 4)} · ${L.titelText(t)} · ${L.zeitText(t)}`));
+
+  const stand = el("p", "stand");
+  stand.setAttribute("role", "status");
+  const klappKnopf = el("button", "knopf-2");
+  klappKnopf.type = "button";
+  const inhalt = el("div", "bericht-inhalt");
+  inhalt.id = `ber-${nr}-inhalt`;
+  klappKnopf.setAttribute("aria-controls", inhalt.id);
+  box.append(stand, klappKnopf, inhalt);
+
+  inhalt.append(
+    el("p", "klein leise", "Wird verschlüsselt gesendet: Lesen kann ihn nur der Planungsrechner deines Theaters – der Server nicht."),
+  );
+  if (!link.b && offen) {
+    inhalt.append(el("p", "warnung", "Dein Link ist zu alt für Abendberichte. Bitte lass ihn dir von der Disposition nochmal schicken – erst der neu kopierte Link enthält den Briefkasten. Deine Eingaben bleiben so lange auf diesem Handy."));
+  }
+
+  // Felder
+  const eingaben = {};
+  const fehlerText = {};
+  const raster = el("div", "bericht-raster");
+  for (const k of ["einlass", "beginn", "pause_von", "pause_bis", "ende", "zuschauer", "rollstuhl"]) {
+    const feld = el("div", "feld");
+    const id = `ber-${nr}-${k}`;
+    const lab = el("label", null, FELD_TEXT[k]);
+    lab.htmlFor = id;
+    const inp = el("input");
+    inp.id = id;
+    if (k === "zuschauer" || k === "rollstuhl") {
+      inp.type = "text";
+      inp.inputMode = "numeric";
+      inp.autocomplete = "off";
+    } else inp.type = "time";
+    inp.value = felder[k] ?? "";
+    const fe = el("p", "fehlertext");
+    fe.id = `${id}-fehler`;
+    fe.hidden = true;
+    inp.setAttribute("aria-describedby", fe.id);
+    feld.append(lab, inp, fe);
+    raster.append(feld);
+    eingaben[k] = inp;
+    fehlerText[k] = fe;
+  }
+  inhalt.append(raster);
+
+  const keineZeile = el("div", "haken");
+  const keine = el("input");
+  keine.type = "checkbox";
+  keine.id = `ber-${nr}-keine`;
+  keine.checked = felder.keine_vorkommnisse === true;
+  const keineLab = el("label", null, "Keine besonderen Vorkommnisse");
+  keineLab.htmlFor = keine.id;
+  keineZeile.append(keine, keineLab);
+  inhalt.append(keineZeile);
+
+  const vkFeld = el("div", "feld");
+  const vkId = `ber-${nr}-vorkommnisse`;
+  const vkLab = el("label", null, "Vorkommnisse");
+  vkLab.htmlFor = vkId;
+  const vk = el("textarea");
+  vk.id = vkId;
+  vk.rows = 5;
+  vk.maxLength = L.VORKOMMNISSE_MAX;
+  vk.value = felder.vorkommnisse ?? "";
+  const vkHilfe = el("p", "klein leise", "Was war besonders? Technik, Publikum, Unfälle, Verspätungen … Bitte keine Gesundheitsdaten oder Gründe, warum jemand fehlte.");
+  vkHilfe.id = `${vkId}-hilfe`;
+  const vkFehler = el("p", "fehlertext");
+  vkFehler.id = `${vkId}-fehler`;
+  vkFehler.hidden = true;
+  vk.setAttribute("aria-describedby", `${vkHilfe.id} ${vkFehler.id}`);
+  vkFeld.append(vkLab, vkHilfe, vk, vkFehler);
+  inhalt.append(vkFeld);
+  eingaben.vorkommnisse = vk;
+  fehlerText.vorkommnisse = vkFehler;
+
+  const sendeKnopf = el("button", "knopf", "Bericht senden");
+  sendeKnopf.type = "button";
+  const sendeMeldung = el("p", "sende-meldung");
+  sendeMeldung.setAttribute("role", "status");
+  const unten = el("div", "senden-zeile");
+  unten.append(el("p", "stand", offen ? `Senden und korrigieren bis ${L.datumKurz(L.tagPlus(t.datum, L.BERICHT_TAGE))}.` : "Die Frist für diesen Abend ist vorbei."), sendeKnopf);
+  inhalt.append(unten);
+  box.append(sendeMeldung);
+
+  function lesen() {
+    const f = {};
+    for (const [k, inp] of Object.entries(eingaben)) f[k] = inp.value;
+    f.keine_vorkommnisse = keine.checked;
+    return L.felderLesen(f);
+  }
+  function fehlerZeigen(fehler) {
+    for (const [k, fe] of Object.entries(fehlerText)) {
+      fe.textContent = fehler[k] ?? "";
+      fe.hidden = !fehler[k];
+      if (fehler[k]) eingaben[k].setAttribute("aria-invalid", "true");
+      else eingaben[k].removeAttribute("aria-invalid");
+    }
+  }
+
+  // Eingeklappt, solange nichts Ungesendetes wartet (neu, gesendet, abgeholt).
+  let zu = L.berichtZustand(eintrag, server).zustand !== "entwurf";
+  const ZU_TEXT = { neu: "Abendbericht schreiben", entwurf: "Entwurf weiterschreiben", gesendet: "Bericht ansehen oder korrigieren", abgeholt: "Korrektur schreiben", fremd: "Neuen Bericht schreiben" };
+  function zeigen() {
+    const z = L.berichtZustand(eintrag, server);
+    stand.textContent = z.text;
+    stand.hidden = !z.text;
+    stand.classList.toggle("offen", z.zustand === "entwurf");
+    klappKnopf.textContent = zu ? ZU_TEXT[z.zustand] : "Einklappen";
+    klappKnopf.setAttribute("aria-expanded", String(!zu));
+    // Frist vorbei und nichts zu sehen: kein Knopf.
+    klappKnopf.hidden = zu && !offen && (z.zustand === "neu" || z.zustand === "abgeholt");
+    inhalt.hidden = zu;
+    for (const inp of Object.values(eingaben)) inp.readOnly = !offen;
+    keine.disabled = !offen;
+    vk.disabled = keine.checked;
+    sendeKnopf.disabled = !offen || !link.b || z.zustand === "gesendet" || z.zustand === "abgeholt";
+  }
+
+  function geaendert() {
+    const f = lesen();
+    const basis = eintrag?.gesendet?.felder ?? null;
+    eintrag = { ...(eintrag ?? {}), felder: basis && L.felderGleich(f, basis) ? null : f };
+    berichtMerken(s, t.id, eintrag);
+    sendeMeldung.textContent = "";
+    zeigen();
+  }
+  for (const inp of Object.values(eingaben)) inp.addEventListener("input", geaendert);
+  keine.addEventListener("change", () => {
+    geaendert();
+    if (!keine.checked) vk.focus();
+  });
+
+  klappKnopf.addEventListener("click", () => {
+    zu = !zu;
+    // Korrektur nach dem Abholen: Das Formular beginnt leer (die Kopie ist gelöscht).
+    zeigen();
+    if (!zu) eingaben.einlass.focus();
+  });
+
+  sendeKnopf.addEventListener("click", async () => {
+    const f = lesen();
+    const { fehler, wert } = L.berichtPruefen(f);
+    fehlerZeigen(fehler);
+    const erstes = Object.keys(eingaben).find((k) => fehler[k]);
+    if (erstes) {
+      sendeMeldung.textContent = "Bitte die markierten Felder prüfen.";
+      eingaben[erstes].focus();
+      return;
+    }
+    sendeKnopf.disabled = true;
+    sendeMeldung.textContent = "Wird verschlüsselt und gesendet …";
+    const erg = await berichtEinwerfen(link, t, wert);
+    if (erg.verschluesseln) {
+      sendeMeldung.textContent = "Dieses Handy konnte den Bericht nicht verschlüsseln (Browser zu alt?). Nichts wurde gesendet – dein Bericht bleibt auf diesem Handy.";
+      zeigen();
+      return;
+    }
+    const e = L.berichtSendeErgebnis(erg);
+    sendeMeldung.textContent = e.text;
+    if (e.ok) {
+      eintrag = { felder: null, gesendet: { felder: f, fassung: erg.daten?.fassung ?? 1, eingegangen_am: erg.daten?.eingegangen_am ?? "" }, abgeholt_fassung: 0 };
+      berichtMerken(s, t.id, eintrag);
+      server = null; // gilt bis zum nächsten Laden als „liegt im Briefkasten“
+      zu = true;
+      zeigen();
+      klappKnopf.focus();
+      return;
+    }
+    zeigen();
+    if (e.neuLaden) {
+      gezeigteBerichte = "";
+      setTimeout(() => laden(), 2500);
+    }
+  });
+
+  zeigen();
+  return box;
+}
+
+function berichteZeigen(daten, link, heute) {
+  const sp = speicherHolen();
+  const l = sp.links[link.s];
+  // Abgleich: Was Dispo abgeholt hat, braucht keine Kopie mehr auf dem Handy.
+  const server = new Map(L.berichteVon(daten).map((b) => [b.termin_id, b]));
+  if (l) {
+    let geaendert = false;
+    for (const [id, e] of Object.entries(l.berichte)) {
+      const neu = L.berichtAbgleichen(e, server.get(id));
+      if (neu !== e) {
+        l.berichte[id] = neu;
+        geaendert = true;
+      }
+    }
+    const a = L.berichteAufraeumen(l.berichte, daten, heute);
+    if (a.geaendert) {
+      l.berichte = a.eintraege;
+      geaendert = true;
+    }
+    if (geaendert) speicherSchreiben(sp);
+  }
+  const abende = L.berichtAbende(daten, l?.berichte ?? {}, heute);
+  const kennung = JSON.stringify([link.s, link.b, heute, abende.map((t) => [t.id, t.datum, t.von, t.bis, t.titel, t.produktion]), [...server.values()]]);
+  $("berichte").hidden = !abende.length;
+  if (kennung === gezeigteBerichte) return; // nichts Neues: nicht neu bauen (Eingaben und Fokus bleiben)
+  gezeigteBerichte = kennung;
+  fuellen($("berichte-liste"), ...abende.map((t) => berichtKarte(t, link, heute, server.get(t.id) ?? null)));
+}
+
 // ---- Ablauf ---------------------------------------------------------------------
 
 let aktuell = null; // { s, k }
@@ -382,6 +664,7 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     zeigeNur("termine");
     termineZeigen(z.daten, heute);
     anfragenZeigen(z.daten, link, heute);
+    berichteZeigen(z.daten, link, heute);
     kalenderZeigen(link.k);
     meldung(`Stand: ${L.standText(new Date().toISOString())}. Dein Link gilt bis ${L.datumKurz(z.daten.gueltig_bis)}.`);
   } else if (z.zustand === "kopie" && wirdAktualisiert) {
@@ -389,12 +672,14 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     zeigeNur("termine");
     termineZeigen(z.daten, heute);
     anfragenZeigen(z.daten, link, heute);
+    berichteZeigen(z.daten, link, heute);
     kalenderZeigen(link.k);
     meldung(`Stand vom ${L.standText(z.geholt_am)} – wird aktualisiert …`);
   } else if (z.zustand === "kopie") {
     zeigeNur("termine", "warnung", "nochmal-zeile");
     termineZeigen(z.daten, heute);
     anfragenZeigen(z.daten, link, heute);
+    berichteZeigen(z.daten, link, heute);
     kalenderZeigen(link.k);
     warnung(`Gerade keine Verbindung. Du siehst den Stand vom ${L.standText(z.geholt_am)} – spätere Änderungen fehlen.`);
     meldung("");
@@ -433,7 +718,7 @@ async function ladenSchritte() {
   // Link merken (auch Kalender-Schlüssel und Briefkasten) und in der Adresse lassen –
   // so bleibt er beim „Zum Home-Bildschirm“ erhalten.
   const alt = sp.links[link.s];
-  sp.links[link.s] = { s: link.s, k: link.k, b: link.b, kopie: alt?.kopie ?? null, entwuerfe: alt?.entwuerfe ?? {} };
+  sp.links[link.s] = { s: link.s, k: link.k, b: link.b, kopie: alt?.kopie ?? null, entwuerfe: alt?.entwuerfe ?? {}, berichte: alt?.berichte ?? {} };
   speicherSchreiben(sp);
   const frag = L.fragmentVon(link);
   if (location.hash !== frag) history.replaceState(null, "", frag);

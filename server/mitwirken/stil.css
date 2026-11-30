@@ -201,3 +201,29 @@ form .knopf { margin-top: 10px; }
 /* Nach dem Senden eingeklappt (Kurzfassung statt Tagesliste). */
 .anfrage .kurz { font-weight: 600; margin: 8px 0; overflow-wrap: anywhere; }
 .anfrage > .knopf-2 { margin: 0 0 4px; }
+
+/* Abendbericht (W5): Felder im Raster, große Eingaben für den Finger. */
+.bericht { border-top: 4px solid var(--beere); }
+.bericht > .stand { font-weight: 600; margin: 8px 0; overflow-wrap: anywhere; }
+.bericht > .stand.offen { color: var(--warnung-text); }
+.bericht > .knopf-2 { margin: 0 0 4px; }
+.bericht-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px 12px; margin: 8px 0 12px; }
+.feld { min-width: 0; margin: 0 0 10px; }
+.bericht-raster .feld { margin: 0; }
+input[type="time"], .bericht input[type="text"], textarea {
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--text-leise);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+}
+textarea { resize: vertical; line-height: 1.4; }
+textarea:disabled { background: var(--flaeche); color: var(--text-leise); }
+input[readonly], textarea[readonly] { background: var(--flaeche); }
+.haken { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 8px; }
+.haken label { margin: 0; cursor: pointer; flex: 1; padding: 10px 0; }
+.haken input { width: 22px; height: 22px; margin: 0; accent-color: var(--beere); }
+.bericht .warnung { margin: 0 0 10px; }

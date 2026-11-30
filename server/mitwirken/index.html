@@ -44,6 +44,11 @@
         </div>
       </section>
 
+      <section id="berichte" aria-labelledby="be-titel" hidden>
+        <h2 id="be-titel" class="nur-vorlesen">Abendberichte</h2>
+        <div id="berichte-liste"></div>
+      </section>
+
       <section id="anfragen" aria-labelledby="an-titel" hidden>
         <h2 id="an-titel" class="nur-vorlesen">Anfragen der Disposition</h2>
         <div id="anfragen-liste"></div>
@@ -90,7 +95,9 @@
         </p>
         <p>
           <b>Auf diesem Handy gespeichert:</b> dein Link, eine Kopie deiner Termine und noch nicht gesendete Antworten – damit du bei
-          schlechter Verbindung den letzten Stand siehst und nichts verloren geht. Keine Cookies, keine Werbung, keine Statistik.
+          schlechter Verbindung den letzten Stand siehst und nichts verloren geht. Leitest du einen Abend, auch dein Abendbericht – bis die
+          Disposition ihn abgeholt hat; dann löscht das Handy ihn (ein nie gesendeter Entwurf fällt nach der Sende-Frist weg,
+          alles andere spätestens, wenn der Abend aus deinen Terminen verschwindet). Keine Cookies, keine Werbung, keine Statistik.
         </p>
         <p>
           <b>Auf dem Server</b> (sync.antrag3000.de) liegen dein Rufname, deine festen Termine aus dem Plan, den dein Theater teilt, und – wenn
@@ -98,6 +105,11 @@
           der Server, sobald die Disposition die Anfrage beendet, sonst von selbst etwa zwei Monate nach dem Zeitraum. Die Disposition holt die Antworten auf ihren Planungsrechner und behält dort eine Kopie, auch nach dem Beenden. Deinen
           Link speichert der Server nicht, nur einen Fingerabdruck davon. Bei falschen Links merkt er sich kurz die Internet-Adresse des Geräts
           (nur im Arbeitsspeicher, gegen Missbrauch).
+        </p>
+        <p>
+          <b>Abendberichte</b> verschlüsselt das Handy, bevor sie losgehen. Der Server bewahrt nur Zeichensalat auf und sieht lediglich, für
+          welchen Abend, von wem, wann und wie groß. Lesen kann den Bericht nur der Planungsrechner der Disposition. Nach dem Abholen löscht
+          der Server ihn, sonst von selbst etwa zwei Monate nach der Vorstellung.
         </p>
         <p><button id="vergessen" type="button" class="knopf-2">Link auf diesem Gerät vergessen</button></p>
       </details>

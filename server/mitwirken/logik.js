@@ -285,7 +285,211 @@ export function sendeErgebnis(ergebnis) {
   return { ok: false, text: "Nicht gesendet – keine Verbindung. Deine Antworten bleiben auf diesem Handy; bitte später nochmal senden." };
 }
 
+// ---- Abendbericht (W5) ----------------------------------------------------------
+//
+// Die Abendspielleitung schreibt den Bericht hier; seite.js verschließt ihn
+// (briefkasten.js) und wirft ihn ein. Felder und Regeln wie in Dispo
+// (dispo-app/src/lib/berichte.js, berichtPruefen – ein Test vergleicht beide).
+//
+// Auf dem Handy je Abend: { felder, gesendet, abgeholt_fassung }
+//   felder    – noch nicht gesendeter Stand (Entwurf) oder null
+//   gesendet  – { felder, fassung, eingegangen_am }: Kopie, bis Dispo ihn hat
+//   abgeholt_fassung – Dispo hat Fassung n abgeholt (Kopie ist dann gelöscht)
+
+/** Bericht geht vom Vorstellungstag bis einschließlich so viele Tage danach (wie der Server). */
+export const BERICHT_TAGE = 7;
+export const VORKOMMNISSE_MAX = 3000;
+export const ZUSCHAUER_MAX = 100000;
+const ZEIT_FELDER = ["einlass", "beginn", "pause_von", "pause_bis", "ende"];
+const TEXT_FELDER = [...ZEIT_FELDER, "zuschauer", "rollstuhl", "vorkommnisse"];
+const zeitOk = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** "2027-01-20" + 7 -> "2027-01-27" */
+export function tagPlus(s, n) {
+  if (!datumOk(s)) return "";
+  const d = tagVon(s);
+  d.setUTCDate(d.getUTCDate() + n);
+  const z = (x) => String(x).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${z(d.getUTCMonth() + 1)}-${z(d.getUTCDate())}`;
+}
+
+/** Leite ICH diese Vorstellung? */
+export const leiteIch = (t) => t?.art === "vorstellung" && t?.abendspielleitung === true && datumOk(t?.datum) && typeof t?.id === "string" && ID.test(t.id);
+
+/** Darf heute (noch) ein Bericht für diesen Abend gesendet werden? */
+export const berichtOffen = (t, heute) => leiteIch(t) && t.datum <= heute && heute <= tagPlus(t.datum, BERICHT_TAGE);
+
+/** Leeres Formular – Beginn und Ende aus dem Plan vorausgefüllt (wie in Dispo). */
+export function berichtLeer(t) {
+  return { einlass: "", beginn: zeitOk(t?.von ?? "") ? t.von : "", pause_von: "", pause_bis: "", ende: zeitOk(t?.bis ?? "") ? t.bis : "", zuschauer: "", rollstuhl: "", vorkommnisse: "", keine_vorkommnisse: false };
+}
+
+/** Nur bekannte Felder, nur Text bzw. Haken, Länge begrenzt (Speicher, Unsinn). */
+export function felderLesen(f) {
+  if (!f || typeof f !== "object" || Array.isArray(f)) return null;
+  const raus = {};
+  for (const k of TEXT_FELDER) raus[k] = typeof f[k] === "string" ? f[k].slice(0, k === "vorkommnisse" ? VORKOMMNISSE_MAX + 500 : 20) : "";
+  raus.keine_vorkommnisse = f.keine_vorkommnisse === true;
+  return raus;
+}
+
+export const felderGleich = (a, b) => JSON.stringify(felderLesen(a)) === JSON.stringify(felderLesen(b));
+
+function zahlFeld(v) {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isInteger(n) && n >= 0 && n <= ZUSCHAUER_MAX ? n : NaN;
+}
+
+/**
+ * Formular prüfen -> { fehler: {feld: "Satz"}, wert }. Gleiche Regeln wie
+ * Dispo: Uhrzeiten leer oder HH:MM (keine Reihenfolge – über Mitternacht ist
+ * normal), Pause ganz oder gar nicht, Zahlen ganz und ≥ 0, Rollstuhl ≤ Zuschauer.
+ */
+export function berichtPruefen(f) {
+  const ein = felderLesen(f) ?? felderLesen({});
+  const fehler = {};
+  const name = { einlass: "den Einlass", beginn: "den Beginn", pause_von: "den Anfang der Pause", pause_bis: "das Ende der Pause", ende: "das Ende" };
+  const wert = {};
+  for (const k of ZEIT_FELDER) {
+    wert[k] = ein[k].trim();
+    if (wert[k] && !zeitOk(wert[k])) fehler[k] = `Bitte ${name[k]} als Uhrzeit eingeben, z. B. 19:30 – oder leer lassen.`;
+  }
+  if (!fehler.pause_von && !fehler.pause_bis && !!wert.pause_von !== !!wert.pause_bis) {
+    fehler[wert.pause_von ? "pause_bis" : "pause_von"] = "Für die Pause bitte Anfang und Ende eintragen – oder beides leer lassen.";
+  }
+  wert.zuschauer = zahlFeld(ein.zuschauer);
+  wert.rollstuhl = zahlFeld(ein.rollstuhl);
+  if (Number.isNaN(wert.zuschauer)) fehler.zuschauer = "Bitte eine ganze Zahl eintragen (0 oder mehr) – oder leer lassen.";
+  if (Number.isNaN(wert.rollstuhl)) fehler.rollstuhl = "Bitte eine ganze Zahl eintragen (0 oder mehr) – oder leer lassen.";
+  else if (wert.rollstuhl !== null && Number.isInteger(wert.zuschauer) && wert.rollstuhl > wert.zuschauer)
+    fehler.rollstuhl = "Es können nicht mehr Rollstuhl-Plätze genutzt sein, als Zuschauer:innen da waren.";
+  wert.keine_vorkommnisse = ein.keine_vorkommnisse;
+  wert.vorkommnisse = ein.keine_vorkommnisse ? "" : ein.vorkommnisse.replace(/\r\n?/g, "\n").trim();
+  if (wert.vorkommnisse.length > VORKOMMNISSE_MAX) fehler.vorkommnisse = `Bitte höchstens ${VORKOMMNISSE_MAX} Zeichen (jetzt ${wert.vorkommnisse.length}).`;
+  return { fehler, wert };
+}
+
+/** Was verschlossen wird. termin_id steht auch darin (zusätzlich zur Bindung). */
+export function berichtInhalt(terminId, wert, geschriebenAm) {
+  return { format: "dispo-abendbericht", version: 1, termin_id: terminId, ...wert, geschrieben_am: geschriebenAm };
+}
+
+/** Stand der eigenen Berichte vom Server (nie Inhalt): [{termin_id, fassung, eingegangen_am, abgeholt_am}]. */
+export const berichteVon = (d) =>
+  Array.isArray(d?.berichte) ? d.berichte.filter((b) => b && typeof b.termin_id === "string" && ID.test(b.termin_id) && Number.isInteger(b.fassung) && b.fassung > 0) : [];
+
+/** Gemerkter Eintrag je Abend – robust gegen Unsinn. */
+export function berichtEintragLesen(e) {
+  if (!e || typeof e !== "object") return null;
+  const g = e.gesendet;
+  const gesendet =
+    g && typeof g === "object" && Number.isInteger(g.fassung) && g.fassung > 0 && felderLesen(g.felder)
+      ? { felder: felderLesen(g.felder), fassung: g.fassung, eingegangen_am: typeof g.eingegangen_am === "string" ? g.eingegangen_am : "" }
+      : null;
+  const abgeholt = Number.isInteger(e.abgeholt_fassung) && e.abgeholt_fassung > 0 ? e.abgeholt_fassung : 0;
+  const felder = felderLesen(e.felder);
+  return felder || gesendet || abgeholt ? { felder, gesendet, abgeholt_fassung: abgeholt } : null;
+}
+
+/**
+ * Mit dem Stand vom Server abgleichen: Hat Dispo die gesendete Fassung (oder
+ * eine neuere) abgeholt, ist die Kopie auf dem Handy nicht mehr nötig.
+ * WARUM nur bei „abgeholt“ und nicht, wenn der Bericht fehlt: Fehlt er (z. B.
+ * Plan kurz zurückgezogen), ist die Kopie hier vielleicht die einzige.
+ */
+export function berichtAbgleichen(e, server) {
+  if (!e?.gesendet || !server || !server.abgeholt_am || server.fassung < e.gesendet.fassung) return e;
+  return { felder: e.felder, gesendet: null, abgeholt_fassung: server.fassung };
+}
+
+/**
+ * Was die Karte zeigt. -> { zustand, text }
+ *   neu – noch nichts · entwurf – ungesendet · gesendet – liegt im Briefkasten ·
+ *   abgeholt – Dispo hat ihn
+ */
+export function berichtZustand(e, server) {
+  if (e?.felder && !(e.gesendet && felderGleich(e.felder, e.gesendet.felder))) return { zustand: "entwurf", text: "Noch nicht gesendet (auf diesem Handy gemerkt)." };
+  if (e?.gesendet) {
+    const zeit = standText(serverZeit(e.gesendet.eingegangen_am));
+    return { zustand: "gesendet", text: `Gesendet${zeit ? ` am ${zeit}` : ""}. Die Disposition hat ihn noch nicht abgeholt.` };
+  }
+  if (e?.abgeholt_fassung || server?.abgeholt_am) {
+    const zeit = standText(serverZeit(server?.abgeholt_am ?? ""));
+    return { zustand: "abgeholt", text: `Bei der Disposition angekommen${zeit ? ` (${zeit})` : ""}. Die Kopie auf diesem Handy ist gelöscht.` };
+  }
+  // Im Briefkasten liegt einer, aber nicht von hier (anderes Handy, anderer
+  // Browser, Speicher geleert): sagen – sonst ersetzt ein leeres Formular ihn still.
+  if (server) {
+    const zeit = standText(serverZeit(server.eingegangen_am ?? ""));
+    return { zustand: "fremd", text: `Ein Bericht wurde${zeit ? ` am ${zeit}` : ""} gesendet – von einem anderen Gerät oder Browser. Die Disposition hat ihn noch nicht abgeholt. Wenn du hier einen sendest, ersetzt er ihn.` };
+  }
+  return { zustand: "neu", text: "" };
+}
+
+/**
+ * Aufräumen auf dem Handy -> { eintraege, geaendert }. Die Regel:
+ *  - Frist vorbei (7 Tage nach der Vorstellung): ein nie gesendeter Entwurf
+ *    fällt weg – senden geht dann ohnehin nicht mehr. Eine gesendete, noch
+ *    nicht abgeholte Kopie bleibt.
+ *  - Der Abend steht nicht mehr in deinen Terminen (spätestens 30 Tage
+ *    danach, oder gestrichen): alles zu diesem Abend fällt weg.
+ * WARUM: Sonst bliebe Klartext unsichtbar und für immer auf dem Handy.
+ */
+export function berichteAufraeumen(eintraege, daten, heute) {
+  const termine = new Map((daten?.termine ?? []).map((t) => [t?.id, t]));
+  const raus = {};
+  let geaendert = false;
+  for (const [id, e] of Object.entries(eintraege ?? {})) {
+    const t = termine.get(id);
+    if (!t) {
+      geaendert = true;
+      continue;
+    }
+    if (berichtOffen(t, heute) || !e) {
+      raus[id] = e;
+      continue;
+    }
+    // Frist vorbei: nur eine gesendete Kopie behalten.
+    if (e.gesendet) {
+      if (e.felder) geaendert = true;
+      raus[id] = e.felder ? { ...e, felder: null } : e;
+    } else geaendert = true;
+  }
+  return { eintraege: geaendert ? raus : eintraege, geaendert };
+}
+
+/** Welche Abende bekommen eine Karte? Offene + solche mit gesendetem, noch nicht abgeholtem Bericht. */
+export function berichtAbende(daten, eintraege, heute) {
+  return (daten?.termine ?? []).filter((t) => leiteIch(t) && (berichtOffen(t, heute) || eintraege?.[t.id]?.gesendet)).sort((a, b) => (a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : 0));
+}
+
+/** Was nach dem Einwerfen zu sagen ist. */
+export function berichtSendeErgebnis(erg) {
+  const st = erg?.status;
+  if (st === 200) return { ok: true, text: "Gesendet – verschlüsselt. Danke!" };
+  if (st === 410) return { ok: false, neuLaden: true, text: "Für diesen Abend geht kein Bericht (mehr): Die Frist ist vorbei oder du bist nicht mehr als Abendspielleitung eingetragen. Dein Bericht bleibt auf diesem Handy." };
+  if (st === 404) return { ok: false, neuLaden: true, text: "Dein Link gilt gerade nicht. Dein Bericht bleibt auf diesem Handy." };
+  if (st === 429) return { ok: false, text: "Gerade zu oft gesendet. Bitte in ein paar Minuten nochmal – dein Bericht bleibt auf diesem Handy." };
+  if (st === 413 || st === 422) return { ok: false, text: "Der Bericht ist zu lang oder beschädigt. Bitte kürzen und nochmal senden." };
+  if (st === 507) return { ok: false, text: "Der Briefkasten deines Theaters ist gerade voll. Bitte der Disposition Bescheid geben – dein Bericht bleibt auf diesem Handy." };
+  return { ok: false, text: "Nicht gesendet – keine Verbindung. Dein Bericht bleibt auf diesem Handy; bitte später nochmal senden." };
+}
+
 // ---- Speicher auf dem Handy (nur Daten-Form; das Lesen/Schreiben macht seite.js)
+
+/** Abendberichte je Abend: { [termin_id]: Eintrag } (siehe berichtEintragLesen). */
+function berichteLesen(v) {
+  const raus = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return raus;
+  for (const [id, e] of Object.entries(v)) {
+    const x = ID.test(id) ? berichtEintragLesen(e) : null;
+    if (x) raus[id] = x;
+  }
+  return raus;
+}
 
 /** Entwürfe (noch nicht gesendete Antworten) je Anfrage: { [anfrage_id]: { karte } }. */
 function entwuerfeLesen(v) {
@@ -300,7 +504,7 @@ function entwuerfeLesen(v) {
   return raus;
 }
 
-/** Gespeicherte Links: { links: { [s]: { s, k, b, kopie, entwuerfe } } } – robust gegen Unsinn. */
+/** Gespeicherte Links: { links: { [s]: { s, k, b, kopie, entwuerfe, berichte } } } – robust gegen Unsinn. */
 export function speicherLesen(text) {
   try {
     const v = JSON.parse(text);
@@ -308,7 +512,14 @@ export function speicherLesen(text) {
     const links = {};
     for (const [s, l] of Object.entries(v.links)) {
       if (SCHLUESSEL.test(s) && l && l.s === s)
-        links[s] = { s, k: SCHLUESSEL.test(l.k ?? "") ? l.k : null, b: BRIEFKASTEN.test(l.b ?? "") ? l.b : null, kopie: l.kopie ?? null, entwuerfe: entwuerfeLesen(l.entwuerfe) };
+        links[s] = {
+          s,
+          k: SCHLUESSEL.test(l.k ?? "") ? l.k : null,
+          b: BRIEFKASTEN.test(l.b ?? "") ? l.b : null,
+          kopie: l.kopie ?? null,
+          entwuerfe: entwuerfeLesen(l.entwuerfe),
+          berichte: berichteLesen(l.berichte),
+        };
     }
     return { links };
   } catch {

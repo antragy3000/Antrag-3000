@@ -2,14 +2,20 @@
 // Ausprobieren auf diesem Rechner, nie auf dem Server. Liefert
 // server/mitwirken unter /mitwirken/
 // und nachgestellte Termine unter /mitwirken/daten, Antworten auf Anfragen
-// (W4) unter POST /mitwirken/antwort (nur im Arbeitsspeicher).
-//   Start:  node tools/mitwirken-probe.mjs   ->  http://localhost:5620/mitwirken/#s=AAAAAAAAAAAAAAAAAAAAAA&k=BBBBBBBBBBBBBBBBBBBBBB
+// (W4) unter POST /mitwirken/antwort (nur im Arbeitsspeicher) und
+// Abendberichte (W5) unter POST /mitwirken/bericht: Der Probe-Server hat einen
+// festen TEST-Briefkasten (Startwert 1..32, nie echt), öffnet, was ankommt, und
+// zeigt den Klartext hier in der Konsole – so ist der ganze Weg prüfbar.
+//   Start:  node tools/mitwirken-probe.mjs   ->  Adresse steht nach dem Start in der Konsole
 //   Modus:  /__modus?m=ok | 404 | aus | 429 | haengt | 410  (haengt = Server antwortet nie;
-//           410 = Senden einer Antwort: Anfrage beendet)
+//           410 = Senden einer Antwort/eines Berichts: beendet bzw. Frist vorbei)
+//   /__abholen  = „Dispo hat alle Berichte abgeholt“ (Handy löscht dann seine Kopie)
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+import * as B from "../server/mitwirken/briefkasten.js";
 
 const ORDNER = fileURLToPath(new URL("../server/mitwirken/", import.meta.url));
 const S = "AAAAAAAAAAAAAAAAAAAAAA";
@@ -20,6 +26,7 @@ const tag = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const DATEN = {
   format: "dispo-mitwirken", version: 1, theater: "Freie Bühne", rufname: "Lea", gueltig_bis: "2027-07-31", stand: "2026-11-29 10:00:00",
   termine: [
+    { id: "gestern", art: "vorstellung", titel: "", datum: tag(-1), von: "19:30", bis: "21:45", hinweis: "", produktion: "Die Möwe", ort: null, abendspielleitung: true, abendspielleitung_name: "Lea" },
     { id: "f", art: "probe", titel: "Szene 2", datum: tag(-3), von: "10:00", bis: "13:00", hinweis: "", produktion: "Die Möwe", ort: null },
     { id: "h", art: "probe", titel: "Szene 4", datum: heute, von: "10:00", bis: "14:00", hinweis: "Bitte Textbuch mitbringen.", produktion: "Die Möwe", ort: { spielstaette: "Haupthaus", raum: "Probebühne", adresse: "Theaterplatz 1\n12345 Stadt" } },
     { id: "v", art: "vorstellung", titel: "", datum: tag(5), von: "19:30", bis: "22:00", hinweis: "Maske 18:00 <b>nicht fett</b>", produktion: "Die Möwe", ort: { spielstaette: "Haupthaus", raum: "Großer Saal", adresse: "Theaterplatz 1" }, abendspielleitung: true, abendspielleitung_name: "Lea" },
@@ -31,13 +38,68 @@ const DATEN = {
     { id: "an-1", von_datum: tag(3), bis_datum: tag(12), frist: tag(2), halbtage: false, ansprechperson: "Mia (Dispo)", antworten: [], gespeichert_am: "" },
     { id: "an-2", von_datum: tag(20), bis_datum: tag(22), frist: tag(-1), halbtage: true, ansprechperson: "", antworten: [{ tag: tag(20), teil: "v", wert: "kann_nicht" }], gespeichert_am: "2026-11-28 09:15:00" },
   ],
+  berichte: [],
 };
+
+// Test-Briefkasten (wie tools/briefkasten-vektor.mjs): NUR für diesen Probe-Server.
+const suite = B.suite();
+const testPaar = await suite.kem.deriveKeyPair(Uint8Array.from({ length: 32 }, (_, i) => i + 1).buffer);
+const TEST_OEFFENTLICH = B.zuB64u(await suite.kem.serializePublicKey(testPaar.publicKey));
+const fp = createHash("sha256").update(S).digest("hex");
+const jetztText = () => new Date().toISOString().slice(0, 19).replace("T", " ");
+
+async function berichtOeffnen(b) {
+  const ctx = await suite.createRecipientContext({ recipientKey: testPaar.privateKey, enc: B.ausB64u(b.enc), info: new TextEncoder().encode(B.INFO) });
+  const klar = await ctx.open(B.ausB64u(b.text), new TextEncoder().encode(B.bindungText(b.termin_id, fp)));
+  return JSON.parse(new TextDecoder().decode(klar));
+}
 
 createServer((req, res) => {
   const url = new URL(req.url, "http://x");
   if (url.pathname === "/__modus") {
     modus = url.searchParams.get("m");
     res.end("modus=" + modus);
+    return;
+  }
+  if (url.pathname === "/__abholen") {
+    for (const b of DATEN.berichte) b.abgeholt_am = jetztText();
+    res.end("abgeholt: " + DATEN.berichte.length);
+    return;
+  }
+  if (url.pathname === "/mitwirken/bericht" && req.method === "POST") {
+    if (modus === "aus") return req.socket.destroy();
+    if (modus === "haengt") return;
+    if (modus === "404" || req.headers["x-dispo-link"] !== S) {
+      res.writeHead(404, { "cache-control": "no-store" });
+      return res.end();
+    }
+    if (modus === "429" || modus === "410") {
+      res.writeHead(Number(modus));
+      return res.end();
+    }
+    let roh = "";
+    req.on("data", (c) => (roh += c));
+    req.on("end", async () => {
+      try {
+        const b = JSON.parse(roh);
+        const t = DATEN.termine.find((x) => x.id === b.termin_id && x.abendspielleitung === true && x.art === "vorstellung");
+        if (!t || t.datum > heute) {
+          res.writeHead(410);
+          return res.end();
+        }
+        const klar = await berichtOeffnen(b); // wirft, wenn es nicht passt
+        console.log("Abendbericht angekommen und geöffnet:", klar);
+        const alt = DATEN.berichte.find((x) => x.termin_id === b.termin_id);
+        const eintrag = { termin_id: b.termin_id, fassung: (alt?.fassung ?? 0) + 1, eingegangen_am: jetztText(), abgeholt_am: "" };
+        DATEN.berichte = [...DATEN.berichte.filter((x) => x !== alt), eintrag];
+        res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+        res.end(JSON.stringify({ fassung: eintrag.fassung, eingegangen_am: eintrag.eingegangen_am }));
+      } catch (e) {
+        console.log("Bericht abgelehnt:", e?.message ?? e);
+        res.writeHead(422);
+        res.end();
+      }
+    });
     return;
   }
   if (url.pathname === "/mitwirken/antwort" && req.method === "POST") {
@@ -107,4 +169,6 @@ createServer((req, res) => {
   }
   res.writeHead(404);
   res.end();
-}).listen(5620, "127.0.0.1", () => console.log("Probe-Server auf http://localhost:5620/mitwirken/"));
+}).listen(5620, "127.0.0.1", () =>
+  console.log(`Probe-Server: http://localhost:5620/mitwirken/#s=${S}&k=BBBBBBBBBBBBBBBBBBBBBB&b=${TEST_OEFFENTLICH}`),
+);
