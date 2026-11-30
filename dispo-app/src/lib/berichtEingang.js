@@ -222,13 +222,16 @@ export function mitAktuellemEingang(vorher, jetzt) {
 export const termin = (daten, e) => (daten?.termine ?? []).find((t) => t.id === e.termin_id) ?? null;
 
 /**
- * Was geht mit diesem Bericht? -> "uebernehmen" | "vorhanden" | "ohne_termin"
- * „vorhanden“: Zu diesem Termin gibt es schon einen Bericht (Feld-Wahl folgt in W5-4b).
+ * Was geht mit diesem Bericht? -> "uebernehmen" | "vorhanden" | "probenbericht" | "ohne_termin"
+ * „vorhanden“: Es gibt schon einen Abendbericht – Feld für Feld (zusammenfuehren).
  */
 export function moeglich(daten, e) {
   const t = termin(daten, e);
   if (!t) return "ohne_termin";
-  return berichtFinden(daten, t.id) ? "vorhanden" : "uebernehmen";
+  const b = berichtFinden(daten, t.id);
+  if (!b) return "uebernehmen";
+  // Ein Bericht behält seine Art (berichte.js): Probenbericht lässt sich nicht mit einem Abendbericht mischen.
+  return b.art === "abend" ? "vorhanden" : "probenbericht";
 }
 
 /** Formular-Werte (wie im Bericht-Fenster) aus dem Handy-Inhalt. */
@@ -260,9 +263,81 @@ export function uebernehmen(daten, id, jetzt) {
   if (!e) throw new Error("Diesen Bericht gibt es im Eingang nicht (mehr).");
   const m = moeglich(daten, e);
   if (m === "ohne_termin") throw new Error("Den Termin zu diesem Bericht gibt es nicht mehr. Du kannst ihn nur verwerfen.");
-  if (m === "vorhanden") throw new Error("Zu diesem Termin gibt es schon einen Bericht.");
+  if (m !== "uebernehmen") throw new Error("Zu diesem Termin gibt es schon einen Bericht.");
   const { fehler, wert } = berichtPruefen(alsFormular(daten, e), daten, jetzt);
   if (Object.keys(fehler).length) throw new Error(`Der Bericht vom Handy passt nicht: ${Object.values(fehler)[0]}`);
+  return markieren(berichtSetzen(daten, wert), id, "uebernommen", jetzt);
+}
+
+// ---- Schon ein Bericht da: Feld für Feld (W5-4b) -----------------------------
+//
+// Die Regel (so steht sie auch im Fenster):
+//  - Gleich: nichts zu tun.
+//  - Nur eine Seite hat etwas: das wird genommen („ergänzt“ bzw. „bleibt“).
+//  - Beide haben etwas Verschiedenes: Du wählst – Dispo wählt NICHT still vor.
+// Pause (Anfang + Ende) und Vorkommnisse (Haken + Text) sind je EIN Feld:
+// halbe Pausen oder „keine Vorkommnisse“ mit Text gäbe es sonst.
+
+export const VERGLEICH_FELDER = [
+  { feld: "einlass", name: "Einlass" },
+  { feld: "beginn", name: "Beginn" },
+  { feld: "pause", name: "Pause" },
+  { feld: "ende", name: "Ende" },
+  { feld: "zuschauer", name: "Zuschauer:innen" },
+  { feld: "rollstuhl", name: "Rollstuhl-Plätze" },
+  { feld: "vorkommnisse", name: "Vorkommnisse" },
+];
+
+/** Wert eines Feldes als Text (leer = ""). quelle = Bericht oder Handy-Inhalt. */
+function feldText(q, feld) {
+  if (feld === "pause") return q.pause_von || q.pause_bis ? `${q.pause_von}–${q.pause_bis}` : "";
+  if (feld === "zuschauer" || feld === "rollstuhl") return Number.isInteger(q[feld]) ? String(q[feld]) : "";
+  if (feld === "vorkommnisse") return q.keine_vorkommnisse ? "keine" : (q.vorkommnisse ?? "").trim();
+  return q[feld] ?? "";
+}
+
+/**
+ * Bericht im Plan und Bericht vom Handy nebeneinander.
+ * -> null (kein Abendbericht im Plan) oder
+ *    [{ feld, name, alt, neu, art: "gleich"|"ergaenzt"|"bleibt"|"waehlen" }]
+ */
+export function vergleich(daten, e) {
+  const t = termin(daten, e);
+  const b = t && berichtFinden(daten, t.id);
+  if (!b || b.art !== "abend") return null;
+  return VERGLEICH_FELDER.map(({ feld, name }) => {
+    const alt = feldText(b, feld);
+    const neu = feldText(e.inhalt, feld);
+    const art = alt === neu ? "gleich" : !alt ? "ergaenzt" : !neu ? "bleibt" : "waehlen";
+    return { feld, name, alt, neu, art };
+  });
+}
+
+/**
+ * Zusammenführen. wahl = { [feld]: "alt"|"neu" } für jedes Feld mit
+ * art "waehlen". -> neue daten (Bericht ersetzt, Eingang „übernommen“)
+ */
+export function zusammenfuehren(daten, id, wahl, jetzt) {
+  const e = liste(daten).find((x) => x.id === id && !x.erledigt);
+  if (!e) throw new Error("Diesen Bericht gibt es im Eingang nicht (mehr).");
+  const v = vergleich(daten, e);
+  if (!v) throw new Error("Zu diesem Termin gibt es keinen Abendbericht zum Vergleichen.");
+  const offen = v.filter((z) => z.art === "waehlen" && wahl?.[z.feld] !== "alt" && wahl?.[z.feld] !== "neu");
+  if (offen.length) throw new Error(`Bitte wählen: ${offen.map((z) => z.name).join(", ")}.`);
+  const b = berichtFinden(daten, e.termin_id);
+  const h = alsFormular(daten, e, b.id);
+  const f = { ...b, zuschauer: b.zuschauer ?? "", rollstuhl: b.rollstuhl ?? "" };
+  const vomHandy = (feld) => {
+    const z = v.find((x) => x.feld === feld);
+    return z.art === "ergaenzt" || (z.art === "waehlen" && wahl[feld] === "neu");
+  };
+  for (const feld of ["einlass", "beginn", "ende", "zuschauer", "rollstuhl"]) if (vomHandy(feld)) f[feld] = h[feld];
+  if (vomHandy("pause")) [f.pause_von, f.pause_bis] = [h.pause_von, h.pause_bis];
+  if (vomHandy("vorkommnisse")) [f.keine_vorkommnisse, f.vorkommnisse] = [h.keine_vorkommnisse, h.vorkommnisse];
+  // Zahl vom Handy ist von Hand gezählt (nicht aus dem Ticket-Einlass).
+  if (vomHandy("zuschauer")) f.quelle = "hand";
+  const { fehler, wert } = berichtPruefen(f, daten, jetzt);
+  if (Object.keys(fehler).length) throw new Error(`So passt es nicht zusammen: ${Object.values(fehler)[0]}`);
   return markieren(berichtSetzen(daten, wert), id, "uebernommen", jetzt);
 }
 

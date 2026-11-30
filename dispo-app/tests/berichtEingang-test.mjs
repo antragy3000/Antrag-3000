@@ -212,6 +212,58 @@ await test("Übernehmen: wird Abendbericht (gleiche Prüfung wie Dispo); Strg+Z 
   assert.equal(E.erledigte(weg)[0].erledigt, "verworfen");
 });
 
+await test("Schon ein Bericht da: Feld für Feld – gleich, ergänzt, bleibt, wählen (nie still vorgewählt)", async () => {
+  const d = grund();
+  d.berichte = [{ id: "b0", termin_id: "vor1", art: "abend", geaendert_am: "", einlass: "", beginn: "19:30", pause_von: "20:30", pause_bis: "20:45", ende: "22:00", zuschauer: 50, rollstuhl: 2, quelle: "pretix", keine_vorkommnisse: false, vorkommnisse: "Licht" }];
+  const box = ablage(d);
+  await E.abholen(box.daten, aufrufVon({ berichte: [await vomHandy({ einlass: "19:00", ende: "21:55", zuschauer: "61", vorkommnisse: "Ton fiel aus" })] }).aufruf, box.speichern, JETZT);
+  const [e] = E.offene(box.daten);
+  assert.equal(E.moeglich(box.daten, e), "vorhanden");
+  const v = Object.fromEntries(E.vergleich(box.daten, e).map((z) => [z.feld, [z.art, z.alt, z.neu]]));
+  assert.deepEqual(v, {
+    einlass: ["ergaenzt", "", "19:00"],
+    beginn: ["gleich", "19:30", "19:30"],
+    pause: ["bleibt", "20:30–20:45", ""],
+    ende: ["waehlen", "22:00", "21:55"],
+    zuschauer: ["waehlen", "50", "61"],
+    rollstuhl: ["bleibt", "2", ""],
+    vorkommnisse: ["waehlen", "Licht", "Ton fiel aus"],
+  });
+  // Ohne Wahl: kein stilles Vorwählen.
+  assert.throws(() => E.zusammenfuehren(box.daten, e.id, { ende: "neu" }, JETZT), /Bitte wählen: Zuschauer:innen, Vorkommnisse/);
+  const nachher = E.zusammenfuehren(box.daten, e.id, { ende: "neu", zuschauer: "alt", vorkommnisse: "neu" }, JETZT);
+  const b = berichtFinden(nachher, "vor1");
+  assert.equal(b.id, "b0", "derselbe Bericht, nur geändert");
+  assert.deepEqual([b.einlass, b.beginn, b.pause_von, b.pause_bis, b.ende, b.zuschauer, b.rollstuhl, b.vorkommnisse, b.quelle], ["19:00", "19:30", "20:30", "20:45", "21:55", 50, 2, "Ton fiel aus", "pretix"]);
+  assert.equal(E.erledigte(nachher)[0].erledigt, "uebernommen");
+  // Zuschauer vom Handy: Quelle wird „von Hand“; passt Rollstuhl nicht mehr dazu, sagt Dispo es.
+  const zahl = E.zusammenfuehren(box.daten, e.id, { ende: "alt", zuschauer: "neu", vorkommnisse: "alt" }, JETZT);
+  assert.deepEqual([berichtFinden(zahl, "vor1").zuschauer, berichtFinden(zahl, "vor1").quelle], [61, "hand"]);
+  const eng = { ...box.daten, berichte: [{ ...d.berichte[0], rollstuhl: 70, zuschauer: 80 }] };
+  assert.throws(() => E.zusammenfuehren(eng, e.id, { ende: "alt", zuschauer: "neu", vorkommnisse: "alt" }, JETZT), /So passt es nicht zusammen: Es können nicht mehr Rollstuhl/);
+  // „keine Vorkommnisse“ gegen Text: ein Feld, nichts Halbes.
+  const keine = { ...box.daten, berichte: [{ ...d.berichte[0], keine_vorkommnisse: true, vorkommnisse: "" }] };
+  const z = E.vergleich(keine, e).find((x) => x.feld === "vorkommnisse");
+  assert.deepEqual([z.art, z.alt], ["waehlen", "keine"]);
+  const k = berichtFinden(E.zusammenfuehren(keine, e.id, { ende: "alt", zuschauer: "alt", vorkommnisse: "neu" }, JETZT), "vor1");
+  assert.deepEqual([k.keine_vorkommnisse, k.vorkommnisse], [false, "Ton fiel aus"]);
+  // Pause vom Handy: Anfang und Ende kommen zusammen (nie halb).
+  const ohnePause = { ...box.daten, berichte: [{ ...d.berichte[0], pause_von: "", pause_bis: "" }] };
+  const mitPause = { ...e, inhalt: { ...e.inhalt, pause_von: "20:40", pause_bis: "20:55" } };
+  const pz = { ...ohnePause, berichte_eingang: [mitPause] };
+  assert.equal(E.vergleich(pz, mitPause).find((x) => x.feld === "pause").art, "ergaenzt");
+  const pb = berichtFinden(E.zusammenfuehren(pz, e.id, { ende: "alt", zuschauer: "alt", vorkommnisse: "alt" }, JETZT), "vor1");
+  assert.deepEqual([pb.pause_von, pb.pause_bis], ["20:40", "20:55"]);
+  const pw = { ...box.daten, berichte_eingang: [mitPause] };
+  const pwb = berichtFinden(E.zusammenfuehren(pw, e.id, { pause: "neu", ende: "alt", zuschauer: "alt", vorkommnisse: "alt" }, JETZT), "vor1");
+  assert.deepEqual([pwb.pause_von, pwb.pause_bis], ["20:40", "20:55"]);
+  // Probenbericht am Termin: nicht mischen.
+  const probe = { ...box.daten, berichte: [{ id: "p", termin_id: "vor1", art: "probe", geaendert_am: "", von: "", bis: "", geprobt: "", abwesend: [], punkte: [] }] };
+  assert.equal(E.moeglich(probe, e), "probenbericht");
+  assert.equal(E.vergleich(probe, e), null);
+  assert.throws(() => E.uebernehmen(probe, e.id, JETZT), /schon einen Bericht/);
+});
+
 await test("Speichern und Laden behält den Eingang; alte Erledigte fallen nach 60 Tagen weg", async () => {
   const box = ablage(grund());
   await E.abholen(box.daten, aufrufVon({ berichte: [await vomHandy({ zuschauer: "5" })] }).aufruf, box.speichern, JETZT);

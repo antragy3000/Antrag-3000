@@ -106,6 +106,15 @@
       const f = $state.snapshot(entwurf);
       neu = await speichern((d) => (art === "neu" ? anf.anfrageAnlegen(d, f, heute) : anf.anfrageAendern(d, a.id, f, heute)));
       meldung = art === "neu" ? "Anfrage angelegt." : "Anfrage geändert.";
+    } else if (art === "vergleich") {
+      const e = fenster.e;
+      const w = $state.snapshot(wahl);
+      await aendern((d) => eingang.zusammenfuehren(d, e.id, w, new Date().toISOString()));
+      berichtMeldung = `Abendbericht für ${abendText(e)} zusammengeführt (Seite Berichte). Strg+Z macht es rückgängig.`;
+      schliessen();
+      await tick();
+      document.getElementById("eb-titel")?.focus();
+      return;
     } else if (art === "verwerfen") {
       const e = fenster.e;
       await speichern((d) => eingang.verwerfen(d, e.id, new Date().toISOString()));
@@ -211,6 +220,16 @@
       berichtFehler = String(x?.message ?? x);
     }
   }
+  // Schon ein Bericht da (W5-4b): Feld für Feld. wahl = { feld: "alt"|"neu" }.
+  let wahl = $state({});
+  let vergleichZeilen = $derived(fenster?.art === "vergleich" ? (eingang.vergleich(daten, fenster.e) ?? []) : []);
+  function vergleichen(e) {
+    berichtFehler = berichtMeldung = "";
+    wahl = {};
+    fenster = { art: "vergleich", e };
+  }
+  const namenVon = (art) => vergleichZeilen.filter((z) => z.art === art);
+
   function verwerfenFragen(e) {
     berichtFehler = berichtMeldung = "";
     fenster = { art: "verwerfen", e };
@@ -284,8 +303,8 @@
     produktionWahl = "";
   }
 
-  const TITEL = { verwerfen: "Abendbericht verwerfen?", neu: "Verfügbarkeit anfragen", aendern: "Anfrage ändern", beenden: "Anfrage beenden?", entfernen: "Aus der Liste entfernen?" };
-  const KNOPF = { verwerfen: "Ja, verwerfen", neu: "Anfrage anlegen", aendern: "Speichern", beenden: "Ja, beenden", entfernen: "Ja, entfernen" };
+  const TITEL = { vergleich: "Mit dem vorhandenen Bericht zusammenführen", verwerfen: "Abendbericht verwerfen?", neu: "Verfügbarkeit anfragen", aendern: "Anfrage ändern", beenden: "Anfrage beenden?", entfernen: "Aus der Liste entfernen?" };
+  const KNOPF = { vergleich: "Zusammenführen", verwerfen: "Ja, verwerfen", neu: "Anfrage anlegen", aendern: "Speichern", beenden: "Ja, beenden", entfernen: "Ja, entfernen" };
 </script>
 
 <div class="seitenkopf">
@@ -400,15 +419,16 @@
             <div class="knoepfe">
               {#if m === "uebernehmen"}
                 <button class="knopf-2" aria-label={`Abendbericht für ${abendText(e)} übernehmen`} onclick={() => berichtUebernehmen(e)}>Übernehmen</button>
+              {:else if m === "vorhanden"}
+                <button class="knopf-2" aria-label={`Abendbericht für ${abendText(e)} mit dem vorhandenen vergleichen`} onclick={() => vergleichen(e)}>Vergleichen …</button>
               {/if}
               <button class="knopf-2" aria-label={`Abendbericht für ${abendText(e)} verwerfen`} onclick={() => verwerfenFragen(e)}>Verwerfen …</button>
             </div>
           </div>
           {#if m === "vorhanden"}
-            <p class="stand alt">
-              Zu diesem Abend gibt es schon einen Bericht. Vergleichen und Feld für Feld übernehmen kommt mit dem nächsten Schritt – bis dahin
-              bleibt dieser hier liegen.
-            </p>
+            <p class="stand alt">Zu diesem Abend gibt es schon einen Bericht. „Vergleichen“ zeigt beide nebeneinander – du wählst je Feld.</p>
+          {:else if m === "probenbericht"}
+            <p class="stand alt">Zu diesem Termin gibt es schon einen Probenbericht. Ein Abendbericht lässt sich damit nicht mischen. Wenn dieser hier gilt: den Probenbericht auf der Seite Berichte löschen, dann geht „Übernehmen“.</p>
           {:else if m === "ohne_termin"}
             <p class="stand alt">Den Termin gibt es in der Planung nicht mehr. Du kannst den Bericht nur ansehen und verwerfen.</p>
           {/if}
@@ -437,7 +457,7 @@
             <div class="kopf">
               <div>
                 <b>{abendText(e)}</b>
-                <p class="stand">von {personName(e.person_id)} · {e.erledigt === "uebernommen" ? "übernommen" : "verworfen"}{#if zeitpunkt(e.erledigt_am)}{` am ${zeitpunkt(e.erledigt_am)}`}{/if}</p>
+                <p class="stand">von {personName(e.person_id)} · {e.erledigt === "verworfen" ? "verworfen" : eingang.moeglich(daten, e) === "uebernehmen" ? "übernommen, aber im Plan nicht mehr da (z. B. nach Strg+Z)" : "übernommen"}{#if zeitpunkt(e.erledigt_am)}{` am ${zeitpunkt(e.erledigt_am)}`}{/if}</p>
               </div>
               <div class="knoepfe">
                 <button class="textknopf" aria-label={`Abendbericht für ${abendText(e)} wieder zu den neuen legen`} onclick={() => berichtWiederOeffnen(e)}>Wieder öffnen</button>
@@ -541,7 +561,7 @@
 </section>
 
 {#if fenster}
-  <Dialog titel={TITEL[fenster.art]} speichern={ausfuehren} {schliessen} knopf={KNOPF[fenster.art]} breit={!!entwurf}>
+  <Dialog titel={TITEL[fenster.art]} speichern={ausfuehren} {schliessen} knopf={KNOPF[fenster.art]} breit={!!entwurf || fenster.art === "vergleich"}>
     {#if entwurf}
       <div class="drei">
         <div class="feld">
@@ -606,6 +626,31 @@
       {#if fenster.art === "aendern"}
         <p class="leise klein">Schon gegebene Antworten, die nicht mehr passen (Tag außerhalb des Zeitraums, Person nicht mehr gefragt, ganze Tage ↔ Halbtage), löscht der Server.</p>
       {/if}
+    {:else if fenster.art === "vergleich"}
+      <p class="text">
+        Abendbericht von {personName(fenster.e.person_id)} für {abendText(fenster.e)}. Was gleich ist oder nur auf einer Seite steht, übernimmt
+        Dispo von selbst. Wo beide etwas Verschiedenes sagen, wählst du.
+      </p>
+      {#if namenVon("waehlen").length}
+        {#each namenVon("waehlen") as z (z.feld)}
+          <fieldset class="feld wahl">
+            <legend>{z.name}</legend>
+            <label class="haken"><input type="radio" name={`wahl-${z.feld}`} value="alt" bind:group={wahl[z.feld]} /> <span><span class="leise">Im Plan:</span> <span class="mehrzeilig">{z.alt}</span></span></label>
+            <label class="haken"><input type="radio" name={`wahl-${z.feld}`} value="neu" bind:group={wahl[z.feld]} /> <span><span class="leise">Vom Handy:</span> <span class="mehrzeilig">{z.neu}</span></span></label>
+          </fieldset>
+        {/each}
+      {:else}
+        <p class="text">Nichts zu wählen – die beiden Berichte widersprechen sich nicht.</p>
+      {/if}
+      {#if namenVon("ergaenzt").length}
+        <p class="text klein"><b>Vom Handy ergänzt:</b> {namenVon("ergaenzt").map((z) => `${z.name} ${z.neu}`).join(" · ")}</p>
+      {/if}
+      {#if namenVon("bleibt").length}
+        <p class="text klein"><b>Bleibt aus dem Plan</b> (auf dem Handy leer): {namenVon("bleibt").map((z) => `${z.name} ${z.alt}`).join(" · ")}</p>
+      {/if}
+      {#if namenVon("gleich").length}
+        <p class="text klein leise">Gleich: {namenVon("gleich").map((z) => z.name).join(", ")}</p>
+      {/if}
     {:else if fenster.art === "verwerfen"}
       <p class="text">
         Der Abendbericht von {personName(fenster.e.person_id)} für {abendText(fenster.e)} wird nicht übernommen. Er bleibt unter „Erledigte
@@ -643,6 +688,9 @@
   .inhalt dt{color:var(--n-text-2)}
   .inhalt dd{margin:0}
   .mehrzeilig{white-space:pre-wrap}
+  .wahl{margin:0 0 10px}
+  .wahl .haken{align-items:flex-start;margin:2px 0}
+  .wahl .haken input{margin-top:4px}
   .hinweis{max-width:720px}
   .klein{font-size:var(--fs-sm)}
   .zeile-kopf{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:960px;margin:8px 0}
