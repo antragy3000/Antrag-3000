@@ -116,4 +116,40 @@ test('Strg+Z holt einen alten Plan zurück, behält aber die aktuelle Auswahl', 
   assert.equal('anzeige' in ohne, false);
 });
 
+test("Vorlagen nennen jeden Baustein genau einmal; „alles“ zeigt alles", () => {
+  const ids = b.BAUSTEINE.map((x) => x.id).sort();
+  for (const v of b.VORLAGEN) assert.deepEqual(Object.keys(v.bausteine).sort(), ids, v.id);
+  const d = b.waehlen(leer(), b.VORLAGEN.find((v) => v.id === "alles").bausteine);
+  for (const x of b.BAUSTEINE) assert.equal(b.gewaehlt(d, x.id), true);
+  const p = b.waehlen(leer(), b.VORLAGEN.find((v) => v.id === "proben").bausteine);
+  assert.equal(b.seiteSichtbar(p, "spielplan"), false);
+  assert.equal(b.seiteSichtbar(p, "woche"), true);
+});
+
+test("Fragebogen öffnet sich nur bei neuen, leeren Organisationen von selbst – und nur bis gewählt", () => {
+  const d = leer();
+  assert.equal(b.vonSelbstFragen(d), true);
+  assert.equal(b.vonSelbstFragen({ ...d, team: { plan_id: "x" } }), true, "frisch beigetreten zählt als neu");
+  assert.equal(b.vonSelbstFragen({ ...d, personen: [{ id: "p" }] }), false, "wer schon plant, bekommt nur die Karte");
+  assert.equal(b.vonSelbstFragen(b.allesZeigen(d)), false);
+  assert.equal(b.gefragt(b.allesZeigen(d)), true);
+  assert.deepEqual(b.auswahlVon(b.umschalten(d, "geld", false)).geld, false);
+  assert.deepEqual(b.auswahlVon(d).geld, true);
+});
+
+test("Vorlage „Unabhängiges Festival“: Gastspiele und Spielplan an, die gewählte Vorlage wird gemerkt", () => {
+  const v = b.VORLAGEN.find((x) => x.id === "festival");
+  assert.ok(v, "Festival-Vorlage fehlt");
+  let d = b.waehlen(leer(), v.bausteine, "festival");
+  assert.equal(b.seiteSichtbar(d, "gastspiele"), true);
+  assert.equal(b.seiteSichtbar(d, "spielplan"), true);
+  assert.equal(b.vorlageVon(d), "festival");
+  d = b.umschalten(d, "geld", false);
+  assert.equal(b.vorlageVon(d), "festival", "Umschalten in den Einstellungen lässt die Vorlage stehen");
+  assert.equal(b.vorlageVon(b.waehlen(d, v.bausteine, "")), "");
+  assert.equal(b.vorlageVon(b.waehlen(d, v.bausteine, "gibtsnicht")), "");
+  assert.equal(b.vorlageVon(leer()), "");
+  for (const paket of [st.stufe3Paket(d), st.stufe2Paket(d)]) assert.ok(!JSON.stringify(paket).includes("festival"));
+});
+
 console.log(`  ${n} Tests bestanden`);

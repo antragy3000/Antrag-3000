@@ -26,6 +26,8 @@
     loeschJa = "Ja, löschen",
     // Nur ein Knopf (z. B. „Fertig“ nach einer Anzeige): kein „Abbrechen“.
     ohneAbbrechen = false,
+    // Beschriftung des Schließen-Knopfs (z. B. „Später“ beim Fragebogen).
+    abbrechen = "Abbrechen",
   } = $props();
 
   let arbeitet = $state(false);
@@ -82,7 +84,7 @@
 
     {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
     <div class="knoepfe">
-      {#if !ohneAbbrechen}<button type="button" class="knopf-2" onclick={schliessen} disabled={arbeitet}>Abbrechen</button>{/if}
+      {#if !ohneAbbrechen}<button type="button" class="knopf-2" onclick={schliessen} disabled={arbeitet}>{abbrechen}</button>{/if}
       <button class="knopf" disabled={arbeitet}>{arbeitet ? "Bitte warten …" : knopf}</button>
     </div>
   </form>

@@ -10,7 +10,21 @@
   import TeamAenderungen from "./TeamAenderungen.svelte";
   import * as bst from "./bausteine.js";
 
-  let { daten, aendern, heute, gehe } = $props();
+  let { daten, aendern, heute, gehe, fragebogen = null } = $props();
+
+  // ---- Dispo an dich anpassen (Fragebogen F2) ----
+  // Solange für diese Organisation noch nicht gewählt wurde. „Nein danke“
+  // speichert „alles zeigen“ – dann kommt die Karte nicht wieder.
+  let anpassenZeigen = $derived(!!fragebogen && !bst.gefragt(daten));
+  let anpassenFehler = $state("");
+  async function allesBehalten() {
+    anpassenFehler = "";
+    try {
+      await aendern((d) => bst.allesZeigen(d), { verlauf: false });
+    } catch (e) {
+      anpassenFehler = e?.message ?? String(e);
+    }
+  }
 
   // ---- Heute ----
   let heuteListe = $derived(p.termineAm(daten, heute));
@@ -59,6 +73,18 @@
     {/each}
   </ol>
 {/snippet}
+
+{#if anpassenZeigen}
+  <section class="karte anpassen" aria-labelledby="ue-anpassen">
+    <h2 id="ue-anpassen">Dispo an dich anpassen</h2>
+    <p>Brauchst du nicht alles, was Dispo kann? Beantworte eine kurze Frage, dann zeigt das Menü nur, was zu euch passt. Gelöscht wird dabei nichts, und ändern kannst du es jederzeit in den Einstellungen.</p>
+    <div class="knoepfe-zeile">
+      <button class="knopf" onclick={fragebogen}>Anpassen …</button>
+      <button class="knopf-2" onclick={allesBehalten}>Nein danke, alles zeigen</button>
+    </div>
+    {#if anpassenFehler}<div class="fehler" role="alert">{anpassenFehler}</div>{/if}
+  </section>
+{/if}
 
 <TeamAenderungen {daten} {aendern} />
 
@@ -162,4 +188,8 @@
   .stand{font-size:var(--fs-sm);color:var(--n-muted)}
   .klein-knopf{padding:6px 12px}
   @media (max-width:640px){.schritte li{grid-template-columns:28px 1fr}.stand,.klein-knopf{grid-column:2}}
+  .anpassen{margin:18px 0 0;max-width:980px}
+  .anpassen h2{font-size:var(--fs-md);margin:0 0 6px}
+  .anpassen p{margin:0 0 10px;line-height:1.45}
+  .knoepfe-zeile{display:flex;flex-wrap:wrap;gap:8px}
 </style>

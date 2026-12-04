@@ -127,15 +127,25 @@ export const gefragt = (daten) => !!(daten?.anzeige && typeof daten.anzeige === 
 
 // Auswahl setzen. Nur bekannte Bausteine, nur ja/nein. Was nicht genannt
 // ist, bleibt wie es war (bzw. an, wenn noch nie gewählt wurde).
-export function waehlen(daten, auswahl) {
+// vorlage (optional): welche Vorlage im Fragebogen gewählt war – nur
+// bekannte; "" löscht sie (eigene Auswahl ohne Vorlage).
+export function waehlen(daten, auswahl, vorlage = undefined) {
   const vorher = gefragt(daten) ? daten.anzeige.bausteine : {};
   const bausteine = {};
   for (const b of BAUSTEINE) {
     const neu = auswahl?.[b.id];
     bausteine[b.id] = typeof neu === "boolean" ? neu : vorher[b.id] !== false;
   }
-  return { ...daten, anzeige: { ...(daten.anzeige ?? {}), bausteine } };
+  const anzeige = { ...(gefragt(daten) ? daten.anzeige : {}), bausteine };
+  if (vorlage !== undefined) {
+    if (VORLAGEN.some((v) => v.id === vorlage)) anzeige.vorlage = vorlage;
+    else delete anzeige.vorlage;
+  }
+  return { ...daten, anzeige };
 }
+
+/** Welche Vorlage war gewählt? ("" = keine) */
+export const vorlageVon = (daten) => (gefragt(daten) && typeof daten.anzeige.vorlage === "string" ? daten.anzeige.vorlage : "");
 
 /** Einen Baustein an- oder abschalten. */
 export function umschalten(daten, id, an) {
@@ -159,3 +169,66 @@ export function mitAktuellerAnzeige(vorher, jetzt) {
   else delete neu.anzeige;
   return neu;
 }
+
+// ---- Fragebogen (F2) ----
+// Erste Frage „Was beschreibt euch am besten?“ füllt die Kästchen vor;
+// danach lässt sich jedes einzeln ändern.
+const alle = (an) => Object.fromEntries(BAUSTEINE.map((b) => [b.id, an]));
+export const VORLAGEN = [
+  {
+    id: "frei",
+    name: "Freie Gruppe oder einzelnes Projekt",
+    text: "Proben und Vorstellungen, ein kleines Team, Honorare im Blick.",
+    bausteine: { ...alle(false), vorstellungen: true, geld: true },
+  },
+  {
+    id: "tournee",
+    name: "Tourneeproduktion",
+    text: "Viel unterwegs: Gastspiele, Reisen, Abendberichte, Gagen.",
+    bausteine: { ...alle(true), versionen: false, zeitraeume: false, team: false },
+  },
+  {
+    // Festival ohne eigenes Haus, das selbst zu Gast ist (gemietete Spielorte)
+    // und nur Gastspiele zeigt. Vom Nutzer gewünscht am 04.12.2026. Die
+    // eigentliche Gastgeber-Seite („Gruppe kommt zu uns“) kommt mit D6 –
+    // darum wird die Vorlage mitgespeichert, damit D6 sie erkennen kann.
+    id: "festival",
+    name: "Unabhängiges Festival",
+    text: "Ohne eigenes Haus, selbst zu Gast an gemieteten Spielorten – im Programm nur Gastspiele.",
+    bausteine: { ...alle(true), versionen: false },
+  },
+  {
+    id: "haus",
+    name: "Haus mit eigenem Spielplan",
+    text: "Mehrere Produktionen, Spielzeiten, Links für Mitwirkende, mehrere Planende.",
+    bausteine: { ...alle(true), gastspiele: false },
+  },
+  {
+    id: "proben",
+    name: "Nur Proben planen",
+    text: "Nur das Nötigste: Woche, Termine, Personen, Räume.",
+    bausteine: alle(false),
+  },
+  {
+    id: "alles",
+    name: "Weiß ich noch nicht – alles zeigen",
+    text: "Alles bleibt sichtbar. Ausblenden kannst du später.",
+    bausteine: alle(true),
+  },
+];
+
+/** Alles zeigen (und nicht mehr fragen). */
+export const allesZeigen = (daten) => waehlen(daten, alle(true));
+
+/** Aktuelle Auswahl als {id: true/false} – Startwert für den Fragebogen. */
+export const auswahlVon = (daten) => Object.fromEntries(BAUSTEINE.map((b) => [b.id, gewaehlt(daten, b.id)]));
+
+// Ganz neue (leere) Organisation? Dann öffnet sich der Fragebogen von
+// selbst. Bestehende bekommen stattdessen eine Karte auf der Übersicht –
+// wer schon plant, soll nicht von einem Fenster überrascht werden.
+export function istLeer(daten) {
+  return Object.values(daten ?? {}).every((w) => !Array.isArray(w) || w.length === 0);
+}
+
+/** Soll der Fragebogen sich von selbst öffnen? */
+export const vonSelbstFragen = (daten) => !gefragt(daten) && istLeer(daten);

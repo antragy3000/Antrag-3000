@@ -15,7 +15,7 @@
   import * as tresor from "./tresor.js";
   import * as bst from "./bausteine.js";
 
-  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null } = $props();
+  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null, fragebogen = null } = $props();
 
   // ---- Grenzwerte ----
   // WARUM {#key stand} unten: Die Seite bleibt offen. Macht jemand mit Strg+Z
@@ -118,6 +118,7 @@
   <h3 id="ei-bs">Was Dispo zeigt</h3>
   <p class="text">Bereiche, die du nicht brauchst, blendest du hier aus – dann bleibt das Menü übersichtlich. Es wird nichts gelöscht, und die Warnungen rechnen weiter wie bisher. Ein Bereich, in dem schon etwas steht, bleibt immer sichtbar.</p>
   <p class="text leise klein">Immer da: Übersicht, Woche, Personenplan, Termine, Produktionen, Spielstätten, Personen, Sicherung.</p>
+  {#if fragebogen}<p class="text"><button class="knopf-2" onclick={fragebogen}>Mit einer Vorlage neu einstellen …</button></p>{/if}
   <fieldset class="bausteine">
     <legend class="nur-vorleser">Diese Bereiche anzeigen</legend>
     {#each bst.BAUSTEINE as b (b.id)}

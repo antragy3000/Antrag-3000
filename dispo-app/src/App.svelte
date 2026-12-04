@@ -35,6 +35,7 @@
   import OrgAuswahl from "./lib/OrgAuswahl.svelte";
   import OrgNeu from "./lib/OrgNeu.svelte";
   import TeamBeitreten from "./lib/TeamBeitreten.svelte";
+  import Fragebogen from "./lib/Fragebogen.svelte";
   import OrgOeffnen from "./lib/OrgOeffnen.svelte";
   import OrgBearbeiten from "./lib/OrgBearbeiten.svelte";
   import { orgListe, dazunehmen } from "./lib/organisationen.js";
@@ -93,7 +94,7 @@
   let sperrEintraege = $derived(orgListe([], alleIds, gemerkt, null));
   let neuAufsetzenOffen = $state(false);
   // Offene Fenster rund um Organisationen:
-  // null | "neu" | "bearbeiten" | {oeffnen: eintrag} | {vergessen: eintrag}
+  // null | "neu" | "bearbeiten" | "anpassen" (Fragebogen) | {oeffnen: eintrag} | {vergessen: eintrag}
   let orgFenster = $state(null);
   let merkenMoeglich = $state(false);
 
@@ -290,6 +291,24 @@
   $effect(() => {
     if (aktiv && !bst.seiteSichtbar(aktiv.daten, seite)) seite = "uebersicht";
   });
+
+  // Fragebogen „Dispo an dich anpassen“ (F2): Bei einer ganz neuen, leeren
+  // Organisation öffnet er sich einmal von selbst – egal, ob sie über den
+  // Willkommens-Bildschirm, „Neue Organisation“ oder „Einem Team beitreten“
+  // entstand. Schließt man ihn mit „Später“, fragt nur noch die Karte auf
+  // der Übersicht (kein zweites Mal von selbst in dieser Sitzung).
+  const fragebogenGezeigt = new Set();
+  $effect(() => {
+    if (phase !== "offen" || !aktiv || orgFenster !== null) return;
+    if (!bst.vonSelbstFragen(aktiv.daten) || fragebogenGezeigt.has(aktiv.id)) return;
+    fragebogenGezeigt.add(aktiv.id);
+    orgFenster = "anpassen";
+  });
+  // Auswahl speichern: eine Einstellung, kein Planen (nicht im Strg+Z-Verlauf).
+  async function anpassen(auswahl, vorlage) {
+    await aendern(aktiv.id, (d) => bst.waehlen(d, auswahl, vorlage), { verlauf: false });
+    orgFenster = null;
+  }
 
   // ---- Organisationen ----
   // Wechseln: Die Seite bleibt (z. B. Personen), zeigt aber die andere
@@ -538,10 +557,11 @@
             {version}
             bearbeiten={() => (orgFenster = "bearbeiten")}
             beitreten={(pfad) => (orgFenster = { beitreten: pfad })}
+            fragebogen={() => (orgFenster = "anpassen")}
             teilen={{ status: teilStatus[orgId] ?? null, jetzt: () => automatik.teilen(orgId), anhalten: () => automatik.anhalten(orgId) }}
           />
         {:else}
-          <SeiteUebersicht {daten} aendern={speichern} heute={tresor.heute()} {gehe} />
+          <SeiteUebersicht {daten} aendern={speichern} heute={tresor.heute()} {gehe} fragebogen={() => (orgFenster = "anpassen")} />
         {/if}
         {/key}
       {/if}
@@ -551,6 +571,8 @@
     <OrgNeu {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} anlegen={orgAnlegen} {einladungOeffnen} schliessen={() => (orgFenster = null)} />
   {:else if orgFenster?.beitreten && aktiv}
     <TeamBeitreten pfad={orgFenster.beitreten} {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} beitreten={teamBeitreten} schliessen={() => (orgFenster = null)} />
+  {:else if orgFenster === "anpassen" && aktiv}
+    <Fragebogen daten={aktiv.daten} speichern={anpassen} schliessen={() => (orgFenster = null)} />
   {:else if orgFenster === "bearbeiten" && aktiv}
     <OrgBearbeiten org={{ id: aktiv.id, name: aktiv.daten.name }} liste={orgEintraege} umbenennen={orgUmbenennen} entfernen={orgEntfernen} schliessen={() => (orgFenster = null)} />
   {:else if orgFenster?.oeffnen}
