@@ -29,7 +29,7 @@ function beispiel(team = true) {
     person("alt", "Alt", { archiviert: true }),
     person("mia", "Mia"),
   ];
-  if (team) d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: HEUTE, plan_id: "plan-abc", version: 3, geteilt_am: HEUTE };
+  if (team) d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: HEUTE, plan_id: "plan-abc", version: 3, geteilt_am: HEUTE, plan_urheber: true };
   return normalisieren(d);
 }
 const januar = (extra = {}) => ({ von_datum: "2027-01-01", bis_datum: "2027-01-31", frist: "2026-12-15", halbtage: false, person_ids: ["lea", "max"], ansprech_id: "mia", ...extra });

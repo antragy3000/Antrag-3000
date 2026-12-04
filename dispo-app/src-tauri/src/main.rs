@@ -42,6 +42,19 @@ mod ausgabe;
 // Ausweis erneuern, Plan (nur Stufe 3) teilen. Die EINZIGEN Netz-Wege.
 mod team;
 
+// Die Übergabe-Datei aus Papierkram, UNVERÄNDERT eingebunden (so wie Antrag
+// 3000 sie einbindet). Dispo braucht davon nur den Code-Schutz und das
+// Verschließen mit einem Schlüssel (für teamschluessel.rs) – der Rest
+// (Belege, Postfach) bleibt ungenutzt, darum keine Warnungen dafür.
+// ACHTUNG: Nur die Papierkram-Sitzung ändert diese Datei; Dispo baut mit.
+#[allow(dead_code)]
+#[path = "../../../papierkram-app/src-tauri/src/uebergabe.rs"]
+mod uebergabe;
+
+// Team-Schlüssel (D3b): gemeinsam planen, Stufe 2 nur verschlossen auf den
+// Server; Einladungen mit Code.
+mod teamschluessel;
+
 // Briefkasten (W5): Abendberichte öffnen, die das Handy verschlossen hat.
 // W5-1: Schlüsselpaar anlegen, W5-4: Berichte öffnen.
 mod briefkasten;
@@ -81,6 +94,9 @@ fn main() {
             team::einladung_waehlen,
             team::einladung_ziel_waehlen,
             team::einladung_lesen,
+            team::einladung_ist_versiegelt,
+            team::einladung_entsiegeln,
+            teamschluessel::team_schluessel_neu,
             team::einladung_annehmen,
             team::einladung_erstellen,
             team::ausweis_erneuern,

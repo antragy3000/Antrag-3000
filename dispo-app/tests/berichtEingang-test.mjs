@@ -34,7 +34,7 @@ function grund() {
   d.termine = [{ id: "vor1", art: "vorstellung", status: "fest", datum: "2027-01-20", von: "19:30", bis: "22:00", beteiligte: [] }];
   d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "S", kalender_schluessel: "K", seite_fp: FP, gueltig_bis: "2027-07-31", gesperrt_am: null }];
   d.briefkasten = { privat: PRIVAT, oeffentlich: OEFFENTLICH, angelegt_am: "2027-01-01" };
-  d.team = { adresse: "x", ausweis_pem: "A", plan_id: "plan-1", geteilt_am: "2027-01-01" };
+  d.team = { adresse: "x", ausweis_pem: "A", plan_id: "plan-1", geteilt_am: "2027-01-01", plan_urheber: true };
   return d;
 }
 

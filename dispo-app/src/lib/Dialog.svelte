@@ -24,6 +24,8 @@
     loeschText = "Löschen …",
     loeschFrage = "Endgültig löschen? Das lässt sich nicht rückgängig machen.",
     loeschJa = "Ja, löschen",
+    // Nur ein Knopf (z. B. „Fertig“ nach einer Anzeige): kein „Abbrechen“.
+    ohneAbbrechen = false,
   } = $props();
 
   let arbeitet = $state(false);
@@ -80,7 +82,7 @@
 
     {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
     <div class="knoepfe">
-      <button type="button" class="knopf-2" onclick={schliessen} disabled={arbeitet}>Abbrechen</button>
+      {#if !ohneAbbrechen}<button type="button" class="knopf-2" onclick={schliessen} disabled={arbeitet}>Abbrechen</button>{/if}
       <button class="knopf" disabled={arbeitet}>{arbeitet ? "Bitte warten …" : knopf}</button>
     </div>
   </form>

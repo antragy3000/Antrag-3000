@@ -21,6 +21,7 @@
 // gleicher Server). Unterschied: Dispo meldet sich als App „dispo“ an und
 // vertraut auf der Team-Seite NUR der fest eingebauten Server-Wurzel.
 
+use crate::teamschluessel;
 use serde::{Deserialize, Serialize};
 
 /// Wurzel-Zertifikat, mit dem sich der Team-Server (team.antrag3000.de:8443)
@@ -242,7 +243,7 @@ pub struct Einladung {
 /// Einladungen sind für Antrag und Dispo gleich (derselbe Server).
 const EINLADUNG_TYP: &str = "antrag3000-einladung";
 
-fn einladung_pruefen(roh: &str) -> Result<Einladung, String> {
+pub(crate) fn einladung_pruefen(roh: &str) -> Result<Einladung, String> {
     let e: Einladung = serde_json::from_str(roh).map_err(|_| "Das ist keine gültige Einladung.".to_string())?;
     if e.typ != EINLADUNG_TYP {
         return Err("Das ist keine Einladung für ein Team.".into());
@@ -258,8 +259,14 @@ fn einladung_pruefen(roh: &str) -> Result<Einladung, String> {
     Ok(e)
 }
 
-/// Dateiendung der Einladungen (dieselbe wie in Antrag 3000).
-const EINLADUNG_ENDUNG: &str = "a3keinladung";
+/// Dateiendung der alten Klartext-Einladungen (dieselbe wie in Antrag 3000).
+/// Dispo liest sie noch (Einladungen aus Antrag 3000), erstellt aber keine mehr.
+const EINLADUNG_ENDUNG_ALT: &str = "a3keinladung";
+/// Dateiendung der Dispo-Einladungen seit D3b: mit Code verschlossen, enthält
+/// den Team-Schlüssel (teamschluessel.rs).
+const EINLADUNG_ENDUNG: &str = "dispoeinladung";
+/// Größer ist keine Einladung (Klartext oder verschlossen).
+const EINLADUNG_MAX: u64 = 64 * 1024;
 
 /// "Öffnen"-Fenster für eine Einladung. Liefert den Pfad oder None.
 #[tauri::command]
@@ -269,7 +276,7 @@ pub async fn einladung_waehlen(app: tauri::AppHandle) -> Result<Option<String>, 
         .dialog()
         .file()
         .set_title("Einladung öffnen")
-        .add_filter("Team-Einladung", &[EINLADUNG_ENDUNG])
+        .add_filter("Team-Einladung", &[EINLADUNG_ENDUNG, EINLADUNG_ENDUNG_ALT])
         .blocking_pick_file();
     let Some(fp) = gewaehlt else { return Ok(None) };
     Ok(Some(fp.into_path().map_err(|e| format!("Datei ungültig: {e}"))?.display().to_string()))
@@ -295,14 +302,39 @@ pub async fn einladung_ziel_waehlen(app: tauri::AppHandle, geraet_name: String) 
     Ok(Some(ziel.display().to_string()))
 }
 
-/// Einladungs-Datei lesen (.a3keinladung).
-#[tauri::command]
-pub fn einladung_lesen(pfad: String) -> Result<Einladung, String> {
-    if std::fs::metadata(&pfad).map(|m| m.len() > 256 * 1024).unwrap_or(false) {
+fn einladung_bytes(pfad: &str) -> Result<Vec<u8>, String> {
+    if std::fs::metadata(pfad).map(|m| m.len() > EINLADUNG_MAX).unwrap_or(false) {
         return Err("Die Datei ist zu groß für eine Einladung.".into());
     }
-    let roh = std::fs::read_to_string(&pfad).map_err(|e| format!("Datei nicht lesbar: {e}"))?;
-    einladung_pruefen(&roh)
+    std::fs::read(pfad).map_err(|e| format!("Datei nicht lesbar: {e}"))
+}
+
+/// Ist die Einladung mit einem Code verschlossen (Dispo seit D3b)?
+#[tauri::command]
+pub fn einladung_ist_versiegelt(pfad: String) -> Result<bool, String> {
+    Ok(teamschluessel::ist_versiegelt(&einladung_bytes(&pfad)?))
+}
+
+/// Alte Klartext-Einladung lesen (.a3keinladung, z. B. aus Antrag 3000).
+#[tauri::command]
+pub fn einladung_lesen(pfad: String) -> Result<Einladung, String> {
+    let roh = einladung_bytes(&pfad)?;
+    if teamschluessel::ist_versiegelt(&roh) {
+        return Err("Diese Einladung ist mit einem Code verschlossen.".into());
+    }
+    einladung_pruefen(&String::from_utf8(roh).map_err(|_| "Das ist keine gültige Einladung.".to_string())?)
+}
+
+/// Verschlossene Einladung (.dispoeinladung) mit dem Code öffnen. Prüft
+/// alles, was ohne Netz geht – eingelöst wird sie erst mit einladung_annehmen.
+/// WARUM async + eigener Faden: Die Code-Rechnung (Argon2) dauert absichtlich
+/// etwa eine Sekunde; das Fenster soll dabei nicht einfrieren.
+#[tauri::command]
+pub async fn einladung_entsiegeln(pfad: String, code: String) -> Result<teamschluessel::VersiegelteEinladung, String> {
+    let roh = einladung_bytes(&pfad)?;
+    tauri::async_runtime::spawn_blocking(move || teamschluessel::einladung_entsiegeln(&roh, &code))
+        .await
+        .map_err(|e| format!("Interner Fehler: {e}"))?
 }
 
 /// Einladung einlösen: dieses Gerät tritt dem Team bei.
@@ -317,12 +349,27 @@ pub async fn einladung_annehmen(einladung: Einladung, geraet_name: String) -> Re
 #[derive(Serialize, Debug)]
 pub struct EinladungErgebnis {
     pub ablauf: String,
+    /// Der Code, mit dem die Datei verschlossen ist. Die Oberfläche zeigt ihn
+    /// EINMAL an und speichert ihn nirgends.
+    pub code: String,
 }
 
-/// Ein weiteres Gerät einladen (nur der Eigentümer): Einmal-Code holen und als
-/// Datei speichern. Den Code selbst bekommt das Fenster nicht zu sehen.
+/// Ein weiteres Gerät einladen (nur der Eigentümer): Einmal-Zugang beim Server
+/// holen und zusammen mit dem Team-Schlüssel als verschlossene Datei
+/// speichern. Den Einmal-Zugang des Servers bekommt das Fenster nicht zu sehen.
 #[tauri::command]
-pub async fn einladung_erstellen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, enroll_url: String, geraet_name: String, plan_id: String, ziel: String) -> Result<EinladungErgebnis, String> {
+#[allow(clippy::too_many_arguments)]
+pub async fn einladung_erstellen(
+    zugang_adresse: String,
+    ausweis_pem: String,
+    ca_pem: String,
+    enroll_url: String,
+    geraet_name: String,
+    plan_id: String,
+    org_name: String,
+    team_schluessel: teamschluessel::TeamSchluessel,
+    ziel: String,
+) -> Result<EinladungErgebnis, String> {
     let ziel = ziel.trim();
     if ziel.is_empty() {
         return Err("Es fehlt der Speicherort.".into());
@@ -331,6 +378,9 @@ pub async fn einladung_erstellen(zugang_adresse: String, ausweis_pem: String, ca
         return Err("Die Plan-Kennung ist ungültig.".into());
     }
     basis_url(&enroll_url)?;
+    // Alles prüfen, was scheitern kann, BEVOR der Server einen Einmal-Zugang
+    // ausstellt – sonst wäre einer verbraucht, ohne dass eine Datei entsteht.
+    teamschluessel::bytes_aus(&team_schluessel)?;
     let r = client_team(&ausweis_pem, &ca_pem)?
         .post(format!("{}/api/einladung", basis_url(&zugang_adresse)?))
         .header("content-type", "application/json")
@@ -366,9 +416,16 @@ pub async fn einladung_erstellen(zugang_adresse: String, ausweis_pem: String, ca
         ca_pem: erstes_zertifikat(&ca_pem).unwrap_or_default(),
         plan_id,
     };
-    let text = serde_json::to_string_pretty(&paket).map_err(|e| e.to_string())?;
-    std::fs::write(ziel, text).map_err(|e| format!("Einladung nicht speicherbar: {e}"))?;
-    Ok(EinladungErgebnis { ablauf: a.ablauf })
+    let code = crate::uebergabe::code_erzeugen();
+    let versiegelt = teamschluessel::VersiegelteEinladung { einladung: paket, org_name, team_schluessel };
+    let bytes = tauri::async_runtime::spawn_blocking({
+        let code = code.clone();
+        move || teamschluessel::einladung_versiegeln(&versiegelt, &code)
+    })
+    .await
+    .map_err(|e| format!("Interner Fehler: {e}"))??;
+    std::fs::write(ziel, bytes).map_err(|e| format!("Einladung nicht speicherbar: {e}"))?;
+    Ok(EinladungErgebnis { ablauf: a.ablauf, code })
 }
 
 /// Ausweis erneuern (vor Ablauf der 90 Tage): neuer Schlüssel, nur der
@@ -396,7 +453,7 @@ pub async fn ausweis_erneuern(zugang_adresse: String, ausweis_pem: String, ca_pe
 // ---- Plan teilen ------------------------------------------------------------
 
 /// Kennung eines Plans: wie auf dem Server.
-fn plan_id_ok(id: &str) -> bool {
+pub(crate) fn plan_id_ok(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 

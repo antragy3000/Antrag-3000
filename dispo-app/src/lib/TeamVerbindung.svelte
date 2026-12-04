@@ -28,11 +28,14 @@
 
   // automatik (aus App.svelte): { status, jetzt(), anhalten() } – das
   // automatische Senden dieser Organisation (mitlaufen.js).
-  let { daten, aendern, heute, automatik = null } = $props();
+  // beitreten(pfad) (aus App.svelte): verschlossene Einladung -> Fenster
+  // „Einem Team beitreten“, das eine NEUE Organisation anlegt (D3b).
+  let { daten, aendern, heute, automatik = null, beitreten: beitretenNeu = null } = $props();
   let automatikText = $derived(statusText(automatik?.status, daten.team, heute));
 
   let team = $derived(daten.team ?? null);
-  let fenster = $state(null); // "gruenden" | "beitreten" | "einladen" | "zurueckziehen" | "trennen"
+  let fenster = $state(null); // "gruenden" | "beitreten" | "einladen" | "code" | "zurueckziehen" | "trennen"
+  let code = $state(null); // { code, ablauf } – nur bis das Fenster zugeht, nirgends gespeichert
   let teamName = $state("");
   let geraetName = $state("");
   let einladung = $state(null);
@@ -85,8 +88,10 @@
 
   async function gruenden() {
     nameNoetig();
+    // Der Team-Schlüssel entsteht genau hier, zusammen mit dem Plan.
+    const schluessel = await invoke("team_schluessel_neu");
     const z = await invoke("team_gruenden", { teamUrl: tm.STANDARD.teamUrl, syncAdresse: tm.STANDARD.adresse, teamName: teamName.trim(), geraetName: geraetName.trim() });
-    await verbindungSetzen(tm.zugangAus(z, heute, tm.neuePlanId(), true));
+    await verbindungSetzen(tm.zugangAus(z, heute, tm.neuePlanId(), true, { team_schluessel: schluessel, plan_urheber: true }));
     fenster = null;
     meldung = "Team gegründet. Dieses Gerät ist der Team-Eigentümer und kann weitere Geräte einladen.";
   }
@@ -97,7 +102,15 @@
     try {
       const pfad = await invoke("einladung_waehlen");
       if (!pfad) return;
-      einladung = await invoke("einladung_lesen", { pfad });
+      // Verschlossene Dispo-Einladung: eigene, neue Organisation (App.svelte).
+      if (await invoke("einladung_ist_versiegelt", { pfad })) {
+        if (!beitretenNeu) throw new Error("Einladungen mit Code öffnest du über „Organisation hinzufügen“.");
+        return beitretenNeu(pfad);
+      }
+      // Alte Klartext-Einladung (aus Antrag 3000): in DIESE Planung.
+      const e = await invoke("einladung_lesen", { pfad });
+      tm.klartextEinladungPruefen(e);
+      einladung = e;
       oeffnen("beitreten");
     } catch (e) {
       fehler = e?.message ?? String(e);
@@ -106,8 +119,11 @@
 
   async function beitreten() {
     nameNoetig();
+    // Einladung aus Antrag 3000 (ohne Plan): Dieser Computer legt einen
+    // eigenen Plan im selben Team an – mit eigenem Team-Schlüssel.
+    const schluessel = await invoke("team_schluessel_neu");
     const z = await invoke("einladung_annehmen", { einladung, geraetName: geraetName.trim() });
-    await verbindungSetzen(tm.zugangAus(z, heute, tm.planIdAusEinladung(einladung)));
+    await verbindungSetzen(tm.zugangAus(z, heute, tm.neuePlanId(), false, { team_schluessel: schluessel, plan_urheber: true }));
     einladung = null;
     fenster = null;
     meldung = "Mit dem Team verbunden. Die Einladung ist damit verbraucht.";
@@ -117,9 +133,12 @@
     nameNoetig();
     const ziel = await invoke("einladung_ziel_waehlen", { geraetName: geraetName.trim() });
     if (!ziel) return; // abgebrochen: Fenster bleibt offen
-    const { ablauf } = await tm.einladen(daten, invoke, geraetName.trim(), ziel);
-    fenster = null;
-    meldung = `Einladung gespeichert${ablauf ? ` (gültig bis ${ablauf.slice(0, 10).split("-").reverse().join(".")})` : ""}. Gib die Datei nur dem neuen Gerät – wer sie hat, kann einmal beitreten.`;
+    // Ältere Verbindungen bekommen hier ihren Team-Schlüssel – gespeichert,
+    // bevor er in die Einladung geht.
+    const merken = (t) => aendern((d) => tm.schluesselUebernehmen(d, t), { verlauf: false });
+    const erg = await tm.einladen(daten, invoke, geraetName.trim(), ziel, merken);
+    code = { code: erg.code, ablauf: erg.ablauf };
+    fenster = "code";
   }
 
   async function teilen() {
@@ -249,6 +268,10 @@
       <button class="knopf-2" onclick={() => oeffnen("gruenden")}>Neues Team gründen …</button>
       <button class="knopf-2" onclick={einladungOeffnen}>Einladung öffnen …</button>
     </div>
+  {:else if !tm.sendenErlaubt(team)}
+    <div class="zeile">
+      <button class="knopf-2" onclick={() => oeffnen("trennen")} disabled={arbeitet}>Verbindung trennen …</button>
+    </div>
   {:else}
     {#if !team.geteilt_am}<p class="text klein">Ab dem ersten Teilen hält Dispo den Plan auf dem Server automatisch aktuell, bis du ihn zurückziehst.</p>{/if}
     <div class="zeile">
@@ -283,8 +306,15 @@
   </Dialog>
 {:else if fenster === "einladen"}
   <Dialog titel="Gerät einladen" speichern={einladen} {schliessen} knopf="Einladung speichern …">
-    <p class="text">Dispo speichert eine Einladungs-Datei. Gib sie dem neuen Gerät (z. B. per USB-Stick) – dort unter Einstellungen › Team › „Einladung öffnen“. Einladen kann nur das Gerät, das das Team gegründet hat.</p>
+    <p class="text">Dispo speichert eine Einladungs-Datei und zeigt dir danach einen Code. Auf dem neuen Gerät: Organisation hinzufügen › „Einladung öffnen“, dann den Code eingeben. Dispo legt dort eine neue Organisation an, die mit diesem Team plant. Einladen kann nur das Gerät, das das Team gegründet hat.</p>
     {@render geraetFeld("Name des neuen Geräts")}
+  </Dialog>
+{:else if fenster === "code"}
+  <Dialog titel="Code für die Einladung" speichern={async () => { code = null; fenster = null; }} schliessen={() => { code = null; fenster = null; }} knopf="Fertig – Code ist notiert" ohneAbbrechen>
+    <p class="text">Die Einladung ist gespeichert{code?.ablauf ? ` und gilt bis ${code.ablauf.slice(0, 10).split("-").reverse().join(".")}` : ""}. Sie ist mit diesem Code verschlossen:</p>
+    <p class="code" aria-label={`Code: ${(code?.code ?? "").split("").join(" ")}`}>{code?.code}</p>
+    <p class="text"><b>Gib den Code auf einem anderen Weg weiter als die Datei</b> – zum Beispiel am Telefon oder persönlich, nicht in derselben Mail. Wer Datei und Code zusammen hat, kann einmal beitreten und den gemeinsamen Plan lesen.</p>
+    <p class="hinweis">Dispo zeigt den Code nur jetzt. Ist er verloren, erstelle einfach eine neue Einladung. Die Datei bitte nach dem Beitreten löschen.</p>
   </Dialog>
 {:else if fenster === "zurueckziehen"}
   <Dialog titel="Plan zurückziehen?" speichern={zurueckziehen} {schliessen} knopf="Ja, zurückziehen">
@@ -319,6 +349,7 @@
   h3{font-size:var(--fs-md);margin:0 0 8px}
   .text{max-width:680px;line-height:1.5;margin:0 0 10px}
   .klein{font-size:var(--fs-sm)}
+  .code{font-family:ui-monospace,Consolas,monospace;font-size:var(--fs-xl, 1.6rem);font-weight:700;letter-spacing:.08em;color:var(--n-text);margin:4px 0 14px;user-select:all}
   .karte{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius);padding:14px 16px;margin:12px 0;max-width:760px}
   .zeile{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
   .was{max-width:680px;margin:0 0 12px;line-height:1.45}

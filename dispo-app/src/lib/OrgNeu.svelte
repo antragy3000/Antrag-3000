@@ -9,7 +9,18 @@
   import Dialog from "./Dialog.svelte";
   import { orgNamePruefen } from "./organisationen.js";
 
-  let { liste, aktivName, pruefen, anlegen, schliessen, merkenMoeglich = false } = $props();
+  // einladungOeffnen (D3b): Einladung wählen; App öffnet dann „Beitreten“.
+  let { liste, aktivName, pruefen, anlegen, schliessen, merkenMoeglich = false, einladungOeffnen = null } = $props();
+  let einladungFehler = $state("");
+
+  async function einladung() {
+    einladungFehler = "";
+    try {
+      if (!(await einladungOeffnen())) einladungFehler = "Das ist eine ältere Einladung ohne Code. Öffne sie in einer Planung unter Einstellungen › Team › „Einladung öffnen“.";
+    } catch (e) {
+      einladungFehler = e?.message ?? String(e);
+    }
+  }
 
   let name = $state("");
   let art = $state("gleich");
@@ -41,6 +52,10 @@
 
 <Dialog titel="Organisation hinzufügen" knopf="Anlegen" {speichern} {schliessen}>
   <p class="leise klein">Jede Organisation hat ihren eigenen Bestand und eigene Termine – z. B. eine zweite Gruppe, für die du disponierst.</p>
+  {#if einladungOeffnen}
+    <p class="leise klein">Du hast eine Einladung von einem Team? <button type="button" class="knopf-2" onclick={einladung}>Einladung öffnen …</button></p>
+    {#if einladungFehler}<p class="fehlertext" role="alert">{einladungFehler}</p>{/if}
+  {/if}
   <div class="feld">
     <label for="on-name">Name der Gruppe oder des Hauses</label>
     <input id="on-name" bind:value={name} autocomplete="off" aria-invalid={!!ff.name} aria-describedby={ff.name ? "on-name-f" : undefined} />

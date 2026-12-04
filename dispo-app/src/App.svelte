@@ -6,7 +6,8 @@
   import { invoke } from "@tauri-apps/api/core";
   import * as tresor from "./lib/tresor.js";
   import { mitlaufen } from "./lib/mitlaufen.js";
-  import { mitAktuellemTeam } from "./lib/team.js";
+  import { mitAktuellemTeam, beigetreteneOrganisation } from "./lib/team.js";
+  import { neueOrganisation } from "./lib/dispo.js";
   import { mitAktuellenLinks } from "./lib/weblinks.js";
   import { mitAktuellenAnfragen } from "./lib/anfragen.js";
   import * as briefkasten from "./lib/briefkasten.js";
@@ -32,6 +33,7 @@
   import Sperrbildschirm from "./lib/Sperrbildschirm.svelte";
   import OrgAuswahl from "./lib/OrgAuswahl.svelte";
   import OrgNeu from "./lib/OrgNeu.svelte";
+  import TeamBeitreten from "./lib/TeamBeitreten.svelte";
   import OrgOeffnen from "./lib/OrgOeffnen.svelte";
   import OrgBearbeiten from "./lib/OrgBearbeiten.svelte";
   import { orgListe, dazunehmen } from "./lib/organisationen.js";
@@ -276,7 +278,29 @@
 
   async function orgAnlegen(name, passwort, merken) {
     await warteschlange;
-    const neu = await tresor.erstellen(passwort, name, version);
+    await nachAnlegen(await tresor.erstellen(passwort, name, version), merken);
+  }
+
+  // Einem Team beitreten (D3b): immer eine NEUE Organisation – mit dem
+  // Team-Zugang aus der Einladung, sonst leer. Der Plan kommt später vom Team.
+  async function teamBeitreten(name, passwort, merken, versiegelt, info) {
+    await warteschlange;
+    const leer = neueOrganisation(name, new Date().toISOString(), version);
+    await nachAnlegen(await tresor.erstellenAus(passwort, beigetreteneOrganisation(leer, versiegelt, info, tresor.heute())), merken);
+  }
+
+  // Einladung wählen: verschlossene (.dispoeinladung) -> Fenster „Beitreten“.
+  // -> false, wenn es eine alte Klartext-Einladung ist (die gehört in die
+  // Team-Karte einer Planung).
+  async function einladungOeffnen() {
+    const pfad = await invoke("einladung_waehlen");
+    if (!pfad) return true;
+    if (!(await invoke("einladung_ist_versiegelt", { pfad }))) return false;
+    orgFenster = { beitreten: pfad };
+    return true;
+  }
+
+  async function nachAnlegen(neu, merken) {
     if (merken) await tresor.merkenAnlegen([neu.id]).catch(() => {}); // Komfort, kein harter Fehler
     organisationen = [...organisationen, neu];
     sperrname.merken(speicher, organisationen);
@@ -484,6 +508,7 @@
             {merkenMoeglich}
             {version}
             bearbeiten={() => (orgFenster = "bearbeiten")}
+            beitreten={(pfad) => (orgFenster = { beitreten: pfad })}
             teilen={{ status: teilStatus[orgId] ?? null, jetzt: () => automatik.teilen(orgId), anhalten: () => automatik.anhalten(orgId) }}
           />
         {:else}
@@ -494,7 +519,9 @@
     </main>
   </div>
   {#if orgFenster === "neu" && aktiv}
-    <OrgNeu {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} anlegen={orgAnlegen} schliessen={() => (orgFenster = null)} />
+    <OrgNeu {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} anlegen={orgAnlegen} {einladungOeffnen} schliessen={() => (orgFenster = null)} />
+  {:else if orgFenster?.beitreten && aktiv}
+    <TeamBeitreten pfad={orgFenster.beitreten} {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} beitreten={teamBeitreten} schliessen={() => (orgFenster = null)} />
   {:else if orgFenster === "bearbeiten" && aktiv}
     <OrgBearbeiten org={{ id: aktiv.id, name: aktiv.daten.name }} liste={orgEintraege} umbenennen={orgUmbenennen} entfernen={orgEntfernen} schliessen={() => (orgFenster = null)} />
   {:else if orgFenster?.oeffnen}

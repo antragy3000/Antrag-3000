@@ -14,6 +14,7 @@ const test = async (titel, fn) => {
 };
 console.log("team.js");
 
+const SCHLUESSEL = { id: "0123456789abcdef0123456789abcdef", wert: "ab".repeat(32) };
 const AUSWEIS = "-----BEGIN PRIVATE KEY-----\nGEHEIMER-SCHLUESSEL\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\nZERT\n-----END CERTIFICATE-----\n";
 function beispiel(team = {}) {
   const d = neueOrganisation("Freie Bühne", "2026-11-29T10:00:00.000Z", "0.2.0");
@@ -23,7 +24,7 @@ function beispiel(team = {}) {
     { id: "b", art: "probe", titel: "Entwurf", datum: "2027-01-13", von: "10:00", bis: "14:00", produktion_id: null, raum_id: null, status: "entwurf", beteiligte: [], hinweis: "", notiz: "", serie: null },
   ];
   d.honorare = [{ id: "h", person_id: "lea", posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654 }], notiz: "" }];
-  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-abc", version: null, geteilt_am: null, ...team };
+  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-abc", version: null, geteilt_am: null, plan_urheber: true, ...team };
   return normalisieren(d);
 }
 
@@ -47,7 +48,11 @@ await test("Plan-Kennung passt zur Regel des Servers", () => {
 
 await test("Zugang aus der Server-Antwort", () => {
   const z = tm.zugangAus({ adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "" }, "2026-11-29", "plan-x");
-  assert.deepEqual(z, { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: null, geteilt_am: null, eigentuemer: false });
+  assert.deepEqual(z, { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: null, geteilt_am: null, eigentuemer: false, team_schluessel: null, plan_urheber: false, stand_uebernommen_am: null });
+  const mit = tm.zugangAus({ ausweis_pem: AUSWEIS }, "2026-11-29", "plan-x", true, { team_schluessel: SCHLUESSEL, plan_urheber: true });
+  assert.deepEqual(mit.team_schluessel, SCHLUESSEL);
+  assert.equal(mit.plan_urheber, true);
+  assert.throws(() => tm.zugangAus({ ausweis_pem: AUSWEIS }, "2026-11-29", "plan-x", false, { team_schluessel: { id: "x", wert: "y" } }), /Team-Schlüssel/);
   assert.equal(tm.zugangAus({ ausweis_pem: AUSWEIS }, "2026-11-29", "plan-x", true).eigentuemer, true);
   assert.throws(() => tm.zugangAus({ ausweis_pem: "" }, "2026-11-29"));
   assert.ok(tm.verbunden({ team: z }));
@@ -137,18 +142,125 @@ await test("Strg+Z nimmt den Plan zurück, nicht die Team-Verbindung", () => {
 });
 
 await test("Zurückziehen und Einladen gehen über den Ausweis", async () => {
-  const { aufruf, aufrufe } = attrappe({ plan_zurueckziehen: null, einladung_erstellen: { ablauf: "2026-12-01" } });
+  const { aufruf, aufrufe } = attrappe({ plan_zurueckziehen: null, einladung_erstellen: { ablauf: "2026-12-01", code: "K7QF-3MXA-9TPR" }, team_schluessel_neu: SCHLUESSEL });
   const t = await tm.planZurueckziehen(beispiel({ version: 3, geteilt_am: "2026-11-29" }), aufruf);
   assert.equal(t.version, null);
   assert.equal(t.geteilt_am, null);
   assert.equal(t.ausweis_pem, AUSWEIS, "Verbindung bleibt");
-  await tm.einladen(beispiel(), aufruf, "Tablet", "C:/x.a3keinladung");
-  assert.deepEqual(aufrufe.map((a) => a.befehl), ["plan_zurueckziehen", "einladung_erstellen"]);
-  assert.equal(aufrufe[1].args.enrollUrl, tm.STANDARD.teamUrl);
-  assert.equal(aufrufe[1].args.planId, "plan-abc", "Einladung nennt denselben Plan");
-  assert.equal(tm.planIdAusEinladung({ plan_id: "plan-abc" }), "plan-abc");
-  assert.match(tm.planIdAusEinladung({}), /^plan-[0-9a-f]{24}$/, "Einladung aus Antrag: neuer Plan");
-  assert.match(tm.planIdAusEinladung({ plan_id: "../x" }), /^plan-/);
+  // Ältere Verbindung ohne Schlüssel: Er entsteht, wird ZUERST gespeichert, dann eingeladen.
+  const gemerkt = [];
+  const erg = await tm.einladen(beispiel(), aufruf, "Tablet", "C:/x.dispoeinladung", async (t) => {
+    gemerkt.push(t);
+    aufrufe.push({ befehl: "(gespeichert)" });
+  });
+  assert.equal(erg.code, "K7QF-3MXA-9TPR");
+  assert.deepEqual(aufrufe.map((a) => a.befehl), ["plan_zurueckziehen", "team_schluessel_neu", "(gespeichert)", "einladung_erstellen"]);
+  assert.deepEqual(gemerkt[0].team_schluessel, SCHLUESSEL);
+  const e = aufrufe[3].args;
+  assert.equal(e.enrollUrl, tm.STANDARD.teamUrl);
+  assert.equal(e.planId, "plan-abc", "Einladung nennt denselben Plan");
+  assert.deepEqual(e.teamSchluessel, SCHLUESSEL, "Einladung trägt den Team-Schlüssel");
+  assert.equal(e.orgName, "Freie Bühne");
+  // Mit Schlüssel: kein neuer.
+  const zwei = attrappe({ einladung_erstellen: { ablauf: "", code: "X" } });
+  await tm.einladen(beispiel({ team_schluessel: SCHLUESSEL }), zwei.aufruf, "Tablet", "C:/y", async () => assert.fail("nichts zu speichern"));
+  assert.deepEqual(zwei.aufrufe.map((a) => a.befehl), ["einladung_erstellen"]);
+});
+
+await test("Sende-Sperre: Ein beigetretener Computer sendet nichts, bis er den Team-Stand hat", async () => {
+  // Wer darf: wer den Plan angelegt hat, ältere Eigentümer, oder nach dem Holen.
+  assert.ok(tm.sendenErlaubt({ plan_urheber: true }));
+  assert.ok(tm.sendenErlaubt({ eigentuemer: true }));
+  assert.ok(tm.sendenErlaubt({ stand_uebernommen_am: "2026-12-04T10:00:00Z" }));
+  // Fehlt die Angabe, bleibt es gesperrt (nicht offen).
+  for (const t of [null, {}, { plan_urheber: "ja" }, { eigentuemer: false, plan_urheber: false, stand_uebernommen_am: null }]) assert.ok(!tm.sendenErlaubt(t));
+  const { aufruf, aufrufe } = attrappe({ plan_teilen: JSON.stringify({ version: 1, konflikt: false }) });
+  const neu = beispiel({ plan_urheber: false, eigentuemer: false, stand_uebernommen_am: null });
+  await assert.rejects(() => tm.planTeilen(neu, aufruf, "2026-12-04"), /noch nicht bekommen/);
+  assert.equal(aufrufe.length, 0, "nichts gesendet – auch kein Ausweis erneuert");
+  // Ohne Schlüssel (ältere Verbindung): ehrlich sagen, dass hier nichts mehr ankommt.
+  assert.match(tm.zustandText(neu.team, "2026-12-04"), /ohne Team-Schlüssel.*neu einladen/);
+  // Mit Schlüssel (frisch beigetreten): der Plan kommt noch.
+  assert.match(tm.zustandText({ ...neu.team, team_schluessel: SCHLUESSEL }, "2026-12-04"), /kommt, sobald/);
+  // Ohne geteilt_am holt und meldet auch sonst nichts (Berichte, Anfragen).
+  assert.equal(neu.team.geteilt_am, null);
+});
+
+await test("Beitreten: neue Organisation mit Plan und Schlüssel aus der Einladung", () => {
+  const leer = neueOrganisation("Theater Blau", "2026-12-04T10:00:00Z", "0.2.0");
+  const versiegelt = { einladung: { plan_id: "plan-team" }, org_name: "Theater Blau", team_schluessel: SCHLUESSEL };
+  const d = tm.beigetreteneOrganisation(leer, versiegelt, { adresse: "team.antrag3000.de:8443", geraet_name: "Tablet", ausweis_pem: AUSWEIS }, "2026-12-04");
+  assert.equal(d.name, "Theater Blau");
+  assert.equal(d.team.plan_id, "plan-team");
+  assert.deepEqual(d.team.team_schluessel, SCHLUESSEL);
+  assert.equal(d.team.eigentuemer, false);
+  assert.equal(d.team.plan_urheber, false);
+  assert.ok(!tm.sendenErlaubt(d.team), "darf erst nach dem Holen senden");
+  assert.deepEqual(d.termine, [], "die Planung selbst ist leer");
+  // Kaputter Schlüssel -> gar keine Organisation.
+  assert.throws(() => tm.beigetreteneOrganisation(leer, { ...versiegelt, team_schluessel: { id: "1", wert: "2" } }, { ausweis_pem: AUSWEIS }, "2026-12-04"));
+});
+
+await test("Alte Einladungen: aus Antrag ja, alte Dispo-Einladung ohne Schlüssel nein", () => {
+  assert.doesNotThrow(() => tm.klartextEinladungPruefen({ typ: "antrag3000-einladung" }));
+  assert.throws(() => tm.klartextEinladungPruefen({ plan_id: "plan-abc" }), /neue Einladung/);
+});
+
+await test("Team-Schlüssel: nur wer den Plan angelegt hat, legt einen an – nie einen zweiten", async () => {
+  const { aufruf, aufrufe } = attrappe({ team_schluessel_neu: SCHLUESSEL });
+  // Beigetretener Computer ohne Schlüssel: kein eigener (sonst zwei im Team).
+  await assert.rejects(() => tm.schluesselSicherstellen({ plan_urheber: false }, aufruf, async () => {}), /neu einladen/);
+  assert.equal(aufrufe.length, 0);
+  // Vorhandener bleibt.
+  const mit = { plan_urheber: true, team_schluessel: SCHLUESSEL };
+  assert.equal(await tm.schluesselSicherstellen(mit, aufruf, async () => assert.fail()), mit);
+  // Übernehmen: nur in dieselbe Verbindung, nie über einen vorhandenen.
+  const d = beispiel();
+  const neu = { ...d.team, team_schluessel: SCHLUESSEL };
+  assert.deepEqual(tm.schluesselUebernehmen(d, neu).team.team_schluessel, SCHLUESSEL);
+  assert.equal(tm.schluesselUebernehmen(d, { ...neu, plan_id: "plan-anderer" }), d);
+  const schonDa = beispiel({ team_schluessel: { id: "f".repeat(32), wert: "e".repeat(64) } });
+  assert.equal(tm.schluesselUebernehmen(schonDa, neu), schonDa);
+});
+
+await test("Strg+Z dreht den Team-Schlüssel nicht zurück", () => {
+  const vorher = beispiel();
+  const jetzt = beispiel({ team_schluessel: SCHLUESSEL });
+  assert.deepEqual(tm.mitAktuellemTeam(vorher, jetzt).team.team_schluessel, SCHLUESSEL);
+});
+
+await test("Sende-Sperre gilt für ALLE Wege: Links, Anfragen, Berichte, Zurückziehen – nur Sperren geht durch", async () => {
+  const wl = await import("../src/lib/weblinks.js");
+  const anf = await import("../src/lib/anfragen.js");
+  const eingang = await import("../src/lib/berichtEingang.js");
+  const zaehler = attrappe({
+    links_abgleichen: (a) => JSON.stringify({ ergebnisse: a.sperren.map((id) => ({ link_id: id, ergebnis: "ok" })) }),
+    anfragen_abgleichen: JSON.stringify({ ergebnisse: [] }),
+    meldungen_holen: JSON.stringify({ meldungen: [] }),
+    berichte_holen: JSON.stringify({ berichte: [] }),
+    plan_zurueckziehen: null,
+  });
+  // a) frisch beigetreten (nicht geteilt) und b) ältere Verbindung, die schon geteilt hatte
+  for (const extra of [{}, { geteilt_am: "2026-11-29", version: 3 }]) {
+    zaehler.aufrufe.length = 0;
+    let d = beispiel({ plan_urheber: false, eigentuemer: false, ...extra });
+    d.personen.push({ id: "max", rufname: "Max", name: "", abteilungen: [], kontakt: {}, sperrtermine: [], archiviert: false });
+    d = wl.linkAnlegen(wl.linkAnlegen(d, "lea", "2026-11-29"), "max", "2026-11-29");
+    d = anf.anfrageAnlegen(d, { von_datum: "2027-01-01", bis_datum: "2027-01-31", frist: "2026-12-15", halbtage: false, person_ids: ["lea"], ansprech_id: "" }, "2026-11-29");
+    // Neuer Link: wird NICHT angemeldet.
+    assert.equal(await tm.linksMelden(d, zaehler.aufruf), null);
+    assert.equal(await tm.anfragenMelden(d, zaehler.aufruf), null);
+    assert.equal(await eingang.abholen(d, zaehler.aufruf, async (fn) => fn(d)), null);
+    await assert.rejects(() => tm.planZurueckziehen(d, zaehler.aufruf), /noch nicht bekommen/);
+    assert.deepEqual(zaehler.aufrufe, [], "nichts gesendet");
+    // Sperren geht durch – und nur die Sperre.
+    d = wl.linkSperren(d, wl.linkVon(d, "max").id, "2026-11-29");
+    const r = await tm.linksMelden(d, zaehler.aufruf);
+    assert.equal(zaehler.aufrufe.length, 1);
+    assert.deepEqual(JSON.parse(zaehler.aufrufe[0].args.meldenJson), []);
+    assert.equal(zaehler.aufrufe[0].args.sperren.length, 1);
+    assert.deepEqual(r.gesendet.map((g) => g.id), [wl.linkVon(d, "max")?.id ?? d.weblinks.find((l) => l.gesperrt_am).id]);
+  }
 });
 
 await test("Der Plan geht NUR über planTeilen raus (kein zweiter Weg im Code)", () => {

@@ -23,7 +23,7 @@ function beispiel(team = {}) {
     { id: "a", art: "probe", titel: "Szene 4", datum: "2027-01-12", von: "10:00", bis: "14:00", produktion_id: null, raum_id: null, status: "fest", beteiligte: [], hinweis: "", notiz: "", serie: null },
     { id: "b", art: "probe", titel: "Entwurf", datum: "2027-01-13", von: "10:00", bis: "14:00", produktion_id: null, raum_id: null, status: "entwurf", beteiligte: [], hinweis: "", notiz: "", serie: null },
   ];
-  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-abc", version: 1, geteilt_am: "2026-11-29", ...team };
+  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-abc", version: 1, geteilt_am: "2026-11-29", plan_urheber: true, ...team };
   return normalisieren(d);
 }
 
@@ -110,6 +110,16 @@ function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (
   const teilenAufrufe = () => aufrufe.filter((a) => a.befehl === "plan_teilen");
   return { orgs, aufrufe, status, uhr, m, aendern, teilenAufrufe };
 }
+
+await test("Darf nicht senden (beigetreten, Team-Stand fehlt): still, nichts geht raus", async () => {
+  const a = aufbau(beispiel({ plan_urheber: false, eigentuemer: false }));
+  a.m.pruefen("A");
+  await ruhe();
+  assert.deepEqual(a.uhr.offen(), []);
+  assert.equal(a.status.A ?? null, null, "keine Fehler-Anzeige");
+  assert.equal(a.aufrufe.length, 0);
+  assert.equal(statusText(null, a.orgs.A.team, "2026-12-04"), "");
+});
 
 await test("Nicht geteilt: nichts geht raus, keine Anzeige", async () => {
   const a = aufbau(beispiel({ geteilt_am: null, version: null }));
@@ -406,7 +416,7 @@ await test("Anzeige: Uhrzeit, Datum und Sätze", () => {
   assert.equal(zeitText(iso, "2026-11-30"), "um 09:05 Uhr");
   assert.equal(zeitText(iso, "2026-12-01"), "am 30.11. um 09:05 Uhr");
   assert.equal(zeitText("kaputt", HEUTE), "");
-  const team = { ausweis_pem: AUSWEIS, geteilt_am: "2026-11-30", gesendet_um: iso };
+  const team = { ausweis_pem: AUSWEIS, geteilt_am: "2026-11-30", gesendet_um: iso, plan_urheber: true };
   assert.equal(statusText(null, team, "2026-11-30"), "Plan zuletzt gesendet um 09:05 Uhr.");
   assert.equal(statusText({ art: "aktuell" }, { ...team, gesendet_um: undefined }, HEUTE), "Plan zuletzt geteilt am 30.11.2026.");
   assert.match(statusText({ art: "wartet" }, team, HEUTE), /in wenigen Sekunden/);

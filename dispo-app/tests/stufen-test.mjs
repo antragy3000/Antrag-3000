@@ -134,7 +134,7 @@ function beispiel() {
   d.briefkasten = { privat: "PRIVAT", oeffentlich: "OEFFENTLICH", angelegt_am: "2026-11-30" };
   // Geöffnete Abendberichte vom Handy (W5-4): Stufe 1, bis sie übernommen sind.
   d.berichte_eingang = [{ id: "be1", termin_id: "vor1", person_id: "lea", link_id: "wl-1", fassung: 2, eingegangen_am: "2026-11-30 21:40:00", geholt_am: "2026-11-30T22:00:00.000Z", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:45", zuschauer: 123456, rollstuhl: 2, keine_vorkommnisse: false, vorkommnisse: "Licht", geschrieben_am: "2026-11-30T21:39:00.000Z" }, erledigt: "", erledigt_am: "" }];
-  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: "SCHLUESSEL", ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: 3, geteilt_am: "2026-11-29" };
+  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: "SCHLUESSEL", ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: 3, geteilt_am: "2026-11-29", team_schluessel: { id: "TS-ID", wert: "TS-WERT" }, plan_urheber: true };
   return normalisieren(d);
 }
 
@@ -309,6 +309,9 @@ const STUFE_1 = [
   "team.ausweis_pem",
   "team.adresse",
   "team.geraet_name",
+  // Team-Schlüssel (D3b): verschließt Stufe 2 – darf selbst nie mit. (Die
+  // Kennung ist kein Geheimnis – sie steht im Kopf jedes Blocks.)
+  "team.team_schluessel.wert",
   "weblinks[].seite_schluessel",
   "weblinks[].kalender_schluessel",
   "weblinks[].seite_fp",

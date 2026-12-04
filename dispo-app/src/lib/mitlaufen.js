@@ -29,8 +29,12 @@ export const WARTEN_MS = 10_000;
 /** Abstände nach Fehlversuchen: 1, 2, 5, dann alle 10 Minuten. */
 export const NOCHMAL_MS = [60_000, 120_000, 300_000, 600_000];
 
-/** Läuft das automatische Senden für diese Verbindung? */
-export const aktiv = (team) => !!team?.ausweis_pem && !!team?.geteilt_am;
+/**
+ * Läuft das automatische Senden für diese Verbindung? Nicht, solange der
+ * Computer senden nicht darf (team.js, sendenErlaubt) – dann bleibt es still,
+ * statt alle paar Minuten an derselben Sperre zu scheitern.
+ */
+export const aktiv = (team) => !!team?.ausweis_pem && !!team?.geteilt_am && tm.sendenErlaubt(team);
 
 /**
  * lesen(id) -> aktuelle Daten der offenen Organisation (oder null)

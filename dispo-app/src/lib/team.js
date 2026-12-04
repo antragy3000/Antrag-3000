@@ -3,10 +3,17 @@
 //
 // Der Zugang (daten.team) liegt verschlüsselt im Tresor der Organisation:
 //   { adresse, geraet_name, ausweis_pem, ca_pem, ausweis_am, plan_id,
-//     version, geteilt_am, eigentuemer }
+//     version, geteilt_am, eigentuemer, team_schluessel, plan_urheber,
+//     stand_uebernommen_am }
 // eigentuemer = dieses Gerät hat das Team gegründet (nur es kann einladen).
-// ausweis_pem enthält den PRIVATEN Geräte-Schlüssel. Er steht in keinem
-// Paket (stufen.js kennt das Feld nicht – der Wächter-Test prüft das).
+// ausweis_pem enthält den PRIVATEN Geräte-Schlüssel, team_schluessel
+// ({id, wert}, D3b) den geheimen Schlüssel aller Planungsrechner. Beide
+// stehen in keinem Paket (stufen.js kennt die Felder nicht – der
+// Wächter-Test prüft das).
+// plan_urheber = dieser Computer hat den Plan (plan_id) angelegt.
+// stand_uebernommen_am = der Team-Stand wurde schon einmal geholt und
+// eingearbeitet (setzt D3b-4). Ohne eins von beiden darf nichts gesendet
+// werden (sendenErlaubt).
 //
 // WARUM ein einziger Sendeweg: planTeilen() baut das Paket selbst mit
 // stufe3Paket() aus den Daten. Niemand kann von außen „irgendetwas“ zum
@@ -32,9 +39,17 @@ export function neuePlanId(zufall = (n) => crypto.getRandomValues(new Uint8Array
   return "plan-" + Array.from(zufall(12), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Antwort von team_gruenden/einladung_annehmen -> daten.team */
-export function zugangAus(info, heute, planId = neuePlanId(), eigentuemer = false) {
+/** Team-Schlüssel in der Form, wie er im Tresor liegt? */
+export const schluesselOk = (k) => /^[0-9a-f]{32}$/.test(k?.id ?? "") && /^[0-9a-f]{64}$/.test(k?.wert ?? "");
+
+/**
+ * Antwort von team_gruenden/einladung_annehmen -> daten.team
+ * extra.team_schluessel: aus der Einladung (beitreten) oder neu (gründen).
+ * extra.plan_urheber: dieser Computer legt den Plan an (gründen).
+ */
+export function zugangAus(info, heute, planId = neuePlanId(), eigentuemer = false, { team_schluessel = null, plan_urheber = false } = {}) {
   if (!info?.ausweis_pem?.includes("BEGIN CERTIFICATE")) throw new Error("Der Server hat keinen gültigen Ausweis geliefert.");
+  if (team_schluessel && !schluesselOk(team_schluessel)) throw new Error("Der Team-Schlüssel ist ungültig.");
   return {
     adresse: String(info.adresse ?? ""),
     geraet_name: String(info.geraet_name ?? ""),
@@ -45,7 +60,43 @@ export function zugangAus(info, heute, planId = neuePlanId(), eigentuemer = fals
     version: null,
     geteilt_am: null,
     eigentuemer: !!eigentuemer,
+    team_schluessel: team_schluessel ? { id: team_schluessel.id, wert: team_schluessel.wert } : null,
+    plan_urheber: !!plan_urheber,
+    stand_uebernommen_am: null,
   };
+}
+
+/**
+ * Darf dieser Computer den Plan senden? Nur, wer den Plan angelegt hat
+ * (gegründet; ältere Verbindungen: der Eigentümer) oder den Team-Stand schon
+ * einmal geholt und eingearbeitet hat.
+ * WARUM so streng (und als „darf“, nicht als „darf nicht“): Ein Computer, der
+ * gerade beigetreten ist, hat eine LEERE Planung. Sendete er sie, wäre der
+ * gemeinsame Plan aller weg. Fehlt eine Angabe (z. B. alte Sicherung), bleibt
+ * es lieber gesperrt als offen.
+ */
+export const sendenErlaubt = (team) => !!team && (team.plan_urheber === true || team.eigentuemer === true || !!team.stand_uebernommen_am);
+
+export const NOCH_NICHT_SENDEN = "Dieser Computer ist neu im Team und hat den gemeinsamen Plan noch nicht bekommen. Bis dahin sendet er nichts – sonst würde er den Plan aller mit einer leeren Planung überschreiben.";
+
+/**
+ * Team-Schlüssel sicherstellen (nur, wer den Plan angelegt hat – sonst käme
+ * ein zweiter, fremder Schlüssel ins Team). Ältere Verbindungen haben noch
+ * keinen: Er entsteht hier und wird SOFORT im Tresor gespeichert (merken),
+ * bevor er in eine Einladung geht. WARUM vorher: Stürzt Dispo danach ab, gäbe
+ * es sonst eine Einladung mit einem Schlüssel, den hier niemand mehr hat.
+ * -> team (mit Schlüssel)
+ */
+export async function schluesselSicherstellen(team, aufruf, merken) {
+  if (schluesselOk(team?.team_schluessel)) return team;
+  if (!(team?.plan_urheber === true || team?.eigentuemer === true)) {
+    throw new Error("Diesem Computer fehlt der Team-Schlüssel. Lass dich vom Gerät, das das Team gegründet hat, neu einladen.");
+  }
+  const k = await aufruf("team_schluessel_neu", {});
+  if (!schluesselOk(k)) throw new Error("Der Team-Schlüssel ließ sich nicht anlegen.");
+  const neu = { ...team, team_schluessel: { id: k.id, wert: k.wert } };
+  await merken(neu);
+  return neu;
 }
 
 export const verbunden = (daten) => !!daten?.team?.ausweis_pem;
@@ -89,6 +140,7 @@ export function mitAktuellemTeam(vorher, jetzt) {
 export async function planTeilen(daten, aufruf, heute, merken = async () => {}, { ueberschreiben = true, jetzt = new Date().toISOString() } = {}) {
   let team = daten?.team;
   if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
+  if (!sendenErlaubt(team)) throw new Error(NOCH_NICHT_SENDEN);
   if (erneuernNoetig(team, heute)) {
     const neuerAusweis = await aufruf("ausweis_erneuern", ausweis(team));
     team = { ...team, ausweis_pem: neuerAusweis, ausweis_am: heute };
@@ -148,6 +200,16 @@ export function nachTeilen(daten, gesendet, { nurWennGeteilt = false } = {}) {
   return { ...daten, team: { ...t, version, geteilt_am, geteilt_stand, gesendet_um, ausweis_am } };
 }
 
+/**
+ * Einen eben angelegten Team-Schlüssel sofort übernehmen – nur in dieselbe
+ * Verbindung und nie über einen schon vorhandenen (sonst gäbe es zwei).
+ */
+export function schluesselUebernehmen(daten, neu) {
+  const t = daten?.team;
+  if (!t || t.plan_id !== neu.plan_id || schluesselOk(t.team_schluessel) || !schluesselOk(neu.team_schluessel)) return daten;
+  return { ...daten, team: { ...t, team_schluessel: { ...neu.team_schluessel } } };
+}
+
 /** Einen erneuerten Ausweis sofort übernehmen (nur in dieselbe Verbindung). */
 export function ausweisUebernehmen(daten, neu) {
   const t = daten?.team;
@@ -159,6 +221,8 @@ export function ausweisUebernehmen(daten, neu) {
 export async function planZurueckziehen(daten, aufruf) {
   const team = daten?.team;
   if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
+  // Zurückziehen löscht den Plan ALLER – nur, wer auch senden darf.
+  if (!sendenErlaubt(team)) throw new Error(NOCH_NICHT_SENDEN);
   await aufruf("plan_zurueckziehen", { ...ausweis(team), planId: team.plan_id });
   return { ...team, version: null, geteilt_am: null };
 }
@@ -179,7 +243,11 @@ export async function sha256Hex(text) {
 export async function linksMelden(daten, aufruf) {
   const team = daten?.team;
   if (!team?.ausweis_pem) return null;
-  const offen = ungemeldet(daten).slice(0, 500);
+  // Wer (noch) nicht senden darf, meldet keine neuen Links an – SPERREN geht
+  // aber immer: Ein gesperrter Link soll sofort nicht mehr gelten.
+  const offen = ungemeldet(daten)
+    .filter((l) => sendenErlaubt(team) || l.gesperrt_am)
+    .slice(0, 500);
   if (!offen.length) return null;
   const { melden, sperren } = await linkMeldung(offen, sha256Hex); // gebaut in stufen.js (Wächter)
   const text = await aufruf("links_abgleichen", { ...ausweis(team), planId: team.plan_id, meldenJson: JSON.stringify(melden), sperren });
@@ -208,7 +276,8 @@ export async function anfragenMelden(daten, aufruf, { mitEntfernen = true } = {}
   if (!team?.ausweis_pem) return null;
   // Erst nach „Plan teilen“: sonst kämen Anfragen nach „Plan zurückziehen“
   // gleich wieder auf den Server. teilen() meldet sie danach selbst.
-  if (!team.geteilt_am) return null;
+  // Und nur, wer senden darf: Beenden löscht Antworten auf dem Server.
+  if (!team.geteilt_am || !sendenErlaubt(team)) return null;
   const offen = anf
     .ungemeldet(daten)
     .filter((a) => mitEntfernen || !a.beendet_am)
@@ -264,22 +333,57 @@ export async function meldungenAbholen(daten, aufruf, speichern, jetzt = new Dat
 }
 
 /**
- * Gerät einladen (nur Eigentümer). ziel = Dateipfad. -> { ablauf }
- * Die Einladung nennt die Plan-Kennung: So teilt das neue Gerät denselben
- * Plan, statt einen zweiten anzulegen.
+ * Gerät einladen (nur Eigentümer). ziel = Dateipfad. -> { ablauf, code }
+ * Die Einladung nennt die Plan-Kennung (so teilt das neue Gerät denselben
+ * Plan) und trägt den Team-Schlüssel – darum ist sie mit dem Code
+ * verschlossen. Den Code zeigt die Oberfläche einmal an.
+ * merken(team) speichert einen eben angelegten Team-Schlüssel sofort.
  */
-export async function einladen(daten, aufruf, geraetName, ziel) {
-  const team = daten?.team;
+export async function einladen(daten, aufruf, geraetName, ziel, merken) {
+  let team = daten?.team;
   if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
-  return aufruf("einladung_erstellen", { ...ausweis(team), enrollUrl: STANDARD.teamUrl, geraetName, planId: team.plan_id, ziel });
+  team = await schluesselSicherstellen(team, aufruf, merken);
+  return aufruf("einladung_erstellen", {
+    ...ausweis(team),
+    enrollUrl: STANDARD.teamUrl,
+    geraetName,
+    planId: team.plan_id,
+    orgName: String(daten.name ?? ""),
+    teamSchluessel: team.team_schluessel,
+    ziel,
+  });
 }
 
-/** Plan-Kennung für ein Gerät, das per Einladung beitritt. */
-export const planIdAusEinladung = (einladung) => (/^[A-Za-z0-9_-]{1,64}$/.test(einladung?.plan_id ?? "") ? einladung.plan_id : neuePlanId());
+/**
+ * Alte Klartext-Einladung (.a3keinladung) in die OFFENE Planung: Nur noch für
+ * Einladungen aus Antrag 3000 (ohne Plan-Kennung) – dieser Computer legt dann
+ * einen eigenen Plan im selben Team an (mit eigenem Schlüssel).
+ * Alte Dispo-Einladungen nennen einen Plan, bringen aber keinen Schlüssel
+ * mit: Damit ließe sich nicht gemeinsam planen.
+ */
+export function klartextEinladungPruefen(einladung) {
+  if (einladung?.plan_id) throw new Error("Diese Einladung stammt aus einer älteren Dispo-Version und enthält keinen Team-Schlüssel. Bitte lass dir eine neue Einladung erstellen.");
+}
+
+/**
+ * Neue Organisation aus einer verschlossenen Einladung (Beitreten legt immer
+ * eine NEUE Organisation an; vorhandene Planungen bleiben unberührt).
+ * versiegelt = Antwort von einladung_entsiegeln, info = von einladung_annehmen.
+ * Der Plan selbst kommt erst mit dem Team-Stand (später); bis dahin sendet
+ * dieser Computer nichts (sendenErlaubt).
+ */
+export function beigetreteneOrganisation(leer, versiegelt, info, heute) {
+  return { ...leer, team: zugangAus(info, heute, versiegelt.einladung.plan_id, false, { team_schluessel: versiegelt.team_schluessel }) };
+}
 
 /** Für die Anzeige: was über die Verbindung zu sagen ist. */
 export function zustandText(team, heute) {
   if (!team?.ausweis_pem) return "Nicht mit einem Team verbunden.";
+  if (!sendenErlaubt(team)) {
+    // Ältere Verbindung ohne Team-Schlüssel: Der Plan kann hier nie ankommen.
+    if (!schluesselOk(team.team_schluessel)) return `Verbunden als „${team.geraet_name}“, aber ohne Team-Schlüssel – dieser Computer kann nicht mitplanen und sendet nichts. Lass dich vom Gerät, das das Team gegründet hat, neu einladen (das legt eine neue Organisation an).`;
+    return `Verbunden als „${team.geraet_name}“. Der gemeinsame Plan kommt, sobald Dispo ihn vom Team holen kann. Bis dahin sendet dieser Computer nichts.`;
+  }
   const geteilt = team.geteilt_am ? "Der Plan wird automatisch aktuell gehalten." : "Plan noch nicht geteilt.";
   const alt = team.ausweis_am ? tageZwischen(team.ausweis_am, heute) : 0;
   const ablauf = alt >= 80 ? " Der Geräte-Ausweis läuft bald ab. Dispo erneuert ihn beim nächsten Senden – dafür muss dieser Computer online sein." : "";

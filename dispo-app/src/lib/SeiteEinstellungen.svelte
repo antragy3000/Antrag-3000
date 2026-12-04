@@ -14,7 +14,7 @@
   import * as k from "./konflikte.js";
   import * as tresor from "./tresor.js";
 
-  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, teilen = null } = $props();
+  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null } = $props();
 
   // ---- Grenzwerte ----
   // WARUM {#key stand} unten: Die Seite bleibt offen. Macht jemand mit Strg+Z
@@ -104,7 +104,7 @@
   {#if rgFehler}<div class="fehler" role="alert">{rgFehler}</div>{/if}
 </section>
 
-<TeamVerbindung {daten} {aendern} heute={tresor.heute()} automatik={teilen} />
+<TeamVerbindung {daten} {aendern} heute={tresor.heute()} automatik={teilen} {beitreten} />
 
 <section class="karte" aria-labelledby="ei-vb">
   <h3 id="ei-vb">Verbindungen zu anderen Programmen</h3>
