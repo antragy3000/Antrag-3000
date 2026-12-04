@@ -416,7 +416,8 @@ const gleich = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 // Felder, die es erst seit einer späteren Etappe gibt: Fehlt eines (alte
 // Serie, alter Termin), zählt es als leer – sonst gälte jeder alte Tag
 // plötzlich als „eigens geändert“.
-const FELD_STANDARD = { barrierefrei: leerVorstellung, oeffentlich: () => true, gastspiel_id: () => null, abendspielleitung_id: () => null };
+// notiz: steht nur auf diesem Rechner (Stufe 1) – fehlt sie (z. B. Serie vom Team, D3b), zählt sie als leer.
+const FELD_STANDARD = { barrierefrei: leerVorstellung, oeffentlich: () => true, gastspiel_id: () => null, abendspielleitung_id: () => null, notiz: () => "" };
 // Barrierefreiheit immer in gleicher Form (ältere Termine ohne „sprachen“).
 const feld = (x, f) => (f === "barrierefrei" ? vorstellungKanon(x?.[f]) : (x?.[f] ?? FELD_STANDARD[f]?.() ?? null));
 

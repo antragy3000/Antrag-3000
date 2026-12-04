@@ -60,7 +60,7 @@ const alle = (liste, schema) => (Array.isArray(liste) ? liste.map((x) => waehlen
 
 // Ein Termin, wie ihn Mitwirkende sehen dürfen. „hinweis“ ist der „Hinweis für
 // Mitwirkende“ (steht auch auf der gedruckten Dispo); „notiz“ ist intern und
-// fehlt darum. Die Serie fehlt ebenfalls (Serien bleiben vorerst Stufe 1).
+// fehlt darum. Die Serie fehlt ebenfalls: Sie ist Stufe 2 (TERMIN_2 unten).
 const TERMIN = {
   id: true,
   art: true,
@@ -327,18 +327,43 @@ export function abgeholtMeldung(zeilen) {
     .map((z) => Object.fromEntries(ABGEHOLT_MELDUNG.map((f) => [f, z[f]])));
 }
 
-/** Stufe-2-Paket: wird später NUR verschlüsselt verschickt. */
+// Serien, Zeiträume und Arbeitszeit-Regeln: Stufe 2 seit D3b (Entscheidung
+// des Nutzers am 04.12.2026), damit alle Planungsrechner dieselben Serien
+// bearbeiten und dieselben Warnungen sehen. Die interne Notiz der
+// Serien-Vorlage bleibt Stufe 1 – wie die Notiz am Termin.
+const SERIE_TAG = { id: true, tag: true };
+const TERMIN_2 = { ...TERMIN, serie: SERIE_TAG };
+const VORLAGE_2 = Object.fromEntries(Object.entries(TERMIN).filter(([f]) => f !== "id" && f !== "datum"));
+const SERIE_2 = {
+  id: true,
+  vorlage: VORLAGE_2,
+  muster: { wochentage: true, von_datum: true, bis_datum: true },
+  ausnahmen: true,
+};
+const ZEITRAUM_2 = { id: true, name: true, art: true, von: true, bis: true, archiviert: true };
+const REGELN_2 = { ruhezeit_h: true, langer_tag_h: true, tage_am_stueck: true, reise_puffer_min: true };
+
+/** Stufe-2-Paket: wird NUR verschlüsselt verschickt (Team-Schlüssel, D3b). */
 export function stufe2Paket(daten) {
+  const termine = (daten?.termine ?? []).filter(Boolean);
   return {
     format: STUFE2_FORMAT,
     version: PAKET_VERSION,
+    regeln: waehlen(daten?.regeln, REGELN_2) ?? {},
+    zeitraeume: alle(daten?.zeitraeume, ZEITRAUM_2),
     personen: alle(daten?.personen, PERSON_2),
     spielstaetten: alle(daten?.spielstaetten, SPIELSTAETTE_2),
     gastspiele: alle(daten?.gastspiele, GASTSPIEL_2),
     termine: alle(
-      (daten?.termine ?? []).filter((t) => t && t.status !== "fest"),
-      TERMIN,
+      termine.filter((t) => t.status !== "fest"),
+      TERMIN_2,
     ),
+    // Feste Termine stehen in Stufe 3 – ihre Serien-Zugehörigkeit hier.
+    termin_serien: alle(
+      termine.filter((t) => t.status === "fest" && t.serie),
+      { id: true, serie: SERIE_TAG },
+    ),
+    serien: alle(daten?.serien, SERIE_2),
     versionen: alle(daten?.versionen, VERSION_2),
     berichte: alle(
       (daten?.berichte ?? []).filter((b) => b?.art === "abend"),
@@ -348,8 +373,97 @@ export function stufe2Paket(daten) {
 }
 
 // Was in KEINEM Paket steht (Stufe 1), zur Übersicht und für den Test:
-// honorare, gagen, quittungen, regeln, serien, zeitraeume, Probenberichte,
-// berichte_eingang (Abendberichte vom Handy, geöffnet), briefkasten,
-// termin.notiz, termin.serie, gastspiel.notiz, sowie format/version/
-// angelegt_am/app_version der Organisation. Serien, Zeiträume und Regeln
-// entscheiden wir neu, wenn das gemeinsame Planen (D3d) sie braucht.
+// honorare, gagen, quittungen, Probenberichte, berichte_eingang
+// (Abendberichte vom Handy, geöffnet), briefkasten, weblinks-Schlüssel,
+// anfragen, termin.notiz, serie.vorlage.notiz, gastspiel.notiz, sowie
+// format/version/angelegt_am/app_version der Organisation.
+
+// ---- Gemeinsamer Stand (D3b) --------------------------------------------------
+//
+// Was alle Planungsrechner eines Teams gemeinsam haben = Stufe 3 + Stufe 2,
+// je Eintrag zusammengelegt. Daraus rechnet teamstand.js, was sich wo
+// geändert hat. Die Form folgt denselben Positivlisten wie die Pakete – so
+// kann nie ein Stufe-1-Feld „gemeinsam“ werden, ohne hier zu stehen.
+
+/** Zwei Schemas zu einem vereinen (gleiche Felder: Unterobjekte zusammen). */
+function vereinen(a, b) {
+  const raus = { ...a };
+  for (const [feld, regel] of Object.entries(b)) {
+    const alt = raus[feld];
+    if (alt && typeof alt === "object" && !Array.isArray(alt) && regel && typeof regel === "object" && !Array.isArray(regel)) raus[feld] = vereinen(alt, regel);
+    else raus[feld] = regel;
+  }
+  return raus;
+}
+
+/** Je Liste: welche Felder gemeinsam sind. */
+export const GETEILT = {
+  zeitraeume: ZEITRAUM_2,
+  personen: vereinen(PERSON_3, PERSON_2),
+  spielstaetten: vereinen(SPIELSTAETTE_3, SPIELSTAETTE_2),
+  produktionen: PRODUKTION_3,
+  termine: TERMIN_2,
+  serien: SERIE_2,
+  gastspiele: GASTSPIEL_2,
+  versionen: VERSION_2,
+  berichte: ABENDBERICHT_2,
+};
+/** Gemeinsame Angaben der Organisation selbst. */
+export const ORG_GETEILT = { name: true, regeln: REGELN_2 };
+
+/** Gehört dieser Eintrag zum gemeinsamen Stand? (Probenberichte: nein) */
+export const geteilt = (liste, e) => !!e && typeof e === "object" && typeof e.id === "string" && (liste !== "berichte" || e.art === "abend");
+
+function orgTeil(quelle) {
+  return { name: typeof quelle?.name === "string" ? quelle.name : "", regeln: waehlen(quelle?.regeln, REGELN_2) ?? {} };
+}
+
+/** Der gemeinsame Stand eines Rechners. -> { org, listen: {liste: [eintrag …]} } */
+export function geteilterStand(daten) {
+  const listen = {};
+  for (const [liste, schema] of Object.entries(GETEILT)) {
+    listen[liste] = alle((daten?.[liste] ?? []).filter((e) => geteilt(liste, e)), schema);
+  }
+  return { org: orgTeil(daten), listen };
+}
+
+/**
+ * Aus den beiden Paketen (so, wie sie vom Server kommen) den gemeinsamen
+ * Stand bauen. Auch hier gilt die Positivliste: Was ein anderer Rechner
+ * zusätzlich schickt, fällt weg.
+ */
+export function ausPaketen(p3, p2) {
+  if (p3?.format !== STUFE3_FORMAT || p2?.format !== STUFE2_FORMAT) throw new Error("Unbekanntes Paket-Format.");
+  // WARUM: Eine ältere Dispo würde Felder einer neueren nicht kennen, still
+  // weglassen und beim nächsten Senden für alle löschen. Darum lieber gar
+  // nicht übernehmen. (Wer neue Felder teilt, erhöht PAKET_VERSION.)
+  if (!Number.isInteger(p3.version) || !Number.isInteger(p2.version) || p3.version > PAKET_VERSION || p2.version > PAKET_VERSION) {
+    throw new Error("Der Team-Stand stammt aus einer neueren Dispo-Version. Bitte Dispo 3000 aktualisieren.");
+  }
+  // Jeder Teil nur mit SEINER Liste – ein Stufe-2-Teil kann so keine
+  // Stufe-3-Felder desselben Eintrags überschreiben (und umgekehrt).
+  const sammeln = (...teile) => {
+    const m = new Map();
+    for (const [liste, schema] of teile) for (const e of alle(liste, schema)) if (typeof e.id === "string") m.set(e.id, { ...m.get(e.id), ...e });
+    return [...m.values()];
+  };
+  const serien = new Map(sammeln([p2.termin_serien, { id: true, serie: SERIE_TAG }]).map((x) => [x.id, x.serie]));
+  const roh = {
+    zeitraeume: sammeln([p2.zeitraeume, ZEITRAUM_2]),
+    personen: sammeln([p3.personen, PERSON_3], [p2.personen, PERSON_2]),
+    spielstaetten: sammeln([p3.spielstaetten, SPIELSTAETTE_3], [p2.spielstaetten, SPIELSTAETTE_2]),
+    produktionen: sammeln([p3.produktionen, PRODUKTION_3]),
+    // Termine: feste aus Stufe 3 (ohne die dort berechneten „personen“, mit
+    // ihrer Serie aus Stufe 2), alle anderen aus Stufe 2.
+    termine: sammeln([(Array.isArray(p3.termine) ? p3.termine : []).filter((t) => t?.status === "fest"), TERMIN], [(Array.isArray(p2.termine) ? p2.termine : []).filter((t) => t?.status !== "fest"), TERMIN_2]).map((t) =>
+      serien.has(t.id) && t.status === "fest" ? { ...t, serie: serien.get(t.id) } : t,
+    ),
+    serien: sammeln([p2.serien, SERIE_2]),
+    gastspiele: sammeln([p2.gastspiele, GASTSPIEL_2]),
+    versionen: sammeln([p2.versionen, VERSION_2]),
+    berichte: sammeln([(Array.isArray(p2.berichte) ? p2.berichte : []).filter((b) => b?.art === "abend"), ABENDBERICHT_2]),
+  };
+  const listen = {};
+  for (const [liste, schema] of Object.entries(GETEILT)) listen[liste] = alle(roh[liste], schema);
+  return { org: orgTeil({ name: p3.name, regeln: p2.regeln }), listen };
+}

@@ -230,6 +230,19 @@ const ERWARTET_2 = [
   "personen[].sperrtermine[].quelle",
   "personen[].sperrtermine[].von",
   "personen[].sperrtermine[].von_datum",
+  // Serien, Zeiträume (und Regeln, nur Zahlen) seit D3b – Nutzer 04.12.2026.
+  "serien[].ausnahmen[]",
+  "serien[].muster.bis_datum",
+  "serien[].muster.von_datum",
+  "serien[].vorlage.barrierefrei.angebote[]",
+  "serien[].vorlage.barrierefrei.sprachen[]",
+  "serien[].vorlage.barrierefrei.tastfuehrung",
+  "serien[].vorlage.barrierefrei.uebertitel",
+  "serien[].vorlage.beteiligte[].abteilung",
+  "serien[].vorlage.bis",
+  "serien[].vorlage.hinweis",
+  "serien[].vorlage.titel",
+  "serien[].vorlage.von",
   "spielstaetten[].vor_ort.email",
   "spielstaetten[].vor_ort.laden",
   "spielstaetten[].vor_ort.name",
@@ -243,6 +256,7 @@ const ERWARTET_2 = [
   "termine[].bis",
   "termine[].datum",
   "termine[].hinweis",
+  "termine[].serie.tag",
   "termine[].titel",
   "termine[].von",
   "versionen[].angelegt_am",
@@ -272,6 +286,9 @@ const ERWARTET_2 = [
   "versionen[].termine[].hinweis",
   "versionen[].termine[].titel",
   "versionen[].termine[].von",
+  "zeitraeume[].bis",
+  "zeitraeume[].name",
+  "zeitraeume[].von",
 ];
 
 // Stichproben, die NIE in einem Paket stehen dürfen (Stufe 1).
@@ -287,8 +304,6 @@ const STUFE_1 = [
   "berichte[].text",
   "quittungen[].grund",
   "serien[].vorlage.notiz",
-  "serien[].vorlage.titel",
-  "zeitraeume[].name",
   "angelegt_am",
   "app_version",
   "team.ausweis_pem",
@@ -350,14 +365,16 @@ test("Unbekannte neue Felder sind automatisch Stufe 1 – in jeder Tiefe", () =>
   }
 });
 
-test("Geldbeträge und Honorare, Gagen, Quittungen, Regeln, Serien fehlen ganz", () => {
+test("Geldbeträge und Honorare, Gagen, Quittungen fehlen ganz; Regeln nur bekannte Grenzwerte", () => {
   const b = beispiel();
   const s3 = JSON.stringify(st.stufe3Paket(b));
   const s2 = JSON.stringify(st.stufe2Paket(b));
   // 123456 = Zuschauer eines Abendberichts, der noch im Eingang liegt (Stufe 1).
   for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432", "123456"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
   assert.deepEqual(Object.keys(st.stufe3Paket(b)).sort(), ["format", "name", "personen", "produktionen", "spielstaetten", "termine", "version"]);
-  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["berichte", "format", "gastspiele", "personen", "spielstaetten", "termine", "version", "versionen"]);
+  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["berichte", "format", "gastspiele", "personen", "regeln", "serien", "spielstaetten", "termin_serien", "termine", "version", "versionen", "zeitraeume"]);
+  // Regeln (D3b): nur die bekannten Grenzwerte – ein unbekannter Schlüssel nicht.
+  assert.ok(!s2.includes("max_tag_std") && !s3.includes("regeln"));
   // Zuschauerzahl des Abends: team-verschlüsselt, nicht für den Server lesbar.
   assert.ok(s2.includes("98765") && !s3.includes("98765"));
 });

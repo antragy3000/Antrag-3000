@@ -38,6 +38,9 @@ nutzbare internationale Förderungen).
    Teil hat nur der Planungsrechner (Stufe 1, verlässt das Gerät nie). Der
    Server speichert nur Zeichensalat, sieht aber Abend, Person, Zeitpunkt und
    Größe. Nie der Team-Schlüssel im Link, nie etwas davon im Kalender-Abo.
+   Ergänzung „Gemeinsam planen“ (vom Nutzer freigegeben am 04.12.2026):
+   Serien, Zeiträume und Arbeitszeit-Regeln sind Stufe 2 (die interne Notiz
+   einer Serien-Vorlage bleibt Stufe 1, wie die Notiz am Termin).
 
 ## Technik-Stack
 - Desktop: Tauri 2.x. Frontend: HTML/CSS/JS (React oder Svelte, einfach halten).
