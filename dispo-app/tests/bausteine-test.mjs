@@ -152,4 +152,16 @@ test("Vorlage „Unabhängiges Festival“: Gastspiele und Spielplan an, die gew
   for (const paket of [st.stufe3Paket(d), st.stufe2Paket(d)]) assert.ok(!JSON.stringify(paket).includes("festival"));
 });
 
+test("Felder in Fenstern: weg, wenn Bereich aus – außer es steht schon etwas darin", () => {
+  const d = b.waehlen(leer(), { vorstellungen: false, gastspiele: false });
+  assert.equal(b.feldZeigen(d, "vorstellungen", ""), false);
+  assert.equal(b.feldZeigen(d, "vorstellungen", "  "), false);
+  assert.equal(b.feldZeigen(d, "vorstellungen", "https://karten.example"), true);
+  assert.equal(b.feldZeigen(d, "gastspiele", { kontakt: { name: "", telefon: "" }, parken: false }), false);
+  assert.equal(b.feldZeigen(d, "gastspiele", { kontakt: { name: "", telefon: "0171" } }), true);
+  assert.equal(b.feldZeigen(d, "gastspiele", null), false);
+  assert.equal(b.feldZeigen(d, "berichte", ""), true, "gewählter Bereich zeigt immer");
+  assert.equal(b.feldZeigen(leer(), "vorstellungen", ""), true, "ohne Auswahl alles");
+});
+
 console.log(`  ${n} Tests bestanden`);

@@ -232,3 +232,20 @@ export function istLeer(daten) {
 
 /** Soll der Fragebogen sich von selbst öffnen? */
 export const vonSelbstFragen = (daten) => !gefragt(daten) && istLeer(daten);
+
+// ---- Einzelne Felder in Fenstern (F3) ----
+// Ein Feld, das zu einem ausgeblendeten Bereich gehört, verschwindet aus
+// dem Fenster – AUSSER es steht schon etwas darin. WARUM: Sonst wäre ein
+// eingetragener Wert unsichtbar, aber noch da (z. B. ein Ticketlink, der im
+// Spielplan auftaucht, ohne dass man ihn sieht).
+export const feldZeigen = (daten, id, wert) => sichtbar(daten, id) || hatInhalt(wert);
+
+/** Steht irgendwo etwas drin? (Text, Zahl, ja, Listen-Eintrag – auch verschachtelt) */
+export function hatInhalt(w) {
+  if (w === null || w === undefined || w === false) return false;
+  if (typeof w === "string") return w.trim() !== "";
+  if (typeof w === "number" || w === true) return true;
+  if (Array.isArray(w)) return w.some(hatInhalt);
+  if (typeof w === "object") return Object.values(w).some(hatInhalt);
+  return false;
+}

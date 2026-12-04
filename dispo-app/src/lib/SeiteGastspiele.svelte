@@ -13,6 +13,7 @@
   import MappeFenster from "./MappeFenster.svelte";
   import GageFenster from "./GageFenster.svelte";
   import * as ga from "./gagen.js";
+  import * as bst from "./bausteine.js";
 
   let { daten, aendern, heute } = $props();
 
@@ -174,6 +175,8 @@
               <p>noch nicht eingetragen</p>
             {/if}
           </div>
+          <!-- Gage nur mit „Honorare & Gagen“ – oder wenn schon eine eingetragen ist. -->
+          {#if bst.feldZeigen(daten, "geld", gage)}
           <div class="karte">
             <h3>Gage <span class="datenstufe">nur dieser Rechner</span></h3>
             {#if gage}
@@ -186,6 +189,7 @@
               <button class="knopf-2 klein-knopf" onclick={() => (gageOffen = { gage: ga.leerGage(b.neueId(), aktiv.id), neu: true })}>Gage eintragen …</button>
             {/if}
           </div>
+          {/if}
           <div class="karte">
             <h3>Anreise, Rider, Absprachen</h3>
             {#if aktiv.anreise}<p class="zeilen"><b>Anreise:</b> {aktiv.anreise}</p>{/if}

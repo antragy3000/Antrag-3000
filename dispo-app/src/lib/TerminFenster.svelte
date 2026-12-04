@@ -23,6 +23,7 @@
   import * as k from "./konflikte.js";
   import * as pub from "./publikum.js";
   import * as gs from "./gastspiele.js";
+  import * as bst from "./bausteine.js";
 
   let { daten, termin, neu, aendern, schliessen, version = null } = $props();
 
@@ -50,6 +51,11 @@
   // (Nutzer 29.11.: die meisten Termine sind keine Gastspiele). Haken weg =
   // gehört zu keinem Gastspiel.
   let gastspiele = $derived(gs.gastspielAuswahl(daten, entwurf.gastspiel_id));
+  // Ausgeblendete Bereiche (bausteine.js, F3): Art „Vorstellung“ und der
+  // Haken „Gastspiel?“ nur, wenn der Bereich angezeigt wird – oder der Termin
+  // schon so gespeichert ist (dann darf nichts verschwinden).
+  let arten = $derived(t.TERMIN_ARTEN.filter((a) => a.wert !== "vorstellung" || bst.sichtbar(daten, "vorstellungen") || termin.art === "vorstellung"));
+  let gastspielZeigen = $derived(bst.feldZeigen(daten, "gastspiele", termin.gastspiel_id));
   let istGastspiel = $state(!!(termin.gastspiel_id ?? null));
   function gastspielUmschalten() {
     if (!istGastspiel) entwurf.gastspiel_id = null;
@@ -269,7 +275,7 @@
         <div class="feld">
           <label for="te-art">Art</label>
           <select id="te-art" bind:value={entwurf.art}>
-            {#each t.TERMIN_ARTEN as a (a.wert)}<option value={a.wert}>{a.text}</option>{/each}
+            {#each arten as a (a.wert)}<option value={a.wert}>{a.text}</option>{/each}
           </select>
         </div>
         <div class="feld">
@@ -424,6 +430,7 @@
     <p class="leise klein">{warnungen.length - offeneW.length === 1 ? "1 weitere Warnung ist" : `${warnungen.length - offeneW.length} weitere Warnungen sind`} als „bewusst so“ bestätigt.</p>
   {/if}
 
+  {#if gastspielZeigen}
   <div class="feld gast">
     <label class="haken"><input type="checkbox" bind:checked={istGastspiel} onchange={gastspielUmschalten} /> <span>Gastspiel?</span></label>
     {#if istGastspiel}
@@ -439,6 +446,7 @@
       {/if}
     {/if}
   </div>
+  {/if}
 
   {#if entwurf.art === "vorstellung"}
     <fieldset class="feld bf">

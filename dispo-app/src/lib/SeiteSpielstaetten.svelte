@@ -7,6 +7,7 @@
   // öffentlich gedacht (später im Spielplan und in pretix).
   import * as b from "./bestand.js";
   import * as pub from "./publikum.js";
+  import * as bst from "./bausteine.js";
   import Dialog from "./Dialog.svelte";
 
   let { daten, aendern } = $props();
@@ -177,6 +178,8 @@
       </div>
     </fieldset>
 
+    <!-- Nur mit „Gastspiele“ – oder wenn gespeichert schon etwas darin steht. -->
+    {#if bst.feldZeigen(daten, "gastspiele", daten.spielstaetten.find((x) => x.id === entwurf.id)?.vor_ort)}
     <fieldset class="feld">
       <legend>Vor Ort – für Gastspiele <span class="datenstufe">nur für Planende</span></legend>
       <p class="leise klein">Was ihr braucht, wenn ihr hier gastiert. Erscheint nicht im Spielplan; in die Gastspiel-Mappe kommt es nur, wenn ihr sie ausdruckt.</p>
@@ -205,6 +208,7 @@
         <textarea id="sp-vo-laden" bind:value={entwurf.vor_ort.laden} rows="2" placeholder="z. B. Laderampe Hof, Einfahrt über Seitenstraße, Transporter darf bis 23 Uhr stehen"></textarea>
       </div>
     </fieldset>
+    {/if}
   </Dialog>
 {/if}
 

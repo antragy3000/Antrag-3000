@@ -13,6 +13,7 @@
   import { tick } from "svelte";
   import * as b from "./bestand.js";
   import * as pub from "./publikum.js";
+  import * as bst from "./bausteine.js";
   import Dialog from "./Dialog.svelte";
 
   let { daten, aendern, zuPersonen } = $props();
@@ -176,11 +177,14 @@
             {#if ff.pause_min}<p class="fehlertext" id="pr-pause-f">{ff.pause_min}</p>{/if}
           </div>
         </div>
+        <!-- Ticketlink nur mit „Vorstellungen & Spielplan“ – oder wenn gespeichert schon einer da ist. -->
+        {#if bst.feldZeigen(daten, "vorstellungen", daten.produktionen.find((p) => p.id === entwurf.id)?.ticketlink)}
         <div class="feld">
           <label for="pr-ticket">Ticketlink <span class="leise">(freiwillig)</span> <span class="datenstufe">öffentlich im Spielplan</span></label>
           <input id="pr-ticket" bind:value={entwurf.ticketlink} inputmode="url" placeholder="https://…" autocomplete="off" aria-invalid={!!ff.ticketlink} aria-describedby={ff.ticketlink ? "pr-ticket-f" : undefined} />
           {#if ff.ticketlink}<p class="fehlertext" id="pr-ticket-f">{ff.ticketlink}</p>{/if}
         </div>
+        {/if}
       {:else if reiter === "besetzung"}
         <p class="leise klein"><b>Rollen</b> stehen auf der Bühne, <b>Aufgaben</b> übernimmt das Team (Regie, Licht, Ton …). Eine <b>Gruppe</b> (Spalte) fasst Rollen zusammen, z. B. „Szene 3“ – im Termin wählst du dann die Gruppe statt einzelner Personen; nach einer Umbesetzung stimmt sie weiter.</p>
         {#if !daten.personen.some((p) => !p.archiviert)}
