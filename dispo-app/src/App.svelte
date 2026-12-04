@@ -39,6 +39,7 @@
   import OrgBearbeiten from "./lib/OrgBearbeiten.svelte";
   import { orgListe, dazunehmen } from "./lib/organisationen.js";
   import * as sperrname from "./lib/sperrname.js";
+  import * as bst from "./lib/bausteine.js";
   import { version } from "../package.json";
 
   // Speicher fürs Namensschild auf dem Sperrbildschirm (siehe sperrname.js).
@@ -250,7 +251,7 @@
             gesperrt = true;
             throw new Error(RUECKGAENGIG_GESPERRT);
           }
-          return mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
+          return bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
         },
         { rueck: true },
       );
@@ -280,6 +281,15 @@
     await tick();
     hauptbereich?.querySelector("h1")?.focus();
   }
+
+  // Ausgeblendete Bereiche (bausteine.js): Ist die offene Seite gerade
+  // ausgeblendet (Einstellung geändert, andere Organisation, Strg+Z), geht
+  // es zurück zur Übersicht – statt eine Seite zu zeigen, die es im Menü
+  // nicht gibt.
+  const punktSichtbar = (p) => !aktiv || (p.seite ? bst.seiteSichtbar(aktiv.daten, p.seite) : !p.baustein || bst.sichtbar(aktiv.daten, p.baustein));
+  $effect(() => {
+    if (aktiv && !bst.seiteSichtbar(aktiv.daten, seite)) seite = "uebersicht";
+  });
 
   // ---- Organisationen ----
   // Wechseln: Die Seite bleibt (z. B. Personen), zeigt aber die andere
@@ -418,7 +428,7 @@
         { text: "Gastspiele", seite: "gastspiele" },
       ],
     },
-    { titel: "Publikum", punkte: [{ text: "Spielplan", seite: "spielplan" }, { text: "Vorstellungen & Verkauf" }] },
+    { titel: "Publikum", punkte: [{ text: "Spielplan", seite: "spielplan" }, { text: "Vorstellungen & Verkauf", baustein: "vorstellungen" }] },
     { titel: "Team", punkte: [{ text: "Eingang", seite: "eingang" }, { text: "Links für Mitwirkende", seite: "links" }, { text: "Berichte", seite: "berichte" }, { text: "Honorare", seite: "honorare" }] },
     { titel: "Daten", punkte: [{ text: "Sicherung", seite: "sicherung" }] },
   ];
@@ -458,9 +468,12 @@
           </li>
         </ul>
         {#each GRUPPEN as g (g.titel)}
+          <!-- Eine Gruppe ohne sichtbare Punkte verliert auch die Überschrift. -->
+          {@const punkte = g.punkte.filter(punktSichtbar)}
+          {#if punkte.length}
           <h2 class="gruppe">{g.titel}</h2>
           <ul>
-            {#each g.punkte as p (p.text)}
+            {#each punkte as p (p.text)}
               <li>
                 {#if p.seite}
                   <button class="punkt" class:an={seite === p.seite} aria-current={seite === p.seite ? "page" : undefined} onclick={() => gehe(p.seite)}>{p.text}</button>
@@ -470,6 +483,7 @@
               </li>
             {/each}
           </ul>
+          {/if}
         {/each}
       </nav>
       <!-- Unten wie in Papierkram 3000: Einstellungen und Sperren. -->

@@ -8,6 +8,7 @@
   import TerminFenster from "./TerminFenster.svelte";
   import Warnungen from "./Warnungen.svelte";
   import TeamAenderungen from "./TeamAenderungen.svelte";
+  import * as bst from "./bausteine.js";
 
   let { daten, aendern, heute, gehe } = $props();
 
@@ -31,13 +32,15 @@
 
   // ---- Erste Schritte ----
   const aktiv = (l) => l.filter((e) => !e.archiviert).length;
+  // Ausgeblendete Bereiche (bausteine.js) tauchen hier nicht auf.
+  let zeigeVorstellungen = $derived(bst.sichtbar(daten, "vorstellungen"));
   let schritte = $derived([
     { seite: "zeitraeume", text: "Einen Zeitraum anlegen (Spielzeit oder Projekt)", zahl: aktiv(daten.zeitraeume), einheit: ["Zeitraum", "Zeiträume"] },
     { seite: "spielstaetten", text: "Spielstätten mit ihren Räumen eintragen", zahl: aktiv(daten.spielstaetten), einheit: ["Spielstätte", "Spielstätten"] },
     { seite: "personen", text: "Personen eintragen, die mitwirken", zahl: aktiv(daten.personen), einheit: ["Person", "Personen"] },
     { seite: "produktionen", text: "Eine Produktion mit Besetzung anlegen", zahl: aktiv(daten.produktionen), einheit: ["Produktion", "Produktionen"] },
     { seite: "termine", text: "Termine planen: Proben, Vorstellungen, Aufbau …", zahl: daten.termine.length, einheit: ["Termin", "Termine"] },
-  ]);
+  ].filter((s) => bst.seiteSichtbar(daten, s.seite)));
   let alleErledigt = $derived(schritte.every((s) => s.zahl > 0));
 </script>
 
@@ -89,6 +92,7 @@
     {/if}
   </section>
 
+  {#if zeigeVorstellungen}
   <section class="karte" aria-labelledby="ue-vor">
     <div class="karten-kopf">
       <h2 id="ue-vor">Nächste Vorstellungen</h2>
@@ -112,6 +116,7 @@
       <p class="leise">Keine Vorstellungen geplant.</p>
     {/if}
   </section>
+  {/if}
 </div>
 
 <Warnungen {daten} liste={warnungen} {aendern} {heute} {oeffnen} ueberschrift="Offene Warnungen ab heute" leer={kommendeIds.length ? "Keine offenen Warnungen ab heute." : ""} />
@@ -124,7 +129,7 @@
 {/if}
 <details class="mehr">
   <summary>Wo finde ich was?</summary>
-  <p class="leise">Warnungen (Doppelbelegung, Sperrtermine, Ruhezeit, lange Tage, knappe Anreise zum Gastspiel) stehen hier, im Wochenplan und in der Terminliste; die Grenzwerte stellst du unter Einstellungen ein. Die Tages- und Wochendispo zum Aushängen gibt es im Wochenplan unter „Dispo als PDF …“, Gleichzeitiges zeigt dort die Ansicht „Zeitstrahl“. Wer wann frei ist, zeigt der Personenplan. Barrierefreiheit tragt ihr bei Spielstätten, Produktionen (Inhaltshinweise) und in jeder Vorstellung ein. Den öffentlichen Spielplan für Website und Presse findet ihr unter Publikum → Spielplan. Proben- und Abendberichte schreibt ihr unter Team → Berichte. Reisen an fremde Orte bündelt ihr unter Bestand → Gastspiele – dort gibt es auch die Gastspiel-Mappe als PDF.</p>
+  <p class="leise">Warnungen (Doppelbelegung, Sperrtermine, Ruhezeit, lange Tage, knappe Anreise zum Gastspiel) stehen hier, im Wochenplan und in der Terminliste; die Grenzwerte stellst du unter Einstellungen ein. Die Tages- und Wochendispo zum Aushängen gibt es im Wochenplan unter „Dispo als PDF …“, Gleichzeitiges zeigt dort die Ansicht „Zeitstrahl“. Wer wann frei ist, zeigt der Personenplan. Barrierefreiheit tragt ihr bei Spielstätten, Produktionen (Inhaltshinweise) und in jeder Vorstellung ein.{#if zeigeVorstellungen} Den öffentlichen Spielplan für Website und Presse findet ihr unter Publikum → Spielplan.{/if}{#if bst.sichtbar(daten, "berichte")} Proben- und Abendberichte schreibt ihr unter Team → Berichte.{/if}{#if bst.sichtbar(daten, "gastspiele")} Reisen an fremde Orte bündelt ihr unter Bestand → Gastspiele – dort gibt es auch die Gastspiel-Mappe als PDF.{/if} Welche Bereiche Dispo zeigt, stellst du unter Einstellungen → „Was Dispo zeigt“ ein.</p>
 </details>
 
 {#if offen}

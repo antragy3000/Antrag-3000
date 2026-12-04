@@ -13,6 +13,7 @@
   import TeamVerbindung from "./TeamVerbindung.svelte";
   import * as k from "./konflikte.js";
   import * as tresor from "./tresor.js";
+  import * as bst from "./bausteine.js";
 
   let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null } = $props();
 
@@ -38,6 +39,31 @@
       rgFehler = e?.message ?? String(e);
     } finally {
       rgArbeitet = false;
+    }
+  }
+
+  // ---- Was Dispo zeigt (bausteine.js) ----
+  // Speichert sofort beim Anklicken. Nicht im Strg+Z-Verlauf: Das ist eine
+  // Einstellung, kein Planen.
+  let bsMeldung = $state("");
+  let bsFehler = $state("");
+  let bsArbeitet = $state(false);
+  async function bausteinSetzen(feld, id, an) {
+    bsMeldung = bsFehler = "";
+    bsArbeitet = true;
+    const name = bst.BAUSTEINE.find((b) => b.id === id)?.name ?? id;
+    try {
+      const neu = await aendern((d) => bst.umschalten(d, id, an), { verlauf: false });
+      bsMeldung = an
+        ? `„${name}“ wird wieder angezeigt.`
+        : bst.zustand(neu ?? daten, id) === "aus_mit_daten"
+          ? `„${name}“ ist abgewählt, ${bst.mitDatenText(neu ?? daten, id)}.`
+          : `„${name}“ ist ausgeblendet. Es wurde nichts gelöscht.`;
+    } catch (e) {
+      feld.checked = !an; // Kästchen zeigt wieder den gespeicherten Stand
+      bsFehler = e?.message ?? String(e);
+    } finally {
+      bsArbeitet = false;
     }
   }
 
@@ -88,6 +114,29 @@
   <button class="knopf-2" onclick={bearbeiten}>Umbenennen oder entfernen …</button>
 </section>
 
+<section class="karte" aria-labelledby="ei-bs">
+  <h3 id="ei-bs">Was Dispo zeigt</h3>
+  <p class="text">Bereiche, die du nicht brauchst, blendest du hier aus – dann bleibt das Menü übersichtlich. Es wird nichts gelöscht, und die Warnungen rechnen weiter wie bisher. Ein Bereich, in dem schon etwas steht, bleibt immer sichtbar.</p>
+  <p class="text leise klein">Immer da: Übersicht, Woche, Personenplan, Termine, Produktionen, Spielstätten, Personen, Sicherung.</p>
+  <fieldset class="bausteine">
+    <legend class="nur-vorleser">Diese Bereiche anzeigen</legend>
+    {#each bst.BAUSTEINE as b (b.id)}
+      {@const z = bst.zustand(daten, b.id)}
+      <label class="haken">
+        <input type="checkbox" checked={z === "an"} disabled={bsArbeitet} onchange={(e) => bausteinSetzen(e.currentTarget, b.id, e.currentTarget.checked)} aria-describedby={`ei-bs-${b.id}`} />
+        <span>
+          <b>{b.name}</b>
+          <span class="leise beschreibung" id={`ei-bs-${b.id}`}>{b.text}{#if z === "aus_mit_daten"} <span class="mit-daten">Abgewählt, {bst.mitDatenText(daten, b.id)}.</span>{/if}</span>
+        </span>
+      </label>
+    {/each}
+  </fieldset>
+  <div role="status">
+    {#if bsMeldung}<p class="erfolg">{bsMeldung}</p>{/if}
+  </div>
+  {#if bsFehler}<div class="fehler" role="alert">{bsFehler}</div>{/if}
+</section>
+
 <section class="karte" aria-labelledby="ei-rg">
   <h3 id="ei-rg">Grenzwerte für Warnungen</h3>
   <p class="text">Dispo warnt, wenn eine Person diese Werte überschreitet. Verboten wird nichts.</p>
@@ -104,7 +153,9 @@
   {#if rgFehler}<div class="fehler" role="alert">{rgFehler}</div>{/if}
 </section>
 
-<TeamVerbindung {daten} {aendern} heute={tresor.heute()} automatik={teilen} {beitreten} />
+{#if bst.sichtbar(daten, "team")}
+  <TeamVerbindung {daten} {aendern} heute={tresor.heute()} automatik={teilen} {beitreten} />
+{/if}
 
 <section class="karte" aria-labelledby="ei-vb">
   <h3 id="ei-vb">Verbindungen zu anderen Programmen</h3>
@@ -158,6 +209,12 @@
   .text{max-width:680px;line-height:1.5;margin:0 0 10px}
   .karte{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius);padding:14px 16px;margin:12px 0;max-width:760px}
   .aktion{margin-top:14px}
+  .klein{font-size:var(--fs-sm)}
+  .bausteine{border:0;margin:0;padding:0}
+  .bausteine .haken{margin:0;padding:8px 0;border-top:1px solid var(--n-flaeche-3)}
+  .bausteine .haken:first-of-type{border-top:0}
+  .beschreibung{display:block;margin-top:1px}
+  .mit-daten{color:var(--n-text);font-weight:600}
   .verbindungen{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
   .verbindungen li{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--n-flaeche-3)}
   .verbindungen li:first-child{border-top:0;padding-top:2px}

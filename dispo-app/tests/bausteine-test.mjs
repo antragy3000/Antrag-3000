@@ -1,0 +1,119 @@
+// Tests für die Bausteine (src/lib/bausteine.js, Fragebogen F1).
+// Start: npm test
+import assert from "node:assert/strict";
+import * as b from "../src/lib/bausteine.js";
+import * as st from "../src/lib/stufen.js";
+import * as T from "../src/lib/teamstand.js";
+import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
+
+let n = 0;
+const test = (titel, fn) => {
+  fn();
+  n++;
+  console.log("  ✓ " + titel);
+};
+console.log("bausteine.js");
+
+const JETZT = "2027-01-02T10:00:00.000Z";
+const leer = () => neueOrganisation("Freie Bühne", JETZT, "0.1.0");
+
+test("Ohne Auswahl ist alles sichtbar (alte Daten, Sicherungen, beigetretene Organisationen)", () => {
+  const d = leer();
+  assert.equal(b.gefragt(d), false);
+  for (const x of b.BAUSTEINE) assert.equal(b.sichtbar(d, x.id), true, x.id);
+  for (const s of ["spielplan", "gastspiele", "links", "eingang", "berichte", "honorare", "versionen", "zeitraeume", "woche", "termine"]) {
+    assert.equal(b.seiteSichtbar(d, s), true, s);
+  }
+});
+
+test("Abgewählt und leer: Bereich verschwindet; Grundstock bleibt immer", () => {
+  const d = b.waehlen(leer(), { gastspiele: false, geld: false, mitwirkende: false });
+  assert.equal(b.gefragt(d), true);
+  assert.equal(b.seiteSichtbar(d, "gastspiele"), false);
+  assert.equal(b.seiteSichtbar(d, "honorare"), false);
+  assert.equal(b.seiteSichtbar(d, "links"), false);
+  assert.equal(b.seiteSichtbar(d, "eingang"), false);
+  assert.equal(b.seiteSichtbar(d, "spielplan"), true, "nicht genannt = an");
+  for (const s of ["uebersicht", "woche", "personenplan", "termine", "produktionen", "spielstaetten", "personen", "sicherung", "einstellungen"]) {
+    assert.equal(b.seiteSichtbar(d, s), true, s);
+  }
+  assert.equal(b.zustand(d, "gastspiele"), "aus");
+});
+
+test("Abgewählt, aber mit Einträgen: bleibt sichtbar (B1), auch archivierte zählen", () => {
+  let d = b.waehlen(leer(), { gastspiele: false, berichte: false, vorstellungen: false, mitwirkende: false, team: false });
+  d = { ...d, gastspiele: [{ id: "g", name: "Basel", archiviert: true }], berichte: [{ id: "b" }], weblinks: [{ id: "w", gesperrt: true }] };
+  assert.equal(b.zustand(d, "gastspiele"), "aus_mit_daten");
+  assert.equal(b.seiteSichtbar(d, "gastspiele"), true);
+  assert.equal(b.seiteSichtbar(d, "berichte"), true);
+  assert.equal(b.seiteSichtbar(d, "links"), true, "Links auf dem Server dürfen nie unsichtbar werden");
+  assert.equal(b.seiteSichtbar(d, "eingang"), true);
+  assert.equal(b.sichtbar(d, "vorstellungen"), false);
+  d = { ...d, termine: [{ id: "t", art: "vorstellung" }] };
+  assert.equal(b.sichtbar(d, "vorstellungen"), true);
+  assert.equal(b.sichtbar(d, "team"), false);
+  assert.equal(b.sichtbar({ ...d, team: { plan_id: "x" } }, "team"), true, "verbundenes Team bleibt sichtbar");
+  assert.match(b.mitDatenText(d, "gastspiele"), /ein Eintrag da ist/);
+});
+
+test("Gastspiel nur am Termin zählt auch; Eingang und Anfragen zählen zu den Links", () => {
+  const d = b.waehlen(leer(), { gastspiele: false, mitwirkende: false });
+  assert.equal(b.sichtbar({ ...d, termine: [{ id: "t", gastspiel_id: "g" }] }, "gastspiele"), true);
+  assert.equal(b.sichtbar({ ...d, anfragen: [{ id: "a" }] }, "mitwirkende"), true);
+  assert.equal(b.sichtbar({ ...d, berichte_eingang: [{ id: "e" }] }, "mitwirkende"), true);
+});
+
+test("Umschalten ändert nur den einen Baustein, Unbekanntes wird abgelehnt", () => {
+  let d = b.umschalten(leer(), "versionen", false);
+  assert.equal(b.gewaehlt(d, "versionen"), false);
+  assert.equal(b.gewaehlt(d, "berichte"), true);
+  d = b.umschalten(d, "berichte", false);
+  d = b.umschalten(d, "versionen", true);
+  assert.equal(b.gewaehlt(d, "versionen"), true);
+  assert.equal(b.gewaehlt(d, "berichte"), false);
+  assert.throws(() => b.umschalten(d, "gibtsnicht", false), /gibt es nicht/);
+  assert.deepEqual(Object.keys(d.anzeige.bausteine).sort(), b.BAUSTEINE.map((x) => x.id).sort());
+});
+
+test("Baustein aus einer neueren Version gilt als an; Unsinn in den Daten auch", () => {
+  assert.equal(b.gewaehlt({ anzeige: { bausteine: { gastspiele: false } } }, "kommt_noch"), true);
+  assert.equal(b.gewaehlt({ anzeige: "kaputt" }, "gastspiele"), true);
+  assert.equal(b.gewaehlt({ anzeige: { bausteine: null } }, "gastspiele"), true);
+});
+
+test("Die Auswahl übersteht Normalisieren, Sicherung (JSON) und Einarbeiten vom Team", () => {
+  const d = b.waehlen(leer(), { gastspiele: false });
+  const n2 = normalisieren(JSON.parse(JSON.stringify(d)));
+  assert.equal(b.gewaehlt(n2, "gastspiele"), false);
+  // Einarbeiten: lokale Felder bleiben, was vom Team kommt, ändert die Auswahl nicht.
+  const team = st.ausPaketen(JSON.parse(JSON.stringify(st.stufe3Paket(d))), JSON.parse(JSON.stringify(st.stufe2Paket(d))));
+  const r = T.zusammenfuehren(n2, T.LEER, team);
+  assert.equal(b.gewaehlt(r.daten, "gastspiele"), false);
+});
+
+test("Die Auswahl geht nie ans Team (Stufe 1)", () => {
+  const d = b.waehlen(leer(), { gastspiele: false, geld: false });
+  for (const paket of [st.stufe3Paket(d), st.stufe2Paket(d)]) {
+    assert.ok(!JSON.stringify(paket).includes("anzeige"), "anzeige im Paket");
+    assert.ok(!JSON.stringify(paket).includes("bausteine"), "bausteine im Paket");
+  }
+});
+
+test("Jede Seite gehört zu höchstens einem Baustein", () => {
+  const alle = b.BAUSTEINE.flatMap((x) => x.seiten);
+  assert.equal(new Set(alle).size, alle.length);
+  assert.equal(b.bausteinVonSeite("eingang"), "mitwirkende");
+  assert.equal(b.bausteinVonSeite("woche"), null);
+});
+
+test('Strg+Z holt einen alten Plan zurück, behält aber die aktuelle Auswahl', () => {
+  const vorher = { ...leer(), termine: [{ id: 'alt' }] };
+  const jetzt = b.umschalten({ ...vorher, termine: [] }, 'gastspiele', false);
+  const r = b.mitAktuellerAnzeige(vorher, jetzt);
+  assert.deepEqual(r.termine, [{ id: 'alt' }]);
+  assert.equal(b.gewaehlt(r, 'gastspiele'), false);
+  const ohne = b.mitAktuellerAnzeige(b.umschalten(vorher, 'geld', false), vorher);
+  assert.equal('anzeige' in ohne, false);
+});
+
+console.log(`  ${n} Tests bestanden`);
