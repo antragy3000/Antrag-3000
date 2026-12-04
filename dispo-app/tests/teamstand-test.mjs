@@ -182,12 +182,12 @@ test("Probenberichte bleiben unberührt, Abendberichte kommen vom Team", () => {
   assert.equal(finde(r.daten, "berichte", "ba").zuschauer, 80);
 });
 
-test("Name und Regeln der Organisation kommen vom Team", () => {
+test("Regeln der Organisation kommen vom Team – der Name bleibt je Computer", () => {
   const a = grund();
   const basis = senden(a);
   const team = senden({ ...a, name: "Neuer Name", regeln: { ...a.regeln, ruhezeit_h: 12 } });
   const r = T.zusammenfuehren(a, basis, team);
-  assert.equal(r.daten.name, "Neuer Name");
+  assert.equal(r.daten.name, "Freie Bühne", "Name ist nicht geteilt");
   assert.equal(r.daten.regeln.ruhezeit_h, 12);
 });
 
@@ -236,8 +236,8 @@ test("Zwei Rechner wechseln sich ab und landen beim selben Stand – ohne Hin un
 
 test("Beitreten: neue Organisation nur mit gemeinsamen Angaben", () => {
   const a = { ...grund(), honorare: [{ id: "h", person_id: "lea", produktion_id: "p", posten: [], notiz: "GEHEIM" }] };
-  const r = T.ausTeam(senden(a), "2027-01-02T00:00:00.000Z", "0.3.0");
-  assert.equal(r.daten.name, "Freie Bühne");
+  const r = T.ausTeam(senden(a), "2027-01-02T00:00:00.000Z", "0.3.0", "Mein Name");
+  assert.equal(r.daten.name, "Mein Name", "Name wählt man beim Beitreten selbst");
   assert.equal(r.daten.honorare.length, 0);
   assert.ok(!JSON.stringify(r.daten).includes("GEHEIM") && !JSON.stringify(r.daten).includes("SERIE-NOTIZ"));
   assert.equal(r.daten.termine.length, 4);

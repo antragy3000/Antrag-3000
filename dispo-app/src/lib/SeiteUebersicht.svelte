@@ -7,6 +7,7 @@
   import * as k from "./konflikte.js";
   import TerminFenster from "./TerminFenster.svelte";
   import Warnungen from "./Warnungen.svelte";
+  import TeamAenderungen from "./TeamAenderungen.svelte";
 
   let { daten, aendern, heute, gehe } = $props();
 
@@ -55,6 +56,8 @@
     {/each}
   </ol>
 {/snippet}
+
+<TeamAenderungen {daten} {aendern} />
 
 {#if !alleErledigt}
   <h2 class="zwischen">Erste Schritte</h2>

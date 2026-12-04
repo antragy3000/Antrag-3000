@@ -12,6 +12,7 @@
   import { mitAktuellenAnfragen } from "./lib/anfragen.js";
   import * as briefkasten from "./lib/briefkasten.js";
   import * as eingang from "./lib/berichtEingang.js";
+  import { mitAktuellemTeamstand, rueckgaengigErlaubt, RUECKGAENGIG_GESPERRT } from "./lib/teamabgleich.js";
   import SeiteEingang from "./lib/SeiteEingang.svelte";
   import SeiteLinks from "./lib/SeiteLinks.svelte";
   import SeiteUebersicht from "./lib/SeiteUebersicht.svelte";
@@ -236,13 +237,27 @@
     const liste = id ? verlauf.get(id) : null;
     if (!liste?.length) return zeigen("Nichts mehr rückgängig zu machen.");
     const vorher = liste.pop();
+    let gesperrt = false;
     try {
       // Der Plan geht zurück; Team-Verbindung (Ausweis), Links für
       // Mitwirkende, Verfügbarkeits-Anfragen und Briefkasten bleiben aktuell.
-      await aendern(id, (aktuell) => eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), { rueck: true });
+      // Nie über ein Einarbeiten vom Team hinweg (teamabgleich.js) – geprüft
+      // erst hier, in der Warteschlange: Ein Abgleich kann gerade davor laufen.
+      await aendern(
+        id,
+        (aktuell) => {
+          if (!rueckgaengigErlaubt(vorher, aktuell)) {
+            gesperrt = true;
+            throw new Error(RUECKGAENGIG_GESPERRT);
+          }
+          return mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
+        },
+        { rueck: true },
+      );
       zeigen(`Letzte Änderung rückgängig gemacht.${liste.length ? "" : " (Weiter zurück geht es nicht.)"}`);
     } catch (e) {
-      liste.push(vorher);
+      if (gesperrt) verlauf.set(id, []); // auch alles Ältere liegt vor dem Einarbeiten
+      else liste.push(vorher);
       zeigen(e?.message ?? String(e));
     }
   }

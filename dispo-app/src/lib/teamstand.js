@@ -358,8 +358,8 @@ export function teamFassungNehmen(daten, konflikt) {
 }
 
 /** Beitreten (2a): eine NEUE Organisation nur aus dem Team-Stand. */
-export function ausTeam(team, jetzt, appVersion) {
-  const leer = neueOrganisation(team?.org?.name || "Team", jetzt, appVersion);
+export function ausTeam(team, jetzt, appVersion, name = "Team") {
+  const leer = neueOrganisation(name, jetzt, appVersion);
   return zusammenfuehren(leer, LEER, team);
 }
 

@@ -408,14 +408,19 @@ export const GETEILT = {
   versionen: VERSION_2,
   berichte: ABENDBERICHT_2,
 };
-/** Gemeinsame Angaben der Organisation selbst. */
-export const ORG_GETEILT = { name: true, regeln: REGELN_2 };
+/**
+ * Gemeinsame Angaben der Organisation selbst: nur die Arbeitszeit-Regeln.
+ * Der NAME bleibt je Computer (D3b-4): Beim Beitreten wählt man ihn selbst –
+ * der erste Abgleich darf ihn nicht still überschreiben. (Im Stufe-3-Paket
+ * steht er weiter, für die Seite der Mitwirkenden.)
+ */
+export const ORG_GETEILT = { regeln: REGELN_2 };
 
 /** Gehört dieser Eintrag zum gemeinsamen Stand? (Probenberichte: nein) */
 export const geteilt = (liste, e) => !!e && typeof e === "object" && typeof e.id === "string" && (liste !== "berichte" || e.art === "abend");
 
 function orgTeil(quelle) {
-  return { name: typeof quelle?.name === "string" ? quelle.name : "", regeln: waehlen(quelle?.regeln, REGELN_2) ?? {} };
+  return { regeln: waehlen(quelle?.regeln, REGELN_2) ?? {} };
 }
 
 /** Der gemeinsame Stand eines Rechners. -> { org, listen: {liste: [eintrag …]} } */
@@ -465,5 +470,5 @@ export function ausPaketen(p3, p2) {
   };
   const listen = {};
   for (const [liste, schema] of Object.entries(GETEILT)) listen[liste] = alle(roh[liste], schema);
-  return { org: orgTeil({ name: p3.name, regeln: p2.regeln }), listen };
+  return { org: orgTeil({ regeln: p2.regeln }), listen };
 }
