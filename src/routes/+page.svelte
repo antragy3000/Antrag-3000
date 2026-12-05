@@ -1270,30 +1270,40 @@
       return daten?.papierkram ?? null;
     },
     postfachDa: () => invoke("papierkram_postfach_da"),
+    /** @param {string} code */
     async koppeln(code) {
+      // Organisation jetzt festhalten: Das Prüfen des Codes dauert ein paar
+      // Sekunden. Wird inzwischen gewechselt (oder die App sperrt sich), gehört
+      // der Schlüssel NICHT in die andere Organisation – wie bei Dispo.
+      const d = daten;
+      const id = orgId;
+      if (!d || !id) throw new Error("Keine Organisation geöffnet.");
       const a = await invoke("papierkram_kopplung_annehmen", { code });
-      const vorher = daten.papierkram ?? null;
+      if (daten !== d || orgId !== id) {
+        throw new Error("Inzwischen ist eine andere Organisation offen. Bitte den Code dort eingeben, wo gekoppelt werden soll.");
+      }
+      const vorher = d.papierkram ?? null;
       const jetzt = new Date().toISOString();
-      daten.papierkram = { kopplung_id: a.kopplung_id, schluessel: a.schluessel, buchhaltung: a.buchhaltung, gekoppelt_am: jetzt };
+      d.papierkram = { kopplung_id: a.kopplung_id, schluessel: a.schluessel, buchhaltung: a.buchhaltung, gekoppelt_am: jetzt };
       try {
-        await tresorSpeichern();
+        await speichernFuer(id, $state.snapshot(d));
       } catch (e) {
-        daten.papierkram = vorher;
+        d.papierkram = vorher;
         throw e;
       }
       try {
         await invoke("papierkram_kopplung_bestaetigen", {
           kopplungId: a.kopplung_id,
           schluessel: a.schluessel,
-          organisation: { id: orgId ?? "", name: orgName(daten) },
+          organisation: { id, name: orgName(d) },
           appVersion,
           jetzt,
         });
       } catch (e) {
         // Nicht halb gekoppelt bleiben: Papierkram weiß noch nichts davon.
         // Das Angebot liegt noch – derselbe Code geht beim nächsten Versuch.
-        daten.papierkram = vorher;
-        await tresorSpeichern().catch(() => {});
+        d.papierkram = vorher;
+        await speichernFuer(id, $state.snapshot(d)).catch(() => {});
         throw e;
       }
       // Gleich den ersten Stand aller Projekte mit Belegen hinüberschicken.
