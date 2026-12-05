@@ -114,4 +114,89 @@ test("Bestand: Person/Produktion mit Vereinbarung nur archivieren; alte Daten be
   assert.deepEqual(normalisieren(alt).honorare, []);
 });
 
+// ---- Abrechnen (D5-9) ----
+const PAUSCHALE_UND_VORSTELLUNG = [{ id: "a", einheit: "pauschal", satz_cent: 150000, menge: null }, { id: "b", einheit: "vorstellung", satz_cent: 25000, menge: null }];
+function mitProjekten(d) {
+  d.zeitraeume = [
+    { id: "z1", name: "Frühjahr", art: "projekt", von: "2027-01-01", bis: "2027-01-31", archiviert: false, antrag: { projekt_id: "A3K-1", name: "Salz-Projekt", produktionen: ["p"], gesehen_stand: { titel: "", von: "", bis: "" } } },
+    { id: "z2", name: "Herbst", art: "projekt", von: "2027-09-01", bis: "2027-09-30", archiviert: false, antrag: { projekt_id: "A3K-2", name: "Herbst-Projekt", produktionen: ["p"], gesehen_stand: { titel: "", von: "", bis: "" } } },
+  ];
+  d.antrag_eingang = { projekte: [{ id: "A3K-3", titel: "Ohne Zeitraum", name: "" }, { id: "A3K-1", titel: "Salz (neuer Titel)" }] };
+  return d;
+}
+
+test("Abrechnen: friert Betrag, Zeitraum und Zweck ein – eine Absage ändert nichts mehr", () => {
+  let d = mitProjekten(beispiel());
+  d = h.honorarSetzen(d, H({ posten: PAUSCHALE_UND_VORSTELLUNG }));
+  d = h.abrechnen(d, "h1", { id: "ab1", am: "2027-01-12", projekt_id: "A3K-1" });
+  const a = d.honorare[0].abrechnung;
+  assert.deepEqual(a, { id: "ab1", am: "2027-01-12", betrag_cent: 200000, von: "2027-01-04", bis: "2027-01-08", zweck: "Pauschale 1.500,00 € + 2 Vorstellungen × 250,00 €", projekt_id: "A3K-1", projekt_name: "Salz-Projekt" });
+  d.termine = d.termine.map((x) => (x.id === "v2" ? { ...x, status: "abgesagt" } : x));
+  assert.equal(h.rechnen(d, d.honorare[0]).summe, 175000, "frisch gerechnet wäre es weniger");
+  const u = h.uebersicht(d)[0];
+  assert.deepEqual([u.zeilen[0].betrag, u.zeilen[0].von, u.zeilen[0].bis, u.zeilen[0].text], [200000, "2027-01-04", "2027-01-08", a.zweck]);
+  assert.equal(u.summe, u.zeilen.reduce((s, z) => s + z.betrag, 0), "Summe = Zeilen");
+  assert.equal(u.summe, 200000);
+  assert.throws(() => h.abrechnen(d, "h1", { id: "ab2", am: "2027-01-13", projekt_id: null }), /schon abgerechnet/);
+});
+
+test("Abgerechnet = schreibgeschützt: Prüfen meldet es, Abrechnung kommt nie aus dem Formular, Löschen verweigert", () => {
+  let d = h.honorarSetzen(beispiel(), H({ posten: PAUSCHALE_UND_VORSTELLUNG }));
+  // Ein Formular kann keine Abrechnung „mitbringen“:
+  const untergeschoben = h.honorarPruefen({ ...h.zumFormular(d.honorare[0]), abrechnung: { id: "x", am: "2027-01-01", betrag_cent: 1, von: "2027-01-01", bis: "2027-01-01", zweck: "", projekt_id: null } }, d);
+  assert.deepEqual(untergeschoben.fehler, {});
+  assert.equal(untergeschoben.wert.abrechnung, undefined);
+  d = h.abrechnen(d, "h1", { id: "ab1", am: "2027-01-12", projekt_id: null });
+  assert.equal(d.honorare[0].abrechnung.projekt_id, null);
+  assert.ok(!("abrechnung" in h.zumFormular(d.honorare[0])), "nicht im Formular");
+  const p = h.honorarPruefen(h.zumFormular(d.honorare[0]), d);
+  assert.match(p.fehler.abgerechnet, /zurücknehmen/);
+  assert.deepEqual(p.wert.abrechnung, d.honorare[0].abrechnung, "bleibt beim Prüfen erhalten");
+  assert.throws(() => h.honorarLoeschen(d, "h1"), /abgerechnet/);
+  // Zurücknehmen: wieder bearbeitbar und frisch gerechnet
+  d.termine = d.termine.map((x) => (x.id === "v2" ? { ...x, status: "abgesagt" } : x));
+  d = h.abrechnungZuruecknehmen(d, "h1", "2027-01-14T09:00:00Z");
+  assert.ok(!("abrechnung" in d.honorare[0]));
+  assert.equal(d.honorare[0].geaendert_am, "2027-01-14T09:00:00Z");
+  assert.deepEqual(h.honorarPruefen(h.zumFormular(d.honorare[0]), d).fehler, {});
+  assert.equal(h.uebersicht(d)[0].summe, 175000);
+  assert.equal(h.honorarLoeschen(d, "h1").honorare.length, 0);
+});
+
+test("Abrechnen verweigert: 0 €, ohne Zeitraum, ungültiges Datum, unbekanntes Projekt", () => {
+  let d = beispiel();
+  d = h.honorarSetzen(d, H({ posten: [{ id: "b", einheit: "vorstellung", satz_cent: 0, menge: null }] }));
+  assert.throws(() => h.abrechnen(d, "h1", { id: "a", am: "2027-01-12" }), /0 €/);
+  d.termine = [];
+  d = h.honorarSetzen(d, H({ posten: [{ id: "a", einheit: "pauschal", satz_cent: 50000, menge: null }] }));
+  assert.match(h.abrechnungVorschau(d, d.honorare[0]).fehler, /Leistungszeitraum/);
+  assert.throws(() => h.abrechnen(d, "h1", { id: "a", am: "2027-01-12" }), /Leistungszeitraum/);
+  d = h.honorarSetzen(d, H({ posten: [{ id: "a", einheit: "pauschal", satz_cent: 50000, menge: null }], von: "2027-03-01", bis: "2027-03-31" }));
+  assert.throws(() => h.abrechnen(d, "h1", { id: "a", am: "12.01.2027" }), /gültiges Datum/);
+  assert.throws(() => h.abrechnen(d, "h1", { id: "a", am: "2027-04-01", projekt_id: "gibt-es-nicht" }), /Projekt/);
+  assert.equal(h.abrechnen(d, "h1", { id: "a", am: "2027-04-01" }).honorare[0].abrechnung.von, "2027-03-01", "eigener Zeitraum gilt");
+});
+
+test("Projekte: Auswahl aus Zeiträumen und Antrag-3000-Meldung, Vorschlag nach Produktion und Überdeckung", () => {
+  const d = mitProjekten(beispiel());
+  assert.deepEqual(h.projektAuswahl(d), [
+    { id: "A3K-2", name: "Herbst-Projekt" },
+    { id: "A3K-3", name: "Ohne Zeitraum" },
+    { id: "A3K-1", name: "Salz-Projekt" },
+  ]);
+  assert.equal(h.projektVorschlag(d, H(), "2027-01-04", "2027-01-08"), "A3K-1");
+  assert.equal(h.projektVorschlag(d, H(), "2027-09-10", "2027-09-12"), "A3K-2");
+  assert.equal(h.projektVorschlag(d, H({ produktion_id: "q" }), "2027-01-04", "2027-01-08"), null, "Produktion nicht angehakt");
+  assert.deepEqual(h.projektAuswahl(beispiel()), [], "ohne Kopplung keine Projekte");
+});
+
+test("Gespeicherte Abrechnung wird streng geprüft", () => {
+  const gut = { id: "a", am: "2027-01-12", betrag_cent: 100, von: "2027-01-01", bis: "2027-01-02", zweck: "x".repeat(500), projekt_id: "P", projekt_name: "Name", fremd: "weg" };
+  const a = h.abrechnungPruefen(gut);
+  assert.equal([...a.zweck].length, h.ZWECK_MAX);
+  assert.ok(!("fremd" in a));
+  for (const kaputt of [null, [], { ...gut, betrag_cent: 0 }, { ...gut, betrag_cent: 1.5 }, { ...gut, bis: "2026-12-31" }, { ...gut, am: "" }, { ...gut, id: "" }]) assert.equal(h.abrechnungPruefen(kaputt), null);
+  assert.deepEqual([h.abrechnungPruefen({ ...gut, projekt_id: 7 }).projekt_id, h.abrechnungPruefen({ ...gut, projekt_id: 7 }).projekt_name], [null, ""]);
+});
+
 console.log(`\n${n} Tests bestanden.`);

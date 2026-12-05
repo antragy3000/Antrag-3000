@@ -70,7 +70,9 @@ test("Honorare je Produktion mit Summe, eigene Menge mit *, fehlender Vertrag ma
   const tab = dok.bloecke.find((x) => x.art === "tabelle");
   assert.equal(tab.zeilen[1].zellen[3], "noch kein Vertrag – FEHLT");
   assert.ok(tab.zeilen.at(-1).fett);
-  assert.equal(tab.zeilen.at(-1).zellen[4], "3.500,00 €");
+  assert.equal(tab.zeilen.at(-1).zellen[5], "3.500,00 €");
+  assert.equal(tab.zeilen[0].zellen[4], "–", "noch nicht abgerechnet");
+  assert.doesNotMatch(dok.bloecke[2].text, /abgerechnete Honorare/);
 });
 
 test("Gagen: Richtung aus dem Gastspiel, Summen getrennt, Beleg zählt nicht, Filter nach Produktion", () => {
@@ -85,6 +87,20 @@ test("Gagen: Richtung aus dem Gastspiel, Summen getrennt, Beleg zählt nicht, Fi
   assert.deepEqual(nurQ.gagen.map((x) => x.gastspiel), ["Festival-Gast"]);
   assert.equal(nurQ.gruppen.length, 0);
   assert.equal(nurQ.umfang, "„Nachtfahrt“");
+});
+
+test("Abgerechnet (D5-9): Betrag, Zeitraum und Text eingefroren – Zeile und Summe gleich, auch nach Absage", () => {
+  const d = beispiel();
+  d.honorare[0].abrechnung = { id: "ab1", am: "2027-01-12", betrag_cent: 200000, von: "2027-01-07", bis: "2027-01-08", zweck: "Pauschale 1.500,00 € + 2 Vorstellungen × 250,00 €", projekt_id: null, projekt_name: "" };
+  d.termine = d.termine.map((x) => (x.id === "v2" ? { ...x, status: "abgesagt" } : x));
+  const m = hp.geldModell(d, { produktionId: null, ...STAND });
+  const lea = m.gruppen[0].zeilen[0];
+  assert.deepEqual([lea.betrag, lea.zeitraum, lea.abgerechnet, lea.vereinbarung], [200000, "07.01.2027 – 08.01.2027", "12.01.2027", "Pauschale 1.500,00 € + 2 Vorstellungen × 250,00 €"]);
+  assert.equal(m.gruppen[0].summe, m.gruppen[0].zeilen.reduce((s, z) => s + z.betrag, 0), "Summe = Zeilen");
+  assert.equal(m.summen.honorare, 350000);
+  const dok = hp.geldDok(m);
+  assert.match(dok.bloecke[2].text, /abgerechnete Honorare mit dem Betrag vom Tag der Abrechnung/);
+  assert.equal(dok.bloecke.find((x) => x.art === "tabelle").zeilen[0].zellen[4], "12.01.2027");
 });
 
 test("Leer: ein Satz statt leerer Tabellen", () => {

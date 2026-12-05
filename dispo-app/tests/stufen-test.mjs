@@ -108,7 +108,7 @@ function beispiel() {
       archiviert: false,
     },
   ];
-  d.honorare = [{ id: "h", person_id: "lea", produktion_id: "p", posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654, menge: null }], vertrag: { status: "unterschrieben", am: "2027-01-01" }, von: "", bis: "", notiz: "intern", geaendert_am: "" }];
+  d.honorare = [{ id: "h", person_id: "lea", produktion_id: "p", posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654, menge: null }], vertrag: { status: "unterschrieben", am: "2027-01-01" }, von: "", bis: "", notiz: "intern", geaendert_am: "", abrechnung: { id: "ab", am: "2027-01-12", betrag_cent: 654321, von: "2027-01-01", bis: "2027-01-10", zweck: "Pauschale", projekt_id: "PROJ-GEHEIM", projekt_name: "Projekt" } }];
   d.gagen = [{ id: "ga", gastspiel_id: "gx", betrag_cent: 876543, reisekosten: { art: "pauschal", betrag_cent: 765432 }, vertrag: { status: "keiner", am: "" }, notiz: "intern", geaendert_am: "" }];
   d.berichte = [
     { id: "bp", termin_id: "fest1", art: "probe", von: "10:00", bis: "14:00", geprobt: "Szene 4", abwesend: [{ person_id: "lea", wie: "fehlte" }], punkte: [{ id: "pk", text: "Requisite", erledigt: false }], geaendert_am: "2027-01-12" },
@@ -311,6 +311,8 @@ const STUFE_1 = [
   "versionen[].basis[].notiz",
   "gastspiele[].notiz",
   "honorare[].notiz",
+  "honorare[].abrechnung.zweck", // D5-9: eingefrorene Abrechnung
+  "honorare[].abrechnung.projekt_name",
   "gagen[].notiz",
   "berichte[].geprobt",
   "berichte[].punkte[].text",
@@ -416,7 +418,7 @@ test("Geldbeträge und Honorare, Gagen, Quittungen fehlen ganz; Regeln nur bekan
   const s3 = JSON.stringify(st.stufe3Paket(b));
   const s2 = JSON.stringify(st.stufe2Paket(b));
   // 123456 = Zuschauer eines Abendberichts, der noch im Eingang liegt (Stufe 1).
-  for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432", "123456"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
+  for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432", "123456", "654321"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
   assert.deepEqual(Object.keys(st.stufe3Paket(b)).sort(), ["format", "name", "personen", "produktionen", "spielstaetten", "termine", "version"]);
   assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["berichte", "format", "gastspiele", "personen", "regeln", "serien", "spielstaetten", "termin_serien", "termine", "version", "versionen", "zeitraeume"]);
   // Regeln (D3b): nur die bekannten Grenzwerte – ein unbekannter Schlüssel nicht.

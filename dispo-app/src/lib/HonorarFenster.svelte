@@ -2,12 +2,16 @@
   // Fenster "Honorar-Vereinbarung" (Etappe D2e-1): eine Person in einer
   // Produktion, mit Posten (Pauschale, je Vorstellung …) und Vertragsstand.
   // Alles bleibt nur auf diesem Rechner (Datenstufe 1).
+  // D5-9: „Als abgerechnet markieren“ friert Betrag, Zeitraum und Posten ein
+  // (honorare.js abrechnen). Danach zeigt das Fenster nur noch den
+  // eingefrorenen Stand – bis man die Abrechnung zurücknimmt. `honorar` ist
+  // immer der aktuelle gespeicherte Stand (SeiteHonorare liest ihn frisch).
   import { tick } from "svelte";
   import Dialog from "./Dialog.svelte";
   import * as b from "./bestand.js";
   import * as h from "./honorare.js";
 
-  let { daten, honorar, neu, aendern, schliessen } = $props();
+  let { daten, honorar, neu, aendern, schliessen, heute } = $props();
 
   let entwurf = $state(h.zumFormular(honorar));
   if (neu && !entwurf.posten.length) entwurf.posten.push({ id: b.neueId(), einheit: "pauschal", satz: "", menge: "" });
@@ -60,19 +64,122 @@
     await aendern((d) => h.honorarSetzen(d, wert));
     schliessen();
   }
+
+  // ---- Abrechnen (D5-9) ----
+  let abg = $derived(h.abrechnungPruefen(honorar.abrechnung));
+  let abrechnenOffen = $state(false);
+  let abrechnenFehler = $state("");
+  let arbeitet = $state(false);
+  let abrechnenAm = $state(heute);
+  const projekte = h.projektAuswahl(daten);
+  let vorschau = $derived(h.abrechnungVorschau(daten, geprueft.wert));
+  let projektId = $state(null);
+  let hinweisFeld = $state();
+  let abrechnenKnopf = $state();
+
+  async function abrechnenZeigen() {
+    abrechnenFehler = "";
+    projektId = h.projektVorschlag(daten, geprueft.wert, vorschau.von, vorschau.bis);
+    abrechnenOffen = true;
+    await tick();
+    document.getElementById("ho-ab-am")?.focus();
+  }
+  async function abrechnenZu() {
+    abrechnenOffen = false;
+    await tick();
+    abrechnenKnopf?.focus();
+  }
+  // Speichert die Angaben im Formular UND friert sie im selben Schritt ein –
+  // so kann nie ein anderer Stand abgerechnet werden als der angezeigte.
+  async function abrechnenAusfuehren() {
+    abrechnenFehler = "";
+    const { fehler, wert } = h.honorarPruefen($state.snapshot(entwurf), daten, new Date().toISOString());
+    ff = fehler;
+    if (Object.keys(fehler).length) {
+      abrechnenFehler = "Bitte erst die markierten Angaben oben prüfen.";
+      return;
+    }
+    arbeitet = true;
+    try {
+      await aendern((d) => h.abrechnen(h.honorarSetzen(d, wert), wert.id, { id: b.neueId(), am: abrechnenAm, projekt_id: projektId }));
+      abrechnenOffen = false;
+      await tick();
+      hinweisFeld?.focus();
+    } catch (e) {
+      abrechnenFehler = e?.message ?? String(e);
+    } finally {
+      arbeitet = false;
+    }
+  }
+
+  let zuruecknehmenFragen = $state(false);
+  async function zuruecknehmen() {
+    arbeitet = true;
+    abrechnenFehler = "";
+    try {
+      await aendern((d) => h.abrechnungZuruecknehmen(d, honorar.id, new Date().toISOString()));
+      zuruecknehmenFragen = false;
+      entwurf = h.zumFormular(honorar);
+      await tick();
+      document.getElementById("ho-person")?.focus();
+    } catch (e) {
+      abrechnenFehler = e?.message ?? String(e);
+    } finally {
+      arbeitet = false;
+    }
+  }
+  const zeitText = (von, bis) => (von === bis ? b.datumDeutsch(von) : `${b.datumDeutsch(von)} – ${b.datumDeutsch(bis)}`);
+  let jetztGerechnet = $derived(abg ? h.rechnen(daten, honorar).summe : 0);
 </script>
 
 <Dialog
   titel={neu ? "Neue Honorar-Vereinbarung" : `Honorar ${personen.find((p) => p.id === honorar.person_id)?.rufname ?? ""} – „${produktionen.find((p) => p.id === honorar.produktion_id)?.titel ?? ""}“`}
   breit
-  {speichern}
+  speichern={abg ? async () => schliessen() : speichern}
   {schliessen}
-  archiviert={neu ? undefined : false}
+  knopf={abg ? "Fertig" : "Speichern"}
+  ohneAbbrechen={!!abg}
+  archiviert={neu || abg ? undefined : false}
   loeschen={async () => { await aendern((d) => h.honorarLoeschen(d, entwurf.id)); schliessen(); }}
 >
   <p class="leise klein">
     <span class="datenstufe">nur dieser Rechner</span> Honorare und Verträge verlassen diesen Rechner nie – auch nicht mit dem Team-Abgleich.
   </p>
+  {#if abg}
+    <p class="hinweis abgerechnet" role="status" tabindex="-1" bind:this={hinweisFeld}>
+      <b>Abgerechnet am {b.datumDeutsch(abg.am)}.</b> Betrag und Zeitraum bleiben so, wie sie beim Abrechnen waren – auch wenn sich danach Termine ändern. Zum Ändern
+      die Abrechnung zurücknehmen.
+    </p>
+    <dl class="eingefroren">
+      <dt>Betrag</dt>
+      <dd><b>{h.euro(abg.betrag_cent)}</b></dd>
+      <dt>Posten</dt>
+      <dd>{abg.zweck || "–"}</dd>
+      <dt>Leistungszeitraum</dt>
+      <dd>{zeitText(abg.von, abg.bis)}</dd>
+      <dt>Projekt in Antrag 3000</dt>
+      <dd>{abg.projekt_id ? `„${abg.projekt_name}“` : "kein Projekt"}</dd>
+      <dt>Vertrag</dt>
+      <dd>{h.vertragText(honorar.vertrag)}</dd>
+      {#if honorar.notiz}
+        <dt>Notiz</dt>
+        <dd class="notiz">{honorar.notiz}</dd>
+      {/if}
+    </dl>
+    {#if jetztGerechnet !== abg.betrag_cent}
+      <p class="leise klein">Nach dem heutigen Plan kämen {h.euro(jetztGerechnet)} heraus. Das gilt nicht – es zählt die Abrechnung.</p>
+    {/if}
+    {#if abrechnenFehler}<p class="fehlertext" role="alert">{abrechnenFehler}</p>{/if}
+    <div class="zeile-knoepfe">
+      {#if !zuruecknehmenFragen}
+        <button type="button" class="knopf-2" disabled={arbeitet} onclick={() => (zuruecknehmenFragen = true)}>Abrechnung zurücknehmen …</button>
+      {:else}
+        <span class="frage" role="alert">Zurücknehmen? Danach rechnet Dispo wieder frisch aus den Terminen.</span>
+        <button type="button" class="knopf gefahr" disabled={arbeitet} onclick={zuruecknehmen}>Ja, zurücknehmen</button>
+        <button type="button" class="knopf-2" disabled={arbeitet} onclick={() => (zuruecknehmenFragen = false)}>Nein</button>
+      {/if}
+    </div>
+  {:else}
   <div class="zwei">
     <div class="feld">
       <label for="ho-person">Person</label>
@@ -173,6 +280,50 @@
     <label for="ho-notiz">Notiz</label>
     <textarea id="ho-notiz" bind:value={entwurf.notiz} rows="2" placeholder="z. B. Reisekosten nach Beleg, KSK-pflichtig"></textarea>
   </div>
+
+  {#if !neu}
+    <fieldset class="feld">
+      <legend>Abrechnung</legend>
+      {#if !abrechnenOffen}
+        <p class="leise klein">Wenn das Honorar abgerechnet ist: einfrieren. Danach ändert keine Absage und keine Umbesetzung mehr den Betrag.</p>
+        <button type="button" class="knopf-2" bind:this={abrechnenKnopf} onclick={abrechnenZeigen}>Als abgerechnet markieren …</button>
+      {:else}
+        {#if vorschau.fehler}
+          <p class="fehlertext" role="alert">{vorschau.fehler}</p>
+        {:else}
+          <p>
+            Eingefroren wird: <b>{h.euro(vorschau.betrag_cent)}</b> für {vorschau.zweck}, Leistungszeitraum {zeitText(vorschau.von, vorschau.bis)}.
+          </p>
+        {/if}
+        <div class="zwei">
+          <div class="feld">
+            <label for="ho-ab-am">Abgerechnet am</label>
+            <!-- Enter hier = abrechnen (sonst würde das Formular nur speichern und schließen). -->
+            <input id="ho-ab-am" type="date" bind:value={abrechnenAm} onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (!arbeitet && !vorschau.fehler) abrechnenAusfuehren(); } }} />
+          </div>
+          {#if projekte.length}
+            <div class="feld">
+              <label for="ho-ab-projekt">Projekt in Antrag 3000</label>
+              <select id="ho-ab-projekt" bind:value={projektId} aria-describedby="ho-ab-projekt-h">
+                <option value={null}>kein Projekt</option>
+                {#each projekte as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+              </select>
+              <p class="leise klein" id="ho-ab-projekt-h">Vorgeschlagen aus den Zeiträumen, an denen diese Produktion angehakt ist.</p>
+            </div>
+          {/if}
+        </div>
+        {#if !projekte.length}
+          <p class="leise klein">Kein Projekt aus Antrag 3000 bekannt – die Abrechnung gilt dann ohne Projekt.</p>
+        {/if}
+        {#if abrechnenFehler}<p class="fehlertext" role="alert">{abrechnenFehler}</p>{/if}
+        <div class="zeile-knoepfe">
+          <button type="button" class="knopf" disabled={arbeitet || !!vorschau.fehler} onclick={abrechnenAusfuehren}>Speichern und abrechnen</button>
+          <button type="button" class="knopf-2" disabled={arbeitet} onclick={abrechnenZu}>Abbrechen</button>
+        </div>
+      {/if}
+    </fieldset>
+  {/if}
+  {/if}
 </Dialog>
 
 <style>
@@ -191,4 +342,13 @@
   .radios label{display:flex;align-items:center;gap:6px;font-weight:400}
   .radios input{width:auto}
   .schmal{max-width:220px}
+  .abgerechnet{margin:0 0 12px}
+  .eingefroren{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 12px}
+  .eingefroren dt{font-weight:600;color:var(--n-text-2)}
+  .eingefroren dd{margin:0}
+  .notiz{white-space:pre-line}
+  .zeile-knoepfe{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:8px}
+  .frage{font-size:var(--fs-sm);color:var(--sig-gefahr-text);font-weight:600}
+  .gefahr{background:var(--sig-gefahr-text);border-color:var(--sig-gefahr-text)}
+  @media (max-width: 560px){.eingefroren{grid-template-columns:1fr}.eingefroren dd{margin-bottom:6px}}
 </style>

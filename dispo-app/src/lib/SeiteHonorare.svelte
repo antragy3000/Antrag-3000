@@ -2,6 +2,8 @@
   // Seite "Honorare" (Etappe D2e-1): Vereinbarungen je Person und
   // Produktion, Summen und Vertragsstand. Nur dieser Rechner (Stufe 1).
   // D2e-2: Gagen der Gastspiele (bekommen / zahlen) und alles als PDF.
+  // D5-9: Abgerechnete Vereinbarungen zeigen den eingefrorenen Betrag
+  // (honorare.js uebersicht entscheidet, was gilt – Zeile und Summe gleich).
   import * as b from "./bestand.js";
   import * as h from "./honorare.js";
   import HonorarFenster from "./HonorarFenster.svelte";
@@ -83,16 +85,17 @@
           <table class="tabelle">
             <caption class="nur-vorleser">Honorare für „{g.produktion.titel}“</caption>
             <thead>
-              <tr><th scope="col">Person</th><th scope="col">Vereinbarung</th><th scope="col">Zeitraum</th><th scope="col">Vertrag</th><th scope="col" class="zahl">Betrag</th></tr>
+              <tr><th scope="col">Person</th><th scope="col">Vereinbarung</th><th scope="col">Zeitraum</th><th scope="col">Vertrag</th><th scope="col">Abgerechnet am</th><th scope="col" class="zahl">Betrag</th></tr>
             </thead>
             <tbody>
               {#each g.zeilen as z (z.h.id)}
                 <tr>
                   <td><button class="textknopf" onclick={() => (fenster = { honorar: z.h, neu: false })} aria-label={`Vereinbarung von ${z.person?.rufname ?? "?"} öffnen`}>{z.person?.rufname ?? "?"}</button></td>
-                  <td>{h.postenText(z.r) || "–"}{#if z.r.posten.some((p) => p.eigen)} <span class="chip">eigene Menge</span>{/if}</td>
-                  <td>{zeitraum(z.r)}</td>
+                  <td>{z.text || "–"}{#if z.eigeneMenge} <span class="chip">eigene Menge</span>{/if}</td>
+                  <td>{zeitraum(z)}</td>
                   <td>{#if z.vertragFehlt}<span class="fehlt">{h.vertragText(z.h.vertrag)}</span>{:else}{h.vertragText(z.h.vertrag)}{/if}</td>
-                  <td class="zahl">{h.euro(z.r.summe)}</td>
+                  <td>{z.a ? b.datumDeutsch(z.a.am) : "–"}</td>
+                  <td class="zahl">{h.euro(z.betrag)}</td>
                 </tr>
               {/each}
             </tbody>
@@ -135,7 +138,8 @@
 {/if}
 
 {#if fenster}
-  <HonorarFenster {daten} honorar={fenster.honorar} neu={fenster.neu} {aendern} schliessen={() => (fenster = null)} />
+  <!-- Immer der gespeicherte Stand (nach „abrechnen“ sofort schreibgeschützt). -->
+  <HonorarFenster {daten} honorar={(daten.honorare ?? []).find((x) => x.id === fenster.honorar.id) ?? fenster.honorar} neu={fenster.neu} {aendern} {heute} schliessen={() => (fenster = null)} />
 {/if}
 
 <style>

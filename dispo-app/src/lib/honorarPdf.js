@@ -5,7 +5,8 @@
 // 2. geldDok liest NUR dieses Modell.
 //
 // Aufs Blatt dürfen: Rufname, die Posten (Art, Menge, Satz), Zeitraum,
-// Vertragsstand, Beträge und Summen; bei Gagen Gastspiel, Zeitraum,
+// Vertragsstand, Beträge und Summen, „abgerechnet am“ (D5-9: dann gelten
+// Betrag, Zeitraum und Posten-Text der eingefrorenen Abrechnung); bei Gagen Gastspiel, Zeitraum,
 // Richtung (bekommen / zahlen), Reisekosten, Vertragsstand.
 // NIE: die Notizen zu Honorar und Gage, volle Namen, Kontakte, Termine im
 // Einzelnen, Sperrgründe. Oben steht „vertraulich – nur für die Leitung“.
@@ -23,11 +24,12 @@ export function geldModell(daten, { produktionId = null, stand }) {
     titel: x.produktion.titel,
     zeilen: x.zeilen.map((z) => ({
       rufname: z.person?.rufname ?? "?",
-      vereinbarung: h.postenText(z.r) + (z.r.posten.some((p) => p.eigen) ? " *" : ""),
-      zeitraum: zeitraumText(z.r.von, z.r.bis),
+      vereinbarung: z.text + (z.eigeneMenge ? " *" : ""),
+      zeitraum: zeitraumText(z.von, z.bis),
       vertrag: h.vertragText(z.h.vertrag),
       vertragFehlt: z.vertragFehlt,
-      betrag: z.r.summe,
+      abgerechnet: z.a ? datumDeutsch(z.a.am) : "",
+      betrag: z.betrag,
     })),
     summe: x.summe,
   }));
@@ -60,6 +62,7 @@ export function geldModell(daten, { produktionId = null, stand }) {
       ausgaben: gagen.filter((x) => x.richtung === "ausgabe").reduce((s, x) => s + x.gesamt, 0),
     },
     eigeneMenge: gruppen.some((x) => x.zeilen.some((z) => z.vereinbarung.endsWith(" *"))),
+    abgerechnet: gruppen.some((x) => x.zeilen.some((z) => z.abgerechnet)),
   };
 }
 
@@ -70,7 +73,7 @@ export function geldDok(m) {
     { art: "text", text: `${m.organisation} · ${m.umfang}` },
     {
       art: "klein",
-      text: `Vertraulich – nur für die Leitung. Stand ${m.stand}. Mengen aus festen Terminen${m.eigeneMenge ? "; * = eigene Menge statt der gezählten" : ""}. Reisekosten nach Beleg sind in den Summen nicht enthalten.`,
+      text: `Vertraulich – nur für die Leitung. Stand ${m.stand}. Mengen aus festen Terminen${m.abgerechnet ? "; abgerechnete Honorare mit dem Betrag vom Tag der Abrechnung" : ""}${m.eigeneMenge ? "; * = eigene Menge statt der gezählten" : ""}. Reisekosten nach Beleg sind in den Summen nicht enthalten.`,
     },
   ];
   // Summen OBEN: dort sieht man sie zuerst, und sie rutschen nicht allein
@@ -93,14 +96,15 @@ export function geldDok(m) {
         art: "tabelle",
         spalten: [
           { titel: "Person", breite: 14 },
-          { titel: "Vereinbarung", breite: 40 },
-          { titel: "Zeitraum", breite: 18 },
-          { titel: "Vertrag", breite: 18 },
+          { titel: "Vereinbarung", breite: 31 },
+          { titel: "Zeitraum", breite: 17 },
+          { titel: "Vertrag", breite: 17 },
+          { titel: "Abgerechnet", breite: 11 },
           { titel: "Betrag", breite: 12 },
         ],
         zeilen: [
-          ...x.zeilen.map((z) => ({ zellen: [z.rufname, z.vereinbarung || "–", z.zeitraum, z.vertragFehlt ? `${z.vertrag} – FEHLT` : z.vertrag, h.euro(z.betrag)] })),
-          { zellen: ["Zusammen", "", "", "", h.euro(x.summe)], fett: true },
+          ...x.zeilen.map((z) => ({ zellen: [z.rufname, z.vereinbarung || "–", z.zeitraum, z.vertragFehlt ? `${z.vertrag} – FEHLT` : z.vertrag, z.abgerechnet || "–", h.euro(z.betrag)] })),
+          { zellen: ["Zusammen", "", "", "", "", h.euro(x.summe)], fett: true },
         ],
       },
       { art: "abstand" },

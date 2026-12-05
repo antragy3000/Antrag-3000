@@ -45,6 +45,8 @@ export const vertragText = (v) => {
   return v?.status !== "keiner" && datumGueltig(v?.am) ? `${s} am ${datumDeutsch(v.am)}` : s;
 };
 
+// Bewusst NICHT im Leer-Honorar: `abrechnung` (D5-9) – fehlt sie, ist die
+// Vereinbarung offen.
 export const leerPosten = (id) => ({ id, einheit: "pauschal", satz_cent: 0, menge: null });
 export function leerHonorar(id) {
   return { id, person_id: null, produktion_id: null, posten: [], vertrag: { status: "keiner", am: "" }, von: "", bis: "", notiz: "", geaendert_am: "" };
@@ -161,6 +163,12 @@ function mengeLesen(v, ganz) {
  */
 export function honorarPruefen(f, daten, jetzt = "") {
   const fehler = {};
+  // Abgerechnet (D5-9): Die Abrechnung kommt NIE aus dem Formular, sondern
+  // aus dem gespeicherten Stand – und solange sie besteht, ist die
+  // Vereinbarung schreibgeschützt.
+  const gespeichert = (daten.honorare ?? []).find((x) => x.id === f.id);
+  const abrechnung = abrechnungPruefen(gespeichert?.abrechnung);
+  if (abrechnung) fehler.abgerechnet = "Diese Vereinbarung ist abgerechnet. Zum Ändern erst die Abrechnung zurücknehmen.";
   const person = (daten.personen ?? []).some((p) => p.id === f.person_id) ? f.person_id : null;
   const produktion = (daten.produktionen ?? []).some((p) => p.id === f.produktion_id) ? f.produktion_id : null;
   if (!person) fehler.person = "Bitte eine Person wählen.";
@@ -199,15 +207,21 @@ export function honorarPruefen(f, daten, jetzt = "") {
       bis: datumGueltig(bis) ? bis : "",
       notiz: mehrzeilig(f.notiz, 1000),
       geaendert_am: jetzt,
+      ...(abrechnung ? { abrechnung } : {}),
     },
   };
 }
 
-/** Gespeicherte Vereinbarung -> Formular (Beträge als Text). */
+/**
+ * Gespeicherte Vereinbarung -> Formular (Beträge als Text). Die Abrechnung
+ * steht nicht im Formular – honorarPruefen holt sie aus dem gespeicherten Stand.
+ */
 export function zumFormular(h) {
+  const rest = { ...h };
+  delete rest.abrechnung;
   return {
     ...leerHonorar(h.id),
-    ...JSON.parse(JSON.stringify(h)),
+    ...JSON.parse(JSON.stringify(rest)),
     posten: (h.posten ?? []).map((p) => ({ id: p.id, einheit: p.einheit, satz: p.satz_cent ? eingabeText(p.satz_cent) : "", menge: p.menge === null || p.menge === undefined ? "" : zahlText(p.menge) })),
   };
 }
@@ -221,7 +235,132 @@ export function honorarSetzen(daten, h) {
 }
 
 export function honorarLoeschen(daten, id) {
+  if (abgerechnet((daten.honorare ?? []).find((x) => x.id === id))) throw new Error("Diese Vereinbarung ist abgerechnet. Zum Löschen erst die Abrechnung zurücknehmen.");
   return { ...daten, honorare: (daten.honorare ?? []).filter((x) => x.id !== id) };
+}
+
+// ---- Abrechnen (D5-9) ------------------------------------------------------
+//
+// Entscheidung 6A (Bauplan docs-intern/dispo-d5-bauplan.md): EINE Abrechnung
+// je Vereinbarung, der ganze Betrag. „Abrechnen“ friert ein, was in diesem
+// Moment herauskommt: Betrag, Leistungszeitraum, Zweck (aus den Posten) und
+// das Projekt aus Antrag 3000.
+//
+// WARUM einfrieren: Mengen werden sonst immer frisch aus den Terminen
+// gezählt. Sagt man nach der Abrechnung eine Vorstellung ab, stünde in Dispo
+// plötzlich ein anderer Betrag als auf der Rechnung. Darum gilt ab jetzt der
+// eingefrorene Stand – und die Vereinbarung ist schreibgeschützt, bis man
+// die Abrechnung zurücknimmt.
+//
+// honorar.abrechnung = { id, am, betrag_cent, von, bis, zweck, projekt_id,
+//   projekt_name }. projekt_name steht mit drin (über den Bauplan hinaus),
+// damit der Name bleibt, auch wenn Antrag 3000 das Projekt später nicht mehr
+// meldet. STUFE 1 wie alle Honorare: verlässt den Rechner nie (der Wächter
+// tests/stufen-test.mjs prüft das). Ab D5-10 geht sie verschlüsselt an
+// Papierkram 3000 auf DIESEM Computer.
+
+export const ZWECK_MAX = 300;
+const ID_MAX = 200;
+const kuerzen = (s, max) => ([...s].length > max ? [...s].slice(0, max - 1).join("") + "…" : s);
+const istObjekt = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+
+/** Gespeicherte Abrechnung streng prüfen und neu aufbauen – sonst null. */
+export function abrechnungPruefen(a) {
+  if (!istObjekt(a)) return null;
+  const id = typeof a.id === "string" ? a.id : "";
+  if (!id || id.length > ID_MAX) return null;
+  if (!datumGueltig(a.am) || !datumGueltig(a.von) || !datumGueltig(a.bis) || a.bis < a.von) return null;
+  if (!Number.isSafeInteger(a.betrag_cent) || a.betrag_cent <= 0) return null;
+  const projekt = typeof a.projekt_id === "string" && a.projekt_id && a.projekt_id.length <= ID_MAX ? a.projekt_id : null;
+  return {
+    id,
+    am: a.am,
+    betrag_cent: a.betrag_cent,
+    von: a.von,
+    bis: a.bis,
+    zweck: kuerzen(text(a.zweck, 1000), ZWECK_MAX),
+    projekt_id: projekt,
+    projekt_name: projekt ? text(a.projekt_name, 200) : "",
+  };
+}
+
+export const abgerechnet = (h) => !!abrechnungPruefen(h?.abrechnung);
+
+/**
+ * Projekte aus Antrag 3000, die man wählen kann: die zuletzt gemeldeten
+ * (D5-5) und die mit einem Zeitraum verknüpften. -> [{id, name}]
+ */
+export function projektAuswahl(daten) {
+  const liste = new Map();
+  const dazu = (id, name) => {
+    if (typeof id === "string" && id && id.length <= ID_MAX && !liste.has(id)) liste.set(id, text(name, 200) || "Projekt ohne Namen");
+  };
+  for (const z of daten.zeitraeume ?? []) if (istObjekt(z?.antrag)) dazu(z.antrag.projekt_id, z.antrag.name || z.name);
+  const e = istObjekt(daten.antrag_eingang) ? daten.antrag_eingang : null;
+  for (const p of Array.isArray(e?.projekte) ? e.projekte : []) dazu(p?.id, (p?.titel || "").trim() || p?.name);
+  return [...liste].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "de"));
+}
+
+/**
+ * Vorschlag: das Projekt eines Zeitraums, an dem die Produktion der
+ * Vereinbarung angehakt ist. Bei mehreren gewinnt der, der den
+ * Leistungszeitraum am meisten überdeckt. -> projekt_id | null
+ */
+export function projektVorschlag(daten, h, von = "", bis = "") {
+  const tage = (z) => {
+    if (!von || !bis || !datumGueltig(z.von) || !datumGueltig(z.bis)) return 0;
+    const a = z.von > von ? z.von : von;
+    const e = z.bis < bis ? z.bis : bis;
+    return e < a ? 0 : (Date.parse(e) - Date.parse(a)) / 86400000 + 1;
+  };
+  const passend = (daten.zeitraeume ?? []).filter((z) => istObjekt(z?.antrag) && !z.archiviert && (z.antrag.produktionen ?? []).includes(h.produktion_id));
+  passend.sort((x, y) => tage(y) - tage(x));
+  return passend[0]?.antrag.projekt_id ?? null;
+}
+
+/**
+ * Was beim Abrechnen eingefroren würde – auch als Vorschau fürs Fenster.
+ * -> { betrag_cent, von, bis, zweck, fehler }  (fehler: Satz oder "")
+ */
+export function abrechnungVorschau(daten, h) {
+  const r = rechnen(daten, h);
+  const fehler = !r.summe
+    ? "Der Betrag ist 0 € – es gibt nichts abzurechnen."
+    : !r.von || !r.bis
+      ? "Es gibt noch keinen Leistungszeitraum (keine festen Termine). Bitte oben unter „Leistungszeitraum“ „Von“ und „Bis“ eintragen."
+      : "";
+  return { betrag_cent: r.summe, von: r.von, bis: r.bis, zweck: kuerzen(postenText(r), ZWECK_MAX), fehler };
+}
+
+/**
+ * Als abgerechnet markieren: friert den Stand aus `daten` ein (das Fenster
+ * ruft es im selben Schritt wie das Speichern auf, siehe HonorarFenster).
+ * w = { id (neu je Abrechnung), am, projekt_id | null }. Wirft bei Fehlern.
+ */
+export function abrechnen(daten, honorarId, w) {
+  const h = (daten.honorare ?? []).find((x) => x.id === honorarId);
+  if (!h) throw new Error("Diese Vereinbarung gibt es nicht mehr.");
+  if (abgerechnet(h)) throw new Error("Diese Vereinbarung ist schon abgerechnet.");
+  if (!datumGueltig(w?.am)) throw new Error("Bitte ein gültiges Datum für „abgerechnet am“ wählen.");
+  const v = abrechnungVorschau(daten, h);
+  if (v.fehler) throw new Error(v.fehler);
+  let projekt = null;
+  if (w.projekt_id) {
+    projekt = projektAuswahl(daten).find((p) => p.id === w.projekt_id);
+    if (!projekt) throw new Error("Dieses Projekt aus Antrag 3000 gibt es nicht mehr. Bitte neu wählen.");
+  }
+  const abrechnung = abrechnungPruefen({ id: w.id, am: w.am, betrag_cent: v.betrag_cent, von: v.von, bis: v.bis, zweck: v.zweck, projekt_id: projekt?.id ?? null, projekt_name: projekt?.name ?? "" });
+  if (!abrechnung) throw new Error("Die Abrechnung ließ sich nicht anlegen.");
+  return honorarSetzen(daten, { ...h, abrechnung });
+}
+
+/** Abrechnung zurücknehmen: Die Vereinbarung ist wieder bearbeitbar und rechnet frisch. */
+export function abrechnungZuruecknehmen(daten, honorarId, jetzt = "") {
+  const h = (daten.honorare ?? []).find((x) => x.id === honorarId);
+  if (!h) throw new Error("Diese Vereinbarung gibt es nicht mehr.");
+  const ohne = { ...h, geaendert_am: jetzt || h.geaendert_am };
+  delete ohne.abrechnung;
+  return honorarSetzen(daten, ohne);
 }
 
 // ---- Anzeigen -------------------------------------------------------------------
@@ -229,7 +368,12 @@ export function honorarLoeschen(daten, id) {
 /**
  * Übersicht je Produktion: Vereinbarungen mit Rechnung, Summe, und wer
  * eingeplant ist, aber noch keine Vereinbarung hat.
- * -> [{ produktion, zeilen: [{h, person, r, vertragFehlt}], summe, ohne: [{id, rufname}] }]
+ * -> [{ produktion, zeilen: [{h, person, r, a, betrag, von, bis, text,
+ *       eigeneMenge, vertragFehlt}], summe, ohne: [{id, rufname}] }]
+ * HIER (und nur hier) wird entschieden, was gilt: Ist eine Vereinbarung
+ * abgerechnet (a), gelten Betrag, Zeitraum und Text der Abrechnung – sonst
+ * die frische Rechnung r. Seite, Summen und PDF lesen nur betrag/von/bis/text,
+ * damit Zeile und Summe nie auseinanderlaufen.
  */
 export function uebersicht(daten, { produktionId = null, mitArchiv = false } = {}) {
   const prods = (daten.produktionen ?? []).filter((p) => (produktionId ? p.id === produktionId : mitArchiv || !p.archiviert || (daten.honorare ?? []).some((h) => h.produktion_id === p.id)));
@@ -241,7 +385,19 @@ export function uebersicht(daten, { produktionId = null, mitArchiv = false } = {
           const person = (daten.personen ?? []).find((x) => x.id === h.person_id) ?? null;
           const r = rechnen(daten, h);
           const m = mengen(daten, h.person_id, p.id);
-          return { h, person, r, vertragFehlt: h.vertrag?.status !== "unterschrieben" && m.fest.tag > 0 };
+          const a = abrechnungPruefen(h.abrechnung);
+          return {
+            h,
+            person,
+            r,
+            a,
+            betrag: a ? a.betrag_cent : r.summe,
+            von: a ? a.von : r.von,
+            bis: a ? a.bis : r.bis,
+            text: a ? a.zweck : postenText(r),
+            eigeneMenge: !a && r.posten.some((x) => x.eigen),
+            vertragFehlt: h.vertrag?.status !== "unterschrieben" && m.fest.tag > 0,
+          };
         })
         .sort((a, b) => (a.person?.rufname ?? "").localeCompare(b.person?.rufname ?? "", "de"));
       const mit = new Set(zeilen.map((z) => z.h.person_id));
@@ -257,7 +413,7 @@ export function uebersicht(daten, { produktionId = null, mitArchiv = false } = {
       return {
         produktion: p,
         zeilen,
-        summe: zeilen.reduce((s, z) => s + z.r.summe, 0),
+        summe: zeilen.reduce((s, z) => s + z.betrag, 0),
         ohne: [...beteiligt].map(([id, rufname]) => ({ id, rufname })).sort((a, b) => a.rufname.localeCompare(b.rufname, "de")),
       };
     })
