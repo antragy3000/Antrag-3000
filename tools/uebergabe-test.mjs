@@ -7,7 +7,7 @@
 // Alle Daten hier sind erfunden.
 // ============================================================
 
-import { uebergabeManifest, cent, zeitraumLesen, quelleBewilligt, uebergabeDateiname, dateiTyp, uebergabeStand } from "../src/lib/uebergabe.js";
+import { uebergabeManifest, cent, zeitraumLesen, zeitraumDaten, zeitraumText, echtesDatum, quelleBewilligt, uebergabeDateiname, dateiTyp, uebergabeStand } from "../src/lib/uebergabe.js";
 
 let fehler = 0;
 function pruefe(bedingung, beschreibung) {
@@ -35,6 +35,21 @@ pruefe(gleich(zeitraumLesen("2026-03-01 bis 2026-12-31"), { von: "2026-03-01", b
 pruefe(gleich(zeitraumLesen("1.3.2026"), { von: "2026-03-01", bis: null }), "nur Anfang");
 pruefe(gleich(zeitraumLesen("Frühjahr 2026"), { von: null, bis: null }), "unlesbar -> null");
 pruefe(gleich(zeitraumLesen("31.02.2026 – 01.04.2026"), { von: "2026-04-01", bis: null }), "31. Februar wird übergangen");
+
+console.log("Zeitraum: ausgewählte Daten haben Vorrang");
+const zt = "Proben ab 01.01.2027, Premiere 15.05.2027";
+pruefe(gleich(zeitraumDaten({ zeitraum: zt, zeitraumVon: "2027-03-01", zeitraumBis: "2027-06-30" }), { von: "2027-03-01", bis: "2027-06-30" }), "Daten schlagen den Text");
+pruefe(gleich(zeitraumDaten({ zeitraum: zt, zeitraumVon: "", zeitraumBis: "" }), { von: "2027-01-01", bis: "2027-05-15" }), "ohne Daten: wie bisher aus dem Text");
+pruefe(gleich(zeitraumDaten({ zeitraum: zt }), { von: "2027-01-01", bis: "2027-05-15" }), "alte Projekte ohne die Felder: aus dem Text");
+pruefe(gleich(zeitraumDaten({ zeitraum: zt, zeitraumVon: "2027-03-01" }), { von: "2027-03-01", bis: null }), "nur Anfang gewählt: Ende offen (nicht aus dem Text gemischt)");
+pruefe(gleich(zeitraumDaten({ zeitraumVon: "2027-06-30", zeitraumBis: "2027-03-01" }), { von: "2027-06-30", bis: null }), "Ende vor Anfang: Ende gilt als nicht gesetzt");
+pruefe(gleich(zeitraumDaten({ zeitraum: zt, zeitraumVon: "2027-02-31", zeitraumBis: 5 }), { von: "2027-01-01", bis: "2027-05-15" }), "ungültige Daten (31. Feb., Zahl): zurück zum Text");
+pruefe(gleich(zeitraumDaten(undefined), { von: null, bis: null }), "kein Formular: nichts");
+pruefe(echtesDatum("2027-02-29") === null && echtesDatum("2028-02-29") === "2028-02-29", "Schaltjahr richtig");
+pruefe(zeitraumText("2027-03-01", "2027-06-30") === "01.03.2027 – 30.06.2027", "Text aus beiden Daten");
+pruefe(zeitraumText("2027-03-01", "") === "ab 01.03.2027" && zeitraumText("", "2027-06-30") === "bis 30.06.2027", "Text mit nur einem Datum");
+pruefe(zeitraumText("", "") === "" && zeitraumText("kaputt", null) === "", "ohne gültige Daten: leer");
+pruefe(gleich(zeitraumLesen(zeitraumText("2027-03-01", "2027-06-30")), { von: "2027-03-01", bis: "2027-06-30" }), "der gebildete Text liest sich zurück");
 
 console.log("Bewilligt");
 const antraege = { f1: { status: "zusage" }, f2: { status: "abgeschickt" } };

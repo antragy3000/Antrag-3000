@@ -138,6 +138,8 @@ export function ausgabeBefuellen(neu, quelle, wahl, fristenFuer) {
     neu.formular = kopie(quelle.formular);
     // Der Zeitraum der vorigen Ausgabe ist für die neue sicher falsch.
     neu.formular.zeitraum = "";
+    neu.formular.zeitraumVon = "";
+    neu.formular.zeitraumBis = "";
   }
 
   if (wahl.kostenplan) neu.kfp = kfpUebernehmen(quelle.kfp, wahl);

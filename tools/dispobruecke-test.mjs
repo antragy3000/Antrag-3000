@@ -212,6 +212,17 @@ pruefe(ohneIdArchiv, "archiviertes Projekt ohne ID stört nicht");
 const leer = projekteManifest({ organisation: null, projekte: undefined, foerderungen: undefined, app: null, jetzt: "", uebergabeId: "" });
 pruefe(gleich(leer.projekte, []) && leer.organisation.id === "" && leer.app.name === "Antrag 3000", "leere Eingaben -> leeres, gültiges Manifest");
 
+console.log("Ausgewählter Zeitraum");
+{
+  const mitDaten = projekteManifest({
+    ...eingabe,
+    projekte: [{ id: "pz", name: "Z", formular: { zeitraum: "Frühjahr bis Sommer 2027", zeitraumVon: "2027-03-01", zeitraumBis: "2027-06-30" } }],
+  }).projekte[0];
+  pruefe(mitDaten.von === "2027-03-01" && mitDaten.bis === "2027-06-30", "ausgewählte Daten gehen als von/bis mit");
+  pruefe(mitDaten.zeitraum_text === "Frühjahr bis Sommer 2027", "der Text geht unverändert als Hinweis mit");
+  pruefe(!("zeitraumVon" in mitDaten) && !("zeitraumBis" in mitDaten), "keine neuen Feldnamen im Manifest");
+}
+
 console.log("Eigene Förderungen je Projekt");
 {
   // Jedes Projekt löst seine EIGENEN Förderungen selbst auf – auch wenn die

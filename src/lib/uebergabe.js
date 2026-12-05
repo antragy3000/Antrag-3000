@@ -77,6 +77,48 @@ export function zeitraumLesen(text) {
   return { von: daten[0] ?? null, bis: daten[1] ?? null };
 }
 
+/**
+ * Echtes Datum "JJJJ-MM-TT" (kein 31. Februar) oder null.
+ * @param {unknown} s
+ */
+export function echtesDatum(s) {
+  const t = isoOderNull(s);
+  if (!t) return null;
+  const d = new Date(t + "T00:00:00Z");
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === t ? t : null;
+}
+
+/**
+ * Projektzeitraum {von, bis} eines Formulars – DIE eine Stelle, an der
+ * Papierkram- und Dispo-Übergabe ihn lesen.
+ * Vorrang haben die ausgewählten Daten (formular.zeitraumVon/-Bis). Ist
+ * keines davon gesetzt, wird wie bisher der freie Text gelesen. Ein „bis“
+ * vor dem „von“ gilt als nicht gesetzt (lieber nachfragen als falsch).
+ * @param {any} formular
+ */
+export function zeitraumDaten(formular) {
+  const von = echtesDatum(formular?.zeitraumVon);
+  const bis = echtesDatum(formular?.zeitraumBis);
+  if (von || bis) return { von, bis: von && bis && bis < von ? null : bis };
+  return zeitraumLesen(formular?.zeitraum);
+}
+
+/**
+ * Text für das Feld „Zeitraum“ aus den ausgewählten Daten, z. B.
+ * „01.03.2027 – 30.06.2027“, „ab 01.03.2027“, „bis 30.06.2027“ ("" ohne Daten).
+ * @param {unknown} von @param {unknown} bis
+ */
+export function zeitraumText(von, bis) {
+  /** @param {unknown} iso */
+  const de = (iso) => (echtesDatum(iso) ? String(iso).split("-").reverse().join(".") : "");
+  const v = de(von);
+  const b = de(bis);
+  if (v && b) return `${v} – ${b}`;
+  if (v) return `ab ${v}`;
+  if (b) return `bis ${b}`;
+  return "";
+}
+
 /** Kostenstellen-Nummern ("1.2") je Posten-ID, wie in der Abrechnung angezeigt. */
 function kostenstellen(kfp) {
   const liste = [];
@@ -133,7 +175,7 @@ export function uebergabeManifest({ organisation, projekt, app, jetzt, uebergabe
   const ksIds = new Set(ks.map((k) => k.id));
   const quellenRoh = abr.quellen ?? [];
   const quellenIds = new Set(quellenRoh.map((q) => q.id));
-  const { von, bis } = zeitraumLesen(projekt.formular?.zeitraum);
+  const { von, bis } = zeitraumDaten(projekt.formular);
 
   const geldquellen = quellenRoh.map((q) => ({
     id: String(q.id),

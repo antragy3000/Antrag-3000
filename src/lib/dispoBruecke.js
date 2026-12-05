@@ -23,7 +23,7 @@
 // ============================================================
 
 import { termineSammeln } from "./termine.js";
-import { zeitraumLesen } from "./uebergabe.js";
+import { zeitraumDaten } from "./uebergabe.js";
 
 export const FORMAT = "antrag3000-projekte";
 export const VERSION = 1;
@@ -111,7 +111,7 @@ export function projekteManifest({ organisation, projekte, foerderungen, app, je
       );
     }
     const f = p.formular ?? {};
-    const { von, bis } = zeitraumLesen(f.zeitraum);
+    const { von, bis } = zeitraumDaten(f);
     liste.push({
       id: String(p.id),
       name: text(p.name, MAX.name),

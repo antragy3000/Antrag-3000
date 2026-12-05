@@ -3847,7 +3847,7 @@
             excelErzeugen={kfpExcelErzeugen}
             hinweisAusblenden={aktivesProjekt.kfpHinweisAusblenden}
             hinweisMerken={kfpHinweisMerken}
-            zeitraum={aktivesProjekt.formular?.zeitraum ?? ""}
+            zeitraum={[aktivesProjekt.formular?.zeitraum, aktivesProjekt.formular?.zeitraumVon, aktivesProjekt.formular?.zeitraumBis].filter(Boolean).join(" ")}
           />
         {/key}
       {:else if bereich === "belege"}

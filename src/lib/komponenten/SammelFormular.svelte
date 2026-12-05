@@ -4,6 +4,7 @@
   // Aus diesen Antworten entstehen pro Foerderung antworten.json
   // und die Word-Datei.
   import { FORMULAR_FELDER } from "$lib/antrag";
+  import { zeitraumLesen, zeitraumText } from "$lib/uebergabe";
   import { BAUSTEIN_FELDER } from "$lib/bausteine";
   import { aenderungenAnwenden } from "$lib/cryptpadBruecke";
   import CryptpadBruecke from "./CryptpadBruecke.svelte";
@@ -37,6 +38,34 @@
   let kopie = $state(structuredClone($state.snapshot(formular)));
   // Aeltere Projekte kennen die Liste der eigenen Felder evtl. noch nicht.
   if (!Array.isArray(kopie._eigeneFelder)) kopie._eigeneFelder = [];
+
+  // Zeitraum: ausgewählte Daten (von/bis) + der Text, wie er im Antrag
+  // steht. Papierkram und Dispo lesen die Daten (uebergabe.js zeitraumDaten).
+  // Der Text füllt sich aus den Daten, solange er leer ist oder noch der
+  // automatisch gebildete ist – eigene Worte („Proben ab Januar …“) werden
+  // nie überschrieben.
+  /** @param {"zeitraumVon" | "zeitraumBis"} feld @param {string} wert */
+  function datumSetzen(feld, wert) {
+    const vorher = zeitraumText(kopie.zeitraumVon, kopie.zeitraumBis);
+    kopie[feld] = wert;
+    const text = String(kopie.zeitraum ?? "").trim();
+    if (!text || text === vorher) kopie.zeitraum = zeitraumText(kopie.zeitraumVon, kopie.zeitraumBis);
+  }
+  const ausText = $derived(zeitraumLesen(kopie.zeitraum));
+  const datenGesetzt = $derived(!!(kopie.zeitraumVon || kopie.zeitraumBis));
+  // Der Text nennt einen ANDEREN Zeitraum (von UND bis) als die
+  // ausgewählten Daten (z. B. nach dem Zurückholen aus CryptPad) – dann
+  // Hinweis mit Knopf. Ein einzelnes Datum im Text („Premiere am …“) ist
+  // meist ein Ereignis, kein Zeitraum: dafür kein Hinweis.
+  const textWeichtAb = $derived(
+    datenGesetzt && !!ausText.von && !!ausText.bis &&
+      (ausText.von !== (kopie.zeitraumVon || null) || ausText.bis !== (kopie.zeitraumBis || null)),
+  );
+  const endeVorAnfang = $derived(!!(kopie.zeitraumVon && kopie.zeitraumBis && kopie.zeitraumBis < kopie.zeitraumVon));
+  function datenAusText() {
+    kopie.zeitraumVon = ausText.von ?? "";
+    kopie.zeitraumBis = ausText.bis ?? "";
+  }
   let einmalGespeichert = $state(false);
   let beschaeftigt = $state(false);
   let wordBeschaeftigt = $state(false);
@@ -165,6 +194,48 @@
     {/if}
     {#if !teil || projekttexteOffen}
     {#each FORMULAR_FELDER as [key, beschriftung, typ] (key)}
+      {#if key === "zeitraum"}
+        <div class="zeitraum" role="group" aria-labelledby="zeitraum-titel">
+          <span class="feld-titel" id="zeitraum-titel">{beschriftung}</span>
+          <div class="zeitraum-daten">
+            <div>
+              <label for="feld-zeitraum-von">von</label>
+              <input
+                id="feld-zeitraum-von"
+                type="date"
+                value={kopie.zeitraumVon ?? ""}
+                oninput={(e) => datumSetzen("zeitraumVon", e.currentTarget.value)}
+              />
+            </div>
+            <div>
+              <label for="feld-zeitraum-bis">bis</label>
+              <input
+                id="feld-zeitraum-bis"
+                type="date"
+                min={kopie.zeitraumVon || undefined}
+                value={kopie.zeitraumBis ?? ""}
+                oninput={(e) => datumSetzen("zeitraumBis", e.currentTarget.value)}
+              />
+            </div>
+          </div>
+          <label for="feld-zeitraum">So steht der Zeitraum im Antrag</label>
+          <input id="feld-zeitraum" type="text" bind:value={kopie.zeitraum} />
+          {#if endeVorAnfang}
+            <p class="zeitraum-hinweis warnung" role="alert">Das Ende liegt vor dem Anfang – bitte prüfen.</p>
+          {:else if textWeichtAb}
+            <p class="zeitraum-hinweis">
+              Der Text nennt andere Daten ({zeitraumText(ausText.von, ausText.bis)}) als oben ausgewählt.
+              <button type="button" class="text-knopf" onclick={datenAusText}>Daten aus dem Text übernehmen</button>
+            </p>
+          {:else if !datenGesetzt && ausText.von}
+            <p class="zeitraum-hinweis">
+              <button type="button" class="text-knopf" onclick={datenAusText}>
+                Daten aus dem Text übernehmen ({zeitraumText(ausText.von, ausText.bis)})
+              </button>
+            </p>
+          {/if}
+        </div>
+      {:else}
       <label for={"feld-" + key}>{beschriftung}</label>
       {#if typ === "textarea"}
         <textarea
@@ -174,6 +245,7 @@
         ></textarea>
       {:else}
         <input id={"feld-" + key} type="text" bind:value={kopie[key]} />
+      {/if}
       {/if}
     {/each}
     {/if}
@@ -374,6 +446,47 @@
     outline: none;
     border-color: var(--akzent);
     background: var(--weiss);
+  }
+
+  /* --- Zeitraum: Daten auswählen + Text --- */
+  .feld-titel {
+    display: block;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin: 18px 0 5px;
+  }
+  .zeitraum-daten {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .zeitraum-daten > div {
+    flex: 1 1 160px;
+  }
+  .zeitraum-daten label {
+    margin: 0 0 4px;
+    font-weight: 500;
+  }
+  .zeitraum > label {
+    margin-top: 12px;
+  }
+  .zeitraum-hinweis {
+    margin: 6px 0 0;
+    font-size: 0.85rem;
+    color: var(--text-2);
+  }
+  .zeitraum-hinweis.warnung {
+    color: var(--gefahr-text);
+  }
+  .text-knopf {
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    color: var(--text);
+    text-decoration: underline;
+    cursor: pointer;
   }
 
   /* --- Eigene Felder --- */

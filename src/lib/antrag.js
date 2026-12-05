@@ -20,8 +20,15 @@ export const FORMULAR_FELDER = [
 ];
 
 export function leeresFormular() {
+  /** @type {Record<string, any>} */
   const f = {};
   for (const [key] of FORMULAR_FELDER) f[key] = "";
+  // Ausgewählter Projektzeitraum ("JJJJ-MM-TT" oder ""). Der Text in
+  // „zeitraum“ bleibt, was im Antrag steht; diese beiden Daten lesen
+  // Papierkram und Dispo (uebergabe.js zeitraumDaten). Stehen nicht in
+  // FORMULAR_FELDER, weil sie kein eigener Text im Word/PDF sind.
+  f.zeitraumVon = "";
+  f.zeitraumBis = "";
   // Benutzerdefinierte Zusatzfelder (pro Projekt frei erweiterbar).
   // Liste von { id, beschriftung, typ: "input"|"textarea", wert }.
   f._eigeneFelder = [];

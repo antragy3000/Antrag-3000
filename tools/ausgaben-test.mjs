@@ -52,6 +52,8 @@ function vorlage() {
       projekttitel: "Klangraum",
       beschreibung: "Ein Festival",
       zeitraum: NIE.zeitraum,
+      zeitraumVon: "2026-03-01",
+      zeitraumBis: "2026-12-31",
       ort: "Berlin",
       _eigeneFelder: [{ id: "e1", beschriftung: "Barrierefreiheit", typ: "textarea", wert: "Rampe" }],
     },
@@ -168,6 +170,7 @@ pruefe(neu.archiviert === false && neu.gruppeId === null, "Archiv-Status und Gru
 console.log("Formular:");
 pruefe(neu.formular.projekttitel === "Klangraum" && neu.formular.ort === "Berlin", "Texte kommen mit");
 pruefe(neu.formular.zeitraum === "", "Zeitraum bleibt leer");
+pruefe(neu.formular.zeitraumVon === "" && neu.formular.zeitraumBis === "", "ausgewählte Daten der vorigen Ausgabe kommen nicht mit");
 pruefe(neu.formular._eigeneFelder[0].wert === "Rampe", "eigene Felder kommen mit");
 neu.formular._eigeneFelder[0].wert = "geändert";
 pruefe(quelle.formular._eigeneFelder[0].wert === "Rampe", "Änderung wirkt nicht auf die vorige Ausgabe");
