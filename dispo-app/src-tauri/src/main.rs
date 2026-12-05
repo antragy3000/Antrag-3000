@@ -59,6 +59,10 @@ mod teamschluessel;
 // W5-1: Schlüsselpaar anlegen, W5-4: Berichte öffnen.
 mod briefkasten;
 
+// Postfach (D5-3): mit Antrag 3000 auf DEMSELBEN Computer koppeln –
+// verschlüsselte Nachrichten über einen Ordner, nie übers Netz.
+mod postfach;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -111,6 +115,14 @@ fn main() {
             team::berichte_abgeholt,
             briefkasten::briefkasten_neu,
             briefkasten::bericht_oeffnen,
+            postfach::antrag_da,
+            postfach::kopplung_neu,
+            postfach::antrag_angebot_ablegen,
+            postfach::antrag_angebot_entfernen,
+            postfach::antrag_kopplung_aufraeumen,
+            postfach::antrag_post_liste,
+            postfach::antrag_post_oeffnen,
+            postfach::antrag_post_entfernen,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");

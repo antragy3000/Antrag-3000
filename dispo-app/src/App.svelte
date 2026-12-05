@@ -13,6 +13,7 @@
   import * as briefkasten from "./lib/briefkasten.js";
   import * as eingang from "./lib/berichtEingang.js";
   import { mitAktuellemTeamstand, rueckgaengigErlaubt, RUECKGAENGIG_GESPERRT } from "./lib/teamabgleich.js";
+  import { mitAktuellenVerbindungen } from "./lib/verbindungen.js";
   import SeiteEingang from "./lib/SeiteEingang.svelte";
   import SeiteLinks from "./lib/SeiteLinks.svelte";
   import SeiteUebersicht from "./lib/SeiteUebersicht.svelte";
@@ -263,7 +264,8 @@
     let gesperrt = false;
     try {
       // Der Plan geht zurück; Team-Verbindung (Ausweis), Links für
-      // Mitwirkende, Verfügbarkeits-Anfragen und Briefkasten bleiben aktuell.
+      // Mitwirkende, Verfügbarkeits-Anfragen, Briefkasten und die Kopplung
+      // mit Antrag 3000 (verbindungen) bleiben aktuell.
       // Nie über ein Einarbeiten vom Team hinweg (teamabgleich.js) – geprüft
       // erst hier, in der Warteschlange: Ein Abgleich kann gerade davor laufen.
       await aendern(
@@ -273,7 +275,7 @@
             gesperrt = true;
             throw new Error(RUECKGAENGIG_GESPERRT);
           }
-          return bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
+          return mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
         },
         { rueck: true },
       );

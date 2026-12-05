@@ -6,11 +6,13 @@
   //   also mit jeder Sicherung mit (Grenzwerte, Name).
   // - "Auf diesem Computer" gilt nur hier (ohne Passwort öffnen, Version).
   //
-  // Die Verbindungen zu anderen Programmen sind nur angekündigt. Einzige
-  // Ausnahme (seit D3): die Karte „Team“ (TeamVerbindung.svelte).
+  // Die Verbindungen zu anderen Programmen sind großteils nur angekündigt.
+  // Eingebaut: die Karte „Team“ (TeamVerbindung.svelte, seit D3) und die
+  // Kopplung mit Antrag 3000 auf diesem Computer (VerbindungAntrag.svelte, D5-3).
   import { onMount } from "svelte";
   import RegelnFelder from "./RegelnFelder.svelte";
   import TeamVerbindung from "./TeamVerbindung.svelte";
+  import VerbindungAntrag from "./VerbindungAntrag.svelte";
   import * as k from "./konflikte.js";
   import * as tresor from "./tresor.js";
   import * as bst from "./bausteine.js";
@@ -95,7 +97,6 @@
   }
 
   const VERBINDUNGEN = [
-    { name: "Antrag 3000", text: "Projekt aus dem Förderantrag übernehmen, Zuschauerzahlen für den Sachbericht, Förderfristen im Kalender." },
     { name: "Papierkram 3000", text: "Erlöse und Honorare als Vorschlag zum Buchen. Papierkram bucht nichts von selbst." },
     { name: "pretix (Kartenverkauf)", text: "Vorstellungen in den Kartenverkauf schicken, Verkaufszahlen zurückholen." },
     { name: "Link für Mitwirkende", text: "Mitwirkenden einen Link zu ihren Terminen geben und Abwesenheiten über den Link melden lassen." },
@@ -160,8 +161,9 @@
 
 <section class="karte" aria-labelledby="ei-vb">
   <h3 id="ei-vb">Verbindungen zu anderen Programmen</h3>
-  <p class="text">Hier verbindest du Dispo später mit anderen Programmen. Noch ist keine davon eingebaut. Ins Internet geht nur, was du oben unter „Team“ teilst, und die Anmeldung der Links für Mitwirkende (nur Fingerabdrücke).</p>
+  <p class="text">Hier verbindest du Dispo mit anderen Programmen. Antrag 3000 koppelst du über einen Ordner auf diesem Computer, das geht nicht ins Internet. Ins Internet geht nur, was du oben unter „Team“ teilst, und die Anmeldung der Links für Mitwirkende (nur Fingerabdrücke).</p>
   <ul class="verbindungen">
+    <VerbindungAntrag {daten} {aendern} />
     {#each VERBINDUNGEN as v (v.name)}
       <li>
         <div>

@@ -11,6 +11,7 @@
 import { leerSpielstaette, leerVorstellung, raumMerkmaleUebertragen } from "./publikum.js";
 import { leerVorOrt, besetzungArt } from "./bestand.js";
 import { richtungGueltig } from "./gastspiele.js";
+import { verbindungenNormalisieren } from "./verbindungen.js";
 
 export const FORMAT = "dispo-organisation";
 // Version 1 = D0 (nur Name). Version 2 = D1a (Bestand: Zeiträume, Personen,
@@ -115,6 +116,9 @@ export function normalisieren(daten) {
     sperrtermine: Array.isArray(p.sperrtermine) ? p.sperrtermine : [], // ab D1e-2
     abteilungen: abteilungenNeu(p.abteilungen),
   }));
+  // Kopplung mit Antrag 3000 (D5-3, Stufe 1): nur gültige Einträge behalten.
+  // Fehlt das Feld, bleibt es weg (gibt es erst nach dem ersten Koppeln).
+  if ("verbindungen" in neu) neu.verbindungen = verbindungenNormalisieren(neu.verbindungen);
   // Versionen tragen eigene Kopien der Termine (und den gemerkten Stand).
   neu.versionen = neu.versionen.map((v) => (v && typeof v === "object" ? { ...v, termine: termineNeu(v.termine), basis: termineNeu(v.basis) } : v));
   return neu;

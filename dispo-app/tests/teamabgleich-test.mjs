@@ -191,4 +191,13 @@ test("Der Team-Stand bleibt beim Speichern (normalisieren) und steht in keinem P
   for (const p of [st.stufe3Paket(d), st.stufe2Paket(d)]) assert.ok(!("teamstand" in p) && !JSON.stringify(p).includes("geholt_am"));
 });
 
+test("Die Kopplung mit Antrag 3000 bleibt beim Einarbeiten (D5-3, Stufe 1)", () => {
+  const { a, server } = geteilt();
+  const kopplung = { antrag: { kopplung_id: "ab".repeat(16), schluessel: "cd".repeat(32), status: "gekoppelt", angeboten_am: JETZT, gekoppelt_am: JETZT, partner: { id: "o", name: "N" } } };
+  const teamNeu = senden(aendern(grund(), "termine", "t2", (t) => ({ ...t, titel: "Vom Team" })));
+  const r = ta.einarbeiten({ ...a, verbindungen: kopplung }, teamNeu, { version: 2, jetzt: JETZT });
+  assert.equal(finde(r.daten, "termine", "t2").titel, "Vom Team", "Team-Änderung ist da");
+  assert.deepEqual(r.daten.verbindungen, kopplung, "Kopplung unverändert");
+});
+
 console.log(`  ${n} Tests grün`);
