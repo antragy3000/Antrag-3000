@@ -1,0 +1,18 @@
+{
+  "id": "/mitwirken/",
+  "name": "Dispo – Meine Termine",
+  "short_name": "Dispo",
+  "description": "Deine Termine aus der Disposition deines Theaters.",
+  "lang": "de",
+  "dir": "ltr",
+  "start_url": "/mitwirken/",
+  "scope": "/mitwirken/",
+  "display": "standalone",
+  "background_color": "#eef4f3",
+  "theme_color": "#a3266f",
+  "icons": [
+    { "src": "symbol-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "symbol-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "symbol-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -20,7 +20,7 @@ import * as B from "../server/mitwirken/briefkasten.js";
 const ORDNER = fileURLToPath(new URL("../server/mitwirken/", import.meta.url));
 const S = "AAAAAAAAAAAAAAAAAAAAAA";
 let modus = "ok";
-const TYPEN = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+const TYPEN = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".json": "application/json", ".png": "image/png" };
 const heute = new Date().toISOString().slice(0, 10);
 const tag = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 const DATEN = {
@@ -150,7 +150,7 @@ createServer((req, res) => {
   }
   if (url.pathname.startsWith("/mitwirken/")) {
     const datei = url.pathname.slice("/mitwirken/".length) || "index.html";
-    if (!/^[a-z]+\.(html|js|css)$/.test(datei)) {
+    if (!/^[a-z0-9-]+\.(html|js|css|json|png)$/.test(datei)) {
       res.writeHead(404);
       return res.end();
     }
@@ -159,7 +159,7 @@ createServer((req, res) => {
       res.writeHead(200, {
         "content-type": TYPEN[extname(datei)],
         "cache-control": "no-cache",
-        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       });
       return res.end(inhalt);
     } catch {

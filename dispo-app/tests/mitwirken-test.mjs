@@ -378,4 +378,73 @@ test("Abendbericht senden: was die Person danach liest", () => {
   assert.match(L.berichtSendeErgebnis({ fehler: true }).text, /keine Verbindung/);
 });
 
+// ---- Als App auf den Startbildschirm (W3 Schritt 2) ---------------------------
+const MW = new URL("../../server/mitwirken/", import.meta.url);
+const mwText = (datei) => readFileSync(new URL(datei, MW), "utf8");
+/** Breite/Höhe aus dem PNG-Kopf (IHDR) – ohne Bild-Bibliothek. */
+function pngGroesse(datei) {
+  const b = readFileSync(new URL(datei, MW));
+  assert.equal(b.toString("latin1", 1, 4), "PNG", `${datei} ist kein PNG`);
+  return [b.readUInt32BE(16), b.readUInt32BE(20)];
+}
+
+test("iPhone/iPad bekommt keine App-Beschreibung, alle anderen schon (Entscheidung 1A)", () => {
+  const apple = [
+    { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1", standalone: false },
+    { userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/130.0 Mobile/15E148 Safari/604.1" },
+    // iPad mit „Desktop-Website anfordern“: meldet sich als Mac, hat aber Touch.
+    { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15", maxTouchPoints: 5 },
+  ];
+  const andere = [
+    { userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36", maxTouchPoints: 5 },
+    { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15", maxTouchPoints: 0 },
+    { userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" },
+    {},
+  ];
+  for (const n of apple) assert.equal(L.mitManifest(n), false, n.userAgent);
+  for (const n of andere) assert.equal(L.mitManifest(n), true, n.userAgent ?? "leer");
+  assert.equal(L.alsAppGeoeffnet(true, undefined), true);
+  assert.equal(L.alsAppGeoeffnet(false, true), true);
+  assert.equal(L.alsAppGeoeffnet(false, undefined), false);
+});
+
+test("manifest.json: Startadresse OHNE Link-Schlüssel, Name Dispo, Symbole passen", () => {
+  const roh = mwText("manifest.json");
+  const m = JSON.parse(roh);
+  // Der Link darf nie in der App-Beschreibung stehen (Chrome schickt sie an Google).
+  assert.ok(!/[#?&][skb]=/.test(roh), "kein #s=/k=/b= in manifest.json");
+  for (const f of ["start_url", "scope", "id"]) assert.ok(!/[#?]/.test(m[f]), `${f} ohne # und ?`);
+  assert.equal(m.start_url, "/mitwirken/");
+  assert.equal(m.scope, "/mitwirken/");
+  assert.equal(m.id, "/mitwirken/");
+  assert.equal(m.short_name, "Dispo");
+  assert.equal(m.display, "standalone");
+  assert.equal(m.theme_color, "#a3266f");
+  assert.equal(m.lang, "de");
+  const zwecke = new Set();
+  for (const i of m.icons) {
+    const [b, h] = pngGroesse(i.src);
+    assert.equal(`${b}x${h}`, i.sizes, i.src);
+    assert.equal(i.type, "image/png");
+    zwecke.add(`${i.purpose}:${i.sizes}`);
+  }
+  for (const z of ["any:192x192", "any:512x512", "maskable:512x512"]) assert.ok(zwecke.has(z), z);
+  assert.deepEqual(pngGroesse("apple-touch-icon.png"), [180, 180]);
+});
+
+test("index.html: Manifest nur per seite.js, iPhone-Angaben, CSP gleich wie in Caddy", () => {
+  const html = mwText("index.html");
+  // Fest eingebaut wäre es auch auf dem iPhone da – und dort verlöre die App den Link.
+  assert.ok(!/rel=["']manifest["']/.test(html), "kein festes <link rel=manifest>");
+  assert.ok(mwText("seite.js").includes('m.href = "manifest.json"'));
+  assert.ok(html.includes('rel="apple-touch-icon" href="apple-touch-icon.png"'));
+  assert.ok(html.includes('name="apple-mobile-web-app-title" content="Dispo"'));
+  // CSP: dieselben Regeln in der Seite und in Caddy (Caddy zusätzlich frame-ancestors,
+  // das geht nur als Kopfzeile).
+  const seite = html.match(/http-equiv="Content-Security-Policy"\s+content="([^"]+)"/)[1];
+  const caddy = readFileSync(new URL("../../server/Caddyfile.netcup", import.meta.url), "utf8").match(/Content-Security-Policy "([^"]+)"/)[1];
+  assert.equal(caddy, `${seite}; frame-ancestors 'none'`);
+  for (const r of ["manifest-src 'self'", "worker-src 'self'", "default-src 'none'"]) assert.ok(seite.includes(r), r);
+});
+
 console.log(`  ${n} Tests bestanden.`);

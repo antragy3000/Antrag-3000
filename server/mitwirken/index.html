@@ -6,13 +6,23 @@
     <!-- Nur eigene Dateien, keine fremden Skripte/Schriften. Gleiches setzt Caddy als Kopfzeile. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex, nofollow" />
     <meta name="theme-color" content="#a3266f" />
     <title>Meine Termine</title>
     <link rel="stylesheet" href="stil.css" />
+    <link rel="icon" href="symbol-192.png" type="image/png" />
+    <!-- Als App auf dem Startbildschirm (W3 Schritt 2). Die App-Beschreibung
+         (manifest.json) bindet seite.js ein – bewusst NICHT auf iPhone/iPad,
+         Begründung in logik.js („Als App auf den Startbildschirm“). Das iPhone
+         nimmt stattdessen diese Angaben: -->
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Dispo" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <script type="module" src="seite.js"></script>
   </head>
   <body>
@@ -82,6 +92,21 @@
           „Per URL“ einfügen. Die Kalender-Adresse ist ebenfalls persönlich – nicht weitergeben.
         </p>
       </section>
+
+      <details id="als-app" class="karte als-app" hidden>
+        <summary>Als App auf den Startbildschirm</summary>
+        <p>
+          <b>Android (Chrome):</b> oben rechts das Menü ⋮ öffnen, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.
+        </p>
+        <p>
+          <b>iPhone (Safari):</b> unten den Teilen-Knopf (Quadrat mit Pfeil nach oben) antippen, dann „Zum Home-Bildschirm“. Bitte genau
+          hier tun – auf dieser Seite, so wie du sie über deinen Link geöffnet hast.
+        </p>
+        <p>
+          Die App merkt sich deinen Link nur auf diesem Handy. Ohne Netz zeigt sie den zuletzt geholten Stand (höchstens 14 Tage alt).
+          Fragt sie nach dem Öffnen nach deinem Link, füge ihn dort einmal ein.
+        </p>
+      </details>
 
       <details id="datenschutz" class="karte datenschutz">
         <summary>Datenschutz und dieser Link</summary>

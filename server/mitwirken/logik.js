@@ -566,3 +566,32 @@ export function linkWaehlen(fragment, speicher) {
   const alle = Object.values(speicher.links);
   return alle.length === 1 ? { s: alle[0].s, k: alle[0].k, b: alle[0].b ?? null } : null;
 }
+
+// ---- Als App auf den Startbildschirm (W3 Schritt 2) -------------------------------
+//
+// Der Link (#s=…) muss beim Installieren auf dem Handy bleiben, darf aber nie
+// in der App-Beschreibung (manifest.json) stehen:
+//  - Android/Chrome schickt die App-Beschreibung samt Startadresse an einen
+//    Google-Dienst, der daraus die App baut. Darum ist die Startadresse dort
+//    fest „/mitwirken/“ OHNE Schlüssel. Die installierte App teilt den
+//    Speicher mit Chrome und findet den gemerkten Link selbst (linkWaehlen).
+//  - iPhone/iPad: Eine App auf dem Home-Bildschirm hat einen EIGENEN, leeren
+//    Speicher. Ohne App-Beschreibung merkt sich Safari die ganze aufgerufene
+//    Adresse (mit #s=…) im Symbol – nur auf dem Gerät. Darum bekommt das
+//    iPhone KEINE App-Beschreibung (Nutzer-Entscheidung 05.12.2026, „1A“).
+//    Klappt das einmal nicht, fragt die App nach dem Link (Einfügen-Feld).
+
+/** iPhone/iPad (auch iPad mit „Desktop-Website“, auch Chrome/Firefox auf iOS)? */
+export function istApple({ userAgent = "", maxTouchPoints = 0, standalone } = {}) {
+  if (/iPhone|iPad|iPod/.test(userAgent)) return true;
+  // iPadOS meldet sich als Mac – aber ein Mac hat keinen Touchscreen.
+  if (/Macintosh/.test(userAgent) && maxTouchPoints > 1) return true;
+  // Nur Safari auf iOS kennt navigator.standalone.
+  return typeof standalone === "boolean" && /Mobile|iP/.test(userAgent);
+}
+
+/** Soll die Seite die App-Beschreibung (manifest.json) einbinden? Nicht auf iPhone/iPad. */
+export const mitManifest = (nav) => !istApple(nav);
+
+/** Läuft die Seite schon als installierte App (eigenes Fenster ohne Adresszeile)? */
+export const alsAppGeoeffnet = (standaloneMedien, navStandalone) => standaloneMedien === true || navStandalone === true;

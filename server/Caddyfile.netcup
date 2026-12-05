@@ -156,12 +156,14 @@
 			respond @seiteAndereMethode 404
 			# no-cache: Das Handy fragt jedes Mal nach, ob es eine neue
 			# Fassung der Seite gibt (Updates kommen sofort an).
+			# manifest-src/worker-src (W3 Schritt 2): App-Beschreibung und
+			# Service Worker der Handy-Seite – nur eigene Dateien.
 			header {
 				Cache-Control "no-cache"
 				Referrer-Policy "no-referrer"
 				X-Robots-Tag "noindex, nofollow"
 				X-Content-Type-Options "nosniff"
-				Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+				Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 			}
 			root * /srv/web
 			file_server

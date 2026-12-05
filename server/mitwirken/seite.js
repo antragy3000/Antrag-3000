@@ -11,6 +11,24 @@ import * as L from "./logik.js";
 const SPEICHER = "dispo-mitwirken";
 const $ = (id) => document.getElementById(id);
 
+// Als App auf den Startbildschirm (W3 Schritt 2): App-Beschreibung nur dort,
+// wo sie den Link nicht verliert – nicht auf iPhone/iPad (Begründung in logik.js).
+if (L.mitManifest(navigator)) {
+  const m = document.createElement("link");
+  m.rel = "manifest";
+  m.href = "manifest.json";
+  document.head.append(m);
+}
+const alsApp = () => {
+  let medien = false;
+  try {
+    medien = window.matchMedia("(display-mode: standalone)").matches;
+  } catch {
+    // ältere Browser: dann eben nur navigator.standalone
+  }
+  return L.alsAppGeoeffnet(medien, navigator.standalone);
+};
+
 function speicherHolen() {
   try {
     return L.speicherLesen(localStorage.getItem(SPEICHER));
@@ -61,6 +79,8 @@ function el(tag, klasse, text) {
 function zeigeNur(...ids) {
   for (const id of ["laden", "eingeben", "termine", "kalender", "nochmal-zeile", "warnung"]) $(id).hidden = !ids.includes(id);
   if (!ids.includes("termine")) $("anfragen").hidden = $("berichte").hidden = true;
+  // Installations-Hinweis nur zu den eigenen Terminen und nicht in der schon installierten App.
+  $("als-app").hidden = !ids.includes("termine") || alsApp();
 }
 
 function meldung(text) {

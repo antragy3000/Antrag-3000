@@ -95,8 +95,8 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 16px 40px; }
 .leer { color: var(--text-2); }
 
 .frueher { margin: 18px 0 0; }
-.frueher summary, .datenschutz summary { cursor: pointer; font-weight: 600; color: var(--text-2); padding: 4px 0; }
-.datenschutz[open] summary { margin-bottom: 8px; }
+.frueher summary, .datenschutz summary, .als-app summary { cursor: pointer; font-weight: 600; color: var(--text-2); padding: 4px 0; }
+.datenschutz[open] summary, .als-app[open] summary { margin-bottom: 8px; }
 
 label { display: block; font-weight: 600; margin: 0 0 4px; }
 input[type="url"], input[type="text"] {
