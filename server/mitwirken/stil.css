@@ -186,7 +186,9 @@ form .knopf { margin-top: 10px; }
 .knopf:disabled { opacity: 0.55; cursor: default; }
 .sende-meldung { margin: 6px 0 0 !important; font-size: 0.92rem; color: var(--text-2); }
 .sende-meldung:empty { display: none; }
-.auswahl .knopf-2 { width: 100%; text-align: left; }
+.auswahl li { display: flex; gap: 8px; align-items: stretch; }
+.auswahl .oeffnen { flex: 1 1 auto; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.auswahl .entfernen { flex: 0 0 auto; }
 
 .nur-vorlesen {
   position: absolute;

@@ -142,7 +142,18 @@ function kalenderZeigen(k) {
   // In der installierten App die Adresse immer offen zeigen: Dort öffnet
   // „Kalender abonnieren“ nicht auf jedem Handy den Kalender, und Kopieren
   // muss auch von Hand gehen (Nutzerwunsch 05.12.2026).
-  $("kopie-box").hidden = !alsApp();
+  const app = alsApp();
+  $("kopie-box").hidden = !app;
+  // Installierte App: webcal: öffnet dort nicht überall den Kalender (Handy-Test
+  // 05.12.2026). In einem neuen Fenster gibt das Handy die Adresse eher an den
+  // Kalender weiter; sonst hilft die Anleitung #abo-app (kopieren + einfügen).
+  $("abo-app").hidden = !app;
+  if (app) {
+    $("webcal").target = "_blank";
+    $("webcal").rel = "noopener";
+  } else {
+    $("webcal").removeAttribute("target");
+  }
   $("kopieren").onclick = async () => {
     try {
       await navigator.clipboard.writeText(a.https);
@@ -679,13 +690,33 @@ function eingebenZeigen(sp) {
     ...alle.map((l) => {
       const li = el("li");
       const d = l.kopie?.daten;
-      const b = el("button", "knopf-2", d ? [d.theater, d.rufname].filter(Boolean).join(" · ") : `Gespeicherter Link (${l.s.slice(0, 4)} …)`);
+      const name = d ? [d.theater, d.rufname].filter(Boolean).join(" · ") : `Gespeicherter Link (${l.s.slice(0, 4)} …)`;
+      const b = el("button", "knopf-2 oeffnen", name);
       b.type = "button";
       b.onclick = () => (location.hash = L.fragmentVon(l));
-      li.append(b);
+      // Entfernen direkt hier, ohne den Link erst zu öffnen (Handy-Test 05.12.2026).
+      const weg = el("button", "knopf-2 entfernen", "Entfernen");
+      weg.type = "button";
+      weg.setAttribute("aria-label", `„${name}“ von diesem Handy entfernen`);
+      weg.onclick = () => linkVergessen(l.s);
+      li.append(b, weg);
       return li;
     }),
   );
+}
+
+/** Einen Link samt Kopie, Entwürfen und Berichten von diesem Gerät löschen (nach Rückfrage). */
+function linkVergessen(s) {
+  // Auf dem iPhone steckt der Link auch im App-Symbol (Entscheidung 1A) – das kann die Seite nicht selbst löschen.
+  const symbol = L.istApple(navigator) ? " Hast du die Seite als App auf dem Home-Bildschirm: bitte auch das Symbol „Dispo“ löschen – es enthält deinen Link." : "";
+  if (!confirm(`Link und gespeicherte Termine auf diesem Gerät löschen – auch noch nicht gesendete Antworten und Berichte? Öffnen kannst du die Seite danach nur wieder mit dem Link.${symbol}`)) return;
+  const sp = speicherHolen();
+  delete sp.links[s];
+  speicherSchreiben(sp);
+  if (aktuell?.s === s) aktuell = null;
+  history.replaceState(null, "", location.pathname);
+  $("datenschutz").open = false;
+  laden().then(() => meldung("Link auf diesem Gerät vergessen."));
 }
 
 /** Einen Zustand (aus logik.zustandNach) anzeigen. */
@@ -794,17 +825,7 @@ $("eingeben-form").addEventListener("submit", (e) => {
 });
 
 $("vergessen").addEventListener("click", () => {
-  if (!aktuell) return;
-  // Auf dem iPhone steckt der Link auch im App-Symbol (Entscheidung 1A) – das kann die Seite nicht selbst löschen.
-  const symbol = L.istApple(navigator) ? " Hast du die Seite als App auf dem Home-Bildschirm: bitte auch das Symbol „Dispo“ löschen – es enthält deinen Link." : "";
-  if (!confirm(`Link und gespeicherte Termine auf diesem Gerät löschen? Öffnen kannst du die Seite danach nur wieder mit dem Link.${symbol}`)) return;
-  const sp = speicherHolen();
-  delete sp.links[aktuell.s];
-  speicherSchreiben(sp);
-  aktuell = null;
-  history.replaceState(null, "", location.pathname);
-  $("datenschutz").open = false;
-  laden().then(() => meldung("Link auf diesem Gerät vergessen."));
+  if (aktuell) linkVergessen(aktuell.s);
 });
 
 $("nochmal").addEventListener("click", () => laden());
