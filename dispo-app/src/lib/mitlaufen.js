@@ -156,7 +156,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
           setzen(id, { art: "konflikt" });
           return erg;
         }
-        const neu = await speichern(id, (d) => tm.nachTeilen(d, erg.team, { nurWennGeteilt: !ueberschreiben }));
+        const neu = await speichern(id, (d) => tm.nachTeilen(d, erg, { nurWennGeteilt: !ueberschreiben }));
         e.fehlversuche = 0;
         e.pausiert = false;
         setzen(id, { art: "aktuell", um: erg.team.gesendet_um });

@@ -153,7 +153,7 @@
       if (automatik) erg = await automatik.jetzt();
       else {
         erg = await tm.planTeilen(daten, invoke, heute, (t) => aendern((d) => tm.teamUebernehmen(d, t), { verlauf: false }));
-        await aendern((d) => tm.nachTeilen(d, erg.team), { verlauf: false });
+        await aendern((d) => tm.nachTeilen(d, erg), { verlauf: false });
       }
       if (!erg) throw new Error("Diese Planung ist mit keinem Team verbunden.");
       const neu = erg.daten ?? daten; // der gespeicherte Stand nach dem Teilen

@@ -22,7 +22,8 @@
 //
 // Die Netz-Aufrufe kommen als Funktion `aufruf(befehl, args)` herein (in der
 // App: invoke aus Tauri) – so lässt sich alles ohne Netz testen.
-import { stufe3Paket, stufe2Paket, linkMeldung, anfrageMeldung } from "./stufen.js";
+import { stufe3Paket, stufe2Paket, linkMeldung, anfrageMeldung, ausPaketen } from "./stufen.js";
+import * as ta from "./teamabgleich.js";
 import { ungemeldet, stand, abgleichAnwenden } from "./weblinks.js";
 import * as anf from "./anfragen.js";
 
@@ -76,6 +77,19 @@ export function zugangAus(info, heute, planId = neuePlanId(), eigentuemer = fals
  * es lieber gesperrt als offen.
  */
 export const sendenErlaubt = (team) => !!team && (team.plan_urheber === true || team.eigentuemer === true || !!team.stand_uebernommen_am);
+
+/**
+ * Gründer-Rechner = hat den Plan angelegt (oder ältere Verbindung: das Team
+ * gegründet). Bis zum nächsten Schritt (D3b-5) darf NUR er Links für
+ * Mitwirkende anmelden, Anfragen melden, Antworten und Abendberichte abholen
+ * und den Plan zurückziehen. WARUM: Diese Dinge liegen noch nur auf seinem
+ * Computer (Stufe 1). Ein anderer Planungsrechner würde sie beim Server
+ * „aufräumen“ (Anfragen abgleichen kann löschen) oder Berichte abholen, die
+ * er gar nicht öffnen kann.
+ */
+export const gruender = (team) => !!team && (team.plan_urheber === true || team.eigentuemer === true);
+
+export const NUR_GRUENDER = "Das geht vorerst nur auf dem Computer, der das Team gegründet hat. Für alle Planungsrechner kommt es in einem der nächsten Schritte.";
 
 export const NOCH_NICHT_SENDEN = "Dieser Computer ist neu im Team und hat den gemeinsamen Plan noch nicht bekommen. Bis dahin sendet er nichts – sonst würde er den Plan aller mit einer leeren Planung überschreiben.";
 
@@ -135,10 +149,13 @@ export function mitAktuellemTeam(vorher, jetzt) {
  *
  * Das gelieferte team trägt zusätzlich `geteilt_stand` (Fingerabdruck genau
  * des gesendeten Texts) und `gesendet_um` (Zeitpunkt) – daran erkennt
- * mitlaufen.js, ob es etwas Neues zu senden gibt.
- * -> { team: neuer Zugang, ueberschrieben: bool } oder { konflikt: true, team }
+ * mitlaufen.js, ob es etwas Neues zu senden gibt. `gesendet` ist der
+ * gemeinsame Stand, aus DENSELBEN Daten wie die Pakete gebaut: Er wird nach
+ * dem Senden die Basis fürs nächste Einarbeiten (nachTeilen).
+ * `basis`: Version, auf der die Sendung beruht (Standard: team.version).
+ * -> { team: neuer Zugang, gesendet, ueberschrieben: bool } oder { konflikt: true, team }
  */
-export async function planTeilen(daten, aufruf, heute, merken = async () => {}, { ueberschreiben = true, jetzt = new Date().toISOString() } = {}) {
+export async function planTeilen(daten, aufruf, heute, merken = async () => {}, { ueberschreiben = true, jetzt = new Date().toISOString(), basis } = {}) {
   let team = daten?.team;
   if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
   if (!sendenErlaubt(team)) throw new Error(NOCH_NICHT_SENDEN);
@@ -154,10 +171,11 @@ export async function planTeilen(daten, aufruf, heute, merken = async () => {}, 
   team = await schluesselSicherstellen(team, aufruf, merken);
   const paketJson = paketText(daten);
   const stufe2Json = stufe2Text(daten);
+  const gesendet = ta.sendeStand(daten);
   const stand = await sha256Hex(standAus(paketJson, stufe2Json));
   const senden = (basis) =>
     aufruf("plan_teilen", { ...ausweis(team), planId: team.plan_id, paketJson, stufe2Json, teamSchluessel: team.team_schluessel, basisVersion: basis });
-  let antwort = JSON.parse(await senden(team.version ?? null));
+  let antwort = JSON.parse(await senden(basis === undefined ? (team.version ?? null) : basis));
   let ueberschrieben = false;
   // Früher galt „Server hat schon genau diese Stufe 3“ als kein Konflikt. Seit
   // D3b geht das nicht mehr: Der verschlossene Block lässt sich nicht
@@ -169,7 +187,7 @@ export async function planTeilen(daten, aufruf, heute, merken = async () => {}, 
     antwort = JSON.parse(await senden(antwort.version));
   }
   if (antwort.konflikt || !Number.isInteger(antwort.version)) throw new Error("Der Server hat den Plan nicht angenommen. Bitte gleich nochmal versuchen.");
-  return { team: { ...team, version: antwort.version, geteilt_am: heute, geteilt_stand: stand, gesendet_um: jetzt }, ueberschrieben };
+  return { team: { ...team, version: antwort.version, geteilt_am: heute, geteilt_stand: stand, gesendet_um: jetzt }, gesendet, ueberschrieben };
 }
 
 /** Genau der Text, den planTeilen offen sendet (Stufe-3-Paket). */
@@ -193,13 +211,186 @@ export const paketStand = (daten) => sha256Hex(standAus(paketText(daten), stufe2
  * übernehmen – und gar nichts, wenn sich die Verbindung inzwischen geändert
  * hat (getrennt, anderer Plan, anderer Ausweis) oder der Plan inzwischen
  * zurückgezogen wurde (nurWennGeteilt, beim automatischen Senden).
+ * erg = Ergebnis von planTeilen. Was gesendet wurde, ist jetzt der
+ * gemeinsame Stand (teamstand.basis, teamabgleich.nachSenden). WARUM das
+ * wichtig ist: Ohne diese Basis hielte das nächste Einarbeiten alles, was
+ * ein anderer Rechner gelöscht hat, für „von mir neu“ – und es käme zurück.
  */
-export function nachTeilen(daten, gesendet, { nurWennGeteilt = false } = {}) {
+export function nachTeilen(daten, erg, { nurWennGeteilt = false } = {}) {
+  const gesendet = erg?.team;
   const t = daten?.team;
-  if (!t || t.plan_id !== gesendet.plan_id || t.ausweis_pem !== gesendet.ausweis_pem) return daten;
+  if (!gesendet || !t || t.plan_id !== gesendet.plan_id || t.ausweis_pem !== gesendet.ausweis_pem) return daten;
   if (nurWennGeteilt && !t.geteilt_am) return daten;
   const { version, geteilt_am, geteilt_stand, gesendet_um, ausweis_am } = gesendet;
-  return { ...daten, team: { ...t, version, geteilt_am, geteilt_stand, gesendet_um, ausweis_am } };
+  const neu = { ...daten, team: { ...t, version, geteilt_am, geteilt_stand, gesendet_um, ausweis_am } };
+  return ta.nachSenden(neu, erg.gesendet, version);
+}
+
+// ---- Gemeinsam planen: holen, einarbeiten, senden (D3b-4) ------------------
+
+/**
+ * Den Team-Stand vom Server holen (Rust öffnet den Block mit dem
+ * Team-Schlüssel). Genau vier Ausgänge – nur „geoeffnet“ ist ein Team-Stand,
+ * der eingearbeitet werden darf:
+ *   { art: "nichts" }                       kein Plan auf dem Server
+ *   { art: "ohne_block", version }          Plan von vor D3b (nur Stufe 3)
+ *   { art: "geoeffnet", version, team }     team = gemeinsamer Stand (stufen.ausPaketen)
+ *   { art: "nicht_zu_oeffnen", version, grund }
+ * Wirft, wenn der Server nicht erreichbar ist oder ablehnt.
+ * Der Klartext von Stufe 2 geht hier direkt in ausPaketen (Positivliste) und
+ * sonst nirgends hin (Wächter in tests/team-test.mjs).
+ */
+export async function planHolen(daten, aufruf) {
+  const team = daten?.team;
+  if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
+  if (!schluesselOk(team.team_schluessel)) throw new Error("Diesem Computer fehlt der Team-Schlüssel. Lass dich vom Gerät, das das Team gegründet hat, neu einladen.");
+  const h = await aufruf("plan_holen", { ...ausweis(team), planId: team.plan_id, teamSchluessel: team.team_schluessel });
+  const versionOk = Number.isInteger(h?.version) && h.version > 0;
+  switch (h?.art) {
+    case "nichts":
+      return { art: "nichts" };
+    case "ohne_block":
+      if (versionOk) return { art: "ohne_block", version: h.version };
+      break;
+    case "nicht_zu_oeffnen":
+      if (versionOk) return { art: "nicht_zu_oeffnen", version: h.version, grund: String(h.grund ?? "Der Team-Stand lässt sich nicht öffnen.") };
+      break;
+    case "geoeffnet":
+      if (!versionOk) break;
+      try {
+        return { art: "geoeffnet", version: h.version, team: ausPaketen(h.stufe3, h.stufe2) };
+      } catch (e) {
+        // z. B. aus einer neueren Dispo-Version: lieber gar nicht übernehmen.
+        return { art: "nicht_zu_oeffnen", version: h.version, grund: e?.message ?? String(e) };
+      }
+  }
+  throw new Error("Die Antwort des Servers war nicht lesbar.");
+}
+
+/** Wie oft hintereinander höchstens holen + senden, wenn andere dazwischen senden. */
+export const RUNDEN_MAX = 3;
+
+/** Ist das noch dieselbe Verbindung (derselbe Plan, dasselbe Team)? */
+const dieselbe = (a, b) => !!a?.ausweis_pem && !!b?.ausweis_pem && a.plan_id === b.plan_id && a.adresse === b.adresse && a.team_schluessel?.id === b.team_schluessel?.id;
+
+/**
+ * Plan auf dem Server ist weg (zurückgezogen): hier „nicht geteilt“ merken.
+ * teamstand (Basis, Version) bleibt – teilt der Gründer neu, zählt der Server
+ * weiter, und das Einarbeiten erkennt wieder richtig, wer was geändert hat.
+ */
+export function zurueckgezogenMerken(daten) {
+  const t = daten?.team;
+  if (!t) return daten;
+  return { ...daten, team: { ...t, version: null, geteilt_am: null } };
+}
+
+/**
+ * EIN Ablauf für jedes Senden (automatisch und von Hand) und fürs Holen:
+ *   holen -> einarbeiten (im selben Speichern) -> neu lesen -> senden.
+ * Hat inzwischen ein anderer Rechner gesendet (Konflikt), beginnt die Runde
+ * von vorn – höchstens RUNDEN_MAX-mal. WARUM nie „einfach überschreiben“: Dann
+ * wären die Änderungen der anderen für alle weg.
+ *
+ * lesen() -> aktuelle Daten; speichern(fn) -> Daten danach (fn darf async sein,
+ * läuft auf dem dann aktuellen Stand – nie auf einer alten Kopie).
+ * Optionen:
+ *   teilen: true = „Plan teilen“/„Jetzt senden“ von Hand. Nur damit legt der
+ *           Gründer-Rechner einen Plan neu an, wo noch keiner ist.
+ *   nurHolen: true = nur holen und einarbeiten, nichts senden.
+ * -> { art, daten?, team?, neu, konflikte, grund? }
+ *   art: "getrennt" | "ohne_schluessel" | "kein_plan" | "zurueckgezogen" |
+ *        "alter_stand" (Plan von vor D3b, nur Gründer kann ihn ersetzen) |
+ *        "nicht_zu_oeffnen" | "konflikt" (nach RUNDEN_MAX Runden) |
+ *        "aktuell" (nichts zu senden) | "gesendet"
+ *   neu/konflikte: wie viele Änderungen bzw. Konflikte vom Team eingearbeitet wurden.
+ */
+export async function abgleichen({ lesen, speichern, aufruf, heute, jetzt = () => new Date().toISOString(), merken = async () => {}, teilen = false, nurHolen = false }) {
+  const zaehler = { neu: 0, konflikte: 0 };
+  const ende = (art, mehr = {}) => ({ art, ...zaehler, ...mehr });
+  for (let runde = 1; runde <= RUNDEN_MAX; runde++) {
+    let daten = lesen();
+    let team = daten?.team;
+    if (!team?.ausweis_pem || !team.plan_id) return ende("getrennt");
+    if (!schluesselOk(team.team_schluessel)) {
+      // Gründer-Rechner von vor D3b: Schlüssel anlegen und SOFORT speichern.
+      if (!gruender(team) || nurHolen) return ende("ohne_schluessel");
+      await schluesselSicherstellen(team, aufruf, merken);
+      daten = lesen();
+      team = daten?.team;
+      if (!schluesselOk(team?.team_schluessel)) return ende("getrennt");
+    }
+    const h = await planHolen(daten, aufruf);
+    daten = lesen(); // nach dem Warten: inzwischen getrennt?
+    if (!dieselbe(daten?.team, team)) return ende("getrennt");
+    team = daten.team;
+    let basis = team.version ?? null;
+
+    if (h.art === "nichts") {
+      // Der Plan war schon geteilt und ist jetzt weg -> zurückgezogen.
+      if (Number.isInteger(team.version) || team.geteilt_am) {
+        const nachher = await speichern((d) => (dieselbe(d?.team, team) ? zurueckgezogenMerken(d) : d));
+        return ende("zurueckgezogen", { daten: nachher });
+      }
+      // Noch nie geteilt: Nur der Gründer legt ihn an, und nur von Hand.
+      // WARUM nie ein anderer: Er sendet sonst ohne Basis (null) – damit
+      // ließe sich ein zurückgezogener Plan still wiederbeleben.
+      if (!teilen || nurHolen) return ende("kein_plan");
+      if (!gruender(team)) throw new Error(NUR_GRUENDER);
+      basis = null;
+    } else if (h.art === "ohne_block") {
+      // Plan von vor D3b: Darin fehlt der gemeinsame Teil (Stufe 2). Nur der
+      // Gründer-Rechner ersetzt ihn – es ist sein eigener alter Stand.
+      if (!gruender(team)) return ende("alter_stand");
+      if (nurHolen) return ende("aktuell", { daten });
+      basis = h.version;
+    } else if (h.art === "nicht_zu_oeffnen") {
+      return ende("nicht_zu_oeffnen", { grund: h.grund });
+    } else {
+      // geöffnet: einarbeiten, wenn neuer als der zuletzt eingearbeitete.
+      const ts = ta.teamstandVon(daten);
+      if (ts.version === null || h.version > ts.version) {
+        let r = null;
+        daten = await speichern(async (d) => {
+          r = null;
+          if (!dieselbe(d?.team, team)) return d;
+          // War hier alles gesendet? Nur dann gilt nach dem Einarbeiten
+          // „nichts zu senden“ als neuer Sendestand. WARUM: Im Paket stehen
+          // auch Dinge, die nicht eingearbeitet werden (Name der
+          // Organisation). Sonst ginge eine eigene Änderung daran verloren –
+          // oder zwei Rechner schickten sich ihren Namen ewig hin und her.
+          const sauber = !d.team.geteilt_stand || (await paketStand(d)) === d.team.geteilt_stand;
+          const e = ta.einarbeiten(d, h.team, { version: h.version, jetzt: jetzt(), heute });
+          if (e.veraltet) return d;
+          r = e;
+          const neu = { ...e.daten, team: { ...e.daten.team, version: h.version, geteilt_am: e.daten.team.geteilt_am || heute } };
+          if (!e.senden && sauber) neu.team.geteilt_stand = await paketStand(neu);
+          return neu;
+        });
+        if (r) {
+          zaehler.neu += r.neu;
+          zaehler.konflikte += r.konflikte;
+        }
+        if (!dieselbe(daten?.team, team)) return ende("getrennt");
+      }
+      daten = lesen();
+      if (!dieselbe(daten?.team, team)) return ende("getrennt");
+      team = daten.team;
+      basis = team.version ?? null;
+      if (nurHolen || !sendenErlaubt(team)) return ende("aktuell", { daten });
+      // Erst senden, wenn es etwas gibt (oder der Ausweis erneuert werden muss).
+      const noetig = (await paketStand(daten)) !== team.geteilt_stand || erneuernNoetig(team, heute);
+      if (!noetig) return ende("aktuell", { daten });
+    }
+
+    // Ohne Basis sendet nur der Gründer-Rechner (Plan neu anlegen).
+    if (basis === null && !gruender(team)) throw new Error(NUR_GRUENDER);
+    const warGeteilt = !!team.geteilt_am;
+    const erg = await planTeilen(daten, aufruf, heute, merken, { ueberschreiben: false, jetzt: jetzt(), basis });
+    if (erg.konflikt) continue; // ein anderer war schneller: neu holen und einarbeiten
+    const nachher = await speichern((d) => nachTeilen(d, erg, { nurWennGeteilt: warGeteilt }));
+    return ende("gesendet", { daten: nachher, team: erg.team });
+  }
+  return ende("konflikt");
 }
 
 /**
@@ -229,8 +420,9 @@ export function ausweisUebernehmen(daten, neu) {
 export async function planZurueckziehen(daten, aufruf) {
   const team = daten?.team;
   if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
-  // Zurückziehen löscht den Plan ALLER – nur, wer auch senden darf.
-  if (!sendenErlaubt(team)) throw new Error(NOCH_NICHT_SENDEN);
+  // Zurückziehen löscht den Plan ALLER (samt Anfragen und Berichten) – bis
+  // D3b-5 nur der Gründer-Rechner.
+  if (!gruender(team)) throw new Error(NUR_GRUENDER);
   await aufruf("plan_zurueckziehen", { ...ausweis(team), planId: team.plan_id });
   return { ...team, version: null, geteilt_am: null };
 }
@@ -251,10 +443,10 @@ export async function sha256Hex(text) {
 export async function linksMelden(daten, aufruf) {
   const team = daten?.team;
   if (!team?.ausweis_pem) return null;
-  // Wer (noch) nicht senden darf, meldet keine neuen Links an – SPERREN geht
+  // Nur der Gründer-Rechner meldet neue Links an (bis D3b-5) – SPERREN geht
   // aber immer: Ein gesperrter Link soll sofort nicht mehr gelten.
   const offen = ungemeldet(daten)
-    .filter((l) => sendenErlaubt(team) || l.gesperrt_am)
+    .filter((l) => gruender(team) || l.gesperrt_am)
     .slice(0, 500);
   if (!offen.length) return null;
   const { melden, sperren } = await linkMeldung(offen, sha256Hex); // gebaut in stufen.js (Wächter)
@@ -284,8 +476,9 @@ export async function anfragenMelden(daten, aufruf, { mitEntfernen = true } = {}
   if (!team?.ausweis_pem) return null;
   // Erst nach „Plan teilen“: sonst kämen Anfragen nach „Plan zurückziehen“
   // gleich wieder auf den Server. teilen() meldet sie danach selbst.
-  // Und nur, wer senden darf: Beenden löscht Antworten auf dem Server.
-  if (!team.geteilt_am || !sendenErlaubt(team)) return null;
+  // Und nur der Gründer-Rechner (bis D3b-5): Beenden löscht Antworten auf
+  // dem Server, und die Anfragen liegen nur bei ihm.
+  if (!team.geteilt_am || !gruender(team)) return null;
   const offen = anf
     .ungemeldet(daten)
     .filter((a) => mitEntfernen || !a.beendet_am)
@@ -321,7 +514,8 @@ export async function anfragenAbgleichen(daten, aufruf, speichern, jetzt = new D
 /** Antworten der Mitwirkenden vom Server holen (W4b). -> null (nicht geteilt) oder Server-Antwort. */
 export async function meldungenHolen(daten, aufruf) {
   const team = daten?.team;
-  if (!team?.ausweis_pem || !team.geteilt_am) return null;
+  // Nur der Gründer-Rechner (bis D3b-5): nur er hat die Anfragen dazu.
+  if (!team?.ausweis_pem || !team.geteilt_am || !gruender(team)) return null;
   const text = await aufruf("meldungen_holen", { ...ausweis(team), planId: team.plan_id });
   try {
     return JSON.parse(text);

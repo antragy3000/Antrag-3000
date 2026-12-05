@@ -353,8 +353,8 @@ pub async fn stufe3_schreiben(
             ));
         }
     }
-    if let (Some(basis), Some((akt_ver, akt_json, _))) = (body.basis_version, &aktuell) {
-        if basis != *akt_ver {
+    match (body.basis_version, &aktuell) {
+        (Some(basis), Some((akt_ver, akt_json, _))) if basis != *akt_ver => {
             return Ok(Json(Stufe3Antwort {
                 version: *akt_ver,
                 konflikt: true,
@@ -362,6 +362,15 @@ pub async fn stufe3_schreiben(
                 stufe2: true,
             }));
         }
+        // Das Gerät kennt eine Version, aber der Plan ist nicht (mehr) da:
+        // Er wurde inzwischen zurückgezogen. WARUM nicht einfach neu anlegen:
+        // Ein anderer Planungsrechner, der den Stand kurz vorher geholt hat,
+        // brächte den Plan sonst still zurück – das Zurückziehen wäre umsonst.
+        // Neu anlegen geht nur ohne basis_version (bewusst „Plan teilen“).
+        (Some(_), None) => {
+            return Ok(Json(Stufe3Antwort { version: 0, konflikt: true, aktuell: None, stufe2: true }));
+        }
+        _ => {}
     }
     let neue_version = match &aktuell {
         Some((v, _, _)) => v + 1,
@@ -713,6 +722,12 @@ mod tests {
         }
         st.schreib.lock().unwrap().clear();
         stufe3_loeschen(State(st.clone()), k.clone(), plan()).await.unwrap();
+        assert_eq!(stand_lesen(State(st.clone()), k.clone(), plan()).await.unwrap_err(), StatusCode::NOT_FOUND);
+        // Ein anderer Planungsrechner sendet noch auf seiner alten Version:
+        // Konflikt, NICHTS angelegt – das Zurückziehen bleibt bestehen.
+        st.schreib.lock().unwrap().clear();
+        let alt = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben(beispiel(), Some(3))).await.unwrap();
+        assert_eq!((alt.0.konflikt, alt.0.version, alt.0.aktuell.is_none()), (true, 0, true));
         assert_eq!(stand_lesen(State(st.clone()), k.clone(), plan()).await.unwrap_err(), StatusCode::NOT_FOUND);
         // Neu geteilt (auch mit neuem Schlüssel erlaubt – der alte Stand ist weg): Version 4, nicht 1.
         st.schreib.lock().unwrap().clear();

@@ -35,7 +35,7 @@ import { zeitGueltig } from "./termine.js";
 import { berichtFinden, berichtPruefen, berichtSetzen, leerBericht, MAX_ZUSCHAUER } from "./berichte.js";
 import { gueltig as briefkastenGueltig, vonB64u } from "./briefkasten.js";
 import { abgeholtMeldung } from "./stufen.js";
-import { ausweis, sendenErlaubt } from "./team.js";
+import { ausweis, gruender } from "./team.js";
 
 /** Erledigte Berichte bleiben so lange sichtbar (dann weg; im Plan steht ja der übernommene). */
 export const ERLEDIGT_TAGE = 60;
@@ -190,8 +190,9 @@ export function abgeholtListen(daten, antwort) {
  */
 export async function abholen(daten, aufruf, speichern, jetzt = new Date().toISOString()) {
   const team = daten?.team;
-  // Nur, wer senden darf: „abgeholt“ löscht die Berichte auf dem Server.
-  if (!team?.ausweis_pem || !team.geteilt_am || !sendenErlaubt(team)) return null;
+  // Nur der Gründer-Rechner (bis D3b-5): „abgeholt“ löscht die Berichte auf
+  // dem Server, und den Briefkasten-Schlüssel hat bisher nur er.
+  if (!team?.ausweis_pem || !team.geteilt_am || !gruender(team)) return null;
   const text = await aufruf("berichte_holen", { ...ausweis(team), planId: team.plan_id });
   let antwort;
   try {

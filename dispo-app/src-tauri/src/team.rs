@@ -693,6 +693,16 @@ pub async fn meldungen_holen(zugang_adresse: String, ausweis_pem: String, ca_pem
 /// GET über mTLS, Antwort höchstens `max` Byte (stückweise gelesen, Abbruch,
 /// sobald es zu viel wird). -> Text der Antwort
 async fn holen_begrenzt(zugang_adresse: &str, ausweis_pem: &str, ca_pem: &str, pfad: &str, max: usize) -> Result<String, String> {
+    let (status, text) = holen_mit_status(zugang_adresse, ausweis_pem, ca_pem, pfad, max).await?;
+    if !(200..300).contains(&status) {
+        return Err(status_text(status, &text));
+    }
+    Ok(text)
+}
+
+/// Wie holen_begrenzt, liefert aber jeden Status mit (der Aufrufer
+/// entscheidet, was z. B. ein 404 bedeutet). -> (Status, Text)
+async fn holen_mit_status(zugang_adresse: &str, ausweis_pem: &str, ca_pem: &str, pfad: &str, max: usize) -> Result<(u16, String), String> {
     let mut r = client_team(ausweis_pem, ca_pem)?
         .get(format!("{}{pfad}", basis_url(zugang_adresse)?))
         .send()
@@ -709,11 +719,93 @@ async fn holen_begrenzt(zugang_adresse: &str, ausweis_pem: &str, ca_pem: &str, p
             return Err("Die Antwort des Servers ist zu groß.".into());
         }
     }
-    let text = String::from_utf8(roh).unwrap_or_default();
-    if !(200..300).contains(&status) {
-        return Err(status_text(status, &text));
+    Ok((status, String::from_utf8(roh).unwrap_or_default()))
+}
+
+// ---- Team-Stand holen (D3b-4) ----------------------------------------------
+//
+// WARUM: Mehrere Planungsrechner planen gemeinsam. Bevor einer sendet, holt
+// er den Stand der anderen und arbeitet ihn ein (teamabgleich.js) – sonst
+// würde er ihre Änderungen überschreiben.
+//
+// Der Server liefert Stufe 3 offen und Stufe 2 als verschlossenen Block. Hier
+// wird der Block mit dem Team-Schlüssel geöffnet; der Klartext geht NUR an
+// die eigene Oberfläche (team.js), nie zurück ins Netz.
+
+/// Stufe 3 (höchstens 2 MB) + Block (höchstens 4 MiB, als base64 ein Drittel
+/// mehr) + etwas Rand. Mehr schickt ein echter Server nie.
+const STAND_MAX_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Deserialize)]
+struct StandRoh {
+    inhalt: serde_json::Value,
+    version: i64,
+    #[serde(default)]
+    stufe2: Option<String>,
+}
+
+/// Antwort des Servers auf GET /stand in genau einen von vier Ausgängen
+/// sortieren. WARUM so streng: Nur „geoeffnet“ ist ein echter Team-Stand,
+/// den Dispo einarbeiten darf. Alles andere einzuarbeiten hieße, Einträge
+/// der anderen für gelöscht zu halten.
+///   {art:"nichts"}                          kein Plan auf dem Server (404)
+///   {art:"ohne_block", version}             Plan von vor D3b (nur Stufe 3)
+///   {art:"geoeffnet", version, stufe3, stufe2}
+///   {art:"nicht_zu_oeffnen", version, grund} anderer Schlüssel, kaputt, neueres Format …
+/// Netzfehler, 401/403/429 … sind KEIN Ausgang, sondern ein Fehler (Err).
+fn stand_auswerten(status: u16, text: &str, s: &teamschluessel::TeamSchluessel, plan_id: &str) -> Result<serde_json::Value, String> {
+    use base64::Engine as _;
+    use serde_json::json;
+    if status == 404 {
+        return Ok(json!({ "art": "nichts" }));
     }
-    Ok(text)
+    if !(200..300).contains(&status) {
+        return Err(status_text(status, text));
+    }
+    let roh: StandRoh = serde_json::from_str(text).map_err(|_| "Die Antwort des Servers war nicht lesbar.".to_string())?;
+    if roh.version < 1 || !roh.inhalt.is_object() {
+        return Err("Die Antwort des Servers war nicht lesbar.".into());
+    }
+    let Some(b64) = roh.stufe2 else {
+        return Ok(json!({ "art": "ohne_block", "version": roh.version }));
+    };
+    let nicht = |grund: String| json!({ "art": "nicht_zu_oeffnen", "version": roh.version, "grund": grund });
+    let Ok(block) = base64::engine::general_purpose::STANDARD.decode(b64.as_bytes()) else {
+        return Ok(nicht("Der Team-Stand auf dem Server ist beschädigt.".into()));
+    };
+    match teamschluessel::block_oeffnen(&block, s, plan_id) {
+        Ok(paket_json) => match serde_json::from_str::<serde_json::Value>(&paket_json) {
+            Ok(p2) => Ok(json!({ "art": "geoeffnet", "version": roh.version, "stufe3": roh.inhalt, "stufe2": p2 })),
+            Err(_) => Ok(nicht("Der Team-Stand auf dem Server ist beschädigt.".into())),
+        },
+        Err(grund) => Ok(nicht(grund)),
+    }
+}
+
+/// Den ganzen Team-Stand holen und den Block öffnen. Ändert auf dem Server
+/// nichts. Antwort: siehe stand_auswerten.
+#[tauri::command]
+pub async fn plan_holen(
+    zugang_adresse: String,
+    ausweis_pem: String,
+    ca_pem: String,
+    plan_id: String,
+    team_schluessel: teamschluessel::TeamSchluessel,
+) -> Result<serde_json::Value, String> {
+    if !plan_id_ok(&plan_id) {
+        return Err("Ungültige Plan-Kennung.".into());
+    }
+    let (status, text) = holen_mit_status(&zugang_adresse, &ausweis_pem, &ca_pem, &format!("/api/dispo/{plan_id}/stand"), STAND_MAX_BYTES).await?;
+    if status == 404 {
+        // Ein Server von vor D3b-3 kennt /stand gar nicht und antwortet
+        // ebenfalls 404. Das darf nicht als „Plan zurückgezogen“ gelten:
+        // Dann fragen wir nach dem schlanken Stand. Ist der da, ist der
+        // Server einfach alt.
+        if plan_abfragen(zugang_adresse, ausweis_pem, ca_pem, plan_id.clone()).await?.is_some() {
+            return Err("Der Team-Server ist noch nicht auf dem neuen Stand – der gemeinsame Plan lässt sich nicht holen. Bitte den Server aktualisieren.".into());
+        }
+    }
+    stand_auswerten(status, &text, &team_schluessel, &plan_id)
 }
 
 // ---- Abendberichte aus dem Briefkasten (W5-4) --------------------------------
@@ -957,5 +1049,56 @@ mod tests {
         assert!(sendetext("kaputt", None, &block).is_err());
         assert!(plan_url("team.antrag3000.de:8443", "../x").is_err());
         assert_eq!(plan_url("team.antrag3000.de:8443", "a1-B_2").unwrap(), "https://team.antrag3000.de:8443/api/dispo/a1-B_2/stufe3");
+    }
+
+    /// Antwort von GET /stand, wie der Server sie baut.
+    fn stand_text(version: i64, block: Option<&[u8]>) -> String {
+        use base64::Engine as _;
+        serde_json::json!({
+            "inhalt": { "format": "dispo-stufe3", "version": 1, "termine": [] },
+            "version": version,
+            "geaendert_am": "2026-12-05 10:00:00",
+            "stufe2": block.map(|b| base64::engine::general_purpose::STANDARD.encode(b)),
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn team_stand_hat_genau_vier_ausgaenge() {
+        let s = teamschluessel::neu();
+        let p2 = r#"{"format":"dispo-stufe2","version":1,"termine":[{"id":"x","titel":"ENTWURF"}]}"#;
+        let block = stufe2_verschliessen(&s, "plan-1", p2).unwrap();
+
+        // 1. nichts (404)
+        assert_eq!(stand_auswerten(404, "", &s, "plan-1").unwrap()["art"], "nichts");
+        // 2. Alt-Zeile ohne Block
+        let v = stand_auswerten(200, &stand_text(4, None), &s, "plan-1").unwrap();
+        assert_eq!((v["art"].as_str(), v["version"].as_i64()), (Some("ohne_block"), Some(4)));
+        assert!(v.get("stufe3").is_none(), "ohne Block wird nichts eingearbeitet");
+        // 3. geöffnet: Stufe 3 + Stufe 2 aus derselben Version
+        let v = stand_auswerten(200, &stand_text(5, Some(&block)), &s, "plan-1").unwrap();
+        assert_eq!((v["art"].as_str(), v["version"].as_i64()), (Some("geoeffnet"), Some(5)));
+        assert_eq!(v["stufe2"]["termine"][0]["titel"], "ENTWURF");
+        assert_eq!(v["stufe3"]["format"], "dispo-stufe3");
+        // 4. nicht zu öffnen: fremder Schlüssel, anderer Plan, kaputter Block, kein base64
+        let fremd = teamschluessel::neu();
+        for (text, plan, wort) in [
+            (stand_text(5, Some(&block)), "plan-1", "anderen Team-Schlüssel"),
+            (stand_text(5, Some(&block)), "plan-2", "anderen Plan"),
+            (stand_text(5, Some(&block[..block.len() - 3])), "plan-1", "beschädigt"),
+            (stand_text(5, None).replace("\"stufe2\":null", "\"stufe2\":\"###\""), "plan-1", "beschädigt"),
+        ] {
+            let schl = if wort == "anderen Team-Schlüssel" { &fremd } else { &s };
+            let v = stand_auswerten(200, &text, schl, plan).unwrap();
+            assert_eq!(v["art"], "nicht_zu_oeffnen", "{wort}");
+            assert!(v["grund"].as_str().unwrap().contains(wort), "{wort}: {}", v["grund"]);
+            assert!(v.get("stufe2").is_none() && v.get("stufe3").is_none());
+        }
+        // Kein Ausgang, sondern Fehler: gesperrt, zu schnell, kaputte Antwort.
+        assert!(stand_auswerten(403, "", &s, "plan-1").is_err());
+        assert!(stand_auswerten(429, "", &s, "plan-1").is_err());
+        assert!(stand_auswerten(500, "", &s, "plan-1").is_err());
+        assert!(stand_auswerten(200, "kaputt", &s, "plan-1").is_err());
+        assert!(stand_auswerten(200, &stand_text(0, None), &s, "plan-1").is_err());
     }
 }

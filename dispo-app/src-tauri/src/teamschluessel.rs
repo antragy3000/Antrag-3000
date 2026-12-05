@@ -66,8 +66,7 @@ pub fn team_schluessel_neu() -> TeamSchluessel {
 }
 
 // ---------- Team-Block (Stufe 2) ----------
-// Noch ohne Befehl: Der Server-Teil (D3b-3) und das Holen (D3b-4) benutzen
-// ihn. Die Tests unten legen das Format schon jetzt fest.
+// Verschlossen wird in plan_teilen, geöffnet in plan_holen (team.rs).
 
 /// Stufe-2-Paket (JSON-Text aus stufen.js) verschließen. -> Bytes für den Server
 pub fn block_verschliessen(s: &TeamSchluessel, plan_id: &str, paket_json: &str) -> Result<Vec<u8>, String> {
@@ -98,7 +97,6 @@ pub fn block_schluessel_id(bytes: &[u8]) -> Result<String, String> {
 }
 
 /// Block vom Server öffnen. -> Stufe-2-Paket als JSON-Text
-#[allow(dead_code)]
 pub fn block_oeffnen(bytes: &[u8], s: &TeamSchluessel, plan_id: &str) -> Result<String, String> {
     let beschaedigt = || "Der Team-Stand auf dem Server ist beschädigt.".to_string();
     if bytes.len() > MAX_BLOCK {

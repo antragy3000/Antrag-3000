@@ -282,6 +282,7 @@ await test("Sende-Sperre gilt für ALLE Wege: Links, Anfragen, Berichte, Zurück
   const wl = await import("../src/lib/weblinks.js");
   const anf = await import("../src/lib/anfragen.js");
   const eingang = await import("../src/lib/berichtEingang.js");
+  const { teamServer, computer } = await import("./teamserver.mjs");
   const zaehler = attrappe({
     links_abgleichen: (a) => JSON.stringify({ ergebnisse: a.sperren.map((id) => ({ link_id: id, ergebnis: "ok" })) }),
     anfragen_abgleichen: JSON.stringify({ ergebnisse: [] }),
@@ -289,8 +290,19 @@ await test("Sende-Sperre gilt für ALLE Wege: Links, Anfragen, Berichte, Zurück
     berichte_holen: JSON.stringify({ berichte: [] }),
     plan_zurueckziehen: null,
   });
-  // a) frisch beigetreten (nicht geteilt) und b) ältere Verbindung, die schon geteilt hatte
-  for (const extra of [{}, { geteilt_am: "2026-11-29", version: 3 }]) {
+  // c) beigetreten UND Team-Stand schon eingearbeitet (darf den Plan senden –
+  // aber Links, Anfragen, Berichte und Zurückziehen bleiben bis D3b-5 beim
+  // Gründer-Rechner). Hergestellt über den echten Ablauf, nicht von Hand.
+  const server = teamServer();
+  const gruenderRechner = computer(server, "A", beispiel());
+  assert.equal((await gruenderRechner.abgleichen({ teilen: true })).art, "gesendet");
+  const neu = tm.beigetreteneOrganisation(neueOrganisation("Tablet", "2026-12-05T10:00:00Z", "0.2.0"), { einladung: { plan_id: "plan-abc" }, team_schluessel: SCHLUESSEL }, { adresse: "team.antrag3000.de:8443", geraet_name: "Tablet", ausweis_pem: AUSWEIS }, "2026-12-05");
+  const beigetreten = computer(server, "B", neu);
+  assert.equal((await beigetreten.abgleichen()).art, "aktuell");
+  const c = beigetreten.daten;
+  assert.ok(tm.sendenErlaubt(c.team) && c.team.geteilt_am && !tm.gruender(c.team), "Ausgangslage c");
+  // a) frisch beigetreten (nicht geteilt), b) ältere Verbindung, die schon geteilt hatte, c) siehe oben
+  for (const extra of [{}, { geteilt_am: "2026-11-29", version: 3 }, { ...c.team }]) {
     zaehler.aufrufe.length = 0;
     let d = beispiel({ plan_urheber: false, eigentuemer: false, ...extra });
     d.personen.push({ id: "max", rufname: "Max", name: "", abteilungen: [], kontakt: {}, sperrtermine: [], archiviert: false });
@@ -300,7 +312,8 @@ await test("Sende-Sperre gilt für ALLE Wege: Links, Anfragen, Berichte, Zurück
     assert.equal(await tm.linksMelden(d, zaehler.aufruf), null);
     assert.equal(await tm.anfragenMelden(d, zaehler.aufruf), null);
     assert.equal(await eingang.abholen(d, zaehler.aufruf, async (fn) => fn(d)), null);
-    await assert.rejects(() => tm.planZurueckziehen(d, zaehler.aufruf), /noch nicht bekommen/);
+    assert.equal(await tm.meldungenHolen(d, zaehler.aufruf), null);
+    await assert.rejects(() => tm.planZurueckziehen(d, zaehler.aufruf), /gegründet hat/);
     assert.deepEqual(zaehler.aufrufe, [], "nichts gesendet");
     // Sperren geht durch – und nur die Sperre.
     d = wl.linkSperren(d, wl.linkVon(d, "max").id, "2026-11-29");
@@ -317,7 +330,7 @@ await test("Der Plan geht NUR über planTeilen raus (kein zweiter Weg im Code)",
     readdirSync(new URL(ordner, import.meta.url), { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? dateien(`${ordner}${e.name}/`) : /\.(js|svelte)$/.test(e.name) ? [`${ordner}${e.name}`] : [],
     );
-  for (const befehl of ["plan_teilen", "links_abgleichen"]) {
+  for (const befehl of ["plan_teilen", "plan_holen", "links_abgleichen"]) {
     const treffer = dateien("../src/").filter((p) => readFileSync(new URL(p, import.meta.url), "utf8").includes(befehl));
     assert.deepEqual(treffer, ["../src/lib/team.js"], befehl);
   }

@@ -102,6 +102,7 @@ fn main() {
             team::ausweis_erneuern,
             team::plan_teilen,
             team::plan_abfragen,
+            team::plan_holen,
             team::plan_zurueckziehen,
             team::links_abgleichen,
             team::anfragen_abgleichen,
