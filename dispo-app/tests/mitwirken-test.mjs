@@ -228,6 +228,18 @@ test("Nach dem Senden eingeklappt: Kurzfassung und wann die Karte zu ist", () =>
   assert.ok(!L.eingeklappt(ANF, { ...k, "2027-02-01|": "kann" }, k));
 });
 
+test("Beantwortete Anfragen kommen nach unten (zugeklappt wie „Frühere Termine“)", () => {
+  const gesendet = { ...ANF, id: "an-g", antworten: [{ tag: "2027-01-30", teil: "", wert: "kann" }] };
+  const neu = { ...ANF, id: "an-n", antworten: [] };
+  const geaendert = { ...ANF, id: "an-e", antworten: [{ tag: "2027-01-30", teil: "", wert: "kann" }] };
+  const t = L.anfragenTeilen([gesendet, neu, geaendert], { "an-e": { karte: { "2027-01-30|": "kann_nicht" } } });
+  assert.deepEqual(t.offen.map((a) => a.id), ["an-n", "an-e"], "nichts gesendet oder Ungesendetes wartet: oben");
+  assert.deepEqual(t.erledigt.map((a) => a.id), ["an-g"]);
+  assert.deepEqual(L.anfragenTeilen(undefined, undefined), { offen: [], erledigt: [] });
+  const html = readFileSync(new URL("../../server/mitwirken/index.html", import.meta.url), "utf8");
+  for (const id of ["anfragen-erledigt-box", "vorschlaege-erledigt-box"]) assert.match(html, new RegExp(`<details id="${id}" class="frueher erledigt" hidden>`));
+});
+
 test("Antworten: gleiche Werte und Halbtage wie der Server (dispo_anfrage.rs)", () => {
   const rust = readFileSync(new URL("../../server/api/src/dispo_anfrage.rs", import.meta.url), "utf8");
   const liste = (name) => JSON.parse(rust.match(new RegExp(`pub const ${name}: \\[&str; \\d\\] = (\\[[^\\]]*\\]);`))[1]);
@@ -537,6 +549,7 @@ await test("Service Worker: fasst nur die Hülle an – nie Termine, Antworten, 
     [`${S}/mitwirken/daten`, "GET"],
     [`${S}/mitwirken/antwort`, "POST"],
     [`${S}/mitwirken/bericht`, "POST"],
+    [`${S}/mitwirken/zusage`, "POST"],
     [`${S}/mitwirken/seite.js`, "POST"],
     [`${S}/kalender/${"A".repeat(22)}.ics`, "GET"],
     [`${S}/mitwirken/unbekannt.js`, "GET"],
@@ -572,6 +585,99 @@ await test("Service Worker: mit Netz neueste Fassung, ohne Netz die gemerkte", a
   sw.lauscher.install({ waitUntil: (p) => (warten = p) });
   await warten;
   assert.equal(new Set(sw.protokoll.gemerkt).size, sw.HUELLE.length);
+});
+
+// ---- Terminvorschläge: zu- oder absagen (V3) ---------------------------------------
+
+const FA = "2026-12-20|10:00|14:00|r1";
+const VS = { id: "v-1", termin_id: "t-1", art: "probe", titel: "Szene 3", datum: "2026-12-20", von: "10:00", bis: "14:00", hinweis: "", produktion: "Die Möwe", ort: null, frist: "2026-12-12", ansprechperson: "Mia", fassung: FA, antwort: "", frueher: "", gespeichert_am: "" };
+
+test("Vorschläge: nur gültige aus der Antwort, ältere Kopien ohne Feld", () => {
+  assert.deepEqual(L.vorschlaegeVon({}), []);
+  assert.deepEqual(L.vorschlaegeVon({ vorschlaege: "x" }), []);
+  const kaputt = [null, { ...VS, id: "a b" }, { ...VS, datum: "20.12." }, { ...VS, frist: "" }, { ...VS, fassung: 3 }, { ...VS, antwort: "vielleicht" }, { ...VS, frueher: "<b>" }];
+  assert.deepEqual(L.vorschlaegeVon({ vorschlaege: [VS, ...kaputt] }), [VS]);
+});
+
+test("Vorschläge: Frist-Satz, auch nach der Frist geht antworten", () => {
+  assert.equal(L.vorschlagFristText(VS, "2026-12-05"), "Bitte bis Sa 12.12.2026 antworten.");
+  assert.equal(L.vorschlagFristText(VS, "2026-12-12"), "Bitte bis Sa 12.12.2026 antworten.");
+  assert.match(L.vorschlagFristText(VS, "2026-12-13"), /Frist ist vorbei – antworten geht aber noch/);
+});
+
+test("Vorschläge: Zustand – neu, gesendet, geändert, ungesendet", () => {
+  assert.deepEqual(L.zusageZustand(VS, null), { gewaehlt: "", zustand: "neu", text: "Noch keine Antwort." });
+  const gesendet = L.zusageZustand({ ...VS, antwort: "komme", gespeichert_am: "2026-12-05 09:00:00" }, null);
+  assert.equal(gesendet.zustand, "gesendet");
+  assert.equal(gesendet.gewaehlt, "komme");
+  assert.match(gesendet.text, /„Ich komme“ – gesendet am /);
+  const geaendert = L.zusageZustand({ ...VS, frueher: "kann_nicht" }, null);
+  assert.equal(geaendert.zustand, "geaendert");
+  assert.equal(geaendert.gewaehlt, "", "alte Antwort gilt nicht mehr – nichts gedrückt");
+  assert.match(geaendert.text, /Vorher hattest du „Ich kann nicht“ geantwortet – bitte neu antworten/);
+  // Ungesendet gewinnt – aber nur zur selben Fassung und wenn anders als gesendet.
+  const offen = L.zusageZustand(VS, { wert: "kann_nicht", fassung: FA });
+  assert.deepEqual([offen.zustand, offen.gewaehlt], ["offen", "kann_nicht"]);
+  assert.equal(L.zusageZustand(VS, { wert: "komme", fassung: "alt" }).zustand, "neu", "verschoben: Entwurf gilt nicht");
+  assert.equal(L.zusageZustand({ ...VS, antwort: "komme" }, { wert: "komme", fassung: FA }).zustand, "gesendet");
+  const zurueck = L.zusageZustand({ ...VS, antwort: "komme" }, { wert: "", fassung: FA });
+  assert.deepEqual([zurueck.zustand, zurueck.gewaehlt], ["offen", ""]);
+  assert.match(zurueck.text, /zurücknehmen/);
+});
+
+test("Vorschläge: beantwortete nach unten, offene und geänderte oben", () => {
+  const g = { ...VS, id: "v-g", antwort: "komme" };
+  const t = L.vorschlaegeTeilen([g, VS, { ...VS, id: "v-f", frueher: "komme" }, { ...VS, id: "v-o", antwort: "komme" }], { "v-o": { wert: "kann_nicht", fassung: FA } });
+  assert.deepEqual(t.offen.map((v) => v.id), ["v-1", "v-f", "v-o"], "neu, geändert, ungesendet: oben");
+  assert.deepEqual(t.erledigt.map((v) => v.id), ["v-g"]);
+});
+
+test("Vorschläge: Ungesendetes aufräumen und robust lesen", () => {
+  const e = { "v-1": { wert: "komme", fassung: FA }, "v-weg": { wert: "komme", fassung: FA }, "v-2": { wert: "komme", fassung: "alt" } };
+  const a = L.zusagenAufraeumen(e, [VS, { ...VS, id: "v-2" }]);
+  assert.equal(a.geaendert, true);
+  assert.deepEqual(a.eintraege, { "v-1": { wert: "komme", fassung: FA } });
+  const ohne = { "v-1": { wert: "komme", fassung: FA } };
+  assert.equal(L.zusagenAufraeumen(ohne, [VS]).eintraege, ohne, "nichts geändert: dasselbe Objekt");
+  assert.deepEqual(L.zusagenAufraeumen({ "v-1": { wert: "komme", fassung: FA } }, [{ ...VS, antwort: "komme" }]).eintraege, {}, "schon gesendet");
+  // Speicher auf dem Handy
+  const roh = { links: { [S]: { s: S, zusagen: { "v-1": { wert: "kann_nicht", fassung: FA, extra: 1 }, "a b": { wert: "komme", fassung: FA }, "v-3": { wert: "vielleicht", fassung: FA }, "v-4": { wert: "", fassung: FA } } } } };
+  assert.deepEqual(L.speicherLesen(JSON.stringify(roh)).links[S].zusagen, { "v-1": { wert: "kann_nicht", fassung: FA }, "v-4": { wert: "", fassung: FA } });
+  assert.deepEqual(L.speicherLesen(JSON.stringify({ links: { [S]: { s: S } } })).links[S].zusagen, {});
+});
+
+test("Vorschläge: Sende-Ergebnisse – wann die Antwort auf dem Handy bleibt", () => {
+  assert.equal(L.zusageSendeErgebnis({ status: 200 }, "komme").text, "Gesendet. Danke!");
+  assert.equal(L.zusageSendeErgebnis({ status: 200 }, "").text, "Antwort zurückgenommen.");
+  for (const st of [409, 410, 422]) assert.equal(L.zusageSendeErgebnis({ status: st }).verworfen, true, String(st));
+  for (const e of [{ status: 429 }, { fehler: true }, { status: 500 }, { status: 404 }]) assert.ok(!L.zusageSendeErgebnis(e).verworfen, JSON.stringify(e));
+  assert.match(L.zusageSendeErgebnis({ fehler: true }).text, /bleibt auf diesem Handy/);
+  assert.match(L.zusageSendeErgebnis({ status: 409 }).text, /geändert/);
+});
+
+test("Vorschläge: Seite sendet nur Kennung, Fassung und Wert – Schlüssel nur in der Kopfzeile", () => {
+  const js = mwText("seite.js");
+  assert.ok(js.includes('fetch("zusage"'));
+  assert.ok(js.includes("JSON.stringify({ vorschlag_id: v.id, fassung: v.fassung, wert })"));
+  assert.ok(js.includes('"X-Dispo-Link": s'));
+  assert.ok(!/innerHTML/.test(js), "nur textContent");
+  const html = mwText("index.html");
+  assert.ok(html.includes('id="vorschlaege"') && html.includes("Terminvorschläge"));
+  assert.ok(html.indexOf('id="vorschlaege"') < html.indexOf('id="termine"'), "Vorschläge oben");
+  assert.match(html, /„Ich komme“ oder\s+„Ich kann nicht“, ohne Begründung/, "Datenschutz nennt die Antwort");
+});
+
+test("Vorschläge: Handy passt zum Server (dispo_vorschlag.rs)", () => {
+  const rust = readFileSync(new URL("../../server/api/src/dispo_vorschlag.rs", import.meta.url), "utf8");
+  const felder = (name) => [...rust.match(new RegExp(`struct ${name} \\{([\\s\\S]*?)\\r?\\n\\}`))[1].matchAll(/^\s+(?:pub )?([a-z_]+):/gm)].map((m) => m[1]);
+  // Was die Seite sendet = genau, was der Server liest.
+  assert.deepEqual(felder("ZusageSenden"), ["vorschlag_id", "fassung", "wert"]);
+  // Was der Server zeigt (geaendert_am bleibt beim Server: serde(skip)).
+  assert.ok(/#\[serde\(skip\)\]\s+pub geaendert_am/.test(rust));
+  const sicht = felder("VorschlagOeffentlich").filter((f) => f !== "geaendert_am");
+  assert.deepEqual(sicht.sort(), Object.keys(VS).sort());
+  // Gleiche Antwort-Wörter.
+  assert.ok(rust.includes(`pub const WERTE: [&str; 2] = ["${L.ZUSAGE_WERTE.join('", "')}"];`));
 });
 
 console.log(`  ${n} Tests bestanden.`);

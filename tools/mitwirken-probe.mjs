@@ -10,6 +10,9 @@
 //   Modus:  /__modus?m=ok | 404 | aus | 429 | haengt | 410  (haengt = Server antwortet nie;
 //           410 = Senden einer Antwort/eines Berichts: beendet bzw. Frist vorbei)
 //   /__abholen  = „Dispo hat alle Berichte abgeholt“ (Handy löscht dann seine Kopie)
+//   /__verschieben = „Dispo hat den ersten Terminvorschlag verschoben“ (neue Fassung:
+//           alte Antwort wird „früher“, Senden mit alter Fassung gibt 409)
+//   Terminvorschläge: POST /mitwirken/zusage (Modus 410 = Vorschlag beendet)
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { join, extname } from "node:path";
@@ -39,6 +42,10 @@ const DATEN = {
     { id: "an-2", von_datum: tag(20), bis_datum: tag(22), frist: tag(-1), halbtage: true, ansprechperson: "", antworten: [{ tag: tag(20), teil: "v", wert: "kann_nicht" }], gespeichert_am: "2026-11-28 09:15:00" },
   ],
   berichte: [],
+  vorschlaege: [
+    { id: "vs-1", termin_id: "tv-1", art: "probe", titel: "Szene 5", datum: tag(8), von: "10:00", bis: "14:00", hinweis: "Bitte Textbuch mitbringen.", produktion: "Die Möwe", ort: { spielstaette: "Haupthaus", raum: "Probebühne", adresse: "Theaterplatz 1" }, frist: tag(3), ansprechperson: "Mia", fassung: `${tag(8)}|10:00|14:00|r1`, antwort: "", frueher: "", gespeichert_am: "" },
+    { id: "vs-2", termin_id: "tv-2", art: "besprechung", titel: "", datum: tag(10), von: "", bis: "", hinweis: "", produktion: "", ort: null, frist: tag(-1), ansprechperson: "", fassung: `${tag(10)}|||`, antwort: "kann_nicht", frueher: "", gespeichert_am: "2026-12-04 08:00:00" },
+  ],
 };
 
 // Test-Briefkasten (wie tools/briefkasten-vektor.mjs): NUR für diesen Probe-Server.
@@ -64,6 +71,53 @@ createServer((req, res) => {
   if (url.pathname === "/__abholen") {
     for (const b of DATEN.berichte) b.abgeholt_am = jetztText();
     res.end("abgeholt: " + DATEN.berichte.length);
+    return;
+  }
+  if (url.pathname === "/__verschieben") {
+    const v = DATEN.vorschlaege[0];
+    v.von = v.von === "10:00" ? "11:00" : "10:00";
+    v.fassung = `${v.datum}|${v.von}|${v.bis}|r1`;
+    if (v.antwort) [v.frueher, v.antwort] = [v.antwort, ""];
+    res.end("verschoben: " + v.fassung);
+    return;
+  }
+  if (url.pathname === "/mitwirken/zusage" && req.method === "POST") {
+    if (modus === "aus") return req.socket.destroy();
+    if (modus === "haengt") return;
+    if (modus === "404" || req.headers["x-dispo-link"] !== S) {
+      res.writeHead(404, { "cache-control": "no-store" });
+      return res.end();
+    }
+    if (modus === "429" || modus === "410") {
+      res.writeHead(Number(modus));
+      return res.end();
+    }
+    let roh = "";
+    req.on("data", (c) => (roh += c));
+    req.on("end", () => {
+      try {
+        const b = JSON.parse(roh);
+        const v = DATEN.vorschlaege.find((x) => x.id === b.vorschlag_id);
+        if (!["", "komme", "kann_nicht"].includes(b.wert)) throw new Error("wert");
+        if (!v) {
+          res.writeHead(410);
+          return res.end();
+        }
+        if (b.fassung !== v.fassung) {
+          res.writeHead(409);
+          return res.end();
+        }
+        v.antwort = b.wert;
+        v.frueher = "";
+        v.gespeichert_am = b.wert ? jetztText() : "";
+        console.log("Zusage:", v.id, b.wert || "(zurückgenommen)");
+        res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+        res.end(JSON.stringify({ gespeichert_am: v.gespeichert_am }));
+      } catch {
+        res.writeHead(422);
+        res.end();
+      }
+    });
     return;
   }
   if (url.pathname === "/mitwirken/bericht" && req.method === "POST") {

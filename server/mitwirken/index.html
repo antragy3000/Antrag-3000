@@ -54,6 +54,11 @@
         </div>
       </section>
 
+      <section id="vorschlaege" aria-labelledby="vo-titel" hidden>
+        <h2 id="vo-titel" class="nur-vorlesen">Terminvorschläge</h2>
+        <div id="vorschlaege-liste"></div>
+      </section>
+
       <section id="berichte" aria-labelledby="be-titel" hidden>
         <h2 id="be-titel" class="nur-vorlesen">Abendberichte</h2>
         <div id="berichte-liste"></div>
@@ -67,17 +72,31 @@
       <section id="termine" aria-labelledby="tm-titel" hidden>
         <h2 id="tm-titel" class="nur-vorlesen">Termine</h2>
         <div id="kommend"></div>
-        <details id="frueher-box" class="frueher" hidden>
-          <summary>Frühere Termine (letzte 30 Tage)</summary>
-          <div id="frueher"></div>
-        </details>
+        <!-- Unter den Terminen, zugeklappt als Liste: Beantwortetes (Nutzerwunsch
+             05.12.2026) direkt über „Frühere Termine“. -->
+        <div class="weitere">
+          <p id="erledigt-meldung" class="sende-meldung" role="status"></p>
+          <details id="vorschlaege-erledigt-box" class="frueher erledigt" hidden>
+            <summary id="vorschlaege-erledigt-titel">Beantwortete Terminvorschläge</summary>
+            <div id="vorschlaege-erledigt"></div>
+          </details>
+          <details id="anfragen-erledigt-box" class="frueher erledigt" hidden>
+            <summary id="anfragen-erledigt-titel">Beantwortete Anfragen</summary>
+            <div id="anfragen-erledigt"></div>
+          </details>
+          <details id="frueher-box" class="frueher" hidden>
+            <summary>Frühere Termine (letzte 30 Tage)</summary>
+            <div id="frueher"></div>
+          </details>
+        </div>
       </section>
 
       <section id="kalender" class="karte" aria-labelledby="ka-titel" hidden>
         <h2 id="ka-titel">Im eigenen Kalender</h2>
         <p>
           Deine Termine erscheinen in deinem Handy-Kalender. Änderungen holt der Kalender selbst ab – je nach Kalender stündlich oder nur
-          einmal am Tag. Am aktuellsten ist immer diese Seite.
+          einmal am Tag. Am aktuellsten ist immer diese Seite. Terminvorschläge stehen dort als „vorläufig“, bis die Disposition sie fest
+          macht – nach deiner Absage nicht mehr.
         </p>
         <p class="knoepfe">
           <a id="webcal" class="knopf" href="#">Kalender abonnieren</a>
@@ -129,10 +148,10 @@
         <summary>Datenschutz und dieser Link</summary>
         <p>
           Diese Seite gehört zur Disposition <span id="ds-theater">deines Theaters</span>, die auch für die Termine verantwortlich ist. Sie zeigt nur
-          <b>deine festen Termine</b> und Anfragen an dich – keine Kontaktdaten, keine Honorare, nichts über andere.
+          <b>deine festen Termine</b>, Terminvorschläge und Anfragen an dich – keine Kontaktdaten, keine Honorare, nichts über andere.
         </p>
         <p>
-          <b>Dein Link ist dein Schlüssel.</b> Wer ihn hat, sieht deine Termine und kann in deinem Namen Anfragen beantworten. Bitte nicht weitergeben. Ist er in falsche Hände geraten: Die
+          <b>Dein Link ist dein Schlüssel.</b> Wer ihn hat, sieht deine Termine und kann in deinem Namen Anfragen beantworten und Terminvorschlägen zu- oder absagen. Bitte nicht weitergeben. Ist er in falsche Hände geraten: Die
           Disposition stellt dir einen neuen aus, der alte geht dann nicht mehr.
         </p>
         <p>
@@ -147,7 +166,10 @@
         <p>
           <b>Auf dem Server</b> (sync.antrag3000.de) liegen dein Rufname, deine festen Termine aus dem Plan, den dein Theater teilt, und – wenn
           du eine Anfrage beantwortest – deine Antworten (je Tag „kann“, „kann nicht“ oder „vielleicht“, ohne Begründung). Die Antworten löscht
-          der Server, sobald die Disposition die Anfrage beendet, sonst von selbst etwa zwei Monate nach dem Zeitraum. Die Disposition holt die Antworten auf ihren Planungsrechner und behält dort eine Kopie, auch nach dem Beenden. Deinen
+          der Server, sobald die Disposition die Anfrage beendet, sonst von selbst etwa zwei Monate nach dem Zeitraum. Die Disposition holt die Antworten auf ihren Planungsrechner und behält dort eine Kopie, auch nach dem Beenden.
+          Terminvorschläge (Datum, Uhrzeit, Ort, Titel, Hinweis, Frist) liegen dort ebenfalls, dazu deine Antwort („Ich komme“ oder
+          „Ich kann nicht“, ohne Begründung) – bis die Disposition den Vorschlag beendet oder fest macht, sonst etwa zwei Monate nach
+          dem Termin. Deinen
           Link speichert der Server nicht, nur einen Fingerabdruck davon. Bei falschen Links merkt er sich kurz die Internet-Adresse des Geräts
           (nur im Arbeitsspeicher, gegen Missbrauch).
         </p>

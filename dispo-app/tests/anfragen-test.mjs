@@ -302,7 +302,8 @@ await test("Anfragen gehen NUR über team.js raus", () => {
 await test("Abholen passt zum Server: gleiche Feldnamen (dispo_anfrage.rs)", () => {
   const rust = readFileSync(new URL("../../server/api/src/dispo_anfrage.rs", import.meta.url), "utf8");
   const felder = (name) => [...rust.match(new RegExp(`pub struct ${name} \\{([\\s\\S]*?)\\n\\}`))[1].matchAll(/pub ([a-z_]+):/g)].map((m) => m[1]);
-  assert.deepEqual(felder("MeldungenAntwort"), ["anfragen", "meldungen"]);
+  // vorschlaege/zusagen: Termin-Zusagen (dispo_vorschlag.rs) – kommen über denselben Abruf mit.
+  assert.deepEqual(felder("MeldungenAntwort"), ["anfragen", "meldungen", "vorschlaege", "zusagen"]);
   assert.deepEqual(felder("MeldungAus"), ["anfrage_id", "person_id", "antworten", "geaendert_am"]);
   assert.deepEqual(felder("Antwort"), ["tag", "teil", "wert"]);
   // Die Werte sind dieselben wie auf dem Handy und im Server.

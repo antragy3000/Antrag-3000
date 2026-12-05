@@ -84,7 +84,7 @@ function el(tag, klasse, text) {
 
 function zeigeNur(...ids) {
   for (const id of ["laden", "eingeben", "termine", "kalender", "nochmal-zeile", "warnung"]) $(id).hidden = !ids.includes(id);
-  if (!ids.includes("termine")) $("anfragen").hidden = $("berichte").hidden = true;
+  if (!ids.includes("termine")) $("anfragen").hidden = $("berichte").hidden = $("vorschlaege").hidden = true;
   // Installations-Hinweis nur zu den eigenen Terminen und nicht in der schon installierten App.
   $("als-app").hidden = !ids.includes("termine") || alsApp();
 }
@@ -229,29 +229,18 @@ function anfrageKarte(a, daten, link, heute) {
   zeile.append(el("b", null, t.zeitraum), document.createTextNode(` · ${t.frist}`));
   box.append(zeile);
 
-  // Nach dem Senden eingeklappt: nur die Kurzfassung und ein Knopf zum Aufklappen.
+  // Beantwortet: Die ganze Karte steht unten unter „Beantwortete Anfragen“
+  // (zugeklappt wie „Frühere Termine“, Nutzerwunsch 05.12.2026). Oben eine
+  // Kurzfassung des Gesendeten.
   const inhalt = el("div", "anfrage-inhalt");
-  inhalt.id = `anf-${nr}-inhalt`;
   const kurz = el("p", "kurz");
-  const klappKnopf = el("button", "knopf-2");
-  klappKnopf.type = "button";
-  klappKnopf.setAttribute("aria-controls", inhalt.id);
-  let zu = L.eingeklappt(a, karte, server);
   function klappZeigen() {
     const gesendet = L.antwortListe(a, server).length > 0;
     const zeit = L.standText(L.serverZeit(gespeichertAm));
     kurz.textContent = `${zeit ? `Gesendet am ${zeit}` : "Gesendet"}: ${L.kurzfassung(a, server)}`;
-    kurz.hidden = !zu;
-    inhalt.hidden = zu;
-    klappKnopf.hidden = !gesendet;
-    klappKnopf.textContent = zu ? "Antworten ansehen oder ändern" : "Einklappen";
-    klappKnopf.setAttribute("aria-expanded", String(!zu));
+    kurz.hidden = !gesendet;
   }
-  klappKnopf.addEventListener("click", () => {
-    zu = !zu;
-    klappZeigen();
-  });
-  box.append(kurz, klappKnopf, inhalt);
+  box.append(kurz, inhalt);
 
   inhalt.append(
     el(
@@ -346,11 +335,12 @@ function anfrageKarte(a, daten, link, heute) {
         inKopie.gespeichert_am = gespeichertAm;
         speicherSchreiben(sp);
       }
-      // Erledigt: einklappen. Der Senden-Knopf verschwindet dabei – darum
-      // den Fokus auf den Aufklapp-Knopf setzen (sonst wäre er „im Nichts“).
-      zu = true;
-      klappZeigen();
-      klappKnopf.focus();
+      // Erledigt: wandert nach unten unter „Beantwortete Anfragen“ (zugeklappt).
+      // Fokus auf die Überschrift des Bereichs – der Senden-Knopf ist dann weg.
+      a.antworten = L.antwortListe(a, karte);
+      a.gespeichert_am = gespeichertAm;
+      anfragenBauen("anfragen-erledigt-titel", `${e.text} Die Anfrage ${L.anfrageText(a, heute).zeitraum} steht jetzt unter „Beantwortete Anfragen“.`);
+      return;
     } else if (erg.status === 410) {
       // Anfrage gibt es nicht mehr: Entwurf verwerfen, nichts mehr wählbar.
       entwurfMerken(s, a.id, null);
@@ -360,7 +350,6 @@ function anfrageKarte(a, daten, link, heute) {
         x.r.disabled = true;
       }
       alleKann.disabled = true;
-      zu = false;
       klappZeigen();
     }
     standZeigen();
@@ -380,13 +369,230 @@ function anfrageKarte(a, daten, link, heute) {
   return box;
 }
 
+const anfragenKennung = (s, anfragen, daten) => JSON.stringify([s, anfragen, (daten.termine ?? []).map((t) => [t.datum, t.von, t.bis, t.titel])]);
+let anStand = null; // { daten, link, heute, anfragen } – zum Umsortieren nach dem Senden
+
+/** Offene oben, beantwortete unten (zugeklappt). Danach Fokus und Meldung. */
+function anfragenBauen(fokusId, meldungText) {
+  if (!anStand) return;
+  const { daten, link, heute, anfragen } = anStand;
+  const { offen, erledigt } = L.anfragenTeilen(anfragen, speicherHolen().links[link.s]?.entwuerfe ?? {});
+  $("anfragen").hidden = !offen.length;
+  fuellen($("anfragen-liste"), ...offen.map((a) => anfrageKarte(a, daten, link, heute)));
+  fuellen($("anfragen-erledigt"), ...erledigt.map((a) => anfrageKarte(a, daten, link, heute)));
+  $("anfragen-erledigt-box").hidden = !erledigt.length;
+  $("anfragen-erledigt-titel").textContent = `Beantwortete Anfragen (${erledigt.length})`;
+  $("erledigt-meldung").textContent = meldungText ?? "";
+  gezeigteAnfragen = anfragenKennung(link.s, anfragen, daten);
+  if (fokusId) document.getElementById(fokusId)?.focus();
+}
+
 function anfragenZeigen(daten, link, heute) {
   const anfragen = L.anfragenVon(daten);
-  const kennung = JSON.stringify([link.s, anfragen, (daten.termine ?? []).map((t) => [t.datum, t.von, t.bis, t.titel])]);
-  $("anfragen").hidden = !anfragen.length;
-  if (kennung === gezeigteAnfragen) return; // nichts Neues: nicht neu bauen (Fokus bleibt)
-  gezeigteAnfragen = kennung;
-  fuellen($("anfragen-liste"), ...anfragen.map((a) => anfrageKarte(a, daten, link, heute)));
+  if (anfragenKennung(link.s, anfragen, daten) === gezeigteAnfragen) return; // nichts Neues: nicht neu bauen (Fokus bleibt)
+  anStand = { daten, link, heute, anfragen };
+  anfragenBauen(null, "");
+}
+
+// ---- Terminvorschläge: zu- oder absagen ----------------------------------------------
+//
+// Ein Tipp auf „Ich komme“ / „Ich kann nicht“ wird sofort auf dem Handy
+// gemerkt und gleich gesendet. Klappt das Senden nicht (kein Netz), bleibt die
+// Antwort gemerkt und „Jetzt senden“ erscheint. Knöpfe statt Radio-Knöpfen:
+// Mit den Pfeiltasten durch Radio-Knöpfe zu wandern würde jedes Mal senden.
+
+let gezeigteVorschlaege = "";
+
+function zusageEntwurf(s, id) {
+  return speicherHolen().links[s]?.zusagen?.[id] ?? null;
+}
+function zusageMerken(s, id, e) {
+  const sp = speicherHolen();
+  if (!sp.links[s]) return;
+  if (e) sp.links[s].zusagen[id] = e;
+  else delete sp.links[s].zusagen[id];
+  speicherSchreiben(sp);
+}
+
+async function zusageSenden(s, v, wert) {
+  const abbruch = new AbortController();
+  const uhr = setTimeout(() => abbruch.abort(), WARTEN_MS);
+  try {
+    const r = await fetch("zusage", {
+      method: "POST",
+      headers: { "X-Dispo-Link": s, "Content-Type": "application/json" },
+      body: JSON.stringify({ vorschlag_id: v.id, fassung: v.fassung, wert }),
+      cache: "no-store",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: abbruch.signal,
+    });
+    let daten = null;
+    if (r.status === 200) daten = await r.json().catch(() => null);
+    return { status: r.status, daten };
+  } catch {
+    return { fehler: true };
+  } finally {
+    clearTimeout(uhr);
+  }
+}
+
+const vorschlaegeKennung = (s, liste) => JSON.stringify([s, liste]);
+// Was gerade gezeigt wird – zum Umsortieren nach dem Senden (ohne Neuladen).
+let vsStand = null; // { link, heute, liste }
+
+/** Beantwortete Karte: Fokus und Meldung nach dem Umsortieren. */
+function vorschlaegeBauen(fokusId, meldungText) {
+  if (!vsStand) return;
+  const { link, heute, liste } = vsStand;
+  const { offen, erledigt } = L.vorschlaegeTeilen(liste, speicherHolen().links[link.s]?.zusagen ?? {});
+  $("vorschlaege").hidden = !offen.length;
+  fuellen($("vorschlaege-liste"), ...offen.map((v) => vorschlagKarte(v, link, heute)));
+  fuellen($("vorschlaege-erledigt"), ...erledigt.map((v) => vorschlagKarte(v, link, heute)));
+  $("vorschlaege-erledigt-box").hidden = !erledigt.length;
+  $("vorschlaege-erledigt-titel").textContent = `Beantwortete Terminvorschläge (${erledigt.length})`;
+  $("erledigt-meldung").textContent = meldungText ?? "";
+  gezeigteVorschlaege = vorschlaegeKennung(link.s, liste);
+  if (fokusId) document.getElementById(fokusId)?.focus();
+}
+
+function vorschlagKarte(v, link, heute) {
+  const s = link.s;
+  const nr = v.id.replace(/[^A-Za-z0-9_-]/g, "");
+
+  const box = el("section", "karte vorschlag");
+  box.setAttribute("aria-labelledby", `vor-${nr}`);
+  const kopf = el("h2", null, "Terminvorschlag");
+  kopf.id = `vor-${nr}`;
+  box.append(kopf);
+  const wann = el("p", "zeitraum");
+  wann.append(el("b", null, `${L.tagKurz(v.datum)}${v.datum.slice(0, 4)} · ${L.zeitText(v)}`));
+  box.append(wann, el("p", "was", L.titelText(v)));
+  const ort = L.ortText(v.ort);
+  if (ort) box.append(el("p", "ort", ort));
+  if (String(v.hinweis ?? "").trim()) box.append(el("p", "hinweis", v.hinweis));
+  const wer = String(v.ansprechperson ?? "").trim();
+  box.append(el("p", "klein leise", `Noch nicht fest. ${L.vorschlagFristText(v, heute)} Fragen? Bitte direkt bei ${wer || "der Disposition"} melden.`));
+
+  const stand = el("p", "stand");
+  const gruppe = el("div", "zusage-wahl");
+  gruppe.setAttribute("role", "group");
+  gruppe.setAttribute("aria-label", "Deine Antwort");
+  const knoepfe = {};
+  for (const wert of L.ZUSAGE_WERTE) {
+    const k = el("button", `zusage-knopf z-${wert}`, L.ZUSAGE_TEXT[wert]);
+    k.type = "button";
+    k.id = `vor-${nr}-${wert}`;
+    k.addEventListener("click", () => waehlen(wert));
+    knoepfe[wert] = k;
+    gruppe.append(k);
+  }
+  const jetztSenden = el("button", "knopf", "Jetzt senden");
+  jetztSenden.type = "button";
+  const zuruecknehmen = el("button", "knopf-2", "Antwort zurücknehmen");
+  zuruecknehmen.type = "button";
+  const zeile = el("p", "knoepfe");
+  zeile.append(jetztSenden, zuruecknehmen);
+  const sendeMeldung = el("p", "sende-meldung");
+  sendeMeldung.setAttribute("role", "status");
+  box.append(stand, gruppe, zeile, sendeMeldung);
+
+  let laeuft = false;
+  function zeigen() {
+    const z = L.zusageZustand(v, zusageEntwurf(s, v.id));
+    stand.textContent = z.text;
+    stand.classList.toggle("offen", z.zustand === "offen" || z.zustand === "geaendert");
+    for (const [wert, k] of Object.entries(knoepfe)) k.setAttribute("aria-pressed", String(z.gewaehlt === wert));
+    jetztSenden.hidden = z.zustand !== "offen";
+    zuruecknehmen.hidden = z.zustand !== "gesendet";
+    zeile.hidden = jetztSenden.hidden && zuruecknehmen.hidden;
+    box.setAttribute("aria-busy", String(laeuft));
+  }
+
+  async function senden(wert, fokusDanach) {
+    if (laeuft) return;
+    laeuft = true;
+    sendeMeldung.textContent = "Wird gesendet …";
+    zeigen();
+    const erg = await zusageSenden(s, v, wert);
+    laeuft = false;
+    const e = L.zusageSendeErgebnis(erg, wert);
+    if (e.ok) {
+      // Gesendet = neuer Server-Stand; Entwurf weg, Kopie auf dem Handy nachziehen.
+      v.antwort = wert;
+      v.frueher = "";
+      v.gespeichert_am = erg.daten?.gespeichert_am ?? "";
+      zusageMerken(s, v.id, null);
+      const sp = speicherHolen();
+      const inKopie = L.vorschlaegeVon(sp.links[s]?.kopie?.daten).find((x) => x.id === v.id);
+      if (inKopie) {
+        Object.assign(inKopie, { antwort: v.antwort, frueher: "", gespeichert_am: v.gespeichert_am });
+        speicherSchreiben(sp);
+      }
+      // Beantwortet: wandert nach unten in „Beantwortete Terminvorschläge“
+      // (zugeklappt). Zurückgenommen: wieder nach oben zu den offenen.
+      // Fokus auf die Überschrift des Bereichs bzw. auf „Ich komme“ – nie „im Nichts“.
+      const was = `${L.tagKurz(v.datum)} ${L.titelText(v)}`;
+      if (wert) vorschlaegeBauen("vorschlaege-erledigt-titel", `${e.text} „${L.ZUSAGE_TEXT[wert]}“ für ${was} – steht jetzt unter „Beantwortete Terminvorschläge“.`);
+      else vorschlaegeBauen(`vor-${nr}-komme`, `${e.text} ${was} steht wieder bei den offenen Vorschlägen.`);
+      return;
+    }
+    sendeMeldung.textContent = e.text;
+    if (e.verworfen) zusageMerken(s, v.id, null);
+    zeigen();
+    // Der gedrückte Knopf kann verschwunden sein (Jetzt senden) – Fokus auf die Wahl.
+    if (fokusDanach && fokusDanach.hidden) (knoepfe[v.antwort] ?? knoepfe.komme).focus();
+    if (e.neuLaden) {
+      gezeigteVorschlaege = "";
+      setTimeout(() => laden(), 2500);
+    }
+  }
+
+  function waehlen(wert) {
+    if (laeuft) return;
+    const z = L.zusageZustand(v, zusageEntwurf(s, v.id));
+    if (z.zustand === "gesendet" && z.gewaehlt === wert) {
+      sendeMeldung.textContent = "Diese Antwort ist schon gesendet.";
+      return;
+    }
+    zusageMerken(s, v.id, wert === (v.antwort ?? "") ? null : { wert, fassung: v.fassung });
+    if (wert === (v.antwort ?? "")) {
+      sendeMeldung.textContent = "";
+      zeigen();
+      return;
+    }
+    senden(wert, null);
+  }
+
+  jetztSenden.addEventListener("click", () => {
+    const e = zusageEntwurf(s, v.id);
+    if (L.zusageEntwurfGilt(v, e)) senden(e.wert, jetztSenden);
+  });
+  zuruecknehmen.addEventListener("click", () => {
+    if (laeuft) return;
+    zusageMerken(s, v.id, { wert: "", fassung: v.fassung });
+    senden("", zuruecknehmen);
+  });
+
+  zeigen();
+  return box;
+}
+
+function vorschlaegeZeigen(daten, link, heute, frisch) {
+  const liste = L.vorschlaegeVon(daten);
+  // Nur mit frischen Daten aufräumen: Eine alte Kopie kennt neue Vorschläge vielleicht nicht.
+  if (frisch) {
+    const sp = speicherHolen();
+    const l = sp.links[link.s];
+    const a = l ? L.zusagenAufraeumen(l.zusagen, liste) : null;
+    if (a?.geaendert) {
+      l.zusagen = a.eintraege;
+      speicherSchreiben(sp);
+    }
+  }
+  if (vorschlaegeKennung(link.s, liste) === gezeigteVorschlaege) return; // nichts Neues: nicht neu bauen (Fokus bleibt)
+  vsStand = { link, heute, liste };
+  vorschlaegeBauen(null, "");
 }
 
 // ---- Abendbericht (W5) -------------------------------------------------------------
@@ -702,7 +908,7 @@ function eingebenZeigen(sp) {
   );
 }
 
-/** Einen Link samt Kopie, Entwürfen und Berichten von diesem Gerät löschen (nach Rückfrage). */
+/** Einen Link samt Kopie, Entwürfen, Berichten und ungesendeten Zusagen von diesem Gerät löschen (nach Rückfrage). */
 function linkVergessen(s) {
   // Auf dem iPhone steckt der Link auch im App-Symbol (Entscheidung 1A) – das kann die Seite nicht selbst löschen.
   const symbol = L.istApple(navigator) ? " Hast du die Seite als App auf dem Home-Bildschirm: bitte auch das Symbol „Dispo“ löschen – es enthält deinen Link." : "";
@@ -722,6 +928,7 @@ function anzeigen(z, link, wirdAktualisiert = false) {
   if (z.zustand === "aktuell") {
     zeigeNur("termine");
     termineZeigen(z.daten, heute);
+    vorschlaegeZeigen(z.daten, link, heute, true);
     anfragenZeigen(z.daten, link, heute);
     berichteZeigen(z.daten, link, heute);
     kalenderZeigen(link.k);
@@ -730,6 +937,7 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     // Gespeicherte Kopie sofort zeigen, während im Hintergrund neu geholt wird.
     zeigeNur("termine");
     termineZeigen(z.daten, heute);
+    vorschlaegeZeigen(z.daten, link, heute, false);
     anfragenZeigen(z.daten, link, heute);
     berichteZeigen(z.daten, link, heute);
     kalenderZeigen(link.k);
@@ -737,6 +945,7 @@ function anzeigen(z, link, wirdAktualisiert = false) {
   } else if (z.zustand === "kopie") {
     zeigeNur("termine", "warnung", "nochmal-zeile");
     termineZeigen(z.daten, heute);
+    vorschlaegeZeigen(z.daten, link, heute, false);
     anfragenZeigen(z.daten, link, heute);
     berichteZeigen(z.daten, link, heute);
     kalenderZeigen(link.k);
@@ -784,7 +993,7 @@ async function ladenSchritte() {
   // Link merken (auch Kalender-Schlüssel und Briefkasten) und in der Adresse lassen –
   // so bleibt er beim „Zum Home-Bildschirm“ erhalten.
   const alt = sp.links[link.s];
-  sp.links[link.s] = { s: link.s, k: link.k, b: link.b, kopie: alt?.kopie ?? null, entwuerfe: alt?.entwuerfe ?? {}, berichte: alt?.berichte ?? {} };
+  sp.links[link.s] = { s: link.s, k: link.k, b: link.b, kopie: alt?.kopie ?? null, entwuerfe: alt?.entwuerfe ?? {}, berichte: alt?.berichte ?? {}, zusagen: alt?.zusagen ?? {} };
   speicherSchreiben(sp);
   const frag = L.fragmentVon(link);
   if (location.hash !== frag) history.replaceState(null, "", frag);
@@ -797,10 +1006,16 @@ async function ladenSchritte() {
   const erg = await abrufen(link.s);
   if (aktuell !== link) return; // inzwischen anderer Link
   zuletzt = Date.now();
-  const z = L.zustandNach(erg, sp.links[link.s].kopie);
-  if (z.zustand === "aktuell") sp.links[link.s].kopie = { daten: z.daten, geholt_am: new Date().toISOString() };
-  if (!z.kopieBehalten) sp.links[link.s].kopie = null;
-  speicherSchreiben(sp);
+  // Speicher NACH dem Warten neu lesen: Während des Abrufs (bis zu 10 s) kann
+  // eine Antwort, ein Entwurf oder ein Bericht gemerkt worden sein – mit der
+  // alten Kopie von vorhin würde er sonst überschrieben.
+  const frisch = speicherHolen();
+  const l = frisch.links[link.s];
+  if (!l) return; // inzwischen vergessen
+  const z = L.zustandNach(erg, l.kopie);
+  if (z.zustand === "aktuell") l.kopie = { daten: z.daten, geholt_am: new Date().toISOString() };
+  if (!z.kopieBehalten) l.kopie = null;
+  speicherSchreiben(frisch);
   anzeigen(z, link);
 }
 

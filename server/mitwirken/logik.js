@@ -268,11 +268,23 @@ export function kurzfassung(a, karte) {
 }
 
 /**
- * Karte eingeklappt zeigen? Ja, wenn schon etwas gesendet ist und auf dem
- * Handy nichts Ungesendetes wartet. WARUM: Nach dem Senden ist die lange
- * Tagesliste erledigt – sie würde nur die Termine darunter wegschieben.
+ * Beantwortet? Ja, wenn schon etwas gesendet ist und auf dem Handy nichts
+ * Ungesendetes wartet. Dann steht die Anfrage unten unter „Beantwortete
+ * Anfragen“ (zugeklappt wie „Frühere Termine“). WARUM: Die lange Tagesliste
+ * ist erledigt – sie würde nur die Termine darunter wegschieben.
  */
 export const eingeklappt = (a, karte, server) => antwortListe(a, server).length > 0 && karteGleich(a, karte, server);
+
+/** Anfragen teilen: offen (oben) und beantwortet (unten, zugeklappt). entwuerfe = { [id]: { karte } } */
+export function anfragenTeilen(anfragen, entwuerfe) {
+  const offen = [];
+  const erledigt = [];
+  for (const a of anfragen ?? []) {
+    const server = antwortKarte(a, a.antworten);
+    (eingeklappt(a, entwuerfe?.[a.id]?.karte ?? server, server) ? erledigt : offen).push(a);
+  }
+  return { offen, erledigt };
+}
 
 /** Wie viele Felder (Tage bzw. Halbtage) sind beantwortet? -> { fertig, alle } */
 export function fortschritt(a, karte) {
@@ -505,6 +517,119 @@ export function berichtSendeErgebnis(erg) {
   return { ok: false, text: "Nicht gesendet – keine Verbindung. Dein Bericht bleibt auf diesem Handy; bitte später nochmal senden." };
 }
 
+// ---- Terminvorschläge: zu- oder absagen ------------------------------------------
+//
+// Die Disposition schlägt einen konkreten Termin vor; die Person sagt „Ich
+// komme“ oder „Ich kann nicht“ (kein Freitext). Vom Server je Vorschlag:
+// { id, termin_id, art, titel, datum, von, bis, hinweis, produktion, ort,
+//   frist, ansprechperson, fassung, antwort, frueher, gespeichert_am }
+//   fassung – Datum|von|bis|Raum: geht mit der Antwort zurück. Hat die
+//             Disposition inzwischen verschoben, sagt der Server 409.
+//   antwort – eigene Antwort zu DIESER Fassung ("" = noch keine)
+//   frueher – eigene Antwort zu einer früheren Fassung („geändert“)
+// Auf dem Handy je Vorschlag nur, was noch nicht gesendet ist:
+//   { wert, fassung } (wert "" = Antwort zurücknehmen).
+
+export const ZUSAGE_WERTE = ["komme", "kann_nicht"];
+export const ZUSAGE_TEXT = { komme: "Ich komme", kann_nicht: "Ich kann nicht" };
+const zusageWertOk = (w) => w === "" || ZUSAGE_WERTE.includes(w);
+const kurzText = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
+
+/** Vorschläge aus einer Antwort (ältere Kopien haben keine) – nur Gültiges. */
+export const vorschlaegeVon = (d) =>
+  Array.isArray(d?.vorschlaege)
+    ? d.vorschlaege.filter(
+        (v) =>
+          v &&
+          typeof v.id === "string" &&
+          ID.test(v.id) &&
+          datumOk(v.datum) &&
+          datumOk(v.frist) &&
+          typeof v.fassung === "string" &&
+          v.fassung.length <= 200 &&
+          zusageWertOk(v.antwort ?? "") &&
+          zusageWertOk(v.frueher ?? ""),
+      )
+    : [];
+
+/** „Bitte bis Fr 12.12.2026 antworten.“ – oder: Frist vorbei, geht aber noch. */
+export const vorschlagFristText = (v, heute) =>
+  v.frist >= heute ? `Bitte bis ${tagKurz(v.frist)}${v.frist.slice(0, 4)} antworten.` : "Die Frist ist vorbei – antworten geht aber noch.";
+
+/** Ungesendetes je Vorschlag aus dem Speicher – robust gegen Unsinn. */
+export function zusagenLesen(v) {
+  const raus = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return raus;
+  for (const [id, e] of Object.entries(v)) {
+    if (!ID.test(id) || !e || !zusageWertOk(e.wert) || typeof e.fassung !== "string") continue;
+    raus[id] = { wert: e.wert, fassung: kurzText(e.fassung, 200) };
+  }
+  return raus;
+}
+
+/** Gilt ein ungesendeter Stand noch? (gleiche Fassung und anders als das Gesendete) */
+export const zusageEntwurfGilt = (v, e) => !!e && e.fassung === v.fassung && e.wert !== (v.antwort ?? "");
+
+/**
+ * Was die Karte zeigt. e = ungesendeter Stand oder null.
+ * -> { gewaehlt, zustand, text }
+ *   offen     – gewählt, aber noch nicht gesendet (auf dem Handy gemerkt)
+ *   gesendet  – die Disposition sieht die Antwort
+ *   geaendert – Datum, Uhrzeit oder Ort sind neu: bitte neu antworten
+ *   neu       – noch keine Antwort
+ */
+export function zusageZustand(v, e) {
+  if (zusageEntwurfGilt(v, e)) {
+    const text = e.wert ? `Noch nicht gesendet: „${ZUSAGE_TEXT[e.wert]}“ (auf diesem Handy gemerkt).` : "Noch nicht gesendet: Antwort zurücknehmen (auf diesem Handy gemerkt).";
+    return { gewaehlt: e.wert, zustand: "offen", text };
+  }
+  if (v.antwort) {
+    const zeit = standText(serverZeit(v.gespeichert_am));
+    return { gewaehlt: v.antwort, zustand: "gesendet", text: `Deine Antwort: „${ZUSAGE_TEXT[v.antwort]}“${zeit ? ` – gesendet am ${zeit}` : ""}.` };
+  }
+  if (v.frueher) {
+    return { gewaehlt: "", zustand: "geaendert", text: `Geändert: Datum, Uhrzeit oder Ort sind neu. Vorher hattest du „${ZUSAGE_TEXT[v.frueher]}“ geantwortet – bitte neu antworten.` };
+  }
+  return { gewaehlt: "", zustand: "neu", text: "Noch keine Antwort." };
+}
+
+/** Vorschläge teilen: offen (oben) und beantwortet (unten, zugeklappt). entwuerfe = { [id]: { wert, fassung } } */
+export function vorschlaegeTeilen(liste, entwuerfe) {
+  const offen = [];
+  const erledigt = [];
+  for (const v of liste ?? []) (zusageZustand(v, entwuerfe?.[v.id] ?? null).zustand === "gesendet" ? erledigt : offen).push(v);
+  return { offen, erledigt };
+}
+
+/**
+ * Ungesendetes aufräumen (nur mit frischen Daten vom Server): weg, wenn es den
+ * Vorschlag nicht mehr gibt, er verschoben wurde oder es schon so gesendet ist.
+ * -> { eintraege, geaendert }
+ */
+export function zusagenAufraeumen(eintraege, vorschlaege) {
+  const da = new Map((vorschlaege ?? []).map((v) => [v.id, v]));
+  const raus = {};
+  let geaendert = false;
+  for (const [id, e] of Object.entries(eintraege ?? {})) {
+    const v = da.get(id);
+    if (v && zusageEntwurfGilt(v, e)) raus[id] = e;
+    else geaendert = true;
+  }
+  return { eintraege: geaendert ? raus : eintraege, geaendert };
+}
+
+/** Was nach dem Senden zu sagen ist. ergebnis = { status } oder { fehler: true }; wert "" = zurückgenommen. */
+export function zusageSendeErgebnis(ergebnis, wert) {
+  const st = ergebnis?.status;
+  if (st === 200) return { ok: true, text: wert === "" ? "Antwort zurückgenommen." : "Gesendet. Danke!" };
+  if (st === 409) return { ok: false, verworfen: true, neuLaden: true, text: "Die Disposition hat den Vorschlag gerade geändert. Die Seite wird neu geladen – bitte Datum, Uhrzeit und Ort prüfen und neu antworten." };
+  if (st === 410) return { ok: false, verworfen: true, neuLaden: true, text: "Dieser Vorschlag ist inzwischen beendet oder schon fest. Die Seite wird neu geladen." };
+  if (st === 404) return { ok: false, neuLaden: true, text: "Dein Link gilt gerade nicht. Die Seite wird neu geladen." };
+  if (st === 429) return { ok: false, text: "Gerade zu oft gesendet. Bitte in ein paar Minuten nochmal – deine Antwort bleibt auf diesem Handy." };
+  if (st === 413 || st === 415 || st === 422) return { ok: false, verworfen: true, neuLaden: true, text: "Die Antwort passte nicht. Die Seite wird neu geladen – bitte nochmal antworten." };
+  return { ok: false, text: "Nicht gesendet – keine Verbindung. Deine Antwort bleibt auf diesem Handy; bitte später nochmal senden." };
+}
+
 // ---- Speicher auf dem Handy (nur Daten-Form; das Lesen/Schreiben macht seite.js)
 
 /** Abendberichte je Abend: { [termin_id]: Eintrag } (siehe berichtEintragLesen). */
@@ -531,7 +656,7 @@ function entwuerfeLesen(v) {
   return raus;
 }
 
-/** Gespeicherte Links: { links: { [s]: { s, k, b, kopie, entwuerfe, berichte } } } – robust gegen Unsinn. */
+/** Gespeicherte Links: { links: { [s]: { s, k, b, kopie, entwuerfe, berichte, zusagen } } } – robust gegen Unsinn. */
 export function speicherLesen(text) {
   try {
     const v = JSON.parse(text);
@@ -546,6 +671,7 @@ export function speicherLesen(text) {
           kopie: l.kopie ?? null,
           entwuerfe: entwuerfeLesen(l.entwuerfe),
           berichte: berichteLesen(l.berichte),
+          zusagen: zusagenLesen(l.zusagen),
         };
     }
     return { links };
