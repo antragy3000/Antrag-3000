@@ -1,0 +1,326 @@
+// Pläne verschicken (Plan: docs-intern/dispo-plaene-senden-plan.md, S1).
+//
+// Wofür: Tages- und Wochendispo an die richtigen Leute bringen. Dispo
+// schickt dabei SELBST NICHTS übers Netz. Es bereitet nur einen
+// Mail-Entwurf vor (mit dem PDF im Anhang), den das Mail-Programm des
+// Nutzers öffnet. Abschicken tut der Mensch – nachdem er alles gesehen hat.
+//
+// Diese Datei enthält nur REGELN (keine Oberfläche, kein Rust):
+// - wer standardmäßig etwas bekommt (Beteiligte des Tages / der Woche),
+// - die Schnellwahl („Ganzes Haus“, nach Abteilung, nach Produktion),
+// - welche Mailadressen brauchbar sind,
+// - Betreff und Text als Vorschlag, gesäubert gegen eingeschleuste Zeilen,
+// - der Mail-Link als Ersatzweg (ohne Anhang, mit Längen-Grenze),
+// - der Vermerk „vorbereitet / verschickt“ und „seitdem geändert“.
+//
+// Datenstufen (CLAUDE.md Punkt 4):
+// - Mailadressen sind Kontakte (Stufe 2). Sie gehen NUR an das lokale
+//   Mail-Programm bzw. die Zwischenablage – und dort immer in „Bcc“, damit
+//   niemand die Adressen der anderen sieht.
+// - Betreff und Text sind neu, also Stufe 1.
+// - Der Vermerk enthält NIE Adressen, NIE Betreff oder Text – nur Kennungen
+//   der Personen, Art, Tag/Woche, Auswahl, Zeitpunkte und einen
+//   Fingerabdruck des Blatts (zum Erkennen „seitdem geändert“).
+import { datumGueltig, datumDeutsch, neueId } from "./bestand.js";
+import { beteiligteAufloesen } from "./termine.js";
+import { wochenStart, wocheTage, kalenderwoche, tagLang, wochenTitel } from "./plan.js";
+import { termineFuer, OPTIONEN_STANDARD } from "./ausgabe.js";
+
+export const ARTEN = ["tag", "woche"];
+export const WEGE = ["mail", "pdf", "adressen"];
+
+// Ein Mail-Link (mailto:) darf nicht zu lang werden: Auf dem Rechner des
+// Nutzers ging er mit 100 Adressen (2 469 Zeichen) nicht mehr auf, mit 30
+// (1 068 Zeichen) schon (Probe S0, 06.12.2026). Windows schneidet bei etwa
+// 2 083 Zeichen still ab. Darum mit Abstand darunter bleiben.
+export const MAILTO_MAX = 1800;
+
+export const BETREFF_MAX = 200;
+export const TEXT_MAX = 5000;
+
+// ---- Zeitraum ---------------------------------------------------------------
+
+/** Tag: genau dieser Tag. Woche: Montag bis Sonntag der Woche des Datums. */
+export function zeitraum(art, datum) {
+  if (!ARTEN.includes(art)) throw new Error("Unbekannte Art – nur Tag oder Woche.");
+  if (!datumGueltig(datum)) throw new Error("Bitte ein gültiges Datum wählen.");
+  if (art === "tag") return { von: datum, bis: datum, schluessel: datum };
+  const tage = wocheTage(wochenStart(datum));
+  return { von: tage[0], bis: tage[6], schluessel: tage[0] };
+}
+
+// ---- Wer bekommt etwas? -----------------------------------------------------
+
+const aktiv = (daten) => (daten.personen ?? []).filter((p) => !p.archiviert);
+const nachRufname = (liste) => [...liste].sort((a, b) => (a.rufname ?? "").localeCompare(b.rufname ?? "", "de"));
+/** Nur Kennungen aktiver Personen, ohne Doppelte, nach Rufname sortiert. */
+function aktiveIds(daten, ids) {
+  const gewollt = new Set(ids);
+  return nachRufname(aktiv(daten).filter((p) => gewollt.has(p.id))).map((p) => p.id);
+}
+
+/**
+ * Vorschlag: alle, die in einem Termin auf DIESEM Blatt stehen – dieselbe
+ * Auswahl wie fürs PDF (termineFuer), auch Abgesagte, wenn sie aufs Blatt
+ * kommen (wer dabei gewesen wäre, soll erfahren, dass es ausfällt).
+ * Archivierte Personen nie. -> [person_id]
+ */
+export function vorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
+  const { von, bis } = zeitraum(art, datum);
+  const ids = new Set();
+  for (const t of termineFuer(daten, von, bis, optionen)) {
+    for (const p of beteiligteAufloesen(daten, t.beteiligte).personen) ids.add(p.id);
+    // Die Abendspielleitung steht namentlich auf dem Blatt – sie bekommt es
+    // auch, falls sie (z. B. in alten Daten) nicht unter „Beteiligte“ steht.
+    if (t.art === "vorstellung" && t.abendspielleitung_id) ids.add(t.abendspielleitung_id);
+  }
+  return aktiveIds(daten, ids);
+}
+
+/** Was die Schnellwahl anbietet: nur Abteilungen und Produktionen, in denen jemand Aktives ist. */
+export function schnellwahlOptionen(daten) {
+  const leute = aktiv(daten);
+  const abteilungen = [...new Set(leute.flatMap((p) => p.abteilungen ?? []))].sort((a, b) => a.localeCompare(b, "de"));
+  const produktionen = (daten.produktionen ?? [])
+    .filter((p) => !p.archiviert && produktionPersonen(daten, p.id).length)
+    .map((p) => ({ id: p.id, titel: p.titel }))
+    .sort((a, b) => (a.titel ?? "").localeCompare(b.titel ?? "", "de"));
+  return { abteilungen, produktionen };
+}
+
+const produktionPersonen = (daten, id) => aktiveIds(daten, beteiligteAufloesen(daten, [{ typ: "besetzung", produktion_id: id }]).personen.map((p) => p.id));
+
+/**
+ * Schnellwahl -> [person_id].
+ *   { art: "haus" }                       alle aktiven Personen („Ganzes Haus“)
+ *   { art: "abteilung", wert: "Technik" } alle aktiven dieser Abteilung
+ *   { art: "produktion", wert: <id> }     die Besetzung (Rollen + Aufgaben)
+ */
+export function schnellwahl(daten, { art, wert } = {}) {
+  if (art === "haus") return aktiveIds(daten, aktiv(daten).map((p) => p.id));
+  if (art === "abteilung") return aktiveIds(daten, aktiv(daten).filter((p) => (p.abteilungen ?? []).includes(wert)).map((p) => p.id));
+  if (art === "produktion") return produktionPersonen(daten, wert);
+  throw new Error("Unbekannte Schnellwahl.");
+}
+
+// ---- Mailadressen ------------------------------------------------------------
+
+/**
+ * Brauchbare Mailadresse? Strenger als die Prüfung im Personen-Formular:
+ * Hier geht die Adresse in den Kopf einer Mail. Darum keine Leer- oder
+ * Steuerzeichen und keins der Zeichen , ; < > " ( ) [ ] \ – mit denen man
+ * sonst eine zweite Adresse oder eine ganze Kopfzeile einschleusen könnte.
+ */
+export function mailOk(s) {
+  if (typeof s !== "string" || s.length > 254) return false;
+  if (/[\s,;<>"()[\]\\\u0000-\u001f\u007f]/.test(s)) return false;
+  return /^[^@]+@[^@]+\.[^@.]+$/.test(s) && !s.startsWith(".") && !s.includes("..");
+}
+
+/**
+ * Aus einer Auswahl die Empfänger mit brauchbarer Adresse und die ohne.
+ * -> { mit: [{id, rufname, email}], ohne: [{id, rufname, grund}] }
+ * „ohne“ bekommen den Plan über Web-Link oder Aushang.
+ */
+export function empfaenger(daten, ids) {
+  const mit = [];
+  const ohne = [];
+  for (const id of aktiveIds(daten, ids)) {
+    const p = (daten.personen ?? []).find((x) => x.id === id);
+    const email = (p.kontakt?.email ?? "").trim();
+    if (!email) ohne.push({ id, rufname: p.rufname, grund: "keine Mailadresse" });
+    else if (!mailOk(email)) ohne.push({ id, rufname: p.rufname, grund: "Mailadresse unvollständig" });
+    else mit.push({ id, rufname: p.rufname, email });
+  }
+  return { mit, ohne };
+}
+
+/**
+ * Die Adressen für den Mail-Kopf: jede nur einmal (Groß/klein egal). Zwei
+ * Personen mit derselben Adresse (z. B. eine Familie) bekommen EINE Mail –
+ * beide zählen trotzdem als Empfänger im Vermerk.
+ */
+export function adressen(mit) {
+  const gesehen = new Set();
+  const raus = [];
+  for (const e of mit) {
+    const k = e.email.toLowerCase();
+    if (!mailOk(e.email) || gesehen.has(k)) continue;
+    gesehen.add(k);
+    raus.push(e.email);
+  }
+  return raus;
+}
+
+/** Für „Adressen kopieren“: eine Zeile, durch Komma getrennt (das verstehen alle Mail-Programme). */
+export const adressenText = (mit) => adressen(mit).join(", ");
+
+// ---- Betreff und Text --------------------------------------------------------
+
+/** Betreff: eine Zeile, ohne Steuerzeichen (sonst könnte ein Zeilenumbruch eine neue Kopfzeile beginnen). */
+export function betreffSauber(s) {
+  return String(s ?? "")
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, BETREFF_MAX);
+}
+
+/** Text: Zeilenumbrüche bleiben (als \n), andere Steuerzeichen fliegen raus. */
+export function textSauber(s) {
+  return String(s ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\u2028\u2029]/g, "\n")
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "")
+    .slice(0, TEXT_MAX)
+    .trimEnd();
+}
+
+/** "Wochendispo KW 50 (7.–13. Dezember 2026) – Freie Bühne" / "Tagesdispo Montag, 07.12.2026 – Freie Bühne" */
+export function betreffVorschlag(daten, art, datum) {
+  const z = zeitraum(art, datum);
+  const was = art === "tag" ? `Tagesdispo ${tagLang(z.von)}` : `Wochendispo KW ${kalenderwoche(z.von)} (${wochenTitel(z.von)})`;
+  return betreffSauber(`${was}${daten.name ? ` – ${daten.name}` : ""}`);
+}
+
+/** Text-Vorschlag. Mit Entwürfen ein deutlicher Satz, damit niemand sie für fest hält. */
+export function textVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
+  const z = zeitraum(art, datum);
+  const was = art === "tag" ? `die Tagesdispo für ${tagLang(z.von)}` : `die Wochendispo für KW ${kalenderwoche(z.von)} (${wochenTitel(z.von)})`;
+  return [
+    "Hallo zusammen,",
+    "",
+    `anbei ${was}.`,
+    optionen.entwuerfe ? "Termine mit „(Entwurf)“ sind noch nicht fest." : null,
+    "Änderungen vorbehalten – den aktuellen Stand seht ihr auch über euren Link.",
+    "",
+    "Viele Grüße",
+    daten.name || null,
+  ]
+    .filter((z) => z !== null)
+    .join("\n");
+}
+
+/** Warnung im Fenster, wenn Entwürfe mitgehen sollen. "" = keine Warnung. */
+export const entwurfWarnung = (optionen) =>
+  optionen?.entwuerfe ? "Entwürfe sind noch nicht fest – sie gehen dann an alle Empfänger und stehen als „(Entwurf)“ auf dem Blatt." : "";
+
+// ---- Mail-Link (Ersatzweg, ohne Anhang) --------------------------------------
+
+/**
+ * mailto:-Adresse mit Bcc, Betreff und Text. Alles kodiert, damit kein
+ * Zeichen ein weiteres Feld einschleust. Ist sie mit allen Adressen zu lang,
+ * kommt sie OHNE Adressen (die gibt es dann über „Adressen kopieren“). Ist
+ * sie selbst dann noch zu lang (sehr langer Text), wird der Text gekürzt –
+ * die Oberfläche sagt dann „Text bitte im Mail-Programm einfügen“.
+ * -> { url, mitAdressen, textGekuerzt }
+ */
+export function mailLink(mit, betreff, text) {
+  const kodiert = (s) => encodeURIComponent(s);
+  const kopf = `subject=${kodiert(betreffSauber(betreff))}`;
+  const koerper = (t) => (t ? `&body=${kodiert(t.replace(/\n/g, "\r\n"))}` : "");
+  const sauber = textSauber(text);
+  const liste = adressen(mit);
+  if (liste.length) {
+    const voll = `mailto:?bcc=${liste.map(kodiert).join(",")}&${kopf}${koerper(sauber)}`;
+    if (voll.length <= MAILTO_MAX) return { url: voll, mitAdressen: true, textGekuerzt: false };
+  }
+  // Ohne Adressen; Text so weit kürzen, bis es passt (Zeichen für Zeichen
+  // – nie mitten in einem kodierten Umlaut, weil vor dem Kodieren gekürzt wird).
+  let t = sauber;
+  const ohne = () => `mailto:?${kopf}${koerper(t)}`;
+  if (ohne().length <= MAILTO_MAX) return { url: ohne(), mitAdressen: false, textGekuerzt: false };
+  const zeichen = [...t];
+  let unten = 0;
+  let oben = zeichen.length;
+  while (unten < oben) {
+    const mitte = Math.ceil((unten + oben) / 2);
+    t = zeichen.slice(0, mitte).join("");
+    if (ohne().length <= MAILTO_MAX) unten = mitte;
+    else oben = mitte - 1;
+  }
+  t = zeichen.slice(0, unten).join("");
+  return { url: ohne(), mitAdressen: false, textGekuerzt: true };
+}
+
+// ---- Vermerk „vorbereitet / verschickt“ ---------------------------------------
+
+/**
+ * Fingerabdruck des Blatts (SHA-256, hex) – NUR über den Inhalt der
+ * Tabellenzeilen (die Zellen-Texte). Nicht über „Stand: …“, Kopfzeile,
+ * Spaltentitel oder -breiten: Sonst wäre jedes Blatt von morgen oder nach
+ * einer Gestaltungs-Änderung „geändert“, obwohl sich kein Termin bewegt hat.
+ * Diese Regel ist ein fester Vertrag, sobald Vermerke gespeichert sind (S4)
+ * und zwischen Rechnern verglichen werden (S4b) – nicht nebenbei ändern.
+ * Erwartet das Ergebnis von tagesDispo/wochenDispo.
+ */
+export async function fingerabdruck(ergebnis) {
+  const zeilen = (ergebnis?.dok?.bloecke ?? []).filter((b) => b.art === "tabelle").flatMap((b) => (b.zeilen ?? []).map((z) => z.zellen ?? []));
+  const inhalt = JSON.stringify(["dispo-blatt-1", zeilen]);
+  const roh = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(inhalt));
+  return [...new Uint8Array(roh)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Neuer Vermerk. Enthält NIE Adressen, Betreff oder Text – nur Kennungen.
+ * `verschickt_am` bleibt leer, bis der Mensch „ist verschickt“ klickt: Dispo
+ * kann nicht wissen, ob die Mail im Mail-Programm wirklich rausging.
+ */
+export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruck: fp, empfaenger: ids, ohne = [], weg, jetzt, id = neueId() }) {
+  const z = zeitraum(art, datum);
+  if (!WEGE.includes(weg)) throw new Error("Unbekannter Weg.");
+  if (!/^[0-9a-f]{64}$/.test(fp ?? "")) throw new Error("Fingerabdruck fehlt.");
+  return {
+    id,
+    art,
+    datum: z.schluessel,
+    optionen: { entwuerfe: !!optionen.entwuerfe, abgesagte: !!optionen.abgesagte },
+    fingerabdruck: fp,
+    empfaenger: [...new Set(ids)].filter((x) => typeof x === "string"),
+    ohne_adresse: [...new Set(ohne)].filter((x) => typeof x === "string"),
+    weg,
+    vorbereitet_am: jetzt,
+    verschickt_am: null,
+  };
+}
+
+/** „Ist verschickt“: nur einmal setzen; ein zweiter Klick ändert die Zeit nicht. */
+export const alsVerschickt = (v, jetzt) => (v.verschickt_am ? v : { ...v, verschickt_am: jetzt });
+
+/** Der jüngste Vermerk für dasselbe Blatt (Art + Tag bzw. Wochen-Montag) oder null. */
+export function letzterVermerk(liste, art, datum) {
+  const { schluessel } = zeitraum(art, datum);
+  return (
+    (liste ?? [])
+      .filter((v) => v.art === art && v.datum === schluessel)
+      .sort((a, b) => String(b.vorbereitet_am).localeCompare(String(a.vorbereitet_am)))[0] ?? null
+  );
+}
+
+/**
+ * Wie steht es um ein Blatt? -> { zustand, text }
+ *   "nie"          noch nie vorbereitet
+ *   "vorbereitet"  Mail-Entwurf geöffnet, „ist verschickt“ noch nicht geklickt
+ *   "verschickt"   verschickt, Blatt unverändert
+ *   "geaendert"    verschickt oder vorbereitet, aber das Blatt sieht heute anders aus
+ * WICHTIG: den aktuellen Fingerabdruck mit den Optionen DES VERMERKS
+ * berechnen (v.optionen) – sonst sähe schon ein Häkchen „Entwürfe“ im
+ * Fenster wie eine Änderung aus.
+ */
+export function vermerkZustand(v, aktuellerFingerabdruck) {
+  if (!v) return { zustand: "nie", text: "Noch nicht verschickt." };
+  const wann = (iso) => zeitText(iso);
+  const an = `an ${v.empfaenger.length === 1 ? "1 Person" : `${v.empfaenger.length} Personen`}`;
+  const basis = v.verschickt_am ? `Verschickt am ${wann(v.verschickt_am)} ${an}` : `Mail vorbereitet am ${wann(v.vorbereitet_am)} ${an} – noch nicht als verschickt markiert`;
+  if (aktuellerFingerabdruck && aktuellerFingerabdruck !== v.fingerabdruck) return { zustand: "geaendert", text: `${basis}. Seitdem geändert.` };
+  return { zustand: v.verschickt_am ? "verschickt" : "vorbereitet", text: `${basis}.` };
+}
+
+/** "2026-12-08T14:05:00.000Z" -> "08.12.2026, 15:05" (Ortszeit). */
+function zeitText(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const zwei = (n) => String(n).padStart(2, "0");
+  const tag = `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
+  return `${datumDeutsch(tag)}, ${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
+}
