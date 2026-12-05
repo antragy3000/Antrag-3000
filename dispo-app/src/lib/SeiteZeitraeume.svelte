@@ -4,8 +4,13 @@
   import * as b from "./bestand.js";
   import Dialog from "./Dialog.svelte";
   import AntragProjekte from "./AntragProjekte.svelte";
+  import ZahlenFenster from "./ZahlenFenster.svelte";
+  import { zeitraumZahlenMoeglich } from "./sachberichtZahlen.js";
 
-  let { daten, aendern } = $props();
+  let { daten, aendern, org, heute } = $props();
+
+  // „Zahlen an Antrag 3000“ (D5-7): Zeitraum, dessen Vorschau offen ist.
+  let zahlenFuer = $state(null);
 
   let mitArchiv = $state(false);
   let entwurf = $state(null);
@@ -17,6 +22,7 @@
 
   // Neueste zuerst: nach Anfangsdatum absteigend.
   let liste = $derived(daten.zeitraeume.filter((z) => mitArchiv || !z.archiviert).slice().sort((x, y) => y.von.localeCompare(x.von)));
+  let mitZahlen = $derived(liste.some((z) => zeitraumZahlenMoeglich(daten, z)));
   let archivZahl = $derived(daten.zeitraeume.filter((z) => z.archiviert).length);
   const artText = (w) => b.ZEITRAUM_ARTEN.find((a) => a.wert === w)?.text ?? w;
 
@@ -55,7 +61,7 @@
 {:else}
   <div class="tabelle-rahmen">
     <table class="tabelle">
-      <thead><tr><th scope="col">Name</th><th scope="col">Art</th><th scope="col">Von</th><th scope="col">Bis</th></tr></thead>
+      <thead><tr><th scope="col">Name</th><th scope="col">Art</th><th scope="col">Von</th><th scope="col">Bis</th>{#if mitZahlen}<th scope="col">Antrag 3000</th>{/if}</tr></thead>
       <tbody>
         {#each liste as z (z.id)}
           <tr class:archiviert={z.archiviert}>
@@ -63,11 +69,19 @@
             <td>{artText(z.art)}</td>
             <td>{b.datumDeutsch(z.von)}</td>
             <td>{b.datumDeutsch(z.bis)}</td>
+            {#if mitZahlen}
+              <td>{#if zeitraumZahlenMoeglich(daten, z)}<button class="knopf-2 klein" onclick={() => (zahlenFuer = z.id)} aria-label={`Zahlen an Antrag 3000 senden: ${z.name}`}>Zahlen an Antrag 3000 …</button>{/if}</td>
+            {/if}
           </tr>
         {/each}
       </tbody>
     </table>
   </div>
+{/if}
+
+{#if zahlenFuer}
+  {@const zz = daten.zeitraeume.find((z) => z.id === zahlenFuer)}
+  {#if zz}<ZahlenFenster {daten} zeitraum={zz} {org} {heute} schliessen={() => (zahlenFuer = null)} />{/if}
 {/if}
 
 {#if entwurf}

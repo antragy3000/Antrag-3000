@@ -250,6 +250,76 @@ pub fn antrag_post_entfernen(app: tauri::AppHandle, kopplung_id: String, name: S
     post_entfernen(&eigener_ordner(&app)?, &kopplung_id, &name)
 }
 
+// ---------- Senden: Zahlen für den Sachbericht (Weg 3, D5-7) ----------
+
+/// Format der Zahlen (Bauplan §4.2). Das einzige, was Dispo an Antrag 3000
+/// schickt.
+const FORMAT_ZAHLEN: &str = "dispo3000-zahlen";
+
+const ANTRAG_FEHLT: &str = "Antrag 3000 ist auf diesem Computer nicht eingerichtet \
+     (oder noch nicht mit Dispo gekoppelt).";
+
+/// Das Postfach von Antrag 3000. WARUM wir es nie anlegen: Antrag 3000 legt
+/// es selbst beim Koppeln an. Ein Ordner im Namen einer fremden App würde
+/// vortäuschen, sie sei da – und die Datei läge dort, wo niemand nachsieht.
+fn antrag_ordner(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if let Some(p) = test_ordner("ANTRAG_POSTFACH") {
+        return Ok(p);
+    }
+    Ok(datenordner(app)?.join(ANTRAG_KENNUNG).join(uebergabe::POSTFACH_ORDNER))
+}
+
+/// Prüft, dass wirklich nur Zahlen hinausgehen, und gibt die Antrag-Projekt-
+/// Kennung zurück. WARUM in Rust noch einmal (die Positivliste steht in
+/// sachberichtZahlen.js): Dieser Befehl soll für nichts anderes taugen –
+/// auch nicht aus Versehen für ein Manifest mit Honoraren oder Notizen.
+fn zahlen_pruefen(manifest: &str) -> Result<String, String> {
+    let kaputt = || "Interner Fehler: Die Zahlen für Antrag 3000 sind fehlerhaft aufgebaut.".to_string();
+    let v: serde_json::Value = serde_json::from_str(manifest).map_err(|_| kaputt())?;
+    if v["format"] != FORMAT_ZAHLEN || v["version"].as_u64() != Some(1) {
+        return Err(kaputt());
+    }
+    // Keine Dateien: die Zahlen sind reiner Text.
+    if v["dateien"].as_array().map(|d| d.is_empty()) != Some(true) {
+        return Err(kaputt());
+    }
+    // Nur die bekannten Felder ganz oben (Bauplan §4.2).
+    const FELDER: &[&str] = &[
+        "format", "version", "uebergabe_id", "erstellt_am", "app", "organisation", "projekt_id", "zeitraum",
+        "produktionen", "stand", "vorstellungen", "zuschauer", "orte", "barrierefreiheit", "proben", "dateien",
+    ];
+    let objekt = v.as_object().ok_or_else(kaputt)?;
+    if objekt.keys().any(|k| !FELDER.contains(&k.as_str())) {
+        return Err(kaputt());
+    }
+    match v["projekt_id"].as_str() {
+        Some(p) if !p.is_empty() && p.chars().count() <= 200 => Ok(p.to_string()),
+        _ => Err(kaputt()),
+    }
+}
+
+/// Zahlen verschlüsselt ins Postfach von Antrag 3000 legen. Dateiname wie
+/// Antrag 3000 ihn erwartet: `<Kopplung>-<teil_aus_projekt_id>.a3kpost` –
+/// je Projekt eine Datei; neue Zahlen ersetzen noch nicht abgeholte.
+fn zahlen_ablegen(antrag: &Path, kopplung_id: &str, schluessel: &str, manifest: &str) -> Result<String, String> {
+    let projekt_id = zahlen_pruefen(manifest)?;
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    let key = uebergabe::schluessel_aus_hex(schluessel)?;
+    if !antrag.is_dir() {
+        return Err(ANTRAG_FEHLT.into());
+    }
+    let paket = uebergabe::post_verpacken(&id, &key, manifest, &[])?;
+    let name = uebergabe::nachricht_dateiname(&id, &uebergabe::teil_aus_projekt_id(&projekt_id))?;
+    uebergabe::postfach_schreiben(antrag, &name, &paket)?;
+    Ok(name)
+}
+
+/// „Zahlen an Antrag 3000“ → „Senden“. Gibt den Dateinamen zurück.
+#[tauri::command]
+pub fn antrag_zahlen_senden(app: tauri::AppHandle, kopplung_id: String, schluessel: String, manifest: String) -> Result<String, String> {
+    zahlen_ablegen(&antrag_ordner(&app)?, &kopplung_id, &schluessel, &manifest)
+}
+
 // ------------------------------------------------------------
 // Tests (alle Daten erfunden, alles in eigenen Testordnern)
 //
@@ -386,6 +456,63 @@ mod tests {
         assert!(angebot_ablegen(&ordner, "zz", &k.schluessel, "x", "").is_err());
         assert!(angebot_ablegen(&ordner, &k.kopplung_id, "zz", "x", "").is_err());
         assert!(kopplung_aufraeumen(&ordner, "zz").is_err());
+
+        std::fs::remove_dir_all(&basis).ok();
+    }
+
+    /// Zahlen an Antrag 3000 (D5-7): Datei liegt unter dem Namen, den
+    /// Antrag 3000 erwartet, und lässt sich mit dem Schlüssel öffnen.
+    /// Alles andere wird abgelehnt; ein fehlender Ordner wird nie angelegt.
+    #[test]
+    fn zahlen_an_antrag() {
+        let basis = testordner("zahlen");
+        let antrag = basis.join("postfach");
+        let k = uebergabe::kopplung_erzeugen();
+        let kid = uebergabe::hex(&k.id);
+        let key = uebergabe::hex(k.schluessel.as_ref());
+        let zahlen = |pid: &str| {
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "projekt_id": pid,
+                "vorstellungen": { "anzahl": 2 }, "dateien": [] })
+            .to_string()
+        };
+
+        // Ordner fehlt: klare Meldung, nichts angelegt.
+        assert!(zahlen_ablegen(&antrag, &kid, &key, &zahlen("proj-1")).unwrap_err().contains("nicht eingerichtet"));
+        assert!(!antrag.exists(), "fremder Ordner wird nie angelegt");
+
+        std::fs::create_dir_all(&antrag).unwrap();
+        let name = zahlen_ablegen(&antrag, &kid, &key, &zahlen("proj-1")).unwrap();
+        assert_eq!(name, uebergabe::nachricht_dateiname(&k.id, &uebergabe::teil_aus_projekt_id("proj-1")).unwrap());
+        let bytes = uebergabe::postfach_lesen(&antrag, &name).unwrap();
+        assert_eq!(uebergabe::post_kopplung_id(&bytes).unwrap(), k.id);
+        let (m, dateien) = uebergabe::post_auspacken(&bytes, &k.schluessel).unwrap();
+        assert_eq!(m, zahlen("proj-1"));
+        assert!(dateien.is_empty());
+        // Projekt-Kennung mit Sonderzeichen: gültiger Dateiname (wie Antrag 3000 ihn sucht).
+        let n2 = zahlen_ablegen(&antrag, &kid, &key, &zahlen("Projekt ä/1")).unwrap();
+        assert_eq!(n2, uebergabe::nachricht_dateiname(&k.id, &uebergabe::teil_aus_projekt_id("Projekt ä/1")).unwrap());
+        // Neue Zahlen ersetzen die noch nicht abgeholte Datei desselben Projekts.
+        zahlen_ablegen(&antrag, &kid, &key, &zahlen("proj-1")).unwrap();
+        assert_eq!(namen(&antrag).len(), 2);
+
+        // Abgelehnt: anderes Format, andere Version, Dateien, fremde Felder,
+        // fehlende/leere Projekt-Kennung, ungültige Kopplung.
+        let falsch = [
+            serde_json::json!({ "format": "dispo3000-honorare", "version": 1, "projekt_id": "p", "dateien": [] }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 2, "projekt_id": "p", "dateien": [] }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "projekt_id": "p", "dateien": [{ "groesse": 2 }] }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "projekt_id": "p" }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "projekt_id": "p", "dateien": [], "honorare": [] }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "dateien": [] }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "projekt_id": "", "dateien": [] }),
+        ];
+        for f in falsch {
+            assert!(zahlen_ablegen(&antrag, &kid, &key, &f.to_string()).is_err(), "abgelehnt: {f}");
+        }
+        assert!(zahlen_ablegen(&antrag, &kid, &key, "kein json").is_err());
+        assert!(zahlen_ablegen(&antrag, "zz", &key, &zahlen("p")).is_err());
+        assert!(zahlen_ablegen(&antrag, &kid, "zz", &zahlen("p")).is_err());
+        assert_eq!(namen(&antrag).len(), 2, "nichts Abgelehntes geschrieben");
 
         std::fs::remove_dir_all(&basis).ok();
     }

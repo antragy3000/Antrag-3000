@@ -647,7 +647,7 @@
         {:else if seite === "versionen"}
           <SeiteVersionen {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "zeitraeume"}
-          <SeiteZeitraeume {daten} aendern={speichern} />
+          <SeiteZeitraeume {daten} aendern={speichern} org={{ id: aktiv.id, name: daten.name }} heute={tresor.heute()} />
         {:else if seite === "personen"}
           <SeitePersonen {daten} aendern={speichern} />
         {:else if seite === "spielstaetten"}

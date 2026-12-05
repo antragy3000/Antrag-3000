@@ -123,6 +123,7 @@ fn main() {
             postfach::antrag_post_liste,
             postfach::antrag_post_oeffnen,
             postfach::antrag_post_entfernen,
+            postfach::antrag_zahlen_senden,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");
