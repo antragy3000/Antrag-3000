@@ -15,9 +15,18 @@
 //  - Erst WARTEN_MS nach der letzten Paket-Änderung senden (fünf Änderungen
 //    hintereinander = eine Sendung). Der Wecker startet nur neu, wenn sich das
 //    Paket wirklich ändert.
-//  - Ein Konflikt (ein anderes Gerät hat inzwischen geteilt) wird NIE
-//    automatisch überschrieben: Dann hält Dispo an, bis jemand „Jetzt senden“
-//    drückt.
+//  - Jede Sendung läuft über team.abgleichen (D3b-4): erst den Stand des
+//    Teams holen und einarbeiten, dann senden. Hat ein anderer Rechner
+//    dazwischen gesendet (Konflikt), wird neu geholt – höchstens
+//    team.RUNDEN_MAX-mal, dann später wieder (wie offline). Überschrieben
+//    wird NIE, auch nicht mit „Jetzt senden“.
+//  - Holen ohne eigene Änderung: abfragen(id), alle ABFRAGEN_MS von außen
+//    (App.svelte) und beim Öffnen. Es fragt nur die Nummer des Server-Stands
+//    ab (klein); den ganzen Stand (bis 4 MB) holt es nur, wenn er neuer ist.
+//    WARUM der Takt nicht hier drin: So bleibt die Uhr dieser Datei nur für
+//    das Senden zuständig (und in den Tests vorspulbar).
+//  - Ist der Plan auf dem Server weg (zurückgezogen), hört dieser Computer
+//    auf zu senden.
 //  - Klappt das Senden nicht (offline), wird es mit wachsendem Abstand erneut
 //    versucht – nie in einer engen Schleife (der Server erlaubt je Gerät nur
 //    30 Schreibvorgänge pro Minute).
@@ -26,8 +35,11 @@
 //  - Links für Mitwirkende und Anfragen meldet diese Datei NICHT (das tun ihre
 //    Seiten sofort): Das Abgleichen der Anfragen kann auf dem Server löschen.
 import * as tm from "./team.js";
+import { teamstandVon } from "./teamabgleich.js";
 
 export const WARTEN_MS = 10_000;
+/** So oft fragt Dispo nach, ob andere Planungsrechner etwas geändert haben. */
+export const ABFRAGEN_MS = 120_000;
 /** Abstände nach Fehlversuchen: 1, 2, 5, dann alle 10 Minuten. */
 export const NOCHMAL_MS = [60_000, 120_000, 300_000, 600_000];
 
@@ -37,6 +49,16 @@ export const NOCHMAL_MS = [60_000, 120_000, 300_000, 600_000];
  * statt alle paar Minuten an derselben Sperre zu scheitern.
  */
 export const aktiv = (team) => !!team?.ausweis_pem && !!team?.geteilt_am && tm.sendenErlaubt(team);
+
+/**
+ * Soll Dispo beim Team nachfragen? Bei geteiltem Plan immer. Ein
+ * beigetretener Computer fragt auch ohne – so bekommt er den ersten Stand
+ * (und merkt, wenn der Gründer-Rechner den Plan wieder teilt).
+ */
+export const holenAktiv = (team) => !!team?.ausweis_pem && tm.schluesselOk(team.team_schluessel) && (!!team.geteilt_am || !tm.gruender(team));
+
+/** Hinweise, die auch ohne laufendes Mitlaufen stehen bleiben. */
+const BLEIBEN = new Set(["zurueckgezogen", "alter_stand", "nicht_zu_oeffnen"]);
 
 /**
  * lesen(id) -> aktuelle Daten der offenen Organisation (oder null)
@@ -50,11 +72,18 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
   const staende = new WeakMap(); // Daten-Objekt -> Fingerabdruck (nicht jedes Mal neu rechnen)
 
   const eintrag = (id) => {
-    if (!je.has(id)) je.set(id, { timer: null, geplant: null, laeuft: null, nochmal: false, fehlversuche: 0, pausiert: false, halten: 0 });
+    if (!je.has(id)) je.set(id, { timer: null, geplant: null, laeuft: null, nochmal: false, fehlversuche: 0, pausiert: false, halten: 0, hinweis: null, fehlVersion: null });
     return je.get(id);
   };
 
-  const setzen = (id, status) => melden(id, status);
+  // hinweis = ein Zustand vom Holen, der stehen bleibt (zurückgezogen …),
+  // bis ein Abgleich wieder klappt.
+  const setzen = (id, status) => {
+    const e = eintrag(id);
+    if (status && BLEIBEN.has(status.art)) e.hinweis = status;
+    else if (status?.art === "aktuell") e.hinweis = null;
+    melden(id, status ?? e.hinweis);
+  };
 
   function wecker(id, ms, geplant) {
     const e = eintrag(id);
@@ -63,7 +92,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     e.timer = uhr.setTimeout(() => {
       e.timer = null;
       e.geplant = null;
-      starten(id, false).catch(() => {});
+      starten(id, "auto").catch(() => {});
     }, ms);
   }
 
@@ -105,6 +134,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
       weckerAus(id);
       e.pausiert = false;
       e.fehlversuche = 0;
+      if (!daten?.team?.ausweis_pem) e.hinweis = null;
       setzen(id, null);
       return;
     }
@@ -133,12 +163,17 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     setzen(id, { art: "wartet" });
   }
 
-  function starten(id, ueberschreiben) {
+  /**
+   * Ein Abgleich (team.abgleichen) in der Warteschlange dieser Organisation.
+   * art: "auto" (Wecker nach einer Änderung), "hand" („Plan teilen“/„Jetzt
+   * senden“), "holen" (abfragen hat einen neueren Stand gesehen).
+   */
+  function starten(id, art = "auto") {
     const e = eintrag(id);
     const lauf = (async () => {
       const daten = lesen(id);
       if (!daten?.team?.ausweis_pem) return null;
-      if (!ueberschreiben) {
+      if (art === "auto") {
         if (!aktiv(daten.team) || e.pausiert || e.halten) return null;
         // Inzwischen wieder auf dem gesendeten Stand (z. B. Strg+Z)? Dann nichts senden.
         if ((await stand(daten)) === daten.team.geteilt_stand && !tm.erneuernNoetig(daten.team, heute())) {
@@ -147,20 +182,44 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
           return null;
         }
       }
-      setzen(id, { art: "sendet" });
+      if (art === "holen" && (e.halten || !holenAktiv(daten.team))) return null;
+      setzen(id, { art: art === "holen" || !aktiv(daten.team) ? "holt" : "sendet" });
       const merken = (t) => speichern(id, (d) => tm.teamUebernehmen(d, t));
       try {
-        const erg = await tm.planTeilen(daten, aufruf, heute(), merken, { ueberschreiben, jetzt: jetzt() });
-        if (erg.konflikt) {
-          e.pausiert = true;
-          setzen(id, { art: "konflikt" });
-          return erg;
+        const r = await tm.abgleichen({ lesen: () => lesen(id), speichern: (fn) => speichern(id, fn), aufruf, heute: heute(), jetzt, merken, teilen: art === "hand" });
+        const nun = lesen(id);
+        switch (r.art) {
+          case "gesendet":
+          case "aktuell":
+            e.fehlVersion = null;
+            e.fehlversuche = 0;
+            e.pausiert = false;
+            setzen(id, aktiv(nun?.team) ? { art: "aktuell", um: nun.team.gesendet_um ?? null } : null);
+            break;
+          case "konflikt":
+            // Andere senden gerade dauernd: später noch einmal, wie offline.
+            e.fehlversuche++;
+            setzen(id, { art: "konflikt" });
+            if (aktiv(nun?.team) && !e.halten) wecker(id, nochmalMs[Math.min(e.fehlversuche, nochmalMs.length) - 1], null);
+            break;
+          case "zurueckgezogen":
+            weckerAus(id);
+            e.fehlversuche = 0;
+            setzen(id, { art: "zurueckgezogen" });
+            break;
+          case "alter_stand":
+          case "nicht_zu_oeffnen":
+            // Nicht von selbst weiter senden – erst, wenn auf dem Server ein
+            // neuer Stand liegt (abfragen) oder jemand „Jetzt senden“ drückt.
+            weckerAus(id);
+            e.pausiert = true;
+            e.fehlVersion = r.version ?? null; // dieselbe Nummer nicht immer wieder ganz holen
+            setzen(id, { art: r.art, text: r.grund ?? "" });
+            break;
+          default: // getrennt, kein_plan, ohne_schluessel
+            setzen(id, null);
         }
-        const neu = await speichern(id, (d) => tm.nachTeilen(d, erg, { nurWennGeteilt: !ueberschreiben }));
-        e.fehlversuche = 0;
-        e.pausiert = false;
-        setzen(id, { art: "aktuell", um: erg.team.gesendet_um });
-        return { ...erg, daten: neu }; // daten = der gespeicherte Stand danach
+        return r;
       } catch (err) {
         e.fehlversuche++;
         const text = err?.message ?? String(err);
@@ -185,8 +244,9 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
   }
 
   /**
-   * „Plan teilen“ / „Jetzt senden“ von Hand: sofort, wartet eine laufende
-   * Sendung ab, überschreibt bei Konflikt (und meldet das).
+   * „Plan teilen“ / „Jetzt senden“ von Hand: sofort (wartet eine laufende
+   * Sendung ab). Holt vorher den Stand des Teams und arbeitet ihn ein – es
+   * wird nichts überschrieben. -> Ergebnis von team.abgleichen (mit daten)
    */
   async function teilen(id) {
     const e = eintrag(id);
@@ -194,7 +254,36 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     while (e.laeuft) await e.laeuft.catch(() => {});
     e.pausiert = false;
     e.fehlversuche = 0;
-    return starten(id, true);
+    return starten(id, "hand");
+  }
+
+  /**
+   * Beim Team nachfragen (Takt von außen, beim Öffnen). Erst nur die Nummer
+   * des Server-Stands; ist sie neuer als die zuletzt eingearbeitete (oder der
+   * Plan weg), folgt ein ganzer Abgleich in derselben Warteschlange. Wirft
+   * nie – offline wird es beim nächsten Takt wieder versucht.
+   */
+  const abfragen = (id) => verfolgen(abfragenJetzt(id));
+  async function abfragenJetzt(id) {
+    const e = eintrag(id);
+    const daten = lesen(id);
+    const team = daten?.team;
+    if (!holenAktiv(team) || e.halten || e.laeuft) return;
+    let version;
+    try {
+      version = await tm.planVersion(daten, aufruf);
+    } catch {
+      return; // offline: beim nächsten Takt
+    }
+    const nun = lesen(id);
+    if (!holenAktiv(nun?.team) || nun.team.plan_id !== team.plan_id || e.halten || e.laeuft) return;
+    const bekannt = teamstandVon(nun).version;
+    const war = Number.isInteger(nun.team.version) || !!nun.team.geteilt_am;
+    const neuer = version === null ? war : bekannt === null || version > bekannt;
+    if (!neuer || (e.fehlVersion !== null && version === e.fehlVersion)) return;
+    e.pausiert = false;
+    weckerAus(id); // der Abgleich sendet eigene Änderungen gleich mit
+    return starten(id, "holen");
   }
 
   /**
@@ -226,7 +315,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     je.clear();
   }
 
-  return { pruefen, teilen, anhalten, alleAnhalten, leerlauf };
+  return { pruefen, teilen, abfragen, anhalten, alleAnhalten, leerlauf };
 }
 
 /** Uhrzeit (und Datum, wenn nicht heute) für die Anzeige. */
@@ -241,6 +330,19 @@ export function zeitText(iso, heute) {
 
 /** Ein Satz für die Team-Karte (nur bei geteiltem Plan, sonst ""). */
 export function statusText(status, team, heute) {
+  if (!team?.ausweis_pem) return "";
+  switch (status?.art) {
+    case "zurueckgezogen":
+      return "Der Plan wurde zurückgezogen und liegt nicht mehr auf dem Server. Dieser Computer sendet nichts mehr – teilt der Computer, der das Team gegründet hat, ihn wieder, holt Dispo ihn von selbst.";
+    case "alter_stand":
+      return tm.gruender(team)
+        ? "Auf dem Server liegt noch ein Plan aus einer älteren Dispo-Version. „Jetzt senden“ ersetzt ihn durch den Stand dieses Computers."
+        : "Auf dem Server liegt noch ein Plan aus einer älteren Dispo-Version. Der Computer, der das Team gegründet hat, muss ihn einmal neu senden – bis dahin sendet dieser Computer nichts.";
+    case "nicht_zu_oeffnen":
+      return `Angehalten: ${status.text || "Der Stand des Teams lässt sich nicht öffnen."} Bis das geklärt ist, sendet dieser Computer nichts.`;
+    case "holt":
+      return "Holt den Stand des Teams …";
+  }
   if (!aktiv(team)) return "";
   const zuletzt = team.gesendet_um ? `zuletzt gesendet ${zeitText(team.gesendet_um, heute)}` : `zuletzt geteilt am ${team.geteilt_am.split("-").reverse().join(".")}`;
   switch (status?.art) {
@@ -249,7 +351,7 @@ export function statusText(status, team, heute) {
     case "sendet":
       return "Wird gesendet …";
     case "konflikt":
-      return "Angehalten: Ein anderes Gerät hat inzwischen einen anderen Stand geteilt. „Jetzt senden“ ersetzt ihn durch den Stand dieses Computers.";
+      return `Andere Planungsrechner haben gerade mehrmals gleichzeitig gesendet. Dispo holt ihren Stand und versucht es von selbst wieder – überschrieben wird nichts. ${zuletzt[0].toUpperCase()}${zuletzt.slice(1)}.`;
     case "fehler":
       return `Noch nicht gesendet (${status.text}). Dispo versucht es von selbst wieder – ${zuletzt}.`;
     default:

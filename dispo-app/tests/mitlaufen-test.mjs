@@ -2,7 +2,9 @@
 // Ohne Netz und ohne echte Wartezeit: Server-Attrappe + falsche Uhr.
 import assert from "node:assert/strict";
 import * as tm from "../src/lib/team.js";
-import { mitlaufen, statusText, zeitText, WARTEN_MS, NOCHMAL_MS } from "../src/lib/mitlaufen.js";
+import * as st from "../src/lib/stufen.js";
+import * as ta from "../src/lib/teamabgleich.js";
+import { mitlaufen, statusText, zeitText, holenAktiv, WARTEN_MS, NOCHMAL_MS } from "../src/lib/mitlaufen.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 
 let n = 0;
@@ -68,21 +70,39 @@ function falscheUhr() {
   };
 }
 
+/** Server-Stand aus den Daten eines Rechners (wie nach dessen Sendung). */
+const serverAus = (d, version) => ({ version, p3: JSON.parse(JSON.stringify(st.stufe3Paket(d))), p2: JSON.parse(JSON.stringify(st.stufe2Paket(d))) });
+
 /**
  * Aufbau wie in App.svelte: speichern() ändert die Daten und ruft danach
  * pruefen() auf (dort macht das ein $effect bei jeder Änderung).
- * teilenAntwort(args, nr) -> Antwort-Text (oder wirft).
+ * teilenAntwort(args, nr) -> Antwort-Text (oder wirft). Angenommenes merkt
+ * sich die Attrappe als Server-Stand; plan_holen und plan_abfragen liefern
+ * ihn. Startet der Rechner mit einer Version, liegt genau sein Stand auf dem
+ * Server und ist auch seine Basis (abgeglichen).
  */
-function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (args.basisVersion ?? 0) + 1, konflikt: false })) {
+function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (args.basisVersion ?? 0) + 1, konflikt: false }), { holen } = {}) {
+  if (Number.isInteger(start.team?.version) && !start.teamstand) start = { ...start, teamstand: { basis: ta.sendeStand(start), version: start.team.version } };
   const orgs = { A: start };
   const aufrufe = [];
   const status = {};
   const uhr = falscheUhr();
+  const srv = { stand: Number.isInteger(start.team?.version) ? serverAus(start, start.team.version) : null };
   let nr = 0;
   const aufruf = async (befehl, args) => {
     aufrufe.push({ befehl, args });
     if (befehl === "ausweis_erneuern") return "-----BEGIN CERTIFICATE-----\nNEU\n-----END CERTIFICATE-----\n";
-    if (befehl === "plan_teilen") return teilenAntwort(args, ++nr);
+    if (befehl === "plan_teilen") {
+      const text = await teilenAntwort(args, ++nr);
+      const a = JSON.parse(text);
+      if (!a.konflikt) srv.stand = { version: a.version, p3: JSON.parse(args.paketJson), p2: JSON.parse(args.stufe2Json) };
+      return text;
+    }
+    if (befehl === "plan_holen") {
+      if (holen) return holen(args);
+      return srv.stand ? { art: "geoeffnet", version: srv.stand.version, stufe3: srv.stand.p3, stufe2: srv.stand.p2 } : { art: "nichts" };
+    }
+    if (befehl === "plan_abfragen") return srv.stand?.version ?? null;
     if (befehl === "team_schluessel_neu") return SCHLUESSEL;
     throw new Error("unerwartet: " + befehl);
   };
@@ -110,7 +130,9 @@ function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (
     await ruhe();
   };
   const teilenAufrufe = () => aufrufe.filter((a) => a.befehl === "plan_teilen");
-  return { orgs, aufrufe, status, uhr, m, aendern, teilenAufrufe };
+  /** Was ins Netz ging, ohne das Holen (das vor jedem Senden kommt). */
+  const befehle = () => aufrufe.map((x) => x.befehl).filter((b) => b !== "plan_holen");
+  return { orgs, aufrufe, status, uhr, m, aendern, teilenAufrufe, befehle, srv };
 }
 
 await test("Darf nicht senden (beigetreten, Team-Stand fehlt): still, nichts geht raus", async () => {
@@ -189,7 +211,7 @@ await test("Gründer-Rechner von vor D3b (ohne Schlüssel): Schlüssel ist gespe
   a.m.pruefen("A");
   await ruhe();
   await a.uhr.los();
-  assert.deepEqual(a.aufrufe.map((x) => x.befehl), ["team_schluessel_neu", "plan_teilen"]);
+  assert.deepEqual(a.befehle(), ["team_schluessel_neu", "plan_teilen"]);
   assert.deepEqual(beimSenden, SCHLUESSEL, "schon im Tresor, als gesendet wurde");
   assert.deepEqual(a.orgs.A.team.team_schluessel, SCHLUESSEL, "nach dem Speichern der Sendung noch da");
   assert.equal(a.orgs.A.team.version, 2);
@@ -236,23 +258,46 @@ await test("Änderung während einer Sendung: danach genau eine weitere", async 
   assert.deepEqual(a.uhr.offen(), []);
 });
 
-await test("Konflikt: automatisch NIE überschreiben, anhalten; „Jetzt senden“ überschreibt", async () => {
-  const a = await aufbauAktuell({}, (args) => JSON.stringify(args.basisVersion === 1 ? { version: 7, konflikt: true } : { version: 8, konflikt: false }));
+await test("Konflikt: NIE überschreiben – neu holen, einarbeiten (auch Gelöschtes), dann senden", async () => {
+  let a;
+  a = await aufbauAktuell({}, (args, nr) => {
+    if (nr === 1) {
+      // Ein anderer Planungsrechner hat inzwischen gesendet: Termin c neu, Entwurf b gelöscht.
+      const anderer = { ...beispiel(), termine: [...beispiel().termine.filter((t) => t.id !== "b"), { ...beispiel().termine[0], id: "c", titel: "Von B" }] };
+      a.srv.stand = serverAus(anderer, 7);
+      return JSON.stringify({ version: 7, konflikt: true });
+    }
+    return JSON.stringify({ version: args.basisVersion + 1, konflikt: false });
+  });
   await a.aendern((d) => termin(d, "a", { von: "11:00" }));
   await a.uhr.los();
-  assert.equal(a.teilenAufrufe().length, 1, "kein zweiter Versuch mit der Server-Version");
-  assert.equal(a.status.A.art, "konflikt");
-  assert.equal(a.orgs.A.team.version, 1, "nichts übernommen");
-  await a.aendern((d) => termin(d, "a", { von: "12:00" }));
-  assert.deepEqual(a.uhr.offen(), [], "angehalten: weitere Änderungen senden nichts");
-  const erg = await a.m.teilen("A");
-  await ruhe();
-  assert.equal(erg.ueberschrieben, true);
-  assert.deepEqual(a.teilenAufrufe().map((x) => x.args.basisVersion), [1, 1, 7]);
+  assert.deepEqual(a.teilenAufrufe().map((x) => x.args.basisVersion), [1, 7], "zweiter Versuch erst nach neuem Holen");
   assert.equal(a.orgs.A.team.version, 8);
+  assert.equal(a.orgs.A.termine.find((t) => t.id === "a").von, "11:00", "eigene Änderung bleibt");
+  assert.ok(a.orgs.A.termine.find((t) => t.id === "c"), "Neues vom Team ist da");
+  assert.equal(a.orgs.A.termine.find((t) => t.id === "b"), undefined, "Gelöschtes vom Team bleibt weg");
   assert.equal(a.status.A.art, "aktuell");
-  await a.aendern((d) => termin(d, "a", { von: "13:00" }));
-  assert.deepEqual(a.uhr.offen(), [WARTEN_MS], "danach läuft es wieder automatisch");
+  assert.deepEqual(a.uhr.offen(), []);
+  assert.ok(ta.teamstandVon(a.orgs.A).hinweise.length > 0, "Karte „Änderungen vom Team“ hat etwas");
+});
+
+await test("Dauernd Konflikt: höchstens RUNDEN_MAX Versuche, dann später wieder – auch „Jetzt senden“ überschreibt nicht", async () => {
+  let a;
+  a = await aufbauAktuell({}, () => {
+    a.srv.stand = serverAus(beispiel(), a.srv.stand.version + 1); // jemand war wieder schneller
+    return JSON.stringify({ version: a.srv.stand.version, konflikt: true });
+  });
+  await a.aendern((d) => termin(d, "a", { von: "11:00" }));
+  await a.uhr.los();
+  assert.equal(a.teilenAufrufe().length, tm.RUNDEN_MAX);
+  assert.equal(a.status.A.art, "konflikt");
+  assert.match(statusText(a.status.A, a.orgs.A.team, HEUTE), /überschrieben wird nichts/);
+  assert.deepEqual(a.uhr.offen(), [NOCHMAL_MS[0]], "später wieder, nicht in einer Schleife");
+  const vorher = a.teilenAufrufe().length;
+  const erg = await a.m.teilen("A");
+  assert.equal(erg.art, "konflikt");
+  assert.equal(a.teilenAufrufe().length - vorher, tm.RUNDEN_MAX);
+  assert.ok(a.teilenAufrufe().every((x, i) => i === 0 || x.args.basisVersion > 1), "immer auf dem zuletzt geholten Stand");
 });
 
 await test("Zurückziehen, während eine Sendung wartet: es geht nichts mehr raus", async () => {
@@ -296,7 +341,7 @@ await test("Strg+Z: zurück auf einen älteren Stand wird gesendet, zurück auf 
   await a.uhr.los();
   assert.equal(a.teilenAufrufe().length, 1);
   // Strg+Z: Plan zurück, Team bleibt (wie App.svelte mit mitAktuellemTeam).
-  await a.aendern((d) => tm.mitAktuellemTeam(alt, d));
+  await a.aendern((d) => ta.mitAktuellemTeamstand(tm.mitAktuellemTeam(alt, d), d)); // wie App.svelte: Team UND Team-Stand bleiben
   await a.uhr.los();
   assert.equal(a.teilenAufrufe().length, 2);
   assert.equal(JSON.parse(a.teilenAufrufe()[1].args.paketJson).termine[0].von, "10:00");
@@ -305,7 +350,7 @@ await test("Strg+Z: zurück auf einen älteren Stand wird gesendet, zurück auf 
   const b = await aufbauAktuell();
   const vorher = b.orgs.A;
   await b.aendern((d) => termin(d, "a", { von: "11:00" }));
-  b.orgs.A = tm.mitAktuellemTeam(vorher, b.orgs.A); // ohne pruefen: der Wecker läuft noch
+  b.orgs.A = ta.mitAktuellemTeamstand(tm.mitAktuellemTeam(vorher, b.orgs.A), b.orgs.A); // ohne pruefen: der Wecker läuft noch
   await b.uhr.los();
   assert.equal(b.aufrufe.length, 0);
   assert.equal(b.status.A.art, "aktuell");
@@ -353,7 +398,7 @@ await test("Alter Ausweis: wird beim automatischen Senden erneuert und sofort ge
   await ruhe();
   assert.deepEqual(a.uhr.offen(), [WARTEN_MS], "auch ohne Änderung: Erneuern fällig");
   await a.uhr.los();
-  assert.deepEqual(a.aufrufe.map((x) => x.befehl), ["ausweis_erneuern", "plan_teilen"]);
+  assert.deepEqual(a.befehle(), ["ausweis_erneuern", "plan_teilen"]);
   assert.match(a.orgs.A.team.ausweis_pem, /NEU/);
   assert.equal(a.orgs.A.team.ausweis_am, HEUTE);
   assert.deepEqual(a.uhr.offen(), []);
@@ -363,7 +408,8 @@ await test("Erstes „Plan teilen“ von Hand schaltet das Mitlaufen ein", async
   const a = aufbau(beispiel({ geteilt_am: null, version: null }));
   const erg = await a.m.teilen("A");
   await ruhe();
-  assert.equal(erg.ueberschrieben, false);
+  assert.equal(erg.art, "gesendet");
+  assert.equal(a.teilenAufrufe()[0].args.basisVersion, null, "Plan neu angelegt");
   assert.equal(a.orgs.A.team.geteilt_am, HEUTE);
   assert.equal(a.status.A.art, "aktuell");
   await a.aendern((d) => termin(d, "a", { von: "11:00" }));
@@ -383,7 +429,8 @@ await test("„Jetzt senden“ wartet eine laufende Sendung ab und schaltet den 
   freigeben();
   await hand;
   await ruhe();
-  assert.deepEqual(a.teilenAufrufe().map((x) => x.args.basisVersion), [1, 2], "nacheinander, nicht gleichzeitig");
+  assert.deepEqual(a.teilenAufrufe().map((x) => x.args.basisVersion), [1], "nacheinander; danach war nichts mehr zu senden");
+  assert.equal((await hand).art, "aktuell");
   assert.deepEqual(a.uhr.offen(), []);
 });
 
@@ -414,22 +461,167 @@ await test("Festhalten (Zurückziehen läuft): Speichern stellt keinen Wecker, e
   assert.equal(b.aufrufe.length, 0);
 });
 
-await test("Konflikt hält immer an – auch wenn die offene Stufe 3 gleich aussieht (Stufe 2 ist verschlossen)", async () => {
-  // Früher: gleiche Stufe 3 = kein Konflikt. Seit D3b-3 nicht mehr – der
-  // verschlossene Block lässt sich nicht vergleichen. Schritt 4 holt dann ab.
-  const a = await aufbauAktuell({}, (args) => JSON.stringify({ version: 4, konflikt: true, aktuell: JSON.parse(args.paketJson) }));
-  await a.aendern((d) => termin(d, "a", { von: "11:00" }));
-  await a.uhr.los();
-  assert.equal(a.teilenAufrufe().length, 1, "nicht überschrieben");
-  assert.equal(a.status.A.art, "konflikt");
-  assert.equal(a.orgs.A.team.version, 1, "Nummer bleibt");
-});
-
 await test("„Plan teilen“ liefert den gespeicherten Stand mit (für Links und Anfragen danach)", async () => {
   const a = aufbau(beispiel({ geteilt_am: null, version: null }));
   const erg = await a.m.teilen("A");
   assert.equal(erg.daten, a.orgs.A);
   assert.equal(erg.daten.team.geteilt_am, HEUTE);
+});
+
+/** Ein beigetretener Rechner (leer, eigener Name, noch ohne Team-Stand). */
+function beigetreten() {
+  const leer = neueOrganisation("Tablet-Bühne", "2026-11-30T10:00:00.000Z", "0.2.0");
+  return tm.beigetreteneOrganisation(leer, { einladung: { plan_id: "plan-abc" }, team_schluessel: SCHLUESSEL }, { adresse: "team.antrag3000.de:8443", geraet_name: "Tablet", ausweis_pem: AUSWEIS }, HEUTE);
+}
+
+await test("Wer fragt nach (holenAktiv): geteilt immer, beigetreten auch vorher, Gründer vor dem Teilen nicht", () => {
+  assert.ok(holenAktiv(beispiel().team));
+  assert.ok(!holenAktiv(beispiel({ geteilt_am: null, version: null }).team), "Gründer, noch nicht geteilt");
+  assert.ok(holenAktiv(beigetreten().team), "beigetreten, wartet auf den ersten Stand");
+  assert.ok(!holenAktiv({ ...beigetreten().team, team_schluessel: null }), "ohne Schlüssel lässt sich nichts öffnen");
+  assert.ok(!holenAktiv(null));
+});
+
+await test("Takt (abfragen): gleiche Nummer = nur nachfragen; neuere = holen + einarbeiten; keine Wecker", async () => {
+  const a = await aufbauAktuell();
+  a.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(a.aufrufe.map((x) => x.befehl), ["plan_abfragen"], "der große Stand wird nicht geholt");
+  // Ein anderer Rechner sendet: Termin c neu.
+  a.srv.stand = serverAus({ ...beispiel(), termine: [...beispiel().termine, { ...beispiel().termine[0], id: "c", titel: "Von B" }] }, 2);
+  a.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(a.aufrufe.map((x) => x.befehl), ["plan_abfragen", "plan_abfragen", "plan_holen"]);
+  assert.ok(a.orgs.A.termine.find((t) => t.id === "c"), "eingearbeitet");
+  assert.equal(a.orgs.A.team.version, 2);
+  assert.equal(a.teilenAufrufe().length, 0, "nichts Eigenes – nichts gesendet");
+  assert.deepEqual(a.uhr.offen(), [], "der Takt benutzt die Uhr des Mitlaufens nicht");
+  assert.equal(a.status.A.art, "aktuell");
+  // Offline: still, kein Fehler, kein Wecker.
+  const b = await aufbauAktuell();
+  const echt = b.aufrufe.push.bind(b.aufrufe);
+  b.aufrufe.push = (e) => {
+    echt(e);
+    if (e.befehl === "plan_abfragen") throw new Error("Server nicht erreichbar");
+  };
+  b.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(b.uhr.offen(), []);
+  assert.equal(b.status.A ?? null, null);
+});
+
+await test("Takt mit eigener Änderung: sendet gleich mit (auf dem neuen Stand)", async () => {
+  const a = await aufbauAktuell();
+  await a.aendern((d) => termin(d, "a", { von: "11:00" }));
+  assert.deepEqual(a.uhr.offen(), [WARTEN_MS]);
+  a.srv.stand = serverAus(termin(beispiel(), "b", { titel: "Entwurf von B" }), 2);
+  a.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(a.teilenAufrufe().map((x) => x.args.basisVersion), [2]);
+  assert.equal(a.orgs.A.termine.find((t) => t.id === "b").titel, "Entwurf von B");
+  assert.deepEqual(a.uhr.offen(), []);
+});
+
+await test("Beigetreten: der Takt holt den ersten Stand, danach läuft das Mitlaufen – ohne Hin und Her", async () => {
+  const a = aufbau(beigetreten());
+  a.m.pruefen("A");
+  await ruhe();
+  assert.equal(a.aufrufe.length, 0);
+  a.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(a.aufrufe.map((x) => x.befehl), ["plan_abfragen"], "noch kein Plan auf dem Server");
+  a.srv.stand = serverAus(beispiel(), 3);
+  a.m.abfragen("A");
+  await ruhe();
+  assert.equal(a.orgs.A.termine.length, 2, "Plan angekommen");
+  assert.ok(tm.sendenErlaubt(a.orgs.A.team) && a.orgs.A.team.geteilt_am);
+  assert.equal(a.teilenAufrufe().length, 0, "anderer Name allein ist keine Änderung");
+  assert.deepEqual(a.uhr.offen(), []);
+  await a.aendern((d) => termin(d, "a", { von: "08:00" }));
+  await a.uhr.los();
+  assert.deepEqual(a.teilenAufrufe().map((x) => x.args.basisVersion), [3]);
+});
+
+await test("Zurückgezogen: der Takt merkt es – Hinweis bleibt stehen, nichts wird mehr gesendet", async () => {
+  const a = await aufbauAktuell();
+  a.srv.stand = null; // der Gründer-Rechner hat zurückgezogen
+  a.m.abfragen("A");
+  await ruhe();
+  assert.equal(a.orgs.A.team.geteilt_am, null);
+  assert.equal(a.orgs.A.team.version, null);
+  assert.equal(a.status.A.art, "zurueckgezogen");
+  assert.match(statusText(a.status.A, a.orgs.A.team, HEUTE), /zurückgezogen/);
+  await a.aendern((d) => termin(d, "a", { von: "11:00" }));
+  assert.deepEqual(a.uhr.offen(), []);
+  assert.equal(a.status.A.art, "zurueckgezogen", "Hinweis bleibt nach einer Änderung");
+  assert.equal(a.teilenAufrufe().length, 0);
+  // Danach fragt der Gründer-Rechner nicht weiter (nicht geteilt).
+  const vorher = a.aufrufe.length;
+  a.m.abfragen("A");
+  await ruhe();
+  assert.equal(a.aufrufe.length, vorher);
+});
+
+await test("Beigetreten + zurückgezogen: Hinweis, weiter nachfragen, neu geteilt -> wieder da; nie selbst gesendet", async () => {
+  const a = aufbau(beigetreten());
+  a.srv.stand = serverAus(beispiel(), 3);
+  a.m.abfragen("A");
+  await ruhe();
+  assert.ok(a.orgs.A.team.geteilt_am);
+  a.srv.stand = null; // der Gründer-Rechner zieht zurück
+  a.m.abfragen("A");
+  await ruhe();
+  assert.equal(a.status.A.art, "zurueckgezogen");
+  assert.equal(a.orgs.A.team.geteilt_am, null);
+  const vorher = a.aufrufe.filter((x) => x.befehl === "plan_abfragen").length;
+  a.m.abfragen("A");
+  await ruhe();
+  assert.equal(a.aufrufe.filter((x) => x.befehl === "plan_abfragen").length, vorher + 1, "fragt weiter nach");
+  assert.equal(a.status.A.art, "zurueckgezogen", "Hinweis bleibt");
+  // Neu geteilt (Server zählt weiter), mit einer Änderung.
+  a.srv.stand = serverAus(termin(beispiel(), "a", { titel: "Neu geteilt" }), 5);
+  a.m.abfragen("A");
+  await ruhe();
+  assert.equal(a.orgs.A.termine.find((t) => t.id === "a").titel, "Neu geteilt");
+  assert.ok(a.orgs.A.team.geteilt_am);
+  assert.equal(a.status.A.art, "aktuell");
+  assert.equal(a.teilenAufrufe().length, 0, "der beigetretene Rechner hat nie selbst gesendet");
+});
+
+await test("Festgehalten: der Takt holt nichts", async () => {
+  const a = await aufbauAktuell();
+  const frei = await a.m.anhalten("A");
+  a.srv.stand = serverAus(beispiel(), 5);
+  a.m.abfragen("A");
+  await ruhe();
+  assert.equal(a.aufrufe.length, 0);
+  frei();
+});
+
+await test("Nicht zu öffnen: angehalten, Änderungen senden nichts; neuer Server-Stand beim Takt -> neuer Versuch", async () => {
+  let kaputt = true;
+  const a = await aufbauAktuell({}, undefined);
+  const a2 = aufbau(a.orgs.A, undefined, { holen: () => (kaputt ? { art: "nicht_zu_oeffnen", version: 2, grund: "Mit einem anderen Team-Schlüssel verschlossen." } : { art: "geoeffnet", version: a2.srv.stand.version, stufe3: a2.srv.stand.p3, stufe2: a2.srv.stand.p2 }) });
+  await a2.aendern((d) => termin(d, "a", { von: "11:00" }));
+  await a2.uhr.los();
+  assert.equal(a2.status.A.art, "nicht_zu_oeffnen");
+  assert.match(statusText(a2.status.A, a2.orgs.A.team, HEUTE), /anderen Team-Schlüssel/);
+  assert.equal(a2.teilenAufrufe().length, 0);
+  await a2.aendern((d) => termin(d, "a", { von: "12:00" }));
+  assert.deepEqual(a2.uhr.offen(), [], "angehalten");
+  // Gleiche Nummer beim nächsten Takt: nicht wieder den ganzen Stand holen.
+  const geholt = () => a2.aufrufe.filter((x) => x.befehl === "plan_holen").length;
+  const vorher = geholt();
+  a2.srv.stand = { ...a2.srv.stand, version: 2 };
+  a2.m.abfragen("A");
+  await ruhe();
+  assert.equal(geholt(), vorher, "kaputte Nummer 2 nicht nochmal geholt");
+  kaputt = false;
+  a2.srv.stand = { ...a2.srv.stand, version: 3 };
+  a2.m.abfragen("A");
+  await ruhe();
+  assert.equal(a2.teilenAufrufe().length, 1, "neuer Stand -> wieder versucht");
+  assert.equal(a2.status.A.art, "aktuell");
 });
 
 await test("Anzeige: Uhrzeit, Datum und Sätze", () => {
@@ -441,8 +633,15 @@ await test("Anzeige: Uhrzeit, Datum und Sätze", () => {
   assert.equal(statusText(null, team, "2026-11-30"), "Plan zuletzt gesendet um 09:05 Uhr.");
   assert.equal(statusText({ art: "aktuell" }, { ...team, gesendet_um: undefined }, HEUTE), "Plan zuletzt geteilt am 30.11.2026.");
   assert.match(statusText({ art: "wartet" }, team, HEUTE), /in wenigen Sekunden/);
-  assert.match(statusText({ art: "konflikt" }, team, HEUTE), /Jetzt senden/);
+  assert.match(statusText({ art: "konflikt" }, team, HEUTE), /versucht es von selbst wieder/);
+  assert.doesNotMatch(statusText({ art: "konflikt" }, team, HEUTE), /Jetzt senden/, "„Jetzt senden“ überschreibt nicht mehr");
   assert.equal(statusText({ art: "wartet" }, { ...team, geteilt_am: null }, HEUTE), "", "nicht geteilt: kein Satz");
+  // Zustände vom Holen stehen auch ohne laufendes Senden da.
+  assert.match(statusText({ art: "zurueckgezogen" }, { ...team, geteilt_am: null }, HEUTE), /zurückgezogen/);
+  assert.match(statusText({ art: "alter_stand" }, { ausweis_pem: AUSWEIS }, HEUTE), /muss ihn einmal neu senden/);
+  assert.match(statusText({ art: "alter_stand" }, team, HEUTE), /Jetzt senden/);
+  assert.match(statusText({ art: "nicht_zu_oeffnen", text: "Anderer Schlüssel." }, team, HEUTE), /Anderer Schlüssel\. Bis das geklärt ist/);
+  assert.equal(statusText({ art: "zurueckgezogen" }, null, HEUTE), "");
 });
 
 console.log(`  ${n} Tests bestanden.`);

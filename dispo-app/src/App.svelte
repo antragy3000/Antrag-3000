@@ -5,7 +5,7 @@
   import { tick, untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import * as tresor from "./lib/tresor.js";
-  import { mitlaufen } from "./lib/mitlaufen.js";
+  import { mitlaufen, ABFRAGEN_MS } from "./lib/mitlaufen.js";
   import { mitAktuellemTeam, beigetreteneOrganisation } from "./lib/team.js";
   import { neueOrganisation } from "./lib/dispo.js";
   import { mitAktuellenLinks } from "./lib/weblinks.js";
@@ -186,6 +186,27 @@
   $effect(() => {
     const ids = organisationen.map((o) => o.id);
     untrack(() => ids.forEach((id) => automatik.pruefen(id)));
+  });
+
+  // Beim Team nachfragen, was andere Planungsrechner geändert haben (D3b-4):
+  // gleich beim Öffnen (auch nach dem Entsperren), danach alle zwei Minuten.
+  // Gefragt wird nur nach der Nummer des Stands – den ganzen Stand holt die
+  // Automatik erst, wenn er neuer ist (mitlaufen.js, abfragen).
+  let nachgefragt = new Set();
+  $effect(() => {
+    const ids = organisationen.map((o) => o.id);
+    untrack(() => {
+      for (const id of ids) {
+        if (nachgefragt.has(id)) continue;
+        nachgefragt.add(id);
+        automatik.abfragen(id);
+      }
+      nachgefragt = new Set([...nachgefragt].filter((id) => ids.includes(id))); // geschlossene vergessen
+    });
+  });
+  $effect(() => {
+    const takt = setInterval(() => organisationen.forEach((o) => automatik.abfragen(o.id)), ABFRAGEN_MS);
+    return () => clearInterval(takt);
   });
 
   // ---- Briefkasten für Abendberichte (W5, briefkasten.js) ----

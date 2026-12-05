@@ -142,25 +142,54 @@
     fenster = "code";
   }
 
+  /** Was ein Abgleich (team.abgleichen) für Menschen heißt, wenn er nicht geklappt hat. */
+  function abgleichFehler(erg) {
+    switch (erg?.art) {
+      case "konflikt":
+        return "Andere Planungsrechner haben gerade mehrmals gleichzeitig gesendet. Überschrieben wurde nichts – Dispo holt ihren Stand und versucht es von selbst gleich wieder.";
+      case "zurueckgezogen":
+        return "Der Plan liegt nicht mehr auf dem Server – er wurde zurückgezogen. Dieser Computer sendet nichts mehr.";
+      case "alter_stand":
+        return "Auf dem Server liegt noch ein Plan aus einer älteren Dispo-Version. Der Computer, der das Team gegründet hat, muss ihn einmal neu senden.";
+      case "nicht_zu_oeffnen":
+        return `Der Stand des Teams lässt sich nicht öffnen: ${erg.grund} Es wurde nichts gesendet.`;
+      case "ohne_schluessel":
+        return "Diesem Computer fehlt der Team-Schlüssel. Lass dich vom Gerät, das das Team gegründet hat, neu einladen.";
+      case "aktuell":
+      case "gesendet":
+        return "";
+      default:
+        return "Diese Planung ist mit keinem Team verbunden.";
+    }
+  }
+
   async function teilen() {
     meldung = fehler = "";
     arbeitet = true;
     try {
       const anzahl = stufe3Paket(daten).termine.length;
       const erstesMal = !daten.team?.geteilt_am;
-      // Über die Automatik: dieselbe Warteschlange, keine zwei Sendungen gleichzeitig.
+      // Über die Automatik: dieselbe Warteschlange, keine zwei Sendungen
+      // gleichzeitig. Erst holen und einarbeiten, dann senden – überschrieben
+      // wird nie (team.abgleichen).
       let erg;
       if (automatik) erg = await automatik.jetzt();
       else {
-        erg = await tm.planTeilen(daten, invoke, heute, (t) => aendern((d) => tm.teamUebernehmen(d, t), { verlauf: false }));
-        await aendern((d) => tm.nachTeilen(d, erg), { verlauf: false });
+        const speichernOhne = (fn) => aendern(fn, { verlauf: false });
+        erg = await tm.abgleichen({ lesen: () => daten, speichern: speichernOhne, aufruf: invoke, heute, merken: (t) => speichernOhne((d) => tm.teamUebernehmen(d, t)), teilen: true });
       }
-      if (!erg) throw new Error("Diese Planung ist mit keinem Team verbunden.");
-      const neu = erg.daten ?? daten; // der gespeicherte Stand nach dem Teilen
+      const grund = abgleichFehler(erg);
+      if (grund) throw new Error(grund);
+      const neu = erg.daten ?? daten; // der gespeicherte Stand danach
+      const vomTeam = erg.neu ? ` Vorher ${erg.neu === 1 ? "eine Änderung" : `${erg.neu} Änderungen`} vom Team übernommen (siehe Übersicht).` : "";
       meldung =
-        `Plan ${erstesMal ? "geteilt" : "gesendet"}: ${anzahl} ${anzahl === 1 ? "fester Termin" : "feste Termine"}.` +
-        (erg.ueberschrieben ? " Ein anderes Gerät hatte inzwischen geteilt – jetzt gilt dieser Stand." : "") +
+        (erg.art === "aktuell"
+          ? "Der Plan ist auf dem neuesten Stand – es gab nichts Neues zu senden."
+          : `Plan ${erstesMal ? "geteilt" : "gesendet"}: ${anzahl} ${anzahl === 1 ? "fester Termin" : "feste Termine"}.`) +
+        vomTeam +
         (erstesMal ? " Ab jetzt hält Dispo den Plan auf dem Server automatisch aktuell." : "");
+      // Links und Anfragen meldet bis D3b-5 nur der Gründer-Rechner.
+      if (!tm.gruender(neu.team)) return;
       // Links für Mitwirkende gleich mit anmelden (Fehler hier stoppen das Teilen nicht).
       try {
         const nachher = await tm.linksAbgleichen(neu, invoke, heute, (fn) => aendern(fn, { verlauf: false }));
@@ -252,7 +281,7 @@
   <p class="text klein" role="status">{automatikText}</p>
   <details class="was klein">
     <summary>Was wird geteilt?</summary>
-    <p>Der Plan erst, wenn du zum ersten Mal auf „Plan teilen“ drückst. Danach sendet Dispo jede Änderung daran von selbst (etwa 10 Sekunden nach der letzten Änderung), bis du den Plan zurückziehst oder die Verbindung trennst. <b>Lesbar geteilt</b> wird nur, was Mitwirkende sehen sollen:</p>
+    <p>Der Plan erst, wenn du zum ersten Mal auf „Plan teilen“ drückst. Danach sendet Dispo jede Änderung daran von selbst (etwa 10 Sekunden nach der letzten Änderung), bis du den Plan zurückziehst oder die Verbindung trennst. Planen mehrere Computer im Team, holt Dispo vor jedem Senden – und sonst alle zwei Minuten – den Stand der anderen und arbeitet ihn ein; überschrieben wird nichts. <b>Lesbar geteilt</b> wird nur, was Mitwirkende sehen sollen:</p>
     <ul>
       <li>die <b>festen Termine des gültigen Plans</b>: Titel, Datum, Zeit, Ort, Hinweis und wer dabei ist (Abteilungen und Personen-Kennungen)</li>
       <li>Rufnamen und Abteilungen der Personen</li>
@@ -275,11 +304,17 @@
       <button class="knopf-2" onclick={() => oeffnen("trennen")} disabled={arbeitet}>Verbindung trennen …</button>
     </div>
   {:else}
-    {#if !team.geteilt_am}<p class="text klein">Ab dem ersten Teilen hält Dispo den Plan auf dem Server automatisch aktuell, bis du ihn zurückziehst.</p>{/if}
+    {#if !team.geteilt_am && tm.gruender(team)}<p class="text klein">Ab dem ersten Teilen hält Dispo den Plan auf dem Server automatisch aktuell, bis du ihn zurückziehst.</p>{/if}
+    {#if !tm.gruender(team)}
+      <p class="text klein">
+        {team.geteilt_am ? "Dieser Computer plant mit: Er holt die Änderungen der anderen und sendet seine eigenen." : "Gerade ist kein Plan geteilt. Teilt der Computer, der das Team gegründet hat, ihn wieder, holt Dispo ihn von selbst."}
+        Links für Mitwirkende, Verfügbarkeits-Anfragen, Abendberichte vom Handy und „Plan zurückziehen“ laufen vorerst nur über den Computer, der das Team gegründet hat.
+      </p>
+    {/if}
     <div class="zeile">
-      <button class="knopf" onclick={teilen} disabled={arbeitet}>{arbeitet ? "Bitte warten …" : team.geteilt_am ? "Jetzt senden" : "Plan teilen"}</button>
+      {#if team.geteilt_am || tm.gruender(team)}<button class="knopf" onclick={teilen} disabled={arbeitet}>{arbeitet ? "Bitte warten …" : team.geteilt_am ? "Jetzt senden" : "Plan teilen"}</button>{/if}
       {#if team.eigentuemer}<button class="knopf-2" onclick={() => oeffnen("einladen")} disabled={arbeitet}>Gerät einladen …</button>{/if}
-      {#if team.geteilt_am}<button class="knopf-2" onclick={() => oeffnen("zurueckziehen")} disabled={arbeitet}>Plan zurückziehen …</button>{/if}
+      {#if team.geteilt_am && tm.gruender(team)}<button class="knopf-2" onclick={() => oeffnen("zurueckziehen")} disabled={arbeitet}>Plan zurückziehen …</button>{/if}
       <button class="knopf-2" onclick={() => oeffnen("trennen")} disabled={arbeitet}>Verbindung trennen …</button>
     </div>
   {/if}

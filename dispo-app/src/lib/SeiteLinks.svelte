@@ -51,7 +51,8 @@
     meldeFehler = "";
     try {
       const nachher = await tm.linksAbgleichen(stand, invoke, heute, speichern);
-      const rest = wl.ungemeldet(nachher).length;
+      // Bis D3b-5 meldet nur der Gründer-Rechner neue Links; Sperren gehen immer.
+      const rest = tm.gruender(nachher.team) ? wl.ungemeldet(nachher).length : wl.sperreOffen(nachher).length;
       if (rest) meldeFehler = `${rest === 1 ? "Eine Änderung" : `${rest} Änderungen`} hat der Server nicht angenommen. Bitte später nochmal „Jetzt melden“.`;
     } catch (e) {
       meldeFehler = `Noch nicht beim Server gemeldet: ${e?.message ?? e}`;
@@ -132,6 +133,8 @@
 
 {#if !verbunden}
   <p class="text leise klein">Dispo ist mit keinem Team verbunden. Die Links werden beim Server angemeldet, sobald du unter Einstellungen › Team verbunden bist – beim nächsten „Plan teilen“ oder bei der nächsten Änderung hier.</p>
+{:else if !tm.gruender(daten.team)}
+  <p class="text klein">Links für Mitwirkende meldet vorerst nur der Computer, der das Team gegründet hat, beim Server an (für alle Planungsrechner kommt das in einem der nächsten Schritte). Ein hier erstellter Link funktioniert darum noch nicht. Sperren geht von hier aus sofort.</p>
 {:else}
   <p class="text leise klein">Dispo ist mit dem Team verbunden: Jede Änderung hier geht sofort an den Server – je Link nur Person, „gültig bis“ und ein Fingerabdruck, nie der Link selbst.</p>
 {/if}
@@ -143,7 +146,7 @@
     Bis dahin funktioniert der alte Link noch.
     <button class="knopf-2" onclick={() => melden()} disabled={melde}>{melde ? "Bitte warten …" : "Jetzt melden"}</button>
   </div>
-{:else if verbunden && wl.ungemeldet(daten).length}
+{:else if verbunden && tm.gruender(daten.team) && wl.ungemeldet(daten).length}
   <p class="text klein">
     {wl.ungemeldet(daten).length} {wl.ungemeldet(daten).length === 1 ? "Änderung ist" : "Änderungen sind"} noch nicht beim Server.
     <button class="textknopf" onclick={() => melden()} disabled={melde}>{melde ? "Bitte warten …" : "Jetzt melden"}</button>

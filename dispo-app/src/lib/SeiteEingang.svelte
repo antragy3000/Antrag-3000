@@ -32,7 +32,9 @@
   let produktionen = $derived((daten.produktionen ?? []).filter((p) => !p.archiviert && (p.besetzung ?? []).some((b) => b.person_id)));
   let hatLink = $derived(new Set(personen.filter((p) => linkStatus(daten, linkVon(daten, p.id), heute) === "aktiv").map((p) => p.id)));
   // Anfragen gehen erst nach „Plan teilen“ an den Server (team.js).
-  let geteilt = $derived(verbunden && !!daten.team?.geteilt_am);
+  // Bis D3b-5 meldet und holt nur der Gründer-Rechner (team.js, gruender).
+  let nurGruender = $derived(verbunden && !tm.gruender(daten.team));
+  let geteilt = $derived(verbunden && !!daten.team?.geteilt_am && !nurGruender);
   let ungemeldet = $derived(geteilt ? anf.ungemeldet(daten) : []);
 
   let fenster = $state(null); // { art: "neu"|"aendern"|"beenden"|"entfernen", a }
@@ -76,7 +78,7 @@
 
   /** Offene Änderungen beim Server melden (wenn verbunden). */
   async function melden(stand = daten) {
-    if (!tm.verbunden(stand) || !stand.team?.geteilt_am || !anf.ungemeldet(stand).length) return;
+    if (!tm.verbunden(stand) || !stand.team?.geteilt_am || !tm.gruender(stand.team) || !anf.ungemeldet(stand).length) return;
     melde = true;
     meldeFehler = "";
     try {
@@ -146,7 +148,7 @@
   );
 
   async function abholen() {
-    if (!tm.verbunden(daten) || !daten.team?.geteilt_am) return;
+    if (!tm.verbunden(daten) || !daten.team?.geteilt_am || !tm.gruender(daten.team)) return;
     hole = true;
     holFehler = "";
     berichtHinweis = "";
@@ -490,6 +492,8 @@
 
   {#if !verbunden}
     <p class="text leise klein">Dispo ist mit keinem Team verbunden. Anfragen erreichen erst jemanden, wenn du unter Einstellungen › Team verbunden bist.</p>
+  {:else if nurGruender}
+    <p class="text klein">Anfragen, Antworten und Abendberichte vom Handy laufen vorerst nur über den Computer, der das Team gegründet hat (für alle Planungsrechner kommt das in einem der nächsten Schritte). Von hier aus erreichen sie niemanden.</p>
   {:else if !geteilt}
     <p class="text klein">
       Der Plan ist gerade nicht geteilt. Anfragen erreichen niemanden, bis du unter Einstellungen › Team „Plan teilen“ drückst – dann gehen sie

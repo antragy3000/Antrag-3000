@@ -75,7 +75,7 @@ await test("Das offene Paket ist NUR Stufe 3 – nie Ausweis, Kontakte, Notizen,
   }
   assert.equal(erg.team.version, 1);
   assert.equal(erg.team.geteilt_am, "2026-11-30");
-  assert.equal(erg.ueberschrieben, false);
+  assert.equal(erg.konflikt, undefined);
 });
 
 await test("Teilen schickt Stufe 2 nur als Text für den Verschluss – mit dem Team-Schlüssel, ohne Stufe 1", async () => {
@@ -112,7 +112,7 @@ await test("Gründer-Rechner ohne Schlüssel: Schlüssel anlegen, ZUERST speiche
 
 await test("Konflikt beim automatischen Senden ist immer ein Konflikt (auch bei gleicher Stufe 3)", async () => {
   const { aufruf, aufrufe } = attrappe({ plan_teilen: (a) => JSON.stringify({ version: 4, konflikt: true, aktuell: JSON.parse(a.paketJson) }) });
-  const erg = await tm.planTeilen(beispiel({ version: 2 }), aufruf, "2026-11-30", async () => {}, { ueberschreiben: false });
+  const erg = await tm.planTeilen(beispiel({ version: 2 }), aufruf, "2026-11-30");
   assert.equal(erg.konflikt, true);
   assert.equal(aufrufe.length, 1, "nicht überschrieben");
 });
@@ -127,15 +127,16 @@ await test("Fingerabdruck merkt auch reine Stufe-2-Änderungen (Entwurf)", async
   assert.equal(erg.team.geteilt_stand, await tm.paketStand(a), "gesendeter Stand = berechneter Stand");
 });
 
-await test("Hat ein anderes Gerät inzwischen geteilt: überschreiben und melden", async () => {
+await test("Hat ein anderes Gerät inzwischen geteilt: NIE überschreiben (auch nicht von Hand)", async () => {
   const { aufruf, aufrufe } = attrappe({
     plan_teilen: (args) => JSON.stringify(args.basisVersion === 2 ? { version: 5, konflikt: true } : { version: 6, konflikt: false }),
   });
   // 2 = unser letzter Stand; der Server ist schon bei 5.
   const erg = await tm.planTeilen(beispiel({ version: 2 }), aufruf, "2026-11-30");
-  assert.deepEqual(aufrufe.map((a) => a.args.basisVersion), [2, 5]);
-  assert.equal(erg.team.version, 6);
-  assert.equal(erg.ueberschrieben, true);
+  assert.deepEqual(aufrufe.map((a) => a.args.basisVersion), [2], "kein zweiter Versuch mit der Server-Version");
+  assert.equal(erg.konflikt, true);
+  // Kein Weg im Code sendet mit der Version aus einer Konflikt-Antwort.
+  assert.ok(!readFileSync(new URL("../src/lib/team.js", import.meta.url), "utf8").includes("senden(antwort.version"));
 });
 
 await test("Alter Ausweis: erst erneuern und sofort merken, dann teilen", async () => {

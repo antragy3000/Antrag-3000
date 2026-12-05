@@ -135,17 +135,16 @@ export function mitAktuellemTeam(vorher, jetzt) {
 /**
  * Den gültigen Plan teilen: Stufe 3 offen, Stufe 2 NUR verschlossen (der
  * Rust-Teil verschließt sie mit dem Team-Schlüssel, D3b-3). Erneuert vorher den Ausweis, wenn
- * er alt wird. „Letzter gewinnt“: Hat ein anderes Dispo-Gerät inzwischen
- * geteilt, wird überschrieben und das gemeldet.
+ * er alt wird. NUR über abgleichen() aufrufen (erst holen und einarbeiten).
  * `merken(team)` speichert einen erneuerten Ausweis SOFORT im Tresor – noch
  * bevor geteilt wird. WARUM: Der Server lässt den alten Ausweis nur kurz
  * weiter gelten; scheitert danach das Teilen, darf der neue nicht verloren
  * gehen.
  *
- * `ueberschreiben: false` (automatisches Senden, mitlaufen.js): Bei einem
- * Konflikt NICHT überschreiben, sondern { konflikt: true } liefern. WARUM:
- * Sonst würde ein zweiter Rechner (oder eine alte Sicherung) bei jeder
- * kleinen Änderung still den ganzen Plan der anderen ersetzen.
+ * Konflikt (ein anderer Rechner hat inzwischen gesendet): NIE überschreiben,
+ * sondern { konflikt: true } liefern – abgleichen() holt dann neu. WARUM:
+ * Sonst würde ein zweiter Rechner (oder eine alte Sicherung) still den ganzen
+ * Plan der anderen ersetzen. (Bis D3b-4 überschrieb „Jetzt senden“.)
  *
  * Das gelieferte team trägt zusätzlich `geteilt_stand` (Fingerabdruck genau
  * des gesendeten Texts) und `gesendet_um` (Zeitpunkt) – daran erkennt
@@ -153,9 +152,9 @@ export function mitAktuellemTeam(vorher, jetzt) {
  * gemeinsame Stand, aus DENSELBEN Daten wie die Pakete gebaut: Er wird nach
  * dem Senden die Basis fürs nächste Einarbeiten (nachTeilen).
  * `basis`: Version, auf der die Sendung beruht (Standard: team.version).
- * -> { team: neuer Zugang, gesendet, ueberschrieben: bool } oder { konflikt: true, team }
+ * -> { team: neuer Zugang, gesendet } oder { konflikt: true, team }
  */
-export async function planTeilen(daten, aufruf, heute, merken = async () => {}, { ueberschreiben = true, jetzt = new Date().toISOString(), basis } = {}) {
+export async function planTeilen(daten, aufruf, heute, merken = async () => {}, { jetzt = new Date().toISOString(), basis } = {}) {
   let team = daten?.team;
   if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
   if (!sendenErlaubt(team)) throw new Error(NOCH_NICHT_SENDEN);
@@ -175,19 +174,12 @@ export async function planTeilen(daten, aufruf, heute, merken = async () => {}, 
   const stand = await sha256Hex(standAus(paketJson, stufe2Json));
   const senden = (basis) =>
     aufruf("plan_teilen", { ...ausweis(team), planId: team.plan_id, paketJson, stufe2Json, teamSchluessel: team.team_schluessel, basisVersion: basis });
-  let antwort = JSON.parse(await senden(basis === undefined ? (team.version ?? null) : basis));
-  let ueberschrieben = false;
-  // Früher galt „Server hat schon genau diese Stufe 3“ als kein Konflikt. Seit
-  // D3b geht das nicht mehr: Der verschlossene Block lässt sich nicht
-  // vergleichen, und eine reine Entwurfs-Änderung gälte sonst als gesendet.
-  // Ein Konflikt ist darum immer ein Konflikt (Schritt 4 holt und arbeitet ein).
-  if (antwort.konflikt) {
-    if (!ueberschreiben) return { konflikt: true, team };
-    ueberschrieben = true;
-    antwort = JSON.parse(await senden(antwort.version));
-  }
-  if (antwort.konflikt || !Number.isInteger(antwort.version)) throw new Error("Der Server hat den Plan nicht angenommen. Bitte gleich nochmal versuchen.");
-  return { team: { ...team, version: antwort.version, geteilt_am: heute, geteilt_stand: stand, gesendet_um: jetzt }, gesendet, ueberschrieben };
+  const antwort = JSON.parse(await senden(basis === undefined ? (team.version ?? null) : basis));
+  // Ein Konflikt ist immer ein Konflikt (auch bei gleicher Stufe 3: der
+  // verschlossene Block lässt sich nicht vergleichen).
+  if (antwort.konflikt) return { konflikt: true, team };
+  if (!Number.isInteger(antwort.version) || antwort.version < 1) throw new Error("Der Server hat den Plan nicht angenommen. Bitte gleich nochmal versuchen.");
+  return { team: { ...team, version: antwort.version, geteilt_am: heute, geteilt_stand: stand, gesendet_um: jetzt }, gesendet };
 }
 
 /** Genau der Text, den planTeilen offen sendet (Stufe-3-Paket). */
@@ -267,6 +259,19 @@ export async function planHolen(daten, aufruf) {
   throw new Error("Die Antwort des Servers war nicht lesbar.");
 }
 
+/**
+ * Nur die Nummer des Stands auf dem Server (klein, für den Takt in
+ * mitlaufen.js). -> Zahl oder null (kein Plan da). Wirft offline.
+ */
+export async function planVersion(daten, aufruf) {
+  const team = daten?.team;
+  if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
+  const v = await aufruf("plan_abfragen", { ...ausweis(team), planId: team.plan_id });
+  if (v === null || v === undefined) return null;
+  if (!Number.isInteger(v)) throw new Error("Die Antwort des Servers war nicht lesbar.");
+  return v;
+}
+
 /** Wie oft hintereinander höchstens holen + senden, wenn andere dazwischen senden. */
 export const RUNDEN_MAX = 3;
 
@@ -340,11 +345,11 @@ export async function abgleichen({ lesen, speichern, aufruf, heute, jetzt = () =
     } else if (h.art === "ohne_block") {
       // Plan von vor D3b: Darin fehlt der gemeinsame Teil (Stufe 2). Nur der
       // Gründer-Rechner ersetzt ihn – es ist sein eigener alter Stand.
-      if (!gruender(team)) return ende("alter_stand");
+      if (!gruender(team)) return ende("alter_stand", { version: h.version });
       if (nurHolen) return ende("aktuell", { daten });
       basis = h.version;
     } else if (h.art === "nicht_zu_oeffnen") {
-      return ende("nicht_zu_oeffnen", { grund: h.grund });
+      return ende("nicht_zu_oeffnen", { grund: h.grund, version: h.version });
     } else {
       // geöffnet: einarbeiten, wenn neuer als der zuletzt eingearbeitete.
       const ts = ta.teamstandVon(daten);
@@ -385,7 +390,7 @@ export async function abgleichen({ lesen, speichern, aufruf, heute, jetzt = () =
     // Ohne Basis sendet nur der Gründer-Rechner (Plan neu anlegen).
     if (basis === null && !gruender(team)) throw new Error(NUR_GRUENDER);
     const warGeteilt = !!team.geteilt_am;
-    const erg = await planTeilen(daten, aufruf, heute, merken, { ueberschreiben: false, jetzt: jetzt(), basis });
+    const erg = await planTeilen(daten, aufruf, heute, merken, { jetzt: jetzt(), basis });
     if (erg.konflikt) continue; // ein anderer war schneller: neu holen und einarbeiten
     const nachher = await speichern((d) => nachTeilen(d, erg, { nurWennGeteilt: warGeteilt }));
     return ende("gesendet", { daten: nachher, team: erg.team });
