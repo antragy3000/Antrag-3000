@@ -153,13 +153,40 @@ export const anfragenVon = (d) => (Array.isArray(d?.anfragen) ? d.anfragen.filte
  *   leer             – Server sagt 404: Link zeigt gerade nichts (Kopie löschen,
  *                      Schlüssel behalten – z. B. Plan kurz zurückgezogen)
  *   kopie            – kein Netz/Server-Störung: gespeicherte Kopie zeigen
+ *   zu-alt           – dito, aber die Kopie ist abgelaufen (kopieFrisch): nicht
+ *                      mehr zeigen und löschen
  *   keine-verbindung – dito, aber ohne Kopie
  */
-export function zustandNach(ergebnis, kopie) {
+export function zustandNach(ergebnis, kopie, jetzt = new Date()) {
   if (ergebnis?.status === 200 && antwortGueltig(ergebnis.daten)) return { zustand: "aktuell", daten: ergebnis.daten, kopieBehalten: true };
   if (ergebnis?.status === 404) return { zustand: "leer", daten: null, kopieBehalten: false };
-  if (kopie && antwortGueltig(kopie.daten)) return { zustand: "kopie", daten: kopie.daten, geholt_am: kopie.geholt_am, kopieBehalten: true };
+  if (kopie && antwortGueltig(kopie.daten)) {
+    if (!kopieFrisch(kopie, jetzt)) return { zustand: "zu-alt", daten: null, geholt_am: kopie.geholt_am, kopieBehalten: false };
+    return { zustand: "kopie", daten: kopie.daten, geholt_am: kopie.geholt_am, kopieBehalten: true };
+  }
   return { zustand: "keine-verbindung", daten: null, kopieBehalten: true };
+}
+
+// Ohne Netz zeigt das Handy den zuletzt geholten Stand – aber nicht ewig: Ein
+// inzwischen gesperrter Link soll offline nicht für immer weiter Termine
+// zeigen (gesperrt merkt das Handy erst, wenn es den Server erreicht).
+export const KOPIE_TAGE = 14;
+const TAG_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Darf eine gespeicherte Kopie noch gezeigt werden? Höchstens KOPIE_TAGE alt
+ * und nur, solange der Link laut Kopie gilt (gueltig_bis, einschließlich).
+ * Steht die Uhr des Handys deutlich VOR dem Abholzeitpunkt (verstellt), gilt
+ * die Kopie auch als abgelaufen – lieber einmal zu streng.
+ */
+export function kopieFrisch(kopie, jetzt = new Date()) {
+  const geholt = new Date(kopie?.geholt_am ?? "");
+  if (Number.isNaN(geholt.getTime())) return false;
+  const alter = jetzt.getTime() - geholt.getTime();
+  if (alter > KOPIE_TAGE * TAG_MS || alter < -TAG_MS) return false;
+  const bis = kopie.daten?.gueltig_bis;
+  if (datumOk(bis) && heuteLokal(jetzt) > bis) return false;
+  return true;
 }
 
 /** „Stand vom 29.11.2026, 14:05“ aus einem ISO-Zeitpunkt (Ortszeit). */

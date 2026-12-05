@@ -683,6 +683,13 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     kalenderZeigen(link.k);
     warnung(`Gerade keine Verbindung. Du siehst den Stand vom ${L.standText(z.geholt_am)} – spätere Änderungen fehlen.`);
     meldung("");
+  } else if (z.zustand === "zu-alt") {
+    zeigeNur("warnung", "nochmal-zeile");
+    $("unter").textContent = "";
+    warnung(
+      `Gerade keine Verbindung. Der gespeicherte Stand vom ${L.standText(z.geholt_am)} ist zu alt, um ihn noch zu zeigen (älter als ${L.KOPIE_TAGE} Tage, oder dein Link ist abgelaufen). Bitte mit Netz nochmal öffnen.`,
+    );
+    meldung("");
   } else if (z.zustand === "leer") {
     zeigeNur("warnung");
     $("unter").textContent = "";

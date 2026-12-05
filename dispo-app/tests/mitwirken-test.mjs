@@ -103,17 +103,50 @@ test("Kalender-Adressen: webcal öffnet die Kalender-App, https zum Kopieren", (
 test("Zustände nach dem Abruf", () => {
   const daten = { format: "dispo-mitwirken", rufname: "Lea", termine: [] };
   const kopie = { daten, geholt_am: "2026-11-29T10:00:00.000Z" };
+  const jetzt = new Date("2026-11-30T09:00:00.000Z");
   assert.equal(L.zustandNach({ status: 200, daten }, null).zustand, "aktuell");
   // 404: Kopie weg (Link gesperrt/abgelaufen/Plan zurückgezogen).
-  assert.deepEqual(L.zustandNach({ status: 404 }, kopie), { zustand: "leer", daten: null, kopieBehalten: false });
+  assert.deepEqual(L.zustandNach({ status: 404 }, kopie, jetzt), { zustand: "leer", daten: null, kopieBehalten: false });
   // Kein Netz, Bremse, Server-Störung: Kopie zeigen.
   for (const erg of [{ fehler: true }, { status: 429 }, { status: 502 }, { status: 200, daten: { kaputt: true } }]) {
-    const z = L.zustandNach(erg, kopie);
+    const z = L.zustandNach(erg, kopie, jetzt);
     assert.equal(z.zustand, "kopie", JSON.stringify(erg));
     assert.equal(z.kopieBehalten, true);
   }
   assert.equal(L.zustandNach({ fehler: true }, null).zustand, "keine-verbindung");
   assert.equal(L.zustandNach({ fehler: true }, { daten: { unsinn: 1 } }).zustand, "keine-verbindung");
+});
+
+test("Kopie ohne Netz: höchstens 14 Tage und nie über den Link-Ablauf hinaus (W3 Schritt 2)", () => {
+  assert.equal(L.KOPIE_TAGE, 14);
+  const daten = { format: "dispo-mitwirken", rufname: "Lea", termine: [], gueltig_bis: "2027-06-30" };
+  const kopie = { daten, geholt_am: "2026-12-01T10:00:00.000Z" };
+  const um = (iso) => new Date(iso);
+  assert.equal(L.kopieFrisch(kopie, um("2026-12-01T10:00:00.000Z")), true);
+  assert.equal(L.kopieFrisch(kopie, um("2026-12-15T10:00:00.000Z")), true, "genau 14 Tage");
+  assert.equal(L.kopieFrisch(kopie, um("2026-12-15T10:00:01.000Z")), false, "eine Sekunde drüber");
+  // Uhr des Handys verstellt (Kopie „aus der Zukunft“): bis 1 Tag Spielraum, dann nicht mehr trauen.
+  assert.equal(L.kopieFrisch(kopie, um("2026-11-30T12:00:00.000Z")), true);
+  assert.equal(L.kopieFrisch(kopie, um("2026-11-29T12:00:00.000Z")), false);
+  // Link läuft ab: Ablauftag selbst gilt noch (wie beim Server), danach nicht mehr.
+  const kurz = { daten: { ...daten, gueltig_bis: "2026-12-05" }, geholt_am: "2026-12-01T10:00:00.000Z" };
+  assert.equal(L.kopieFrisch(kurz, new Date(2026, 11, 5, 23, 0)), true);
+  assert.equal(L.kopieFrisch(kurz, new Date(2026, 11, 6, 0, 30)), false);
+  // Unsinn: nie zeigen.
+  for (const k of [null, {}, { daten }, { daten, geholt_am: "gestern" }]) assert.equal(L.kopieFrisch(k, um("2026-12-02T00:00:00.000Z")), false, JSON.stringify(k));
+  // Ohne gueltig_bis (ältere Kopie): nur das Alter zählt.
+  assert.equal(L.kopieFrisch({ daten: { ...daten, gueltig_bis: undefined }, geholt_am: kopie.geholt_am }, um("2026-12-10T00:00:00.000Z")), true);
+
+  // zustandNach: abgelaufene Kopie wird nicht gezeigt und gelöscht – mit Netz zählt sie nicht.
+  const spaet = um("2026-12-20T10:00:00.000Z");
+  assert.deepEqual(L.zustandNach({ fehler: true }, kopie, spaet), { zustand: "zu-alt", daten: null, geholt_am: kopie.geholt_am, kopieBehalten: false });
+  assert.equal(L.zustandNach({ status: 502 }, kopie, spaet).zustand, "zu-alt");
+  assert.equal(L.zustandNach({ status: 200, daten }, kopie, spaet).zustand, "aktuell");
+  assert.equal(L.zustandNach({ status: 404 }, kopie, spaet).zustand, "leer");
+
+  // Der Datenschutz-Text der Seite nennt dieselbe Frist.
+  const html = readFileSync(new URL("../../server/mitwirken/index.html", import.meta.url), "utf8");
+  assert.ok(html.includes(`höchstens ${L.KOPIE_TAGE} Tage`), "index.html nennt die Frist");
 });
 
 test("Speicher auf dem Handy: robust, mehrere Theater, Adresse gewinnt", () => {
