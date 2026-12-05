@@ -15,6 +15,7 @@
   import { mitAktuellemTeamstand, rueckgaengigErlaubt, RUECKGAENGIG_GESPERRT } from "./lib/teamabgleich.js";
   import * as vb from "./lib/verbindungen.js";
   import * as ae from "./lib/antragEingang.js";
+  import * as fr from "./lib/fristen.js";
   import SeiteEingang from "./lib/SeiteEingang.svelte";
   import SeiteLinks from "./lib/SeiteLinks.svelte";
   import SeiteUebersicht from "./lib/SeiteUebersicht.svelte";
@@ -312,6 +313,26 @@
     };
   });
 
+  // ---- Förderfristen aus Antrag 3000 (D5-6a, fristen.js) ----
+  // Die Liste daten.foerderfristen ist abgeleitet (Projekte aus Antrag 3000 +
+  // verknüpfte Zeiträume). Ändert sich eins davon – egal auf welchem Weg:
+  // Nachricht, Übernehmen, Lösen, Archivieren, Strg+Z, Team-Abgleich –, wird
+  // sie hier still neu gebaut. Nur auf dem gekoppelten Rechner, nicht im
+  // Strg+Z-Verlauf.
+  const fristenLaeuft = new Set();
+  function fristenPruefen(id) {
+    const d = organisationen.find((o) => o.id === id)?.daten;
+    if (!d || fristenLaeuft.has(id) || !fr.fristenNoetig(d)) return;
+    fristenLaeuft.add(id);
+    aendern(id, (aktuell) => fr.fristenSetzen(aktuell), { verlauf: false })
+      .catch(() => {}) // z. B. inzwischen gesperrt – beim nächsten Öffnen wieder
+      .finally(() => fristenLaeuft.delete(id));
+  }
+  $effect(() => {
+    const ids = organisationen.map((o) => o.id);
+    untrack(() => ids.forEach(fristenPruefen));
+  });
+
   // ---- Rückgängig (Strg+Z) ----
   // Die letzten Stände je Organisation, nur im Arbeitsspeicher (nie auf der
   // Festplatte, beim Sperren gelöscht). Rückgängig speichert den vorigen Stand
@@ -340,8 +361,9 @@
     try {
       // Der Plan geht zurück; Team-Verbindung (Ausweis), Links für
       // Mitwirkende, Verfügbarkeits-Anfragen, Briefkasten, die Kopplung
-      // mit Antrag 3000 (verbindungen) und die zuletzt von dort gelesenen
-      // Projekte (antrag_eingang) bleiben aktuell.
+      // mit Antrag 3000 (verbindungen), die zuletzt von dort gelesenen
+      // Projekte (antrag_eingang) und die daraus abgeleiteten Förderfristen
+      // bleiben aktuell.
       // Nie über ein Einarbeiten vom Team hinweg (teamabgleich.js) – geprüft
       // erst hier, in der Warteschlange: Ein Abgleich kann gerade davor laufen.
       await aendern(
@@ -351,7 +373,7 @@
             gesperrt = true;
             throw new Error(RUECKGAENGIG_GESPERRT);
           }
-          return ae.mitAktuellemAntragEingang(vb.mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
+          return fr.mitAktuellenFristen(ae.mitAktuellemAntragEingang(vb.mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
         },
         { rueck: true },
       );

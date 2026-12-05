@@ -10,6 +10,7 @@
   import TeamAenderungen from "./TeamAenderungen.svelte";
   import * as bst from "./bausteine.js";
   import * as ae from "./antragEingang.js";
+  import * as fr from "./fristen.js";
 
   let { daten, aendern, heute, gehe, fragebogen = null } = $props();
 
@@ -30,6 +31,9 @@
   // ---- Projekte aus Antrag 3000 (D5-5): neue Projekte und Hinweise ----
   let antragNeu = $derived(ae.offeneProjekte(daten).length);
   let antragHinweise = $derived(ae.hinweise(daten).length);
+
+  // ---- Förderfristen aus Antrag 3000 (D5-6a): die nächsten fünf ----
+  let fristen = $derived(fr.naechsteFristen(daten, heute, 5));
 
   // ---- Heute ----
   let heuteListe = $derived(p.termineAm(daten, heute));
@@ -159,6 +163,25 @@
     {/if}
   </section>
   {/if}
+
+  {#if fristen.length}
+  <section class="karte" aria-labelledby="ue-fristen">
+    <div class="karten-kopf">
+      <h2 id="ue-fristen">Fristen aus Antrag 3000</h2>
+    </div>
+    <ul class="liste">
+      {#each fristen as f (f.id)}
+        <li class="frist">
+          <span class="zeit">{f.datum === heute ? "heute" : t.tagText(f.datum)}</span>
+          <span class="was">
+            <b>{f.titel || "ohne Namen"}</b>
+            <span class="leise">{[fr.ART_TEXT[f.art], f.untertitel, fr.zeitraumName(daten, f)].filter(Boolean).join(" · ")}</span>
+          </span>
+        </li>
+      {/each}
+    </ul>
+  </section>
+  {/if}
 </div>
 
 <Warnungen {daten} liste={warnungen} {aendern} {heute} {oeffnen} ueberschrift="Offene Warnungen ab heute" leer={kommendeIds.length ? "Keine offenen Warnungen ab heute." : ""} />
@@ -192,6 +215,7 @@
   .zeile:hover{background:var(--n-flaeche-2)}
   .zeit{font-weight:600;font-variant-numeric:tabular-nums}
   .was{display:flex;flex-direction:column;gap:1px;min-width:0}
+  .frist{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:8px 4px;font-size:var(--fs-sm)}
   .was .leise{font-size:var(--fs-xs)}
   .mehr{margin:14px 0 0;max-width:980px}
   .mehr summary{cursor:pointer;font-weight:600;font-size:var(--fs-sm);color:var(--n-text-2)}

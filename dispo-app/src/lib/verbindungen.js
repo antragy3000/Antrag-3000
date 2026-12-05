@@ -86,12 +86,15 @@ export function angebotSetzen(daten, k, jetzt) {
 
 /**
  * Kopplung lösen (oder Angebot abbrechen): der eigene Schlüssel geht und mit
- * ihm die zuletzt gelesenen Projekte (antrag_eingang, D5-5). Verknüpfte
- * Zeiträume bleiben – samt Verknüpfung, falls man neu koppelt.
+ * ihm die zuletzt gelesenen Projekte (antrag_eingang, D5-5) und die daraus
+ * abgeleiteten Förderfristen (D5-6a) – ohne Kopplung hält sie niemand
+ * aktuell. Verknüpfte Zeiträume bleiben – samt Verknüpfung, falls man neu
+ * koppelt.
  */
 export function loesen(daten) {
   const neu = antragSetzen(daten, null);
   delete neu.antrag_eingang;
+  if (Array.isArray(neu.foerderfristen) && neu.foerderfristen.length) neu.foerderfristen = [];
   return neu;
 }
 

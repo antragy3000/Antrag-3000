@@ -23,8 +23,10 @@
   import * as p from "./plan.js";
   import * as t from "./termine.js";
   import * as k from "./konflikte.js";
+  import * as fr from "./fristen.js";
 
-  let { daten, start, entwuerfe, abgesagte, heute, warnungen, beschreibung, fortBeschreibung, artKlasse, oeffnen, neuAm, verschieben, melden, blass = () => false } = $props();
+  // fristen: Förderfristen aus Antrag 3000 im Tageskopf zeigen (D5-6a).
+  let { daten, start, entwuerfe, abgesagte, fristen = true, heute, warnungen, beschreibung, fortBeschreibung, artKlasse, oeffnen, neuAm, verschieben, melden, blass = () => false } = $props();
 
   const H = 40; // Pixel je Stunde
   let z = $derived(p.zeitstrahl(daten, start, { entwuerfe, abgesagte }));
@@ -195,6 +197,8 @@
         <span aria-hidden="true">{p.spaltenText(d)}</span><span class="nur-vorleser">{p.tagLang(d)}</span>
         {#if d === heute}<span class="chip">heute</span>{/if}
         <button class="plus" aria-label={`Termin am ${p.tagLang(d)} anlegen`} onclick={() => neuAm(s, null)}>+</button>
+        <!-- Förderfristen aus Antrag 3000 (D5-6a): nur Hinweis, kein Termin. -->
+        {#if fristen}{#each fr.fristenAm(daten, d) as f (f.id)}<span class="frist">{fr.fristText(f)}</span>{/each}{/if}
       </div>
     {/each}
 
@@ -268,8 +272,9 @@
   .zs{display:grid;font-size:var(--fs-xs)}
   .ecke,.tag-kopf{position:sticky;top:0;background:#fff;z-index:4;border-bottom:1px solid var(--n-rand)}
   .ecke{left:0;z-index:5}
-  .tag-kopf{display:flex;align-items:center;gap:6px;padding:8px 6px;font-weight:600;color:var(--n-text-2);border-left:1px solid var(--n-flaeche-3)}
+  .tag-kopf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 6px;font-weight:600;color:var(--n-text-2);border-left:1px solid var(--n-flaeche-3)}
   .tag-kopf.heute{color:var(--marke-beere-dunkel)}
+  .frist{flex-basis:100%;padding:2px 6px;border-left:3px solid var(--marke-tuerkis-knopf);background:var(--marke-tuerkis-tint);color:var(--marke-tuerkis-tief);border-radius:4px;font-size:var(--fs-xs);line-height:1.3;overflow-wrap:anywhere}
   .plus{margin-left:auto;width:26px;height:26px;border:1px solid var(--n-rand);border-radius:6px;background:#fff;color:var(--n-text-2);font:inherit;font-size:16px;line-height:1;cursor:pointer}
   .plus:hover{border-color:var(--n-muted);color:var(--n-text)}
   .achse{position:sticky;left:0;z-index:3;background:#fff;border-right:1px solid var(--n-flaeche-3)}

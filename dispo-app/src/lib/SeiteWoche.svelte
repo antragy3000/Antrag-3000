@@ -25,6 +25,7 @@
   import * as t from "./termine.js";
   import * as p from "./plan.js";
   import * as k from "./konflikte.js";
+  import * as fr from "./fristen.js";
   import TerminFenster from "./TerminFenster.svelte";
   import Warnungen from "./Warnungen.svelte";
   import DispoPdfFenster from "./DispoPdfFenster.svelte";
@@ -44,6 +45,9 @@
   let zeitstrahl = $derived(ansicht === "zeitstrahl" && !personenplan);
   let entwuerfe = $state(true);
   let abgesagte = $state(false);
+  // Fristen aus Antrag 3000 sind eine eigene Kategorie (Nutzer 05.12.2026):
+  // eigenes Aussehen, eigener Eintrag in der Legende, ein- und ausblendbar.
+  let fristenZeigen = $state(true);
   let personenplan = $derived(modus === "personen");
   let anzahl = $derived(personenplan ? p.PERSONENPLAN_TAGE : 7);
   // Personenplan: „Wer?“ – alle, Besetzung einer Produktion oder eine Abteilung.
@@ -54,6 +58,10 @@
   let werProduktionen = $derived(daten.produktionen.filter((x) => !x.archiviert && x.besetzung?.length));
   let werAbteilungen = $derived([...new Set(daten.personen.filter((x) => !x.archiviert).flatMap((x) => x.abteilungen ?? []))].sort((a, c) => a.localeCompare(c, "de")));
   let r = $derived(p.raster(daten, start, modus, { entwuerfe, abgesagte, tage: anzahl, wer: personenplan ? werEintrag : null }));
+  // Förderfristen aus Antrag 3000 (D5-6a): eigene Zeile unter dem Tageskopf.
+  // Keine Termine – nur ein Hinweis, darum nicht anklickbar und nie im PDF.
+  let hatFristen = $derived((daten.foerderfristen ?? []).length > 0);
+  let fristenTage = $derived(fristenZeigen ? fr.fristenJeTag(daten, r.tage) : new Map());
   let letzter = $derived(r.tage[r.tage.length - 1]);
   let frei = $derived(personenplan ? p.freiJeTag(r) : []);
   let liste = $derived(p.ziele(r));
@@ -279,8 +287,9 @@
   {/if}
   <label class="archiv-schalter"><input type="checkbox" bind:checked={entwuerfe} /> Entwürfe zeigen</label>
   <label class="archiv-schalter"><input type="checkbox" bind:checked={abgesagte} /> Abgesagte zeigen</label>
+  {#if hatFristen}<label class="archiv-schalter"><input type="checkbox" bind:checked={fristenZeigen} /> Fristen aus Antrag 3000 zeigen</label>{/if}
   <div class="legende" aria-hidden="true">
-    <span><i></i>Probe</span><span><i class="vor"></i>Vorstellung</span><span><i class="tech"></i>Technik &amp; Aufbau</span><span><i class="reise"></i>Reise</span><span><i class="entwurf"></i>Entwurf</span>{#if version}<span><i class="plan"></i>Gültiger Plan (nur ansehen)</span>{/if}
+    <span><i></i>Probe</span><span><i class="vor"></i>Vorstellung</span><span><i class="tech"></i>Technik &amp; Aufbau</span><span><i class="reise"></i>Reise</span><span><i class="entwurf"></i>Entwurf</span>{#if version}<span><i class="plan"></i>Gültiger Plan (nur ansehen)</span>{/if}{#if hatFristen && fristenZeigen}<span><i class="frist"></i>Frist (aus Antrag 3000)</span>{/if}
   </div>
   {#if version}<p class="nur-vorleser">Termine des gültigen Plans stehen zum Vergleich mit im Kalender, sind aber nur zum Ansehen.</p>{/if}
 </div>
@@ -291,6 +300,7 @@
     {start}
     {entwuerfe}
     {abgesagte}
+    fristen={fristenZeigen}
     {heute}
     warnungen={(termin) => marken.get(termin.id) ?? null}
     {beschreibung}
@@ -327,6 +337,16 @@
             <th scope="row" class="zeilenkopf">Frei<span class="leise">von {r.zeilen.length} {r.zeilen.length === 1 ? "Person" : "Personen"}</span></th>
             {#each frei as f, s (r.tage[s])}
               <td class:alle={f.frei === f.von} class:heute={r.tage[s] === heute}>{f.frei === f.von ? "alle" : f.frei === 0 ? "niemand" : `${f.frei} von ${f.von}`}</td>
+            {/each}
+          </tr>
+        {/if}
+        {#if fristenTage.size}
+          <tr class="fristen-zeile">
+            <th scope="row" class="zeilenkopf">Fristen<span class="leise">aus Antrag 3000</span></th>
+            {#each r.tage as d (d)}
+              <td class:heute={d === heute}>
+                {#each fristenTage.get(d) ?? [] as f (f.id)}<span class="frist">{fr.fristText(f)}</span>{/each}
+              </td>
             {/each}
           </tr>
         {/if}
@@ -458,6 +478,10 @@
   .kopfzelle{position:sticky;left:0;z-index:1;background:#fff}
   .frei-zeile td{font-size:var(--fs-xs);font-weight:600;color:var(--n-text-2);padding:6px}
   .frei-zeile td.alle{color:var(--sig-erfolg-text)}
+  .fristen-zeile td{padding:4px 6px;vertical-align:top}
+  /* Fristen: Türkis = Farbe von Antrag 3000 (woher sie kommen) – bewusst nicht
+     Gelb, das in Dispo „Warnung“ heißt. Schrift tuerkis-tief auf tint: 8,3 : 1. */
+  .frist{display:block;margin:2px 0;padding:2px 6px;border-left:3px solid var(--marke-tuerkis-knopf);background:var(--marke-tuerkis-tint);color:var(--marke-tuerkis-tief);border-radius:4px;font-size:var(--fs-xs);font-weight:600;line-height:1.3;overflow-wrap:anywhere}
   .wer{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm)}
   .wer label{font-weight:600}
   .wer select{width:auto}
@@ -475,6 +499,7 @@
   .t.vor,.legende i.vor{background:var(--marke-beere-tint);border-color:var(--marke-beere)}
   .t.tech,.legende i.tech{background:var(--n-flaeche-3)}
   .t.reise,.legende i.reise{border-style:dashed;background:var(--n-flaeche-2)}
+  .legende i.frist{background:var(--marke-tuerkis-tint);border-color:var(--marke-tuerkis-knopf);border-left:3px solid var(--marke-tuerkis-knopf)}
   .t.entwurf,.legende i.entwurf{border-style:dotted;border-width:2px;background:transparent}
   .t.abgesagt{text-decoration:line-through;color:var(--n-text-2)}
   .nicht-oe{font-style:italic}

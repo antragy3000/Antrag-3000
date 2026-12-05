@@ -138,6 +138,8 @@ function beispiel() {
   d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: "SCHLUESSEL", ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: 3, geteilt_am: "2026-11-29", team_schluessel: { id: "TS-ID", wert: "TS-WERT" }, plan_urheber: true };
   // Kopplung mit Antrag 3000 (D5-3): Schlüssel und Partner – nur auf diesem Computer.
   d.verbindungen = { antrag: { kopplung_id: "ab".repeat(16), schluessel: "cd".repeat(32), status: "gekoppelt", angeboten_am: "2026-12-05", gekoppelt_am: "2026-12-05", partner: { id: "org-a3k", name: "Freie Bühne Nord" } } };
+  // Förderfristen aus Antrag 3000 (D5-6a): bis D5-6b Stufe 1.
+  d.foerderfristen = [{ id: "z1|f|f1|of|2027-01-15", zeitraum_id: "z1", datum: "2027-01-15", art: "foerderung", titel: "Fonds", untertitel: "Ausgabe 1" }];
   // Projekte aus Antrag 3000 (D5-5): die ganze letzte Nachricht – Stufe 1.
   d.antrag_eingang = {
     uebergabe_id: "u-1", erstellt_am: "2026-12-05", geholt_am: "2026-12-05", organisation: { id: "org-a3k", name: "Freie Bühne Nord" }, ausgeblendet: ["proj-2"],
@@ -354,6 +356,10 @@ const STUFE_1 = [
   "zeitraeume[].antrag.name",
   "zeitraeume[].antrag.produktionen[]",
   "zeitraeume[].antrag.gesehen_stand.titel",
+  // Förderfristen (D5-6a). Mit D5-6b wandern sie nach ERWARTET_2 (Entscheidung 5B).
+  "foerderfristen[].titel",
+  "foerderfristen[].untertitel",
+  "foerderfristen[].datum",
 ];
 
 const DRUCKEN = process.env.STUFEN_DRUCKEN === "1";

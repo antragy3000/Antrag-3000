@@ -13,6 +13,7 @@ import { leerVorOrt, besetzungArt } from "./bestand.js";
 import { richtungGueltig } from "./gastspiele.js";
 import { verbindungenNormalisieren } from "./verbindungen.js";
 import { eingangNormalisieren, verknuepfungPruefen } from "./antragEingang.js";
+import { fristenNormalisieren } from "./fristen.js";
 
 export const FORMAT = "dispo-organisation";
 // Version 1 = D0 (nur Name). Version 2 = D1a (Bestand: Zeiträume, Personen,
@@ -59,6 +60,7 @@ export function neueOrganisation(name, jetzt, appVersion) {
     weblinks: [], // Links für Mitwirkende (D3, weblinks.js)
     anfragen: [], // Verfügbarkeit anfragen (W4, anfragen.js)
     berichte_eingang: [], // Abendberichte vom Handy (W5-4, berichtEingang.js)
+    foerderfristen: [], // Fristen aus Antrag 3000 (D5-6a, fristen.js) – abgeleitet
   };
 }
 
@@ -127,6 +129,8 @@ export function normalisieren(daten) {
     if (e) neu.antrag_eingang = e;
     else delete neu.antrag_eingang;
   }
+  // Förderfristen aus Antrag 3000 (D5-6a): abgeleitete Liste, nur gültige Einträge.
+  neu.foerderfristen = fristenNormalisieren(neu.foerderfristen);
   neu.zeitraeume = neu.zeitraeume.map((z) => {
     if (!z || typeof z !== "object" || !("antrag" in z)) return z;
     const { antrag, ...rest } = z;
