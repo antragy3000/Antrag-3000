@@ -27,6 +27,16 @@
 //! Ein gesperrter Link löscht nichts: Die Antworten gehören der Person, nicht
 //! dem Link; mit einem neuen Link sieht sie ihre Antworten wieder.
 //!
+//! GRABSTEIN (D3b-5a): Eine entfernte (beendete) Anfrage hinterlässt ihre
+//! Kennung in `dispo_anfrage_grab`. Meldet ein Dispo-Gerät dieselbe Kennung
+//! danach noch einmal an, legt der Server sie NICHT neu an, sondern antwortet
+//! „beendet“. WARUM: Planen mehrere Rechner mit, kann einer noch einen alten
+//! Stand haben, in dem die Anfrage läuft – ohne Grabstein brächte er eine
+//! beendete Anfrage zurück aufs Handy (wie bei den Links, dispo_link.rs).
+//! Der Grabstein enthält nur Kennung, Zeitraum-Ende und Zeitpunkt; er wird
+//! aufgeräumt wie die Anfragen (AUFHEBEN_TAGE nach Zeitraum-Ende) und beim
+//! Zurückziehen des Plans.
+//!
 //! WER: anmelden/abholen nur Dispo-Geräte des Teams (mTLS über :8443).
 //! Antworten schreiben öffentlich über Caddy (POST /mitwirken/antwort), mit
 //! dem Seiten-Schlüssel aus dem Link in der Kopfzeile X-Dispo-Link.
@@ -61,6 +71,8 @@ pub const ANTWORT_MAX_BYTES: usize = 16 * 1024;
 pub const SPEICHERN_MAX: usize = 30;
 /// Beendete Zeiträume räumt der Server nach so vielen Tagen selbst weg.
 pub const AUFHEBEN_TAGE: i64 = 60;
+/// Höchstens so viele Grabsteine je Plan (die ältesten fallen zuerst weg).
+pub const GRAB_MAX: i64 = 500;
 
 /// Die drei möglichen Antworten.
 pub const WERTE: [&str; 3] = ["kann", "kann_nicht", "vielleicht"];
@@ -98,6 +110,18 @@ pub async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     )
     .execute(pool)
     .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS dispo_anfrage_grab (
+            konto_id INTEGER NOT NULL REFERENCES konto(id),
+            plan_id TEXT NOT NULL,
+            anfrage_id TEXT NOT NULL,
+            bis_datum TEXT NOT NULL,
+            beendet_am TEXT NOT NULL DEFAULT (datetime('now')),
+            PRIMARY KEY (konto_id, plan_id, anfrage_id)
+        )",
+    )
+    .execute(pool)
+    .await?;
     // Beim Start einmal aufräumen (danach bei jedem Abgleich irgendeines Teams).
     let mut verbindung = pool.acquire().await?;
     alte_aufraeumen(&mut verbindung, &oe::heute()).await?;
@@ -121,6 +145,7 @@ pub async fn alte_aufraeumen(verbindung: &mut sqlx::SqliteConnection, heute: &st
     .execute(&mut *verbindung)
     .await?;
     sqlx::query("DELETE FROM dispo_anfrage WHERE bis_datum < ?").bind(&grenze).execute(&mut *verbindung).await?;
+    sqlx::query("DELETE FROM dispo_anfrage_grab WHERE bis_datum < ?").bind(&grenze).execute(&mut *verbindung).await?;
     Ok(())
 }
 
@@ -173,7 +198,7 @@ pub struct AnfragenAbgleich {
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Ergebnis {
     pub anfrage_id: String,
-    /// "ok" | "fehler"
+    /// "ok" | "fehler" | "beendet" (Grabstein: wurde schon beendet, nicht neu angelegt)
     pub ergebnis: &'static str,
 }
 
@@ -219,6 +244,24 @@ pub async fn abgleichen(pool: &SqlitePool, konto_id: i64, plan_id: &str, body: &
             ergebnisse.push(Ergebnis { anfrage_id: id.chars().take(64).collect(), ergebnis: "fehler" });
             continue;
         }
+        // Grabstein zuerst (mit dem Zeitraum-Ende, damit er mit aufgeräumt
+        // wird; kennt der Server die Anfrage nicht: heute). Ein schon
+        // vorhandener Grabstein bleibt, wie er ist.
+        let bis: Option<String> = sqlx::query_scalar("SELECT bis_datum FROM dispo_anfrage WHERE konto_id = ? AND plan_id = ? AND anfrage_id = ?")
+            .bind(konto_id)
+            .bind(plan_id)
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(fehler500)?;
+        sqlx::query("INSERT INTO dispo_anfrage_grab (konto_id, plan_id, anfrage_id, bis_datum) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
+            .bind(konto_id)
+            .bind(plan_id)
+            .bind(id)
+            .bind(bis.as_deref().unwrap_or(heute))
+            .execute(&mut *tx)
+            .await
+            .map_err(fehler500)?;
         for sql in [
             "DELETE FROM dispo_meldung WHERE konto_id = ? AND plan_id = ? AND anfrage_id = ?",
             "DELETE FROM dispo_anfrage WHERE konto_id = ? AND plan_id = ? AND anfrage_id = ?",
@@ -227,10 +270,38 @@ pub async fn abgleichen(pool: &SqlitePool, konto_id: i64, plan_id: &str, body: &
         }
         ergebnisse.push(Ergebnis { anfrage_id: id.clone(), ergebnis: "ok" });
     }
+    if !body.entfernen.is_empty() {
+        // Nicht endlos wachsen: die ältesten Grabsteine dieses Plans fallen weg.
+        sqlx::query(
+            "DELETE FROM dispo_anfrage_grab WHERE konto_id = ? AND plan_id = ? AND anfrage_id NOT IN (
+                SELECT anfrage_id FROM dispo_anfrage_grab WHERE konto_id = ? AND plan_id = ?
+                ORDER BY beendet_am DESC, anfrage_id DESC LIMIT ?)",
+        )
+        .bind(konto_id)
+        .bind(plan_id)
+        .bind(konto_id)
+        .bind(plan_id)
+        .bind(GRAB_MAX)
+        .execute(&mut *tx)
+        .await
+        .map_err(fehler500)?;
+    }
 
     for a in &body.melden {
         if !a.ok() {
             ergebnisse.push(Ergebnis { anfrage_id: a.anfrage_id.chars().take(64).collect(), ergebnis: "fehler" });
+            continue;
+        }
+        let begraben: Option<i64> = sqlx::query_scalar("SELECT 1 FROM dispo_anfrage_grab WHERE konto_id = ? AND plan_id = ? AND anfrage_id = ?")
+            .bind(konto_id)
+            .bind(plan_id)
+            .bind(&a.anfrage_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(fehler500)?;
+        if begraben.is_some() {
+            // Schon beendet (von diesem oder einem anderen Gerät): nie wieder anlegen.
+            ergebnisse.push(Ergebnis { anfrage_id: a.anfrage_id.clone(), ergebnis: "beendet" });
             continue;
         }
         let da: Option<i64> = sqlx::query_scalar("SELECT 1 FROM dispo_anfrage WHERE konto_id = ? AND plan_id = ? AND anfrage_id = ?")
@@ -349,6 +420,9 @@ pub struct MeldungenAntwort {
     pub vorschlaege: Vec<String>,
     /// Zu- und Absagen auf diese Vorschläge.
     pub zusagen: Vec<crate::dispo_vorschlag::ZusageAus>,
+    /// Beendete Anfragen (Grabsteine): Dispo soll sie nicht neu anmelden,
+    /// sondern als beendet eintragen. Ältere Dispo überliest das Feld.
+    pub anfragen_beendet: Vec<String>,
 }
 
 /// GET /api/dispo/:plan_id/meldungen – alle Antworten zu den Anfragen des Plans.
@@ -394,12 +468,24 @@ pub async fn meldungen(pool: &SqlitePool, konto_id: i64, plan_id: &str) -> Resul
         })
         .collect();
     let (vorschlaege, zusagen) = crate::dispo_vorschlag::fuer_dispo(pool, konto_id, plan_id).await.map_err(fehler500)?;
-    Ok(MeldungenAntwort { anfragen, meldungen, vorschlaege, zusagen })
+    let anfragen_beendet: Vec<String> = sqlx::query_scalar("SELECT anfrage_id FROM dispo_anfrage_grab WHERE konto_id = ? AND plan_id = ? ORDER BY anfrage_id")
+        .bind(konto_id)
+        .bind(plan_id)
+        .fetch_all(pool)
+        .await
+        .map_err(fehler500)?;
+    Ok(MeldungenAntwort { anfragen, meldungen, vorschlaege, zusagen, anfragen_beendet })
 }
 
-/// Plan zurückgezogen: alle Anfragen und Antworten dazu weg (dispo.rs).
+/// Plan zurückgezogen: alle Anfragen, Antworten und Grabsteine weg (dispo.rs).
+/// Die Grabsteine dürfen mit: Teilt der Gründer-Rechner neu, meldet er seine
+/// beendeten Anfragen wieder als „entfernen“ – dabei entstehen sie neu.
 pub async fn plan_loeschen(pool: &SqlitePool, konto_id: i64, plan_id: &str) -> Result<(), sqlx::Error> {
-    for sql in ["DELETE FROM dispo_meldung WHERE konto_id = ? AND plan_id = ?", "DELETE FROM dispo_anfrage WHERE konto_id = ? AND plan_id = ?"] {
+    for sql in [
+        "DELETE FROM dispo_meldung WHERE konto_id = ? AND plan_id = ?",
+        "DELETE FROM dispo_anfrage WHERE konto_id = ? AND plan_id = ?",
+        "DELETE FROM dispo_anfrage_grab WHERE konto_id = ? AND plan_id = ?",
+    ] {
         sqlx::query(sql).bind(konto_id).bind(plan_id).execute(pool).await?;
     }
     Ok(())
@@ -962,5 +1048,70 @@ mod tests {
         assert_eq!(melden(&st, vec![anfrage("eine-zu-viel", false, &["lea"])], vec![]).await, ["fehler"]);
         // Eine bestehende ändern geht weiter.
         assert_eq!(melden(&st, vec![anfrage("an-3", true, &["lea"])], vec![]).await, ["ok"]);
+    }
+
+    async fn grabsteine(st: &AppState) -> Vec<(String, String)> {
+        sqlx::query_as("SELECT anfrage_id, bis_datum FROM dispo_anfrage_grab ORDER BY anfrage_id").fetch_all(&st.pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn beendete_anfrage_kommt_nie_zurueck() {
+        let st = bereit().await;
+        melden(&st, vec![anfrage("an-1", false, &["lea"])], vec![]).await;
+        senden(&st, LEA, json!({"anfrage_id": "an-1", "antworten": [a("2027-01-05", "", "kann")]})).await;
+        // Rechner A beendet sie: weg, aber mit Grabstein (Zeitraum-Ende gemerkt).
+        assert_eq!(melden(&st, vec![], vec!["an-1"]).await, ["ok"]);
+        assert_eq!(grabsteine(&st).await, [("an-1".to_string(), "2027-01-31".to_string())]);
+        // Rechner B (alter Stand) meldet sie noch einmal an: NICHT neu angelegt.
+        assert_eq!(melden(&st, vec![anfrage("an-1", false, &["lea"])], vec![]).await, ["beendet"]);
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dispo_anfrage").fetch_one(&st.pool).await.unwrap();
+        assert_eq!(n, 0);
+        assert!(gespeichert(&st).await.is_empty());
+        // Entfernen + Anmelden im selben Aufruf: entfernen zählt.
+        assert_eq!(melden(&st, vec![anfrage("an-2", false, &["lea"])], vec!["an-2"]).await, ["ok", "beendet"]);
+        // Nochmal entfernen schadet nicht; ein nie gemeldeter Grabstein bekommt „heute“.
+        assert_eq!(melden(&st, vec![], vec!["an-1", "an-3"]).await, ["ok", "ok"]);
+        assert_eq!(
+            grabsteine(&st).await,
+            [("an-1".to_string(), "2027-01-31".to_string()), ("an-2".to_string(), HEUTE.to_string()), ("an-3".to_string(), HEUTE.to_string())]
+        );
+        // Dispo erfährt die beendeten beim Abholen (eine ältere Dispo überliest das Feld).
+        let m = meldungen_lesen(State(st.clone()), kopf(b"team-1"), Path("plan-a".into())).await.unwrap().0;
+        assert!(m.anfragen.is_empty());
+        assert_eq!(m.anfragen_beendet, ["an-1", "an-2", "an-3"]);
+        let f = meldungen_lesen(State(st.clone()), kopf(b"team-2"), Path("plan-a".into())).await.unwrap().0;
+        assert!(f.anfragen_beendet.is_empty(), "fremdes Team sieht keine Grabsteine");
+        // Andere Kennungen gehen weiter ganz normal.
+        assert_eq!(melden(&st, vec![anfrage("an-4", false, &["lea"])], vec![]).await, ["ok"]);
+    }
+
+    #[tokio::test]
+    async fn grabsteine_werden_aufgeraeumt() {
+        let st = bereit().await;
+        melden(&st, vec![anfrage("an-1", false, &["lea"])], vec!["an-0"]).await;
+        melden(&st, vec![], vec!["an-1"]).await;
+        assert_eq!(grabsteine(&st).await.len(), 2);
+        // 60 Tage nach dem Zeitraum-Ende (31.01.2027) ist der eine weg; „an-0“ (heute = 29.11.2026) schon früher.
+        let leer = AnfragenAbgleich { melden: vec![], entfernen: vec![] };
+        abgleichen(&st.pool, 1, "plan-a", &leer, "2027-03-01").await.unwrap();
+        assert_eq!(grabsteine(&st).await, [("an-1".to_string(), "2027-01-31".to_string())]);
+        abgleichen(&st.pool, 1, "plan-a", &leer, "2027-04-02").await.unwrap();
+        assert!(grabsteine(&st).await.is_empty());
+        // Plan zurückgezogen: Grabsteine mit weg.
+        melden(&st, vec![], vec!["an-9"]).await;
+        plan_loeschen(&st.pool, 1, "plan-a").await.unwrap();
+        assert!(grabsteine(&st).await.is_empty());
+        // Höchstens GRAB_MAX je Plan, die ältesten fallen weg.
+        for i in 0..GRAB_MAX {
+            sqlx::query("INSERT INTO dispo_anfrage_grab (konto_id, plan_id, anfrage_id, bis_datum, beendet_am) VALUES (1, 'plan-a', ?, '2027-01-31', '2026-01-01 00:00:00')")
+                .bind(format!("alt-{i:03}"))
+                .execute(&st.pool)
+                .await
+                .unwrap();
+        }
+        melden(&st, vec![], vec!["neu-1"]).await;
+        let g = grabsteine(&st).await;
+        assert_eq!(g.len() as i64, GRAB_MAX);
+        assert!(g.iter().any(|(id, _)| id == "neu-1"), "der neue bleibt");
     }
 }
