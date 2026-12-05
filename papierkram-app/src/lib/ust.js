@@ -164,15 +164,21 @@ export const mitSollRechnungen = (bh) => bh.ust?.art === "regel" && bh.ust?.vers
 /**
  * Soll-Versteuerung: was die fertigen Rechnungen zur Voranmeldung beitragen.
  * @returns {{
- *   posten: {datum, kz, basis_cent, nummer, art: "leistung"|"anzahlung"|"zu_viel"|"berichtigung"|"wieder_offen"}[],
+ *   posten: {datum, kz, basis_cent, nummer, art: "leistung"|"anzahlung"|"zu_viel"|"berichtigung"|"wieder_offen"|"storno"}[],
  *   ueberspringen: Set<number>,   // Zahlungs-Buchungen, die schon über die Rechnung zählen
  *   datumStatt: Map<number,string> // Zahlungen zu Kleinunternehmer-Rechnungen: Zahlungstag
  * }}
  */
 export function sollPosten(bh, k = karten(bh)) {
   const posten = [], ueberspringen = new Set(), datumStatt = new Map();
+  const schonKette = new Set();
   for (const r of bh.rechnungen ?? []) {
     if (!r.nummer || !r.beleg_id) continue;
+    const kette = k.ketten?.get(r.nummer);
+    if (kette?.mit_storno) {
+      if (!schonKette.has(kette)) { schonKette.add(kette); kettenPosten(bh, kette, k, posten, ueberspringen, datumStatt); }
+      continue;
+    }
     const zahlungen = zahlungenZu(bh, r, k).map((z) => k.journal[z.nr - 1]).filter((b) => b.richtung === "einnahme");
     if (r.ust_schluessel === "ku") {
       for (const b of zahlungen) datumStatt.set(b.lfdnr, b.zahlungsdatum);
@@ -195,20 +201,88 @@ export function sollPosten(bh, k = karten(bh)) {
     }
     posten.push({ datum: ende, kz, basis_cent: basisAus(brutto, s) - vorab, nummer: r.nummer, art: "leistung" });
     if (summe > brutto) posten.push({ datum: letzte, kz, basis_cent: basisAus(summe - brutto, s), nummer: r.nummer, art: "zu_viel" });
-    // § 17: Skonto/Ausfall mindert, „wieder offen“ macht es rückgängig
-    let aktiv = null;
-    for (const a of bh.rechnung_abschluesse ?? []) {
-      if (a.nummer !== r.nummer) continue;
-      if (a.was === "rest_erledigt") {
-        aktiv = REST_MIT_BERICHTIGUNG.has(a.grund) ? a : null;
-        if (aktiv) posten.push({ datum: berichtigungsDatum(r, abschlussDatum(a)), kz, basis_cent: -basisAus(a.cent, s), nummer: r.nummer, art: "berichtigung", grund: a.grund });
-      } else if (a.was === "wieder_offen") {
-        if (aktiv) posten.push({ datum: berichtigungsDatum(r, abschlussDatum(a)), kz, basis_cent: basisAus(aktiv.cent, s), nummer: r.nummer, art: "wieder_offen", grund: aktiv.grund });
-        aktiv = null;
-      }
-    }
+    restPosten(bh, r, kz, posten);
   }
   return { posten, ueberspringen, datumStatt };
+}
+
+/** § 17: Skonto/Ausfall mindert, „wieder offen“ macht es rückgängig. */
+function restPosten(bh, r, kz, posten) {
+  const s = r.ust_schluessel;
+  let aktiv = null;
+  for (const a of bh.rechnung_abschluesse ?? []) {
+    if (a.nummer !== r.nummer) continue;
+    if (a.was === "rest_erledigt") {
+      aktiv = REST_MIT_BERICHTIGUNG.has(a.grund) ? a : null;
+      if (aktiv) posten.push({ datum: berichtigungsDatum(r, abschlussDatum(a)), kz, basis_cent: -basisAus(a.cent, s), nummer: r.nummer, art: "berichtigung", grund: a.grund });
+    } else if (a.was === "wieder_offen") {
+      if (aktiv) posten.push({ datum: berichtigungsDatum(r, abschlussDatum(a)), kz, basis_cent: basisAus(aktiv.cent, s), nummer: r.nummer, art: "wieder_offen", grund: aktiv.grund });
+      aktiv = null;
+    }
+  }
+}
+
+/**
+ * Soll-Versteuerung einer Kette mit Storno (P9c, Spezifikation „P9c“).
+ * Je Steuerschlüssel: F = Betrag der gültigen Rechnung (sonst 0), H = höchster
+ * Betrag einer stornierten Rechnung, P = Zahlungen der Kette.
+ *  - F zählt am Tag der Leistung der gültigen Rechnung.
+ *  - Ist H größer, zählt der Unterschied D = H − F weiter am Tag der Leistung
+ *    der stornierten Rechnung (er war ja schon gemeldet). Was davon nicht
+ *    bezahlt ist, mindert am Tag des Stornos (§ 17 Abs. 1). Was bezahlt ist,
+ *    mindert erst mit der Rückzahlung (eine Einnahme mit Minus, P9c-2).
+ *  - Mehr gezahlt als max(H, F): zählt am Tag der letzten Zahlung.
+ * Eine bloße Korrektur mit gleichem Betrag und gleicher Leistungszeit ändert
+ * so an keiner schon gemeldeten Voranmeldung etwas.
+ *  - Anzahlungen (Zahlung vor dem Ende der Leistung der gültigen Rechnung, ohne
+ *    sie der stornierten) zählen wie sonst am Tag der Zahlung (§ 13 Abs. 1 Nr. 1a
+ *    Satz 4); um sie ist der Betrag am Tag der Leistung kleiner.
+ * Vereinfachung: bei mehreren Stornos in einer Kette mindert der unbezahlte
+ * Teil am Tag des letzten Stornos.
+ */
+function kettenPosten(bh, kette, k, posten, ueberspringen, datumStatt) {
+  const rechnungen = kette.glieder.filter((r) => !r.storno_zu && r.beleg_id);
+  const stornoTag = kette.glieder.filter((r) => r.storno_zu).reduce((m, r) => (r.datum > m ? r.datum : m), "");
+  const nummer = (kette.aktuell ?? rechnungen.at(-1) ?? kette.glieder[0]).nummer;
+  // alle Zahlungen der Kette (zu irgendeinem Glied verbunden)
+  const zahlungen = kette.glieder.flatMap((g) => zahlungenZu(bh, g, k).map((z) => ({ b: k.journal[z.nr - 1], r: g })))
+    .filter(({ b }) => b.richtung === "einnahme");
+  for (const { b, r } of zahlungen) if (r.ust_schluessel === "ku" && b.betrag_cent > 0) datumStatt.set(b.lfdnr, b.zahlungsdatum);
+  for (const s of new Set(rechnungen.map((r) => r.ust_schluessel))) {
+    const kz = SOLL_KZ[s];
+    if (!kz) continue;
+    const f = kette.aktuell?.ust_schluessel === s ? kette.aktuell : null;
+    const F = f?.summen?.brutto ?? 0;
+    let h = null;
+    for (const r of rechnungen) if (r.nummer !== kette.aktuell?.nummer && r.ust_schluessel === s && (!h || (r.summen?.brutto ?? 0) > (h.summen?.brutto ?? 0))) h = r;
+    const H = h?.summen?.brutto ?? 0;
+    const haupt = f ?? h;
+    const ende = haupt ? leistungsEnde(haupt) : "";
+    let P = 0, letzte = "", vorab = 0;
+    for (const { b } of zahlungen) {
+      if (b.ust_schluessel !== s || b.betrag_cent <= 0) continue; // Rückzahlungen zählen als eigene Buchung
+      ueberspringen.add(b.lfdnr);
+      P += b.betrag_cent;
+      if (b.zahlungsdatum > letzte) letzte = b.zahlungsdatum;
+      if (b.zahlungsdatum < ende) {
+        const basis = basisAus(b.betrag_cent, s);
+        vorab += basis;
+        posten.push({ datum: b.zahlungsdatum, kz, basis_cent: basis, nummer: haupt.nummer, art: "anzahlung" });
+      }
+    }
+    if (f) posten.push({ datum: leistungsEnde(f), kz, basis_cent: basisAus(F, s) - vorab, nummer: f.nummer, art: "leistung" });
+    if (H > F) {
+      const D = H - F;
+      const LH = leistungsEnde(h);
+      posten.push({ datum: LH, kz, basis_cent: basisAus(H, s) - basisAus(F, s) - (f ? 0 : vorab), nummer: h.nummer, art: "leistung" });
+      const U = D - Math.min(D, Math.max(0, P - F));
+      if (U > 0) posten.push({ datum: stornoTag > LH ? stornoTag : LH, kz, basis_cent: -basisAus(U, s), nummer, art: "storno" });
+    }
+    const M = Math.max(H, F);
+    if (P > M) posten.push({ datum: letzte, kz, basis_cent: basisAus(P - M, s), nummer, art: "zu_viel" });
+    // Skonto/Ausfall (auch alte, schon zurückgenommene Paare stornierter Rechnungen)
+    for (const r of rechnungen) if (r.ust_schluessel === s) restPosten(bh, r, kz, posten);
+  }
 }
 
 /**
@@ -294,11 +368,18 @@ export function kennzahlen(bh, zr) {
   const ausfall = [];
   const soll = !ku && vs === "soll" ? sollPosten(d) : null;
   if (soll) {
-    // gezählt wird je Rechnung (eine Rechnung kann Anzahlung + Rest im selben Zeitraum haben)
-    const je = { "81": new Set(), "86": new Set(), "48": new Set() }, alle = new Set();
+    // gezählt wird je Rechnung (eine Rechnung kann Anzahlung + Rest im selben Zeitraum haben);
+    // Rechnungen, deren Posten sich im Zeitraum aufheben (z. B. Ausfall + wieder offen), zählen nicht
+    const netto_ = { "81": new Map(), "86": new Map(), "48": new Map() };
     for (const p of soll.posten) {
       if (p.datum < zr.von || p.datum > zr.bis) continue;
-      s[p.kz].basis += p.basis_cent; je[p.kz].add(p.nummer); alle.add(p.nummer);
+      s[p.kz].basis += p.basis_cent;
+      netto_[p.kz].set(p.nummer, (netto_[p.kz].get(p.nummer) ?? 0) + p.basis_cent);
+    }
+    const je = {}, alle = new Set();
+    for (const kz of Object.keys(netto_)) {
+      je[kz] = new Set([...netto_[kz]].filter(([, c]) => c !== 0).map(([n]) => n));
+      for (const n of je[kz]) alle.add(n);
     }
     for (const kz of Object.keys(je)) { s[kz].anzahl += je[kz].size; s[kz].rechnungen = je[kz].size; }
     // Zahlungsausfall (§ 17 Abs. 2 Nr. 1): ELSTER fragt die Minderung zusätzlich ab (bisher Feld 50)

@@ -102,7 +102,7 @@ await test("Archiv erstellen: alle Dateien, Prüfsummen stimmen, Belege Byte fü
   assert.deepEqual(pfade, [
     "Buchungen.pdf", "EUER_2026.pdf", "LIESMICH.txt", "Uebersicht.pdf", "belege/B0001_Rechnung-Holz-Maerz.pdf", "belege/B0002_foto",
     "daten/belege.csv", "daten/buchungen.csv", "daten/gdpdu-01-08-2002.dtd", "daten/index.xml", "daten/kategorien.csv",
-    "daten/konten.csv", "daten/papierkram.json", "daten/protokoll.csv", "daten/stammdaten.csv", "daten/ust_meldungen.csv", "daten/zuordnungen.csv",
+    "daten/konten.csv", "daten/papierkram.json", "daten/protokoll.csv", "daten/rechnungen.csv", "daten/rechnungen_erledigt.csv", "daten/stammdaten.csv", "daten/ust_meldungen.csv", "daten/zuordnungen.csv",
     "pruefsummen.sha256",
   ]);
   assert.equal(dec.decode(dateien.get("belege/B0001_Rechnung-Holz-Maerz.pdf")), "%PDF-1.4 Rechnung A");

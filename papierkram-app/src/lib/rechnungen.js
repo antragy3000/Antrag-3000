@@ -59,6 +59,8 @@ export const RECHNUNG_WAS = {
   // seit P9b (zahlungen.js):
   rechnung_rest_erledigt: "Rechnung: Rest erledigt",
   rechnung_wieder_offen: "Rechnung wieder offen",
+  // seit P9c:
+  rechnung_storniert: "Rechnung storniert",
 };
 
 const LEERER_EMPFAENGER = { name: "", zusatz: "", strasse: "", plz: "", ort: "", land: "", art: "unternehmen" };
@@ -268,11 +270,20 @@ export function rechnungPruefen(bh, r, heute) {
     if (st === "ueberschritten" || st === "vorjahr_zu_hoch")
       w.push("Laut deinen Buchungen bist du über der Kleinunternehmer-Grenze. Dann müsstest du Umsatzsteuer berechnen – bitte mit Finanzamt oder Steuerberatung klären, bevor du die Rechnung schickst.");
   }
+  // P9c: Korrektur einer stornierten Rechnung
+  const alt = r.ersetzt ? (bh.rechnungen ?? []).find((x) => x.nummer === r.ersetzt) : null;
+  if (alt && r.ust_schluessel && alt.ust_schluessel !== r.ust_schluessel)
+    w.push(`Rechnung ${alt.nummer} hatte „${STEUERARTEN[alt.ust_schluessel]?.titel ?? alt.ust_schluessel}“. Schon gebuchte Zahlungen behalten die alte Umsatzsteuer – passt das nicht, korrigiere sie unter „Buchungen“.`);
   // Soll-Versteuerung: Die Steuer zählt im Zeitraum der Leistung (P9b-2). Ist der schon gemeldet?
   if (!ku && bh.ust?.versteuerung === "soll" && ["19", "7", "frei"].includes(r.ust_schluessel) && /^\d{4}-\d{2}-\d{2}$/.test(r.datum ?? "")) {
     const tag = leistungsEnde(r);
-    const m = [...(bh.ust_meldungen ?? [])].reverse().find((x) => x.von <= tag && tag <= x.bis);
-    if (m) w.push(`Die Leistung fällt in einen Zeitraum, den du schon gemeldet hast (${datumDE(m.von)} bis ${datumDE(m.bis)}). Nach dem Fertigstellen musst du ihn unter „Umsatzsteuer“ neu melden.`);
+    const gemeldet = (t) => [...(bh.ust_meldungen ?? [])].reverse().find((x) => x.von <= t && t <= x.bis);
+    const m = gemeldet(tag);
+    // gleiche Leistungszeit, nicht mehr als vorher: der gemeldete Zeitraum ändert sich nicht (ust.js kettenPosten)
+    const wieVorher = alt && alt.ust_schluessel === r.ust_schluessel && leistungsEnde(alt) === tag && summen(r).brutto <= (alt.summen?.brutto ?? 0);
+    if (m && !wieVorher) w.push(`Die Leistung fällt in einen Zeitraum, den du schon gemeldet hast (${datumDE(m.von)} bis ${datumDE(m.bis)}). Nach dem Fertigstellen musst du ihn unter „Umsatzsteuer“ neu melden.`);
+    const mAlt = alt && alt.ust_schluessel === r.ust_schluessel && leistungsEnde(alt) !== tag ? gemeldet(leistungsEnde(alt)) : null;
+    if (mAlt && mAlt !== m) w.push(`Rechnung ${alt.nummer} zählte im Zeitraum ${datumDE(mAlt.von)} bis ${datumDE(mAlt.bis)}, den du schon gemeldet hast. Mit der neuen Leistungszeit musst du auch ihn neu melden.`);
   }
   return { fehler: f, warnungen: w, profil };
 }
@@ -295,6 +306,8 @@ function entwurfSauber(d) {
     einleitung: String(d.einleitung ?? "").trim().slice(0, 2000),
     schluss: String(d.schluss ?? "").trim().slice(0, 2000),
     zahlungsziel_tage: Number.isInteger(d.zahlungsziel_tage) && d.zahlungsziel_tage >= 0 ? d.zahlungsziel_tage : 14,
+    // P9c: dieser Entwurf ersetzt die (stornierte) Rechnung mit dieser Nummer („Korrigieren“)
+    ersetzt: /^\d{4}-\d+$/.test(d.ersetzt ?? "") ? d.ersetzt : null,
   };
 }
 
@@ -333,8 +346,8 @@ export function entwurfLoeschen(bh, id) {
 
 /** Neue Rechnung als Kopie einer anderen (ohne Nummer, Datum heute). */
 export function alsVorlage(r, heute) {
-  const { id, nummer, fertig_am, beleg_id, absender, summen: _s, angelegt_am, ...rest } = r;
-  return { ...entwurfSauber(rest), datum: heute, leistung: { von: "", bis: "" } };
+  const { id, nummer, fertig_am, beleg_id, absender, summen: _s, angelegt_am, ersetzt: _e, storno_zu: _z, ...rest } = r;
+  return { ...entwurfSauber(rest), datum: heute, leistung: { von: "", bis: "" }, ersetzt: null };
 }
 
 // ---------- Fertigstellen ----------
@@ -388,6 +401,131 @@ export function fertigEintragen(bh, id, { nummer, schnappschuss }, beleg, jetzt,
   return { bh: d, rechnung: fertig };
 }
 
+// ---------- Storno und Korrektur (P9c) ----------
+//
+// Eine fertige Rechnung ist versiegelt. Berichtigt wird sie mit einem eigenen
+// Dokument, das eindeutig auf sie verweist (§ 31 Abs. 5 UStDV): der Storno-
+// Rechnung (nächste normale Nummer, dieselben Positionen mit Minus). Bei
+// „Korrigieren“ kommt ein neuer Entwurf mit den alten Angaben dazu (Feld
+// `ersetzt`). Rechnung, Storno und Ersatz bilden eine Kette (ketten()); Geld
+// und Umsatzsteuer werden für die ganze Kette gerechnet (zahlungen.js, ust.js).
+
+/** Rechnungen einer Kette, in der Reihenfolge der Nummern. */
+export function ketten(bh) {
+  const fertig = (bh.rechnungen ?? []).filter((r) => r.nummer);
+  const nach = new Map(fertig.map((r) => [r.nummer, r]));
+  const wurzel = (r) => {
+    let x = r;
+    for (let i = 0; i < 50; i++) {
+      const vor = nach.get(x.storno_zu ?? x.ersetzt ?? "");
+      if (!vor) break;
+      x = vor;
+    }
+    return x.nummer;
+  };
+  const gruppen = new Map();
+  for (const r of fertig) {
+    const w = wurzel(r);
+    if (!gruppen.has(w)) gruppen.set(w, []);
+    gruppen.get(w).push(r);
+  }
+  const je = new Map();
+  for (const glieder of gruppen.values()) {
+    glieder.sort((a, b) => a.nummer.localeCompare(b.nummer));
+    const storniert = new Set(glieder.filter((r) => r.storno_zu).map((r) => r.storno_zu));
+    const rechnungen = glieder.filter((r) => !r.storno_zu);
+    const offen = rechnungen.filter((r) => !storniert.has(r.nummer));
+    const kette = { glieder, aktuell: offen.at(-1) ?? null, storniert, mit_storno: storniert.size > 0 };
+    for (const r of glieder) je.set(r.nummer, kette);
+  }
+  return je;
+}
+
+/** Ist die Rechnung storniert? Dann die Storno-Rechnung, sonst null. */
+export function stornoVon(bh, nummer) {
+  return (bh.rechnungen ?? []).find((r) => r.nummer && r.storno_zu === nummer) ?? null;
+}
+
+/** Warum diese Rechnung nicht storniert werden kann – oder "". */
+export function stornoGeht(bh, r) {
+  if (!r?.nummer) return "Ein Entwurf hat noch keine Nummer – du kannst ihn einfach ändern oder löschen.";
+  if (r.storno_zu) return "Eine Storno-Rechnung kann nicht noch einmal storniert werden.";
+  const s = stornoVon(bh, r.nummer);
+  if (s) return `Rechnung ${r.nummer} ist schon storniert (Storno-Rechnung ${s.nummer}).`;
+  let erledigt = false;
+  for (const a of bh.rechnung_abschluesse ?? []) if (a.nummer === r.nummer) erledigt = a.was === "rest_erledigt";
+  if (erledigt) return `Rechnung ${r.nummer} ist als erledigt markiert. Bitte erst „Wieder offen“ wählen.`;
+  if ((bh.rechnungen ?? []).some((x) => !x.nummer && x.ersetzt === r.nummer)) return `Für Rechnung ${r.nummer} gibt es schon einen Korrektur-Entwurf.`;
+  return "";
+}
+
+/**
+ * Storno-Rechnung vorbereiten (in der Speicher-Warteschlange, wie fertigVorbereiten).
+ * grund: freiwilliger Text; korrektur: true bei „Korrigieren“ (dann kommt ein Entwurf dazu).
+ * @returns {{ nummer, schnappschuss, dok, dateiname }}
+ */
+export function stornoVorbereiten(bh, rechnungId, heute, { grund = "", korrektur = false } = {}) {
+  const d = normalisieren(bh);
+  const a = finden(d, rechnungId);
+  const nein = stornoGeht(d, a);
+  if (nein) throw new Error(nein);
+  if (heute < a.datum) throw new Error("Das Storno kann nicht vor der Rechnung liegen.");
+  const nummer = naechsteNummer(d, jahrVon(heute));
+  const s = d.stammdaten;
+  const text = String(grund ?? "").trim().slice(0, 500);
+  const schnappschuss = {
+    ...entwurfSauber({ ...a, ersetzt: null }),
+    titel: `Storno zu Rechnung ${a.nummer}`,
+    datum: heute,
+    einleitung: `Hiermit stornieren wir unsere Rechnung ${a.nummer} vom ${datumDE(a.datum)}.${text ? ` Grund: ${text}` : ""}`,
+    schluss: "",
+    zahlungsziel_tage: 0,
+    nummer,
+    storno_zu: a.nummer,
+    storno_datum: a.datum,
+    storno_grund: text,
+    korrektur: Boolean(korrektur),
+    absender: { name: s.name, strasse: s.strasse, plz: s.plz, ort: s.ort, email: s.email, steuernummer: s.steuernummer, ust_id: s.ust_id, iban: s.iban },
+    // genau die umgekehrten Summen der Rechnung (nicht neu gerundet)
+    summen: { netto: -a.summen.netto, steuer: -a.summen.steuer, brutto: -a.summen.brutto, satz: a.summen.satz },
+    profil: a.profil,
+  };
+  return { nummer, schnappschuss, dok: rechnungDok(schnappschuss), dateiname: `Storno_${nummer}_zu_${a.nummer}.pdf` };
+}
+
+/**
+ * Storno eintragen: neue (fertige) Storno-Rechnung + versiegeltes PDF als Beleg.
+ * Bei korrektur zusätzlich ein Entwurf mit den alten Angaben (ersetzt = alte Nummer).
+ * @returns {{ bh, storno, entwurf }}
+ */
+export function stornoEintragen(bh, rechnungId, { nummer, schnappschuss }, beleg, jetzt, appVersion, heute) {
+  const d = normalisieren(bh);
+  const a = finden(d, rechnungId);
+  const nein = stornoGeht(d, a);
+  if (nein) throw new Error(nein);
+  if (naechsteNummer(d, jahrVon(schnappschuss.datum)) !== nummer) throw new Error(`Die Nummer ${nummer} ist inzwischen vergeben – bitte noch einmal stornieren.`);
+  if (!beleg?.id || !beleg?.sha256) throw new Error("Ohne versiegeltes PDF wird keine Storno-Rechnung fertig.");
+  const id = `re-${d.rechnungen.reduce((m, x) => Math.max(m, Number(String(x.id).replace(/\D/g, "")) || 0), 0) + 1}`;
+  const storno = { id, angelegt_am: jetzt, ...schnappschuss, fertig_am: jetzt, beleg_id: beleg.id };
+  d.rechnungen = [...d.rechnungen, storno];
+  d.belege = [...d.belege, {
+    id: beleg.id, name: beleg.name, art: beleg.art, typ: beleg.typ, groesse: beleg.groesse, sha256: beleg.sha256,
+    erechnung: false, erfasst_am: jetzt, app_version: appVersion, rechnung: nummer,
+  }];
+  d.protokoll.push({
+    wann: jetzt, was: "rechnung_storniert", feld: "rechnungen", alt: `${a.nummer} über ${euro(a.summen.brutto)}`,
+    neu: `Storno-Rechnung ${nummer}${schnappschuss.korrektur ? " (Korrektur folgt)" : ""}${schnappschuss.storno_grund ? ` – ${schnappschuss.storno_grund}` : ""}`,
+    app_version: appVersion,
+  });
+  let entwurf = null;
+  if (schnappschuss.korrektur) {
+    const x = entwurfAnlegen(d, { ...alsVorlage(a, heute ?? schnappschuss.datum), leistung: a.leistung, ersetzt: a.nummer }, jetzt);
+    entwurf = x.rechnung;
+    return { bh: x.bh, storno, entwurf };
+  }
+  return { bh: d, storno, entwurf };
+}
+
 /**
  * Vorschau eines Entwurfs als PDF-Beschreibung (ohne Prüfung, mit
  * „ENTWURF“ statt Nummer, nicht streng) – zum Ansehen vor dem Fertigstellen.
@@ -416,9 +554,13 @@ export function pdfFehlerText(e) {
 /** Rechnung -> Beschreibung für pdf.rs (wird nur beim Fertigstellen gebaut). */
 export function rechnungDok(r) {
   const a = r.absender, e = r.empfaenger, S = r.summen;
+  const storno = Boolean(r.storno_zu);
+  const vz = storno ? -1 : 1; // Storno: dieselben Positionen mit Minus (P9c)
   const zeile = (...teile) => teile.filter((x) => String(x ?? "").trim()).join(" ");
   const anschrift = (x) => [x.name, x.zusatz, x.strasse, zeile(x.plz, x.ort), x.art === "ausland" ? x.land : ""].filter((y) => String(y ?? "").trim());
-  const rechts = [["Rechnung Nr.", r.nummer], ["Datum", datumDE(r.datum)]];
+  const rechts = [[storno ? "Storno-Nr." : "Rechnung Nr.", r.nummer], ["Datum", datumDE(r.datum)]];
+  if (storno) rechts.push(["zu Rechnung", `${r.storno_zu} vom ${datumDE(r.storno_datum)}`]);
+  if (r.ersetzt) rechts.push(["ersetzt Rechnung", r.ersetzt]);
   const lt = leistungText(r.leistung);
   if (lt) rechts.push([/^\d{4}-\d{2}$/.test(r.leistung.von) ? "Leistungsmonat" : r.leistung.bis && r.leistung.bis !== r.leistung.von ? "Leistungszeitraum" : "Leistungsdatum", lt]);
   if (a.ust_id) rechts.push(["USt-IdNr.", a.ust_id]);
@@ -426,7 +568,7 @@ export function rechnungDok(r) {
 
   const bloecke = [
     { art: "adresse", absender: zeile(a.name, "·", a.strasse, "·", zeile(a.plz, a.ort)), links: e.name ? anschrift(e) : [], rechts },
-    { art: "ueberschrift", text: r.titel ? `Rechnung: ${r.titel}` : "Rechnung" },
+    { art: "ueberschrift", text: storno ? `Storno-Rechnung zu Rechnung ${r.storno_zu}` : r.titel ? `Rechnung: ${r.titel}` : "Rechnung" },
   ];
   if (r.einleitung) bloecke.push({ art: "text", text: r.einleitung });
 
@@ -437,24 +579,27 @@ export function rechnungDok(r) {
     { titel: mitSteuer ? "Betrag netto" : "Betrag", breite: 22, rechts: true },
   ];
   const zeilen = r.positionen.map((p, i) => ({
-    zellen: [String(i + 1), p.text, zeile(mengeText(p.menge_milli), p.einheit), euro(p.einzel_cent), euro(positionCent(p))],
+    zellen: [String(i + 1), p.text, zeile(mengeText(p.menge_milli), p.einheit), euro(vz * p.einzel_cent), euro(vz * positionCent(p))],
   }));
   if (mitSteuer) {
     zeilen.push({ zellen: ["", "Summe netto", "", "", euro(S.netto)] });
     zeilen.push({ zellen: ["", `Umsatzsteuer ${S.satz} %`, "", "", euro(S.steuer)] });
   }
-  zeilen.push({ zellen: ["", "Rechnungsbetrag", "", "", euro(S.brutto)], fett: true });
+  zeilen.push({ zellen: ["", storno ? "Storno-Betrag" : "Rechnungsbetrag", "", "", euro(S.brutto)], fett: true });
   bloecke.push({ art: "abstand" }, { art: "tabelle", spalten, zeilen });
   if (STEUER_HINWEIS[r.ust_schluessel]) bloecke.push({ art: "text", text: STEUER_HINWEIS[r.ust_schluessel] });
 
   const faellig = plusTage(r.datum, r.zahlungsziel_tage ?? 14);
-  const zahlung = a.iban
+  const zahlung = storno
+    ? `Diese Storno-Rechnung hebt die Rechnung ${r.storno_zu} vollständig auf.${r.korrektur ? " Die berichtigte Rechnung erhalten Sie gesondert." : ""} Bereits gezahlte Beträge werden verrechnet oder erstattet.`
+    : a.iban
     ? `Bitte überweisen Sie den Betrag ${r.zahlungsziel_tage ? `bis zum ${datumDE(faellig)} ` : ""}auf das Konto ${ibanLesbar(a.iban)} (${a.name}), Verwendungszweck: Rechnung ${r.nummer}.`
     : `Bitte zahlen Sie den Betrag ${r.zahlungsziel_tage ? `bis zum ${datumDE(faellig)}` : "sofort"}.`;
   bloecke.push({ art: "abstand" }, { art: "text", text: zahlung });
   if (r.schluss) bloecke.push({ art: "text", text: r.schluss });
   bloecke.push({ art: "abstand" }, { art: "klein", text: [zeile(a.name, "·", a.strasse, "·", zeile(a.plz, a.ort)), a.email, a.iban ? `IBAN ${ibanLesbar(a.iban)}` : "", a.steuernummer ? `Steuernummer ${a.steuernummer}` : "", a.ust_id ? `USt-IdNr. ${a.ust_id}` : ""].filter(Boolean).join(" · ") });
-  return { titel: `Rechnung ${r.nummer}`, kopfzeile: `Rechnung ${r.nummer} · ${a.name}`, streng: true, bloecke };
+  const name = storno ? "Storno-Rechnung" : "Rechnung";
+  return { titel: `${name} ${r.nummer}`, kopfzeile: `${name} ${r.nummer} · ${a.name}`, streng: true, bloecke };
 }
 
 const ibanLesbar = (iban) => String(iban).replace(/\s+/g, "").replace(/(.{4})/g, "$1 ").trim();

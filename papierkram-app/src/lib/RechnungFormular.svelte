@@ -116,7 +116,7 @@
 {#snippet feldFehler(k)}{#if fehler[k]}<em id="{P}{k.replace(/\./g, '-')}-fehler">{fehler[k]}</em>{/if}{/snippet}
 
 <form class="formular" onsubmit={speichern} novalidate aria-label="Rechnung bearbeiten">
-  <h3>{rechnung.titel ? `Rechnung „${rechnung.titel}“` : "Neue Rechnung"} <span class="leise klein-titel">Entwurf – bekommt beim Fertigstellen die Nummer {nummer}</span></h3>
+  <h3>{rechnung.titel ? `Rechnung „${rechnung.titel}“` : "Neue Rechnung"} <span class="leise klein-titel">Entwurf{rechnung.ersetzt ? ` – ersetzt die stornierte Rechnung ${rechnung.ersetzt}` : ""} – bekommt beim Fertigstellen die Nummer {nummer}</span></h3>
 
   {#if fehler.absender || fehler.steuernummer}
     <div class="fehler" role="alert">{fehler.absender ?? ""} {fehler.steuernummer ?? ""}</div>

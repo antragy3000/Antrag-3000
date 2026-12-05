@@ -32,7 +32,7 @@ import { normalisieren } from "./buchhaltung.js";
 import { buchen, stornoKarte, ustSchluesselFuer } from "./journal.js";
 import { zuordnen, zuordnungsKarte } from "./belege.js";
 import { zeileBuchen } from "./bank.js";
-import { plusTage, leistungsEnde } from "./rechnungen.js";
+import { plusTage, leistungsEnde, ketten } from "./rechnungen.js";
 import { euro, datumDE } from "./geld.js";
 
 export const STATUS = {
@@ -41,6 +41,8 @@ export const STATUS = {
   bezahlt: "bezahlt",
   erledigt: "erledigt",
   zu_viel: "zu viel bezahlt",
+  storniert: "storniert", // P9c: Rechnung mit Storno-Rechnung
+  storno: "Storno-Rechnung",
 };
 
 /** Warum der Rest nicht mehr kommt. */
@@ -58,7 +60,7 @@ const tage = (von, bis) => Math.round((Date.parse(bis + "T00:00:00Z") - Date.par
 /** Karten einmal berechnen, dann für alle Rechnungen benutzen. */
 export function karten(bh) {
   const journal = bh.journal ?? [];
-  return { journal, storno: stornoKarte(journal), zuordnung: zuordnungsKarte(bh) };
+  return { journal, storno: stornoKarte(journal), zuordnung: zuordnungsKarte(bh), ketten: ketten(bh) };
 }
 
 /**
@@ -130,9 +132,20 @@ export function restErledigt(bh, nummer) {
  *  zahlungen, rest (Markierung oder null), hinweise}
  */
 export function rechnungStand(bh, r, heute, k = karten(bh)) {
-  const brutto = r.summen?.brutto ?? 0;
-  const zahlungen = zahlungenZu(bh, r, k);
+  // P9c: mit Storno zählt die ganze Kette (Rechnung + Storno + Ersatz) – Geld gehört zur Kette
+  const kette = k.ketten?.get(r.nummer);
+  const glieder = kette?.mit_storno ? kette.glieder : [r];
+  const zahlungen = glieder.flatMap((g) => zahlungenZu(bh, g, k)).sort((a, b) => a.nr - b.nr);
   const bezahlt = zahlungen.reduce((s, z) => s + z.cent, 0);
+  const ketteBrutto = glieder.reduce((s, g) => s + (g.summen?.brutto ?? 0), 0);
+  if (kette?.mit_storno && kette.aktuell?.nummer !== r.nummer) {
+    // Storno-Rechnung oder stornierte Rechnung: nichts offen. Ohne Ersatz-Rechnung
+    // ist alles Gezahlte ein Guthaben der Empfängerin (Rückzahlung, P9c-2).
+    const guthaben = !kette.aktuell && bezahlt > ketteBrutto ? bezahlt - ketteBrutto : 0;
+    const hinweise = guthaben ? [`Zu dieser stornierten Rechnung wurden ${euro(guthaben)} gezahlt, die noch nicht zurückgezahlt sind.`] : [];
+    return { status: r.storno_zu ? "storno" : "storniert", brutto: r.summen?.brutto ?? 0, bezahlt, offen: 0, faellig_am: r.datum, ueberfaellig: 0, zahlungen, rest: null, hinweise, guthaben, kette };
+  }
+  const brutto = ketteBrutto;
   const rest = restErledigt(bh, r.nummer);
   const faellig_am = plusTage(r.datum, r.zahlungsziel_tage ?? 14);
   let status;
@@ -143,8 +156,10 @@ export function rechnungStand(bh, r, heute, k = karten(bh)) {
   const offen = status === "offen" || status === "teilweise" ? brutto - bezahlt : 0;
   const ueberfaellig = offen > 0 && heute > faellig_am ? tage(faellig_am, heute) : 0;
   const hinweise = zahlungen.filter((z) => z.hinweis).map((z) => `Buchung Nr. ${z.nr} ${z.hinweis}.`);
-  if (status === "zu_viel") hinweise.push(`Es wurden ${euro(bezahlt - brutto)} mehr gebucht, als die Rechnung beträgt. Bitte die Zahlungen prüfen.`);
-  return { status, brutto, bezahlt, offen, faellig_am, ueberfaellig, zahlungen, rest, hinweise };
+  if (status === "zu_viel") hinweise.push(kette?.mit_storno
+    ? `Zu den Rechnungen ${glieder.filter((g) => !g.storno_zu).map((g) => g.nummer).join(" und ")} wurden zusammen ${euro(bezahlt - brutto)} mehr gezahlt, als jetzt verlangt wird.`
+    : `Es wurden ${euro(bezahlt - brutto)} mehr gebucht, als die Rechnung beträgt. Bitte die Zahlungen prüfen.`);
+  return { status, brutto, bezahlt, offen, faellig_am, ueberfaellig, zahlungen, rest, hinweise, guthaben: status === "zu_viel" ? bezahlt - brutto : 0, kette: kette?.mit_storno ? kette : null };
 }
 
 /** Alle fertigen Rechnungen mit Stand (neueste oben). */
@@ -208,6 +223,7 @@ export function zahlungPasstNicht(bh, r, e, heute, k = karten(bh)) {
   if (e.ust_schluessel !== r.ust_schluessel && ustNochMoeglich(bh, r))
     return `Die Rechnung ${r.nummer} hat „${r.ust_schluessel === "ku" ? "keine Umsatzsteuer (Kleinunternehmer:in)" : r.ust_schluessel === "frei" ? "steuerfrei" : r.ust_schluessel + " %"}“ – die Zahlung braucht dieselbe Umsatzsteuer.`;
   const st = rechnungStand(bh, r, heute, k);
+  if (st.status === "storniert" || st.status === "storno") return `Rechnung ${r.nummer} ist storniert${st.kette?.aktuell ? ` – die Zahlung gehört zu Rechnung ${st.kette.aktuell.nummer}` : ""}.`;
   if (st.status === "bezahlt" || st.status === "zu_viel") return `Rechnung ${r.nummer} ist schon bezahlt.`;
   if (st.status === "erledigt") return `Rechnung ${r.nummer} ist als erledigt markiert. Bitte erst „Wieder offen“ wählen.`;
   if (e.betrag_cent > st.offen) return `Offen sind nur noch ${euro(st.offen)} – mehr kann nicht zu Rechnung ${r.nummer} gebucht werden.`;
@@ -296,7 +312,8 @@ export function rechnungenFuerZeile(bh, z, heute, k = karten(bh), schonGebucht =
     if (!r.nummer || !r.beleg_id || schonBezahlt.has(r.id)) continue;
     const st = rechnungStand(bh, r, heute, k);
     if (st.offen <= 0 || z.betrag_cent > st.offen) continue;
-    const perNummer = nummerImText(r.nummer, text);
+    const nummern = st.kette ? st.kette.glieder.map((g) => g.nummer) : [r.nummer]; // auch die alte Nummer einer Korrektur
+    const perNummer = nummern.some((n) => nummerImText(n, text));
     if (perNummer || z.betrag_cent === st.offen) treffer.push({ r, offen: st.offen, grund: perNummer ? "nummer" : "betrag" });
   }
   return treffer.sort((a, b) => (a.grund === b.grund ? b.r.nummer.localeCompare(a.r.nummer) : a.grund === "nummer" ? -1 : 1));

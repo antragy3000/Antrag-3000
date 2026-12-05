@@ -32,7 +32,8 @@ import { KATEGORIEN, kategorieTitel } from "./kategorien.js";
 import { kontoName, RECHTSFORMEN, UST_ARTEN, FELDNAMEN, KONTO_ARTEN } from "./buchhaltung.js";
 import { protokollFeldName } from "./jahresangaben.js";
 import { ANLAGE_WAS } from "./anlagen.js";
-import { RECHNUNG_WAS } from "./rechnungen.js";
+import { RECHNUNG_WAS, STEUERARTEN, leistungText } from "./rechnungen.js";
+import { REST_GRUENDE } from "./zahlungen.js";
 import { sha256Hex, zuordnungsKarte, ARTEN, belegNummern } from "./belege.js";
 import { uebersichtDok, buchungslisteDok, euerDok, euerJahre } from "./berichte.js";
 
@@ -203,6 +204,31 @@ export function tabellen(bh) {
         S("Bis_Buchung_Nr", "nummer", "höchste Buchungsnummer beim Abschließen"), S("App_Version")],
       zeilen: (bh.ust_meldungen ?? []).map((m) => [m.zeitraum, m.von, m.bis, m.abgeschlossen_am, m.berichtigung, m.zahllast_cent,
         Object.entries(m.werte).map(([kz, c]) => `${kz}=${(c / 100).toFixed(2)}`).join(" "), m.bis_lfdnr, m.app_version]),
+    },
+    {
+      datei: "rechnungen.csv", name: "Rechnungen",
+      beschreibung: "Mit Papierkram geschriebene Rechnungen (nur fertige, mit Nummer). Eine Rechnung wird nie geändert: berichtigt wird sie mit einer Storno-Rechnung (Beträge negativ, Storno_zu) und, bei einer Korrektur, einer neuen Rechnung (Ersetzt). Das PDF liegt als Beleg im Ordner belege/.",
+      schluessel: 1,
+      spalten: [
+        S("Rechnungsnummer"), S("Datum", "datum", "Rechnungsdatum"), S("Art", "text", "Rechnung oder Storno-Rechnung"),
+        S("Leistung", "text", "Tag, Zeitraum oder Monat der Leistung"), S("Empfaenger"), S("Umsatzsteuer"),
+        S("Netto", "betrag"), S("Steuer", "betrag"), S("Brutto", "betrag", "bei Storno-Rechnungen negativ"),
+        S("Storno_zu", "text", "Diese Storno-Rechnung hebt Rechnung … auf"), S("Ersetzt", "text", "Diese Rechnung ersetzt die stornierte Rechnung …"),
+        S("Belegnummer", "text", "das PDF, siehe belege.csv"), S("Fertig_am", "text", "Zeitpunkt des Fertigstellens (UTC)"),
+      ],
+      zeilen: (bh.rechnungen ?? []).filter((r) => r.nummer).sort((a, b) => a.nummer.localeCompare(b.nummer)).map((r) => [
+        r.nummer, r.datum, r.storno_zu ? "Storno-Rechnung" : "Rechnung", leistungText(r.leistung), r.empfaenger?.name ?? "",
+        STEUERARTEN[r.ust_schluessel]?.titel ?? r.ust_schluessel ?? "", r.summen?.netto, r.summen?.steuer, r.summen?.brutto,
+        r.storno_zu ?? "", r.ersetzt ?? "", nummern[r.beleg_id] ?? "", r.fertig_am,
+      ]),
+    },
+    {
+      datei: "rechnungen_erledigt.csv", name: "Rechnungen_Rest_erledigt",
+      beschreibung: "Protokoll: wann bei einer Rechnung der offene Rest als erledigt markiert (Skonto, Gebühr, Zahlungsausfall …) oder wieder geöffnet wurde.",
+      spalten: [S("Wann", "text", "Zeitpunkt des Eintrags (UTC)"), S("Datum", "datum", "ab wann es gilt"), S("Rechnungsnummer"), S("Was"),
+        S("Grund"), S("Betrag", "betrag", "offener Rest beim Markieren"), S("Notiz"), S("App_Version")],
+      zeilen: (bh.rechnung_abschluesse ?? []).map((a) => [a.wann, a.datum ?? String(a.wann ?? "").slice(0, 10), a.nummer,
+        a.was === "wieder_offen" ? "wieder offen" : "Rest erledigt", REST_GRUENDE[a.grund] ?? a.grund ?? "", a.cent, a.notiz ?? "", a.app_version]),
     },
     {
       datei: "kategorien.csv", name: "Kategorien",
@@ -397,6 +423,8 @@ export function liesmich(bh, { jetzt, appVersion, anzahlBelege, ordner }) {
     "  daten/belege.csv        Liste der Belege: welche Datei zu welcher Buchung",
     "  daten/zuordnungen.csv   wann ein Beleg einer Buchung zugeordnet wurde",
     "  daten/ust_meldungen.csv welche Umsatzsteuer-Zahlen ans Finanzamt gemeldet wurden",
+    "  daten/rechnungen.csv    mit Papierkram geschriebene Rechnungen und Storno-Rechnungen",
+    "  daten/rechnungen_erledigt.csv  wann ein offener Rest als erledigt markiert wurde",
     "  daten/kategorien.csv, konten.csv, stammdaten.csv, protokoll.csv",
     "  daten/index.xml         Beschreibung der Tabellen für die Prüfsoftware",
     "                          des Finanzamts (Datenträgerüberlassung)",

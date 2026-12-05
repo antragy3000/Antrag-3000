@@ -13,7 +13,7 @@
   import Umsatzsteuer from "./lib/Umsatzsteuer.svelte";
   import Euer from "./lib/Euer.svelte";
   import Rechnungen from "./lib/Rechnungen.svelte";
-  import { fertigVorbereiten, fertigEintragen, pdfFehlerText } from "./lib/rechnungen.js";
+  import { fertigVorbereiten, fertigEintragen, stornoVorbereiten, stornoEintragen, pdfFehlerText } from "./lib/rechnungen.js";
   import { ueberfaellige } from "./lib/zahlungen.js";
   import { sha256Hex } from "./lib/belege.js";
   import Archiv from "./lib/Archiv.svelte";
@@ -230,6 +230,27 @@
       return r.bh;
     });
     return fertig;
+  }
+
+  /**
+   * Rechnung stornieren (P9c) – genauso in EINEM Auftrag wie das Fertigstellen:
+   * Nummer, PDF der Storno-Rechnung, verschlüsselt ablegen, eintragen. Bei
+   * „Korrigieren“ (opts.korrektur) kommt ein Entwurf mit den alten Angaben dazu.
+   * @returns {{storno, entwurf}}
+   */
+  async function rechnungStornieren(id, rechnungId, opts) {
+    await belegeAblegen(id, []);
+    let erg = null;
+    await aendern(id, async (alt) => {
+      const v = stornoVorbereiten(alt, rechnungId, heute(), opts);
+      let bytes;
+      try { bytes = await tresor.pdfErzeugen(v.dok); } catch (e) { throw new Error(pdfFehlerText(e)); }
+      const beleg = { id: await tresor.belegAblegen(id, alt.beleg_schluessel, bytes), name: v.dateiname, art: "pdf", typ: "application/pdf", groesse: bytes.length, sha256: await sha256Hex(bytes) };
+      const r = stornoEintragen(alt, rechnungId, v, beleg, new Date().toISOString(), appVersion, heute());
+      erg = { storno: r.storno, entwurf: r.entwurf };
+      return r.bh;
+    });
+    return erg;
   }
 
   // ---------- Postfach (Übergaben aus Antrag 3000 auf diesem Computer) ----------
@@ -491,7 +512,7 @@
           aendern={(fn) => aendern(aktiv.id, fn)} zuEinstellungen={() => (seite = "einstellungen")} />{/key}
       {:else if seite === "rechnungen"}
         {#key aktiv.id}<Rechnungen bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)}
-          fertigstellen={(rid) => rechnungFertigstellen(aktiv.id, rid)} pdfErzeugen={tresor.pdfErzeugen}
+          fertigstellen={(rid) => rechnungFertigstellen(aktiv.id, rid)} stornieren={(rid, opts) => rechnungStornieren(aktiv.id, rid, opts)} pdfErzeugen={tresor.pdfErzeugen}
           belegLesen={(b) => tresor.belegLesen(aktiv.id, b.id, aktiv.daten.beleg_schluessel)}
           zuEinstellungen={() => (seite = "einstellungen")} />{/key}
       {:else if seite === "euer"}

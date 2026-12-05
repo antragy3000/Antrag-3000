@@ -3,20 +3,21 @@
   // Adressbuch und die Startnummer je Jahr. Rechnen und Prüfen: rechnungen.js.
   // Zahlungen (P9b): Stand je Rechnung, Zahlung buchen, mit vorhandener
   // Buchung verbinden, „Rest erledigt“ – Logik in zahlungen.js.
+  // Korrigieren / Stornieren (P9c): Storno-Rechnung (+ neuer Entwurf) – App.svelte rechnungStornieren.
   import RechnungFormular from "./RechnungFormular.svelte";
   import BuchungFormular from "./BuchungFormular.svelte";
   import BelegAnsicht from "./BelegAnsicht.svelte";
   import GrenzeFrage from "./GrenzeFrage.svelte";
   import {
     rechnungsListe, summen, entwurfAnlegen, entwurfLoeschen, alsVorlage, naechsteNummer, startnummerSetzen,
-    adresseAnlegen, adresseAendern, adresseLoeschen, adressePruefen, neuFuersAdressbuch, EMPFAENGER_ARTEN, leistungText,
+    adresseAnlegen, adresseAendern, adresseLoeschen, adressePruefen, neuFuersAdressbuch, EMPFAENGER_ARTEN, leistungText, stornoGeht,
   } from "./rechnungen.js";
   import { STATUS, REST_GRUENDE, REST_KURZ, karten, rechnungStand, zahlungEntwurf, zahlungBuchen, verbindbareBuchungen, mitBuchungVerbinden, restErledigtSetzen, wiederOffen, ustWechselHinweis,
     kuNachWechsel, restDatumVorschlag, REST_MIT_BERICHTIGUNG, berichtigungsDatum, abschlussDatum } from "./zahlungen.js";
   import { gemeldetAm, meldungTitel, mitSollRechnungen } from "./ust.js";
   import { euro, datumDE, heute } from "./geld.js";
 
-  let { bh, appVersion, aendern, fertigstellen, pdfErzeugen, belegLesen, zuEinstellungen } = $props();
+  let { bh, appVersion, aendern, fertigstellen, stornieren, pdfErzeugen, belegLesen, zuEinstellungen } = $props();
 
   const liste = $derived(rechnungsListe(bh));
   const s = $derived(bh.stammdaten ?? {});
@@ -55,7 +56,7 @@
   }
   function zeigen(r) {
     const b = (bh.belege ?? []).find((x) => x.id === r.beleg_id);
-    if (b) ansicht = { name: `Rechnung_${r.nummer}.pdf`, pruefsumme: b.sha256, laden: () => belegLesen(b) };
+    if (b) ansicht = { name: b.name || `Rechnung_${r.nummer}.pdf`, pruefsumme: b.sha256, laden: () => belegLesen(b) };
   }
   async function vorschau(dok, name) {
     ansicht = { name, laden: () => pdfErzeugen(dok) };
@@ -116,8 +117,8 @@
   const soll = $derived(mitSollRechnungen(bh));
   const mitSteuer = (r) => ["19", "7", "frei"].includes(r.ust_schluessel);
   function zahlungAuf(r) {
+    zahlungId = zahlungId === r.id && zahlModus !== "storno" ? null : r.id;
     zahlFehler = ""; zahlModus = null;
-    zahlungId = zahlungId === r.id ? null : r.id;
   }
   function modus(m, st) {
     zahlFehler = ""; zahlModus = zahlModus === m ? null : m;
@@ -150,7 +151,52 @@
     try { await aendern((alt) => wiederOffen(alt, r.id, new Date().toISOString(), appVersion, heute())); meldung = `Rechnung ${r.nummer} ist wieder offen.`; }
     catch (e) { zahlFehler = e?.message ?? String(e); }
   }
-  function standText(st) {
+  // ---------- Korrigieren / Stornieren (P9c) ----------
+  let stornoArt = $state(null); // null | "korrektur" | "storno"
+  let stornoGrund = $state("");
+  let stornoLaeuft = $state(false); // Storno verbraucht eine Nummer – nie doppelt abschicken
+  const istStorniert = (st) => st.status === "storno" || st.status === "storniert";
+  function korrekturAuf(r) {
+    zahlFehler = ""; stornoArt = null; stornoGrund = "";
+    if (zahlungId === r.id && zahlModus === "storno") { zahlungId = null; zahlModus = null; return; }
+    zahlungId = r.id; zahlModus = "storno";
+  }
+  async function stornoAbschicken(ev, r) {
+    ev.preventDefault();
+    zahlFehler = "";
+    if (!stornoArt) { zahlFehler = "Bitte wähle: korrigieren oder nur stornieren."; return; }
+    if (stornoLaeuft) return;
+    stornoLaeuft = true;
+    try {
+      const x = await stornieren(r.id, { grund: stornoGrund, korrektur: stornoArt === "korrektur" });
+      zahlungId = null; zahlModus = null;
+      const name = r.empfaenger?.name || "die Empfänger:in";
+      const an = name.endsWith(".") ? name.slice(0, -1) : name; // „… e. V.“ + Satzende-Punkt
+      if (x?.entwurf) {
+        offen = x.entwurf.id;
+        meldung = `Storno-Rechnung ${x.storno.nummer} ist fertig. Pass jetzt die neue Rechnung an und stell sie fertig – dann schick beide an ${an}.`;
+      } else meldung = `Rechnung ${r.nummer} ist storniert. Schick die Storno-Rechnung ${x?.storno?.nummer ?? ""} an ${name} (unter „Ansehen“ zum Drucken oder Speichern).`;
+    } catch (e) { zahlFehler = e?.message ?? String(e); }
+    finally { stornoLaeuft = false; }
+  }
+  /** Stornierte Rechnung ohne gültige Nachfolgerin (z. B. Korrektur-Entwurf gelöscht): Ersatz anlegen? */
+  function ersatzMoeglich(r, st) {
+    if (st.status !== "storniert" || st.kette?.aktuell) return false;
+    if (st.kette.glieder.filter((g) => !g.storno_zu).at(-1)?.nummer !== r.nummer) return false;
+    return !(bh.rechnungen ?? []).some((x) => !x.nummer && x.ersetzt === r.nummer);
+  }
+  function ersatzAnlegen(r) {
+    zahlungId = null; zahlModus = null;
+    neu({ ...alsVorlage(r, heute()), leistung: r.leistung, ersetzt: r.nummer });
+  }
+  /** Die Rechnungen einer Kette als kurzer Text: „2026-001 (storniert) · 2026-002 (Storno) · 2026-003 (gilt)“. */
+  function ketteText(k) {
+    return k.glieder.map((g) => `${g.nummer} (${g.storno_zu ? "Storno" : k.storniert.has(g.nummer) ? "storniert" : "gilt"})`).join(" · ");
+  }
+
+  function standText(st, r) {
+    if (st.status === "storno") return `Storno zu ${r.storno_zu}`;
+    if (st.status === "storniert") return st.kette?.aktuell ? `storniert, gilt: ${st.kette.aktuell.nummer}` : "storniert";
     if (st.status === "offen") return st.ueberfaellig ? `überfällig seit ${st.ueberfaellig === 1 ? "1 Tag" : `${st.ueberfaellig} Tagen`}` : `offen, fällig ${datumDE(st.faellig_am)}`;
     if (st.status === "teilweise") return `teilweise bezahlt, offen ${euro(st.offen)}${st.ueberfaellig ? " – überfällig" : ""}`;
     if (st.status === "erledigt") return `erledigt (${REST_KURZ[st.rest?.grund] ?? "Rest"})`;
@@ -194,7 +240,7 @@
     <ul class="liste">
       {#each liste.entwuerfe as r (r.id)}
         <li>
-          <span><b>{r.titel || "ohne Betreff"}</b> · {r.empfaenger?.name || "noch ohne Empfänger:in"} · {euro(summen(r).brutto)}</span>
+          <span><b>{r.titel || "ohne Betreff"}</b> · {r.empfaenger?.name || "noch ohne Empfänger:in"} · {euro(summen(r).brutto)}{#if r.ersetzt}<small class="leise">ersetzt die stornierte Rechnung {r.ersetzt}</small>{/if}</span>
           <span class="knoepfe">
             <button class="knopf-2 klein-knopf" onclick={() => { meldung = ""; offen = r.id; }} disabled={Boolean(offen)} aria-label="Entwurf {r.titel || 'ohne Betreff'} bearbeiten">Bearbeiten</button>
             <button class="knopf-2 klein-knopf gefahr" onclick={() => loeschen(r)} disabled={Boolean(offen)} aria-label="Entwurf {r.titel || 'ohne Betreff'} löschen">{loeschenId === r.id ? "Wirklich löschen?" : "Löschen"}</button>
@@ -220,17 +266,33 @@
             <td>{r.empfaenger.name || "–"}</td>
             <td>{r.titel || "–"}</td>
             <td class="betrag">{euro(r.summen.brutto)}</td>
-            <td><span class="chip" class:ok={st.status === "bezahlt" || st.status === "erledigt"} class:warn={st.ueberfaellig > 0 || st.status === "zu_viel" || st.hinweise.length > 0}>{st.status === "bezahlt" ? "✓ " : st.ueberfaellig || st.status === "zu_viel" ? "⚠ " : ""}{standText(st)}</span></td>
-            <td class="aktionen">
-              <button class="knopf-2 klein-knopf" onclick={() => zahlungAuf(r)} aria-expanded={zahlungId === r.id} aria-label="Zahlungen zu Rechnung {r.nummer}">Zahlung …</button>
-              <button class="knopf-2 klein-knopf" onclick={() => zeigen(r)} aria-label="Rechnung {r.nummer} ansehen oder drucken">Ansehen</button>
-              <button class="knopf-2 klein-knopf" onclick={() => neu(alsVorlage(r, heute()))} disabled={Boolean(offen)} aria-label="Neue Rechnung nach dem Muster von {r.nummer}">Als Vorlage</button>
-            </td>
+            <td><span class="chip" class:ok={st.status === "bezahlt" || st.status === "erledigt"} class:warn={st.ueberfaellig > 0 || st.status === "zu_viel" || st.hinweise.length > 0}>{st.status === "bezahlt" ? "✓ " : st.ueberfaellig || st.status === "zu_viel" ? "⚠ " : ""}{standText(st, r)}</span></td>
+            <td class="aktionen"><div class="aktion-knoepfe">
+              {#if istStorniert(st)}
+                <button class="knopf-2 klein-knopf" onclick={() => zahlungAuf(r)} aria-expanded={zahlungId === r.id} aria-label="Details zu {r.storno_zu ? 'Storno-Rechnung' : 'Rechnung'} {r.nummer}">Details …</button>
+              {:else}
+                <button class="knopf-2 klein-knopf" onclick={() => zahlungAuf(r)} aria-expanded={zahlungId === r.id && zahlModus !== "storno"} aria-label="Zahlungen zu Rechnung {r.nummer}">Zahlung …</button>
+              {/if}
+              <button class="knopf-2 klein-knopf" onclick={() => zeigen(r)} aria-label="{r.storno_zu ? 'Storno-Rechnung' : 'Rechnung'} {r.nummer} ansehen oder drucken">Ansehen</button>
+              {#if !r.storno_zu}<button class="knopf-2 klein-knopf" onclick={() => neu(alsVorlage(r, heute()))} disabled={Boolean(offen)} aria-label="Neue Rechnung nach dem Muster von {r.nummer}">Als Vorlage</button>{/if}
+              {#if !istStorniert(st)}<button class="knopf-2 klein-knopf" onclick={() => korrekturAuf(r)} disabled={Boolean(offen)} aria-expanded={zahlungId === r.id && zahlModus === "storno"} aria-label="Rechnung {r.nummer} korrigieren oder stornieren">Korrigieren …</button>{/if}
+            </div></td>
           </tr>
           {#if zahlungId === r.id}
             <tr class="zahl-zeile"><td colspan="7">
-              <div class="zahlung" role="region" aria-label="Zahlungen zu Rechnung {r.nummer}">
-                <p class="klein"><b>Rechnung {r.nummer}</b> über {euro(st.brutto)} · fällig {datumDE(st.faellig_am)}{#if st.bezahlt}{" · "}bezahlt {euro(st.bezahlt)}{/if}{#if st.offen}{" · "}<b>offen {euro(st.offen)}</b>{/if}</p>
+              <div class="zahlung" role="region" aria-label="{zahlModus === 'storno' ? 'Korrigieren oder stornieren' : istStorniert(st) ? 'Details' : 'Zahlungen'} zu Rechnung {r.nummer}">
+                {#if r.storno_zu}
+                  <p class="klein"><b>Storno-Rechnung {r.nummer}</b> über {euro(r.summen.brutto)} · hebt Rechnung {r.storno_zu} auf{#if r.storno_grund}{" · "}Grund: {r.storno_grund}{/if}</p>
+                {:else if st.status === "storniert"}
+                  <p class="klein"><b>Rechnung {r.nummer}</b> über {euro(r.summen.brutto)} · storniert{#if st.kette?.aktuell}{" · "}es gilt jetzt Rechnung {st.kette.aktuell.nummer}{/if}{#if st.bezahlt}{" · "}gezahlt {euro(st.bezahlt)}{/if}</p>
+                {:else}
+                  <p class="klein"><b>Rechnung {r.nummer}</b> über {euro(st.brutto)} · fällig {datumDE(st.faellig_am)}{#if st.bezahlt}{" · "}bezahlt {euro(st.bezahlt)}{/if}{#if st.offen}{" · "}<b>offen {euro(st.offen)}</b>{/if}</p>
+                {/if}
+                {#if st.kette}<p class="klein leise">Gehören zusammen: {ketteText(st.kette)}. Zahlungen zu allen zählen gemeinsam.</p>{/if}
+                {#if ersatzMoeglich(r, st)}
+                  <p class="klein">Soll die Rechnung neu geschrieben werden? Dann leg die Ersatz-Rechnung hier an – nur so zählen schon gezahlte Beträge für sie.
+                    <button class="knopf-2 klein-knopf" onclick={() => ersatzAnlegen(r)} disabled={Boolean(offen)}>Ersatz-Rechnung anlegen</button></p>
+                {/if}
                 {#if st.zahlungen.length}
                   <ul class="liste">
                     {#each st.zahlungen as z (z.nr)}<li><span>Buchung Nr. {z.nr} am {datumDE(z.datum)}: {euro(z.cent)}<small class="leise">{z.text}</small></span></li>{/each}
@@ -238,7 +300,9 @@
                 {/if}
                 {#if st.offen > 0 && !kuNachWechsel(bh, r) && ustWechselHinweis(bh, r)}<div class="warnung" role="note">{ustWechselHinweis(bh, r)}</div>{/if}
                 {#each st.hinweise as h}<div class="warnung" role="note">⚠ {h} Ändern kannst du die Buchung unter „Buchungen“ (Korrigieren oder Stornieren).</div>{/each}
-                {#if st.status === "erledigt"}
+                {#if zahlModus === "storno"}
+                  <!-- Korrigieren/Stornieren: eigener Bereich unten -->
+                {:else if st.status === "erledigt"}
                   <p class="klein">Rest von {euro(st.rest.cent)} als erledigt markiert am {datumDE(abschlussDatum(st.rest))}: {REST_GRUENDE[st.rest.grund]}{st.rest.notiz ? ` (${st.rest.notiz})` : ""}.</p>
                   {#if soll && mitSteuer(r) && REST_MIT_BERICHTIGUNG.has(st.rest.grund)}
                     <p class="klein leise">Die Umsatzsteuer darauf ist gemindert. „Wieder offen“ (z. B. weil das Geld doch noch kommt) zählt sie ab heute wieder dazu.</p>
@@ -298,6 +362,30 @@
                     </form>
                   {/if}
                 {/if}
+                {#if zahlModus === "storno"}
+                  {@const nein = stornoGeht(bh, r)}
+                  {#if nein}
+                    <p class="klein warnung" role="note">{nein}</p>
+                  {:else}
+                    <form class="unterformular" onsubmit={(ev) => stornoAbschicken(ev, r)} novalidate aria-label="Rechnung {r.nummer} korrigieren oder stornieren">
+                      <p class="klein">Eine fertige Rechnung bleibt, wie sie ist. Papierkram schreibt dazu eine <b>Storno-Rechnung</b> mit der Nummer {naechsteNummer(bh, Number(heute().slice(0, 4)))}: dieselben Positionen mit Minus und dem Hinweis auf Rechnung {r.nummer} (so verlangt es § 31 Abs. 5 UStDV).</p>
+                      <fieldset class="feld"><legend>Was soll passieren?</legend>
+                        <label class="radio"><input type="radio" name="st-art-{r.id}" value="korrektur" bind:group={stornoArt} /> Korrigieren <small>Storno-Rechnung und eine neue Rechnung mit den alten Angaben – die änderst du und stellst sie fertig</small></label>
+                        <label class="radio"><input type="radio" name="st-art-{r.id}" value="storno" bind:group={stornoArt} /> Nur stornieren <small>die Rechnung gilt nicht mehr, z. B. weil der Auftrag abgesagt wurde</small></label>
+                      </fieldset>
+                      <div class="feld"><label for="st-grund">Grund <span class="leise">(freiwillig, steht auf der Storno-Rechnung)</span></label>
+                        <input id="st-grund" bind:value={stornoGrund} autocomplete="off" maxlength="500" placeholder="z. B. falsche Anschrift" /></div>
+                      {#if st.bezahlt > 0}
+                        <p class="klein" role="note">Zu dieser Rechnung sind schon {euro(st.bezahlt)} gezahlt. {stornoArt === "storno" ? "Das Geld steht dann der Empfänger:in zu, bis du es zurückzahlst." : "Das Geld zählt für die neue Rechnung."}</p>
+                      {/if}
+                      {#if soll && mitSteuer(r)}
+                        <p class="klein leise">Umsatzsteuer: Hat die neue Rechnung denselben Betrag und dieselbe Leistungszeit, ändert sich an deinen Meldungen nichts. Was wegfällt und noch nicht bezahlt ist, mindert die Umsatzsteuer im Zeitraum mit dem {datumDE(berichtigungsDatum(r, heute()))} (§ 17 UStG) – schon bezahltes Geld erst, wenn du es zurückzahlst.</p>
+                      {/if}
+                      <div class="knoepfe"><button class="knopf klein-knopf" type="submit" disabled={stornoLaeuft}>{stornoLaeuft ? "Wird erstellt …" : "Storno-Rechnung erstellen"}</button>
+                        <button class="knopf-2 klein-knopf" type="button" onclick={() => { zahlModus = null; zahlungId = null; }}>Abbrechen</button></div>
+                    </form>
+                  {/if}
+                {/if}
                 {#if zahlFehler}<div class="fehler" role="alert">{zahlFehler}</div>{/if}
               </div>
             </td></tr>
@@ -306,6 +394,7 @@
       </tbody>
     </table>
     <p class="klein leise">Fertige Rechnungen lassen sich nicht ändern oder löschen – das verlangt das Gesetz. Angezeigt wird immer genau das PDF, das beim Fertigstellen versiegelt wurde.
+      Ist etwas falsch, wähle „Korrigieren …“: Papierkram schreibt dann eine Storno-Rechnung und eine neue Rechnung.
       Ist das Zahlungsziel vorbei, erscheint die Rechnung in der Übersicht unter „Was ist zu tun?“.</p>
   {:else}
     <p class="leise">Noch keine Rechnung geschrieben.</p>
@@ -396,7 +485,8 @@
   td small{display:block;font-size:var(--fs-xs)}
   .nr{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
   .betrag{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .aktionen{white-space:nowrap;text-align:right}
+  .aktionen{text-align:right}
+  .aktion-knoepfe{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
   .knoepfe{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .vorschlag .knoepfe{margin-top:8px}
   .klein{font-size:var(--fs-sm);line-height:1.45;margin:8px 0 0}
