@@ -110,6 +110,7 @@ fn main() {
             team::plan_zurueckziehen,
             team::links_abgleichen,
             team::anfragen_abgleichen,
+            team::vorschlaege_abgleichen,
             team::meldungen_holen,
             team::berichte_holen,
             team::berichte_abgeholt,

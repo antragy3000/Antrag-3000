@@ -34,6 +34,14 @@
 //    führt danach zu genau einer Nachprüfung.
 //  - Links für Mitwirkende und Anfragen meldet diese Datei NICHT (das tun ihre
 //    Seiten sofort): Das Abgleichen der Anfragen kann auf dem Server löschen.
+//  - AUSNAHME Terminvorschläge (Zusagen einholen, V4): Die meldet sie nach
+//    jedem geglückten Abgleich mit (team.vorschlaegeAbgleichen). WARUM hier:
+//    Ein Vorschlag ändert sich mit seinem Termin – und der ändert sich an
+//    vielen Stellen ohne eigenes Fenster (Wochenplan ziehen, Strg+Z, ein
+//    anderer Planungsrechner verschiebt den Entwurf, Festmachen). Das Löschen
+//    ist abgesichert: vorher werden die Zu- und Absagen abgeholt. Ein vom
+//    Server abgelehnter Stand geht nicht noch einmal raus; klappt es nicht
+//    (offline), wird mit wachsendem Abstand neu versucht, wie beim Plan.
 import * as tm from "./team.js";
 import { teamstandVon } from "./teamabgleich.js";
 
@@ -72,7 +80,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
   const staende = new WeakMap(); // Daten-Objekt -> Fingerabdruck (nicht jedes Mal neu rechnen)
 
   const eintrag = (id) => {
-    if (!je.has(id)) je.set(id, { timer: null, geplant: null, laeuft: null, nochmal: false, fehlversuche: 0, pausiert: false, halten: 0, hinweis: null, fehlVersion: null });
+    if (!je.has(id)) je.set(id, { timer: null, geplant: null, laeuft: null, nochmal: false, fehlversuche: 0, pausiert: false, halten: 0, hinweis: null, fehlVersion: null, vsFehlversuche: 0 });
     return je.get(id);
   };
 
@@ -151,14 +159,16 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     daten = lesen(id); // nach dem Warten neu lesen: inzwischen getrennt?
     if (!daten || !aktiv(daten.team) || e.laeuft || e.pausiert || e.halten) return;
     if ((await stand(daten)) !== s) return pruefenJetzt(id); // inzwischen wieder geändert
-    const noetig = s !== daten.team.geteilt_stand || tm.erneuernNoetig(daten.team, heute());
+    const noetig = s !== daten.team.geteilt_stand || tm.erneuernNoetig(daten.team, heute()) || tm.vorschlaegeNoetig(daten, heute());
     if (!noetig) {
       weckerAus(id);
       e.fehlversuche = 0;
       setzen(id, { art: "aktuell", um: daten.team.gesendet_um ?? null });
       return;
     }
-    if (e.timer && (e.geplant === s || e.fehlversuche > 0)) return; // derselbe Stand wartet schon / Pause nach Fehler läuft
+    // derselbe Stand wartet schon / Pause nach Fehler läuft (nach einem Fehler
+    // bei den Vorschlägen nur, solange am Plan selbst nichts Neues ist)
+    if (e.timer && (e.geplant === s || e.fehlversuche > 0 || (e.vsFehlversuche > 0 && s === daten.team.geteilt_stand))) return;
     wecker(id, warten, s);
     setzen(id, { art: "wartet" });
   }
@@ -176,7 +186,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
       if (art === "auto") {
         if (!aktiv(daten.team) || e.pausiert || e.halten) return null;
         // Inzwischen wieder auf dem gesendeten Stand (z. B. Strg+Z)? Dann nichts senden.
-        if ((await stand(daten)) === daten.team.geteilt_stand && !tm.erneuernNoetig(daten.team, heute())) {
+        if ((await stand(daten)) === daten.team.geteilt_stand && !tm.erneuernNoetig(daten.team, heute()) && !tm.vorschlaegeNoetig(daten, heute())) {
           e.fehlversuche = 0;
           setzen(id, { art: "aktuell", um: daten.team.gesendet_um ?? null });
           return null;
@@ -219,6 +229,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
           default: // getrennt, kein_plan, ohne_schluessel
             setzen(id, null);
         }
+        if (r.art === "gesendet" || r.art === "aktuell") await vorschlaegeNachziehen(id, e);
         return r;
       } catch (err) {
         e.fehlversuche++;
@@ -241,6 +252,26 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     };
     lauf.then(fertig, fertig);
     return lauf;
+  }
+
+  /**
+   * Terminvorschläge nach einem geglückten Abgleich melden (siehe Kopf der
+   * Datei). Ein Fehler hier stört die Anzeige des Plans nicht; er stellt nur
+   * einen Wecker mit wachsendem Abstand. Wirft nie.
+   */
+  async function vorschlaegeNachziehen(id, e) {
+    const daten = lesen(id);
+    if (e.halten || !tm.vorschlaegeNoetig(daten, heute())) {
+      e.vsFehlversuche = 0;
+      return;
+    }
+    try {
+      await tm.vorschlaegeAbgleichen(daten, aufruf, (fn) => speichern(id, fn), heute(), jetzt());
+      e.vsFehlversuche = 0;
+    } catch {
+      e.vsFehlversuche++;
+      if (aktiv(lesen(id)?.team) && !e.halten) wecker(id, nochmalMs[Math.min(e.vsFehlversuche, nochmalMs.length) - 1], null);
+    }
   }
 
   /**

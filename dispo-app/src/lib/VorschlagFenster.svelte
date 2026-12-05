@@ -93,7 +93,7 @@
     </section>
   {/if}
 
-  <p class="hinweis klein">Noch in Arbeit: Mit dem nächsten Ausbauschritt schickt Dispo die Anfrage an die Handy-Seiten. Bis dahin wird sie hier nur vorbereitet.</p>
+  <p class="leise klein">Dispo schickt die Anfrage von selbst an die Handy-Seiten, sobald der Plan geteilt ist. Wer zu- oder abgesagt hat, steht unter Team › Eingang.</p>
 
   <div class="zwei">
     <div class="feld">

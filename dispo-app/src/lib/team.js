@@ -22,10 +22,11 @@
 //
 // Die Netz-Aufrufe kommen als Funktion `aufruf(befehl, args)` herein (in der
 // App: invoke aus Tauri) – so lässt sich alles ohne Netz testen.
-import { stufe3Paket, stufe2Paket, linkMeldung, anfrageMeldung, ausPaketen } from "./stufen.js";
+import { stufe3Paket, stufe2Paket, linkMeldung, anfrageMeldung, vorschlagMeldung, ausPaketen } from "./stufen.js";
 import * as ta from "./teamabgleich.js";
 import { ungemeldet, stand, abgleichAnwenden } from "./weblinks.js";
 import * as anf from "./anfragen.js";
+import * as vs from "./vorschlaege.js";
 
 /** Eingebaute Adressen (gehostet). */
 export const STANDARD = { teamUrl: "https://sync.antrag3000.de", adresse: "team.antrag3000.de:8443" };
@@ -529,15 +530,79 @@ export async function meldungenHolen(daten, aufruf) {
   }
 }
 
-/** Abholen und einarbeiten (anfragen.meldungenAnwenden). -> Daten danach. Wirft offline. */
+/** „heute“ nach Ortszeit (nicht UTC – kurz nach Mitternacht wäre das sonst gestern). */
+function ortsDatum(jetzt) {
+  const z = new Date(jetzt);
+  return `${z.getFullYear()}-${String(z.getMonth() + 1).padStart(2, "0")}-${String(z.getDate()).padStart(2, "0")}`;
+}
+
+/**
+ * Abholen und einarbeiten: Antworten auf Anfragen (anfragen.meldungenAnwenden)
+ * und Zu-/Absagen auf Terminvorschläge (vorschlaege.zusagenAnwenden) in EINEM
+ * Speichern. -> Daten danach. Wirft offline.
+ */
 export async function meldungenAbholen(daten, aufruf, speichern, jetzt = new Date().toISOString()) {
   const r = await meldungenHolen(daten, aufruf);
   if (!r) return daten;
-  // „heute“ nach Ortszeit (nicht UTC – kurz nach Mitternacht wäre das sonst gestern).
-  const z = new Date(jetzt);
-  const heute = `${z.getFullYear()}-${String(z.getMonth() + 1).padStart(2, "0")}-${String(z.getDate()).padStart(2, "0")}`;
-  return speichern((d) => anf.meldungenAnwenden(d, r, jetzt, heute));
+  const heute = ortsDatum(jetzt);
+  return speichern((d) => vs.zusagenAnwenden(anf.meldungenAnwenden(d, r, jetzt, heute), r, jetzt, heute));
 }
+
+// ---- Terminvorschläge (Zusagen einholen, V4) ----------------------------------
+
+/**
+ * Müssen Terminvorschläge zum Server? Gleiche Regeln wie bei den Anfragen:
+ * erst nach „Plan teilen“ und (bis D3b-5) nur vom Gründer-Rechner – nur er
+ * hat die Vorschläge (Stufe 1). Fragt auch die Automatik (mitlaufen.js).
+ */
+export const vorschlaegeNoetig = (daten, heute) => {
+  const team = daten?.team;
+  return !!team?.ausweis_pem && !!team.geteilt_am && gruender(team) && vs.zuMelden(daten, heute).length > 0;
+};
+
+/**
+ * Terminvorschläge an- und abmelden (gebaut in stufen.js: vorschlagMeldung).
+ * -> null (nichts zu tun) oder { gesendet: [{id, stand}], ergebnisse }
+ */
+export async function vorschlaegeMelden(daten, aufruf, heute, { mitEntfernen = true } = {}) {
+  if (!vorschlaegeNoetig(daten, heute)) return null;
+  const team = daten.team;
+  const offen = vs
+    .zuMelden(daten, heute)
+    .filter((v) => mitEntfernen || vs.stand(daten, v, heute) !== vs.WEG)
+    .slice(0, 100);
+  if (!offen.length) return null;
+  const { melden, entfernen } = vorschlagMeldung(daten, offen, heute);
+  const text = await aufruf("vorschlaege_abgleichen", { ...ausweis(team), planId: team.plan_id, meldenJson: JSON.stringify(melden), entfernen });
+  const antwort = JSON.parse(text);
+  return { gesendet: offen.map((v) => ({ id: v.id, stand: vs.stand(daten, v, heute) })), ergebnisse: Array.isArray(antwort?.ergebnisse) ? antwort.ergebnisse : [] };
+}
+
+/**
+ * Melden UND das Ergebnis speichern. -> Daten danach. Wirft offline.
+ * WARUM vor dem Entfernen erst abholen: Entfernen löscht auf dem Server alle
+ * Zu- und Absagen. Was seit dem letzten Abholen dazukam, wäre sonst weg. Klappt
+ * das Abholen nicht, wartet das Entfernen (wie bei den Anfragen).
+ */
+export async function vorschlaegeAbgleichen(daten, aufruf, speichern, heute, jetzt = new Date().toISOString()) {
+  let stand = daten;
+  let mitEntfernen = true;
+  if (vs.zuMelden(daten, heute).some((v) => vs.stand(daten, v, heute) === vs.WEG && v.gemeldet_stand)) {
+    try {
+      stand = await meldungenAbholen(daten, aufruf, speichern, jetzt);
+    } catch {
+      mitEntfernen = false;
+    }
+  }
+  const r = await vorschlaegeMelden(stand, aufruf, heute, { mitEntfernen });
+  const nachher = r ? await speichern((d) => vs.abgleichAnwenden(d, r.gesendet, r.ergebnisse, heute)) : stand;
+  // Als Fehler melden, damit die Automatik mit wachsendem Abstand neu versucht
+  // (statt alle paar Sekunden) und der Eingang es zeigt.
+  if (!mitEntfernen) throw new Error(VORSCHLAG_WARTET);
+  return nachher;
+}
+
+export const VORSCHLAG_WARTET = "Beendete Vorschläge sind noch nicht beim Server gelöscht: Vorher müssen die Zu- und Absagen abgeholt werden, und das hat nicht geklappt.";
 
 /**
  * Gerät einladen (nur Eigentümer). ziel = Dateipfad. -> { ablauf, code }

@@ -6,6 +6,7 @@ import * as st from "../src/lib/stufen.js";
 import * as ta from "../src/lib/teamabgleich.js";
 import { mitlaufen, statusText, zeitText, holenAktiv, WARTEN_MS, NOCHMAL_MS } from "../src/lib/mitlaufen.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
+import * as vs from "../src/lib/vorschlaege.js";
 
 let n = 0;
 const test = async (titel, fn) => {
@@ -81,7 +82,7 @@ const serverAus = (d, version) => ({ version, p3: JSON.parse(JSON.stringify(st.s
  * ihn. Startet der Rechner mit einer Version, liegt genau sein Stand auf dem
  * Server und ist auch seine Basis (abgeglichen).
  */
-function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (args.basisVersion ?? 0) + 1, konflikt: false }), { holen } = {}) {
+function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (args.basisVersion ?? 0) + 1, konflikt: false }), { holen, sonst } = {}) {
   if (Number.isInteger(start.team?.version) && !start.teamstand) start = { ...start, teamstand: { basis: ta.sendeStand(start), version: start.team.version } };
   const orgs = { A: start };
   const aufrufe = [];
@@ -104,6 +105,7 @@ function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (
     }
     if (befehl === "plan_abfragen") return srv.stand?.version ?? null;
     if (befehl === "team_schluessel_neu") return SCHLUESSEL;
+    if (sonst) return sonst(befehl, args);
     throw new Error("unerwartet: " + befehl);
   };
   let m;
@@ -622,6 +624,119 @@ await test("Nicht zu öffnen: angehalten, Änderungen senden nichts; neuer Serve
   await ruhe();
   assert.equal(a2.teilenAufrufe().length, 1, "neuer Stand -> wieder versucht");
   assert.equal(a2.status.A.art, "aktuell");
+});
+
+// ---- Terminvorschläge (Zusagen einholen, V4) ----
+
+const mitVorschlag = (d) => vs.vorschlagAnlegen(d, "b", { frist: "2027-01-05", person_ids: ["lea"], ansprech_id: "" }, HEUTE, "vs1");
+/** Server-Attrappe für Vorschläge: antwort(args) -> ergebnis je Kennung ("ok"/"fehler") oder wirft. */
+const vsServer = (antwort = () => "ok") => (befehl, args) => {
+  if (befehl === "vorschlaege_abgleichen") {
+    const ids = [...JSON.parse(args.meldenJson).map((m) => m.vorschlag_id), ...args.entfernen];
+    const e = antwort(args);
+    return JSON.stringify({ ergebnisse: ids.map((vorschlag_id) => ({ vorschlag_id, ergebnis: e })) });
+  }
+  if (befehl === "meldungen_holen") return JSON.stringify({ anfragen: [], meldungen: [], vorschlaege: ["vs1"], zusagen: [{ vorschlag_id: "vs1", person_id: "lea", wert: "komme", fassung: "2027-01-13|10:00|14:00|", geaendert_am: "2026-11-30 20:00:00" }] });
+  throw new Error("unerwartet: " + befehl);
+};
+
+await test("Vorschlag neu (nur Stufe 1): die Automatik meldet ihn – ohne den Plan neu zu senden", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(a.orgs.A, undefined, { sonst: vsServer() });
+  await b.aendern(mitVorschlag);
+  assert.deepEqual(b.uhr.offen(), [WARTEN_MS]);
+  await b.uhr.los();
+  assert.deepEqual(b.befehle(), ["vorschlaege_abgleichen"]);
+  const v = b.orgs.A.vorschlaege[0];
+  assert.equal(v.gemeldet_stand, vs.stand(b.orgs.A, v, HEUTE));
+  assert.equal(b.status.A.art, "aktuell");
+  assert.deepEqual(b.uhr.offen(), [], "danach Ruhe");
+});
+
+await test("Entwurf mit Vorschlag verschoben (z. B. im Wochenplan): Plan UND Vorschlag gehen raus", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(a.orgs.A, undefined, { sonst: vsServer() });
+  await b.aendern(mitVorschlag);
+  await b.uhr.los();
+  await b.aendern((d) => termin(d, "b", { von: "11:00" }));
+  await b.uhr.los();
+  assert.deepEqual(b.befehle(), ["vorschlaege_abgleichen", "plan_teilen", "vorschlaege_abgleichen"]);
+  assert.match(JSON.parse(b.aufrufe.at(-1).args.meldenJson)[0].von, /11:00/);
+  assert.deepEqual(b.uhr.offen(), []);
+});
+
+await test("Server lehnt den Vorschlag ab: kein Hin und Her – erst eine Änderung schickt neu", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(a.orgs.A, undefined, { sonst: vsServer(() => "fehler") });
+  await b.aendern(mitVorschlag);
+  await b.uhr.los();
+  const v = b.orgs.A.vorschlaege[0];
+  assert.equal(v.gemeldet_stand, "");
+  assert.ok(vs.abgelehnt(b.orgs.A, v, HEUTE));
+  assert.deepEqual(b.uhr.offen(), [], "kein neuer Wecker");
+  b.m.pruefen("A");
+  await ruhe();
+  assert.deepEqual(b.uhr.offen(), []);
+  await b.aendern((d) => vs.vorschlagAendern(d, "vs1", { frist: "2027-01-06", person_ids: ["lea"], ansprech_id: "" }, HEUTE));
+  assert.deepEqual(b.uhr.offen(), [WARTEN_MS], "geändert: wieder ein Versuch");
+});
+
+await test("Offline beim Vorschlag: wachsende Pausen, der Plan bleibt „aktuell“", async () => {
+  let klappt = false;
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(a.orgs.A, undefined, {
+    sonst: vsServer(() => {
+      if (!klappt) throw new Error("Server nicht erreichbar");
+      return "ok";
+    }),
+  });
+  await b.aendern(mitVorschlag);
+  await b.uhr.los();
+  assert.equal(b.status.A.art, "aktuell");
+  assert.deepEqual(b.uhr.offen(), [NOCHMAL_MS[0]]);
+  b.m.pruefen("A");
+  await ruhe();
+  assert.deepEqual(b.uhr.offen(), [NOCHMAL_MS[0]], "Prüfen stellt den Wecker nicht vor");
+  await b.uhr.los();
+  assert.deepEqual(b.uhr.offen(), [NOCHMAL_MS[1]]);
+  klappt = true;
+  await b.uhr.los();
+  assert.deepEqual(b.uhr.offen(), []);
+  assert.equal(vs.zuMelden(b.orgs.A, HEUTE).length, 0);
+});
+
+await test("Termin fest gemacht: erst Zu-/Absagen abholen, dann den Vorschlag beim Server entfernen", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(a.orgs.A, undefined, { sonst: vsServer() });
+  await b.aendern(mitVorschlag);
+  await b.uhr.los();
+  await b.aendern((d) => termin(d, "b", { status: "fest" }));
+  await b.uhr.los();
+  assert.deepEqual(b.befehle().slice(1), ["plan_teilen", "meldungen_holen", "vorschlaege_abgleichen"]);
+  assert.deepEqual(b.aufrufe.at(-1).args.entfernen, ["vs1"]);
+  const v = b.orgs.A.vorschlaege[0];
+  assert.equal(v.gemeldet_stand, vs.WEG);
+  assert.equal(v.antworten.lea.wert, "komme", "die Zusage bleibt hier");
+});
+
+await test("Festgehalten (Zurückziehen läuft): kein Vorschlag geht raus, erst nach dem Freigeben", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(a.orgs.A, undefined, { sonst: vsServer() });
+  const freigeben = await b.m.anhalten("A");
+  await b.aendern(mitVorschlag);
+  assert.deepEqual(b.uhr.offen(), []);
+  assert.deepEqual(b.befehle(), []);
+  freigeben();
+  await ruhe();
+  assert.deepEqual(b.uhr.offen(), [WARTEN_MS]);
+});
+
+await test("Nicht-Gründer-Rechner meldet keine Vorschläge", async () => {
+  const a = await aufbauAktuell({ plan_urheber: false, eigentuemer: false, stand_uebernommen_am: "2026-11-29" }, undefined);
+  const d = mitVorschlag(a.orgs.A);
+  assert.equal(tm.vorschlaegeNoetig(d, HEUTE), false);
+  assert.equal(tm.vorschlaegeNoetig(mitVorschlag(beispiel()), HEUTE), true);
+  assert.equal(tm.vorschlaegeNoetig(mitVorschlag(beispiel({ geteilt_am: null })), HEUTE), false, "nicht geteilt");
 });
 
 await test("Anzeige: Uhrzeit, Datum und Sätze", () => {

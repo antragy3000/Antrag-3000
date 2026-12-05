@@ -39,7 +39,7 @@
   // Wie die übrigen Mitwirkenden-Funktionen nur, wenn der Bereich angezeigt wird
   // (Fragebogen, bausteine.js) – eine laufende Anfrage bleibt immer sichtbar.
   let vorschlagGeht = $derived(!!gespeichert && bst.sichtbar(daten, "mitwirkende") && !vs.geeignet(daten, gespeichert, heute));
-  // V1: Gesendet wird erst mit V4 – bis der Server den Stand bestätigt hat, sagt der Kasten das.
+  // Gesendet wird von selbst (mitlaufen.js, V4) – bis der Server den Stand bestätigt hat, sagt der Kasten das.
   let zusageGesendet = $derived(!!zusageAnfrage && zusageAnfrage.gemeldet_stand === vs.stand(daten, zusageAnfrage, heute));
   let vorschlagFenster = $state(false);
   let vorschlagMeldung = $state("");
@@ -293,7 +293,7 @@
     <section class="zusagen" aria-labelledby="te-zusagen">
       <h3 id="te-zusagen" class="unterkopf">Zusagen einholen</h3>
       {#if zusageAnfrage}
-        <p>Gefragt: {zusageAnfrage.person_ids.length} {zusageAnfrage.person_ids.length === 1 ? "Person" : "Personen"} · {vs.zustandText(daten, zusageAnfrage, heute)}{#if !zusageGesendet}{" · vorbereitet, noch nicht gesendet"}{/if}</p>
+        <p>Gefragt: {zusageAnfrage.person_ids.length} {zusageAnfrage.person_ids.length === 1 ? "Person" : "Personen"} · {vs.zustandText(daten, zusageAnfrage, heute)}{#if !zusageGesendet}{" · noch nicht beim Server"}{/if}</p>
         {#if endetBeimSpeichern}<p class="achtung">Beim Speichern als „{t.statusText(entwurf.status)}“ endet die Anfrage. Sie verschwindet dann von den Handy-Seiten.</p>
         {:else if fassungNeu}<p class="achtung">Du änderst Datum, Uhrzeit oder Ort: Nach dem Speichern müssen alle Gefragten neu antworten.</p>{/if}
       {:else}

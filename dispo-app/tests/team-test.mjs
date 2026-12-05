@@ -279,8 +279,9 @@ await test("Strg+Z dreht den Team-Schlüssel nicht zurück", () => {
   assert.deepEqual(tm.mitAktuellemTeam(vorher, jetzt).team.team_schluessel, SCHLUESSEL);
 });
 
-await test("Sende-Sperre gilt für ALLE Wege: Links, Anfragen, Berichte, Zurückziehen – nur Sperren geht durch", async () => {
+await test("Sende-Sperre gilt für ALLE Wege: Links, Anfragen, Vorschläge, Berichte, Zurückziehen – nur Sperren geht durch", async () => {
   const wl = await import("../src/lib/weblinks.js");
+  const vs = await import("../src/lib/vorschlaege.js");
   const anf = await import("../src/lib/anfragen.js");
   const eingang = await import("../src/lib/berichtEingang.js");
   const { teamServer, computer } = await import("./teamserver.mjs");
@@ -312,6 +313,9 @@ await test("Sende-Sperre gilt für ALLE Wege: Links, Anfragen, Berichte, Zurück
     // Neuer Link: wird NICHT angemeldet.
     assert.equal(await tm.linksMelden(d, zaehler.aufruf), null);
     assert.equal(await tm.anfragenMelden(d, zaehler.aufruf), null);
+    const mitVs = vs.vorschlagAnlegen(d, "b", { frist: "2026-12-15", person_ids: ["lea"], ansprech_id: "" }, "2026-11-29");
+    assert.equal(await tm.vorschlaegeMelden(mitVs, zaehler.aufruf, "2026-11-29"), null);
+    assert.equal(await tm.vorschlaegeAbgleichen(mitVs, zaehler.aufruf, async (fn) => fn(mitVs), "2026-11-29"), mitVs);
     assert.equal(await eingang.abholen(d, zaehler.aufruf, async (fn) => fn(d)), null);
     assert.equal(await tm.meldungenHolen(d, zaehler.aufruf), null);
     await assert.rejects(() => tm.planZurueckziehen(d, zaehler.aufruf), /gegründet hat/);

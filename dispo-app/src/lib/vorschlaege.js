@@ -13,6 +13,11 @@
 //   person_ids     – wer gefragt wird. Beim Anlegen aus den Beteiligten
 //                    vorbelegt, danach fest (wer später dazukommt, wird
 //                    angezeigt, aber nicht von selbst gefragt).
+//   antworten      – { [person_id]: { wert, fassung, geaendert_am } }, vom
+//                    Server abgeholt (V4, zusagenAnwenden). Bleibt hier (Stufe 1),
+//                    auch wenn der Vorschlag auf dem Server schon gelöscht ist.
+//   abgelehnt_stand – Stand, den der Server abgelehnt hat (z. B. Titel zu
+//                    lang). Genau dieser Stand geht nicht noch einmal raus.
 //   gemeldet_stand – Fingerabdruck dessen, was der Server zuletzt bestätigt
 //                    hat. WARUM ein Fingerabdruck statt „gemeldet: ja/nein“:
 //                    Ändert jemand am Termin Datum, Uhrzeit oder Ort (auch per
@@ -215,8 +220,19 @@ export function stand(daten, v, heute) {
 /** Vorschläge, deren Stand der Server noch nicht kennt. */
 export const ungemeldet = (daten, heute) => liste(daten).filter((v) => v.gemeldet_stand !== stand(daten, v, heute));
 
+/**
+ * Hat der Server genau diesen Stand abgelehnt? Dann geht er nicht noch einmal
+ * raus. WARUM: Sonst schickte die Automatik denselben abgelehnten Vorschlag
+ * immer wieder (der Server erlaubt je Gerät nur 30 Schreibvorgänge pro
+ * Minute – die braucht auch der Plan). Erst eine Änderung schickt neu.
+ */
+export const abgelehnt = (daten, v, heute) => !!v.abgelehnt_stand && v.abgelehnt_stand === stand(daten, v, heute);
+
+/** Was jetzt an den Server gehen soll: ungemeldet und nicht so schon abgelehnt. */
+export const zuMelden = (daten, heute) => ungemeldet(daten, heute).filter((v) => !abgelehnt(daten, v, heute));
+
 /** Neue Team-Verbindung, getrennt oder Sicherung eingelesen: alles neu melden. */
-export const alleUngemeldet = (daten) => ({ ...daten, vorschlaege: liste(daten).map((v) => ({ ...v, gemeldet_stand: "" })) });
+export const alleUngemeldet = (daten) => ({ ...daten, vorschlaege: liste(daten).map((v) => ({ ...v, gemeldet_stand: "", abgelehnt_stand: "" })) });
 
 /**
  * Antwort des Servers übernehmen. gesendet = [{id, stand}] (was beim Senden
@@ -225,14 +241,79 @@ export const alleUngemeldet = (daten) => ({ ...daten, vorschlaege: liste(daten).
  */
 export function abgleichAnwenden(daten, gesendet, ergebnisse, heute) {
   const soll = new Map(gesendet.map((g) => [g.id, g.stand]));
-  const ok = new Set((ergebnisse ?? []).filter((e) => e?.ergebnis === "ok").map((e) => e.vorschlag_id));
+  const mit = (wert) => new Set((Array.isArray(ergebnisse) ? ergebnisse : []).filter((e) => e?.ergebnis === wert).map((e) => e.vorschlag_id));
+  const ok = mit("ok");
+  const fehler = mit("fehler");
   return {
     ...daten,
     vorschlaege: liste(daten).map((v) => {
       const jetzt = stand(daten, v, heute);
-      return ok.has(v.id) && soll.get(v.id) === jetzt ? { ...v, gemeldet_stand: jetzt } : v;
+      if (soll.get(v.id) !== jetzt) return v; // unterwegs geändert: zählt nicht
+      if (ok.has(v.id)) return { ...v, gemeldet_stand: jetzt, abgelehnt_stand: "" };
+      if (fehler.has(v.id)) return { ...v, abgelehnt_stand: jetzt };
+      return v;
     }),
   };
+}
+
+// ---- Antworten abholen (V4) ---------------------------------------------------
+//
+// Dispo holt die Zu- und Absagen über /meldungen (team.meldungenAbholen) –
+// zusammen mit den Antworten auf die Verfügbarkeits-Anfragen. Was vom Server
+// kommt, ist fremde Eingabe: Jedes Feld wird neu gebaut und geprüft.
+
+export const ZUSAGE_WERTE = ["komme", "kann_nicht"];
+export const ZUSAGE_TEXT = { komme: "kommt", kann_nicht: "kann nicht" };
+const kurz = (x, n) => (typeof x === "string" ? x.slice(0, n) : "");
+
+/**
+ * Server-Antwort ({vorschlaege: [kennung], zusagen: [...]}) einarbeiten.
+ * - Kennt der Server einen Vorschlag: Antworten ersetzen (eine
+ *   zurückgenommene verschwindet so auch hier).
+ * - Kennt er ihn nicht (gelöscht, Plan von anderswo zurückgezogen): Die
+ *   Antworten hier bleiben; ein laufender wird neu gemeldet.
+ * - Fehlt das Feld ganz (Server von vor V2): nichts anfassen.
+ */
+export function zusagenAnwenden(daten, antwort, jetzt, heute) {
+  if (!Array.isArray(antwort?.vorschlaege)) return daten;
+  const bekannt = new Set(antwort.vorschlaege.filter((x) => typeof x === "string"));
+  const neu = new Map();
+  for (const z of Array.isArray(antwort.zusagen) ? antwort.zusagen : []) {
+    if (typeof z?.vorschlag_id !== "string" || typeof z?.person_id !== "string" || !bekannt.has(z.vorschlag_id)) continue;
+    if (!ZUSAGE_WERTE.includes(z.wert) || typeof z.fassung !== "string") continue;
+    if (!neu.has(z.vorschlag_id)) neu.set(z.vorschlag_id, new Map());
+    neu.get(z.vorschlag_id).set(z.person_id, { wert: z.wert, fassung: kurz(z.fassung, 200), geaendert_am: kurz(z.geaendert_am, 30) });
+  }
+  return {
+    ...daten,
+    vorschlaege: liste(daten).map((v) => {
+      if (!bekannt.has(v.id)) {
+        const nochmal = !!v.gemeldet_stand && v.gemeldet_stand !== WEG && laeuft(zustand(daten, v, heute));
+        return nochmal ? { ...v, gemeldet_stand: "" } : v;
+      }
+      const antworten = {};
+      for (const [pid, z] of neu.get(v.id) ?? []) if ((v.person_ids ?? []).includes(pid)) antworten[pid] = z;
+      return { ...v, antworten, abgeholt_am: jetzt };
+    }),
+  };
+}
+
+/**
+ * Rücklauf eines Vorschlags: wer kommt, wer nicht, wer fehlt noch – und wer
+ * nur zu einer ALTEN Fassung (vor dem Verschieben) geantwortet hat.
+ * -> { komme: [id], kann_nicht: [id], fehlt: [id], alt: [{id, wert}] }
+ */
+export function rueckmeldung(daten, v) {
+  const t = terminVon(daten, v);
+  const jetzt = t ? fassung(t) : null;
+  const r = { komme: [], kann_nicht: [], fehlt: [], alt: [] };
+  for (const pid of v?.person_ids ?? []) {
+    const a = v.antworten?.[pid];
+    if (!a || !ZUSAGE_WERTE.includes(a.wert)) r.fehlt.push(pid);
+    else if (jetzt !== null && a.fassung !== jetzt) r.alt.push({ id: pid, wert: a.wert });
+    else r[a.wert].push(pid);
+  }
+  return r;
 }
 
 /** Für Strg+Z: Vorschläge gehen nicht mit zurück (siehe Kopf der Datei). */

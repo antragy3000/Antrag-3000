@@ -1,6 +1,7 @@
 <script>
   // Seite „Eingang“ (Team): Verfügbarkeit anfragen (W4a) und die Antworten
-  // der Mitwirkenden ansehen (W4b). Abgeholt wird beim Öffnen der Seite und
+  // der Mitwirkenden ansehen (W4b), Zu- und Absagen auf Terminvorschläge
+  // (Zusagen einholen, V4 – angelegt werden sie im Termin-Fenster). Abgeholt wird beim Öffnen der Seite und
   // mit „Antworten abholen“. Teil des Plans werden sie erst nach
   // „Übernehmen“ (W4b-2) – bis dahin ändern sie nichts.
   //
@@ -14,9 +15,10 @@
   import { onMount, tick } from "svelte";
   import Dialog from "./Dialog.svelte";
   import * as anf from "./anfragen.js";
+  import * as vs from "./vorschlaege.js";
   import * as tm from "./team.js";
   import { datumDeutsch } from "./bestand.js";
-  import { tagPlus, terminTitel } from "./termine.js";
+  import { tagPlus, terminTitel, tagText, zeitText } from "./termine.js";
   import * as eingang from "./berichtEingang.js";
   import { linkVon, status as linkStatus } from "./weblinks.js";
 
@@ -126,6 +128,17 @@
       await tick();
       document.getElementById("eb-titel")?.focus();
       return;
+    } else if (art === "vs-beenden" || art === "vs-entfernen") {
+      const v = fenster.v;
+      const titel = vsTitel(v);
+      const nachher = await speichern((d) => (art === "vs-beenden" ? vs.vorschlagBeenden(d, v.id, heute) : vs.vorschlagEntfernen(d, v.id, verbunden, heute)));
+      vsMeldung = art === "vs-beenden" ? `Terminvorschlag für ${titel} beendet. Der Termin bleibt ein Entwurf.` : `Terminvorschlag für ${titel} aus der Liste entfernt.`;
+      schliessen();
+      // Der Knopf ist weg (der Eintrag ist gewandert): Fokus auf die Überschrift.
+      await tick();
+      document.getElementById("ev-titel")?.focus();
+      if (art === "vs-beenden") vsMelden(nachher); // nicht abwarten
+      return;
     } else if (art === "beenden") {
       neu = await speichern((d) => anf.anfrageBeenden(d, a.id, heute));
       meldung = "Anfrage beendet.";
@@ -141,7 +154,7 @@
   let hole = $state(false);
   let holFehler = $state("");
   let abgeholt = $derived(
-    (daten.anfragen ?? [])
+    [...(daten.anfragen ?? []), ...(daten.vorschlaege ?? [])]
       .map((a) => a.abgeholt_am ?? "")
       .sort()
       .at(-1) ?? "",
@@ -173,6 +186,48 @@
     } finally {
       hole = false;
     }
+  }
+
+  // ---- Terminvorschläge (Zusagen einholen, V4) ----
+  // Gemeldet werden sie von der Automatik (mitlaufen.js) – auch wenn der
+  // Termin anderswo verschoben wird. Hier nur: ansehen, beenden, entfernen und
+  // „Jetzt melden“, wenn etwas hängt.
+  const nachTermin = (v) => vs.terminVon(daten, v)?.datum ?? "9999";
+  let vsLaufend = $derived((daten.vorschlaege ?? []).filter((v) => vs.laeuft(vs.zustand(daten, v, heute))).toSorted((a, b) => nachTermin(a).localeCompare(nachTermin(b))));
+  let vsBeendet = $derived((daten.vorschlaege ?? []).filter((v) => !vs.laeuft(vs.zustand(daten, v, heute))).toSorted((a, b) => nachTermin(b).localeCompare(nachTermin(a))));
+  let vsZuMelden = $derived(geteilt ? vs.zuMelden(daten, heute) : []);
+  let vsAbgelehnt = $derived(geteilt ? (daten.vorschlaege ?? []).filter((v) => vs.abgelehnt(daten, v, heute)) : []);
+  let vsMeldung = $state("");
+  let vsFehler = $state("");
+  let vsMelde = $state(false);
+
+  function vsTitel(v) {
+    const t = vs.terminVon(daten, v);
+    return t ? `${tagText(t.datum)} · ${terminTitel(daten, t)}` : "Termin gibt es nicht mehr";
+  }
+  const vsZeit = (t) => (t?.von && t?.bis ? `${zeitText(t)} Uhr` : t?.von ? `ab ${t.von} Uhr` : "");
+  const namenListe = (ids) => ids.map(personName).join(", ");
+  const kuerzen = (s) => (s.length > 80 ? `${s.slice(0, 79)}…` : s);
+
+  async function vsMelden(stand = daten) {
+    if (!tm.vorschlaegeNoetig(stand, heute)) return;
+    vsMelde = true;
+    vsFehler = "";
+    try {
+      const nachher = await tm.vorschlaegeAbgleichen(stand, invoke, speichern, heute);
+      const rest = vs.zuMelden(nachher, heute).length;
+      if (rest) vsFehler = `${rest === 1 ? "Ein Vorschlag ist" : `${rest} Vorschläge sind`} noch nicht beim Server. Bitte später nochmal „Jetzt melden“.`;
+    } catch (e) {
+      const text = String(e?.message ?? e);
+      vsFehler = /\b404\b/.test(text) ? "Der Server kann noch keine Terminvorschläge annehmen (die neue Server-Version ist noch nicht aufgespielt)." : `Noch nicht beim Server gemeldet: ${text}`;
+    } finally {
+      vsMelde = false;
+    }
+  }
+  function vsOeffnen(art, v) {
+    vsMeldung = vsFehler = "";
+    entwurf = null;
+    fenster = { art, v };
   }
 
   // ---- Abendberichte vom Handy (W5-4) ----
@@ -305,8 +360,8 @@
     produktionWahl = "";
   }
 
-  const TITEL = { vergleich: "Mit dem vorhandenen Bericht zusammenführen", verwerfen: "Abendbericht verwerfen?", neu: "Verfügbarkeit anfragen", aendern: "Anfrage ändern", beenden: "Anfrage beenden?", entfernen: "Aus der Liste entfernen?" };
-  const KNOPF = { vergleich: "Zusammenführen", verwerfen: "Ja, verwerfen", neu: "Anfrage anlegen", aendern: "Speichern", beenden: "Ja, beenden", entfernen: "Ja, entfernen" };
+  const TITEL = { "vs-beenden": "Terminvorschlag beenden?", "vs-entfernen": "Aus der Liste entfernen?", vergleich: "Mit dem vorhandenen Bericht zusammenführen", verwerfen: "Abendbericht verwerfen?", neu: "Verfügbarkeit anfragen", aendern: "Anfrage ändern", beenden: "Anfrage beenden?", entfernen: "Aus der Liste entfernen?" };
+  const KNOPF = { "vs-beenden": "Ja, beenden", "vs-entfernen": "Ja, entfernen", vergleich: "Zusammenführen", verwerfen: "Ja, verwerfen", neu: "Anfrage anlegen", aendern: "Speichern", beenden: "Ja, beenden", entfernen: "Ja, entfernen" };
 </script>
 
 <div class="seitenkopf">
@@ -465,6 +520,101 @@
                 <button class="textknopf" aria-label={`Abendbericht für ${abendText(e)} wieder zu den neuen legen`} onclick={() => berichtWiederOeffnen(e)}>Wieder öffnen</button>
               </div>
             </div>
+          </li>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+</section>
+
+{#snippet ruecklauf(v, laufend)}
+  {@const r = vs.rueckmeldung(daten, v)}
+  <div class="antworten">
+    <p class="stand">
+      <b>{r.komme.length} {r.komme.length === 1 ? "kommt" : "kommen"}</b>{` · ${r.kann_nicht.length} ${r.kann_nicht.length === 1 ? "kann" : "können"} nicht · ${r.fehlt.length + r.alt.length} ohne Antwort`}{#if v.abgeholt_am}{` · abgeholt ${zeitpunkt(v.abgeholt_am)}`}{/if}
+    </p>
+    {#if r.komme.length}<p class="tage"><span class="w-komme">{r.komme.length === 1 ? "Kommt" : "Kommen"}:</span> {namenListe(r.komme)}</p>{/if}
+    {#if r.kann_nicht.length}<p class="tage"><span class="w-nicht">{r.kann_nicht.length === 1 ? "Kann" : "Können"} nicht:</span> {namenListe(r.kann_nicht)}</p>{/if}
+    {#if r.fehlt.length}<p class="tage">Noch keine Antwort: {namenListe(r.fehlt)}</p>{/if}
+    {#if r.alt.length}
+      <p class="tage">
+        {laufend ? "Haben nur zur alten Zeit geantwortet (vor dem Verschieben) – müssen neu antworten:" : "Haben nur zur alten Zeit geantwortet:"}
+        {r.alt.map((a) => `${personName(a.id)} (${vs.ZUSAGE_TEXT[a.wert]})`).join(", ")}
+      </p>
+    {/if}
+  </div>
+{/snippet}
+
+<section aria-labelledby="ev-titel" class="abschnitt">
+  <h2 id="ev-titel" tabindex="-1">Terminvorschläge</h2>
+  <p class="text">
+    Einen Entwurf schlägst du im Termin-Fenster vor (<i>Zusagen einholen …</i>). Die Gefragten sagen auf ihrer Handy-Seite zu oder ab – hier
+    siehst du, wer kommt. Fest machst du den Termin selbst im Termin-Fenster; dann verschwindet der Vorschlag von den Handy-Seiten.
+  </p>
+  {#if !verbunden}
+    <p class="text leise klein">Dispo ist mit keinem Team verbunden. Vorschläge bleiben auf diesem Computer, bis du unter Einstellungen › Team verbunden bist.</p>
+  {:else if nurGruender}
+    <p class="text klein">Terminvorschläge laufen vorerst nur über den Computer, der das Team gegründet hat. Von hier aus erreichen sie niemanden.</p>
+  {:else if !geteilt}
+    <p class="text klein">Der Plan ist gerade nicht geteilt. Vorschläge erreichen niemanden, bis du unter Einstellungen › Team „Plan teilen“ drückst.</p>
+  {/if}
+
+  {#if vsZuMelden.length}
+    <p class="text klein">
+      {vsZuMelden.length} {vsZuMelden.length === 1 ? "Vorschlag ist" : "Vorschläge sind"} noch nicht beim Server – Dispo sendet von selbst.
+      <button class="textknopf" onclick={() => vsMelden()} disabled={vsMelde}>{vsMelde ? "Bitte warten …" : "Jetzt melden"}</button>
+    </p>
+  {/if}
+  {#if vsAbgelehnt.length}
+    <p class="hinweis klein">
+      Der Server hat {vsAbgelehnt.length === 1 ? "einen Vorschlag" : `${vsAbgelehnt.length} Vorschläge`} nicht angenommen: {vsAbgelehnt.map((v) => kuerzen(vsTitel(v))).join("; ")}.
+      Meist ist der Titel oder der Hinweis für Mitwirkende zu lang (höchstens 1000 bzw. 10 000 Zeichen). Bis dahin zeigen die Handy-Seiten den zuletzt angenommenen Stand (oder noch gar nichts). Sobald du den Termin änderst, versucht
+      Dispo es neu.
+    </p>
+  {/if}
+  <div role="status">{#if vsMeldung}<p class="erfolg">{vsMeldung}</p>{/if}</div>
+  {#if vsFehler}<div class="fehler" role="alert">{vsFehler}</div>{/if}
+
+  {#if !vsLaufend.length}
+    <div class="leer"><p>Kein laufender Terminvorschlag.</p></div>
+  {:else}
+    <ul class="liste">
+      {#each vsLaufend as v (v.id)}
+        {@const t = vs.terminVon(daten, v)}
+        <li>
+          <div class="kopf">
+            <div>
+              <b>{vsTitel(v)}</b>{#if vsZeit(t)}<span class="leise">{` · ${vsZeit(t)}`}</span>{/if}
+              <p class="stand" class:alt={vs.zustand(daten, v, heute) === "frist_vorbei"}>
+                {vs.zustandText(daten, v, heute)} · {v.person_ids.length} {v.person_ids.length === 1 ? "Person" : "Personen"} gefragt{#if geteilt && v.gemeldet_stand !== vs.stand(daten, v, heute)}{vs.abgelehnt(daten, v, heute) ? " · vom Server nicht angenommen" : " · noch nicht beim Server"}{/if}
+              </p>
+            </div>
+            <div class="knoepfe">
+              <button class="knopf-2" aria-label={`Terminvorschlag ${vsTitel(v)} beenden`} onclick={() => vsOeffnen("vs-beenden", v)}>Beenden …</button>
+            </div>
+          </div>
+          {@render ruecklauf(v, true)}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if vsBeendet.length}
+    <details class="beendet">
+      <summary>Beendete Terminvorschläge ({vsBeendet.length})</summary>
+      <ul class="liste">
+        {#each vsBeendet as v (v.id)}
+          <li>
+            <div class="kopf">
+              <div>
+                <b>{vsTitel(v)}</b>
+                <p class="stand">{vs.zustandText(daten, v, heute)}{#if verbunden && v.gemeldet_stand !== vs.WEG}{" · beim Server noch nicht gelöscht"}{/if}</p>
+              </div>
+              <div class="knoepfe">
+                <button class="knopf-2" aria-label={`Terminvorschlag ${vsTitel(v)} aus der Liste entfernen`} onclick={() => vsOeffnen("vs-entfernen", v)} disabled={verbunden && v.gemeldet_stand !== vs.WEG}>Entfernen …</button>
+              </div>
+            </div>
+            {#if Object.keys(v.antworten ?? {}).length}{@render ruecklauf(v, false)}{/if}
           </li>
         {/each}
       </ul>
@@ -660,6 +810,16 @@
         Der Abendbericht von {personName(fenster.e.person_id)} für {abendText(fenster.e)} wird nicht übernommen. Er bleibt unter „Erledigte
         Abendberichte“ und lässt sich dort wieder öffnen.
       </p>
+    {:else if fenster.art === "vs-beenden"}
+      <p class="text">
+        Der Vorschlag für {vsTitel(fenster.v)} verschwindet von den Handy-Seiten, und der Server löscht die Zu- und Absagen dazu. Vorher holt
+        Dispo sie noch einmal ab – sie bleiben hier sichtbar. Der Termin bleibt ein Entwurf.
+      </p>
+    {:else if fenster.art === "vs-entfernen"}
+      <p class="text">
+        Der beendete Vorschlag für {vsTitel(fenster.v)} wird aus dieser Liste genommen{#if Object.keys(fenster.v.antworten ?? {}).length}{" – samt den Zu- und Absagen, die hier noch stehen"}{/if}.
+        Der Termin bleibt, wie er ist.
+      </p>
     {:else if fenster.art === "beenden"}
       <p class="text">
         Die Anfrage für {anf.zeitraumText(fenster.a)} verschwindet von den Handy-Seiten, und der Server löscht alle Antworten dazu. Vorher holt
@@ -731,4 +891,5 @@
   .uebernahme{display:inline-block;margin-left:6px;font-size:var(--fs-sm);color:var(--n-text-2)}
   .uebernahme.offen{color:var(--sig-warnung-text);font-weight:600}
   .w-vielleicht{font-weight:600;color:var(--sig-warnung-text)}
+  .w-komme{font-weight:600;color:var(--sig-erfolg-text)}
 </style>

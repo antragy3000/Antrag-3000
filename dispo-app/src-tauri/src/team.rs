@@ -674,6 +674,83 @@ pub async fn anfragen_abgleichen(zugang_adresse: String, ausweis_pem: String, ca
     Ok(text)
 }
 
+// ---- Terminvorschläge (Zusagen einholen, V4) ---------------------------------
+
+/// Höchstens so viele Vorschläge in einem Aufruf (Server: ABGLEICH_MAX).
+const VORSCHLAEGE_ABGLEICH_MAX: usize = 100;
+
+/// Genau die Felder, die je Vorschlag an den Server gehen (wie
+/// VORSCHLAG_MELDUNG in stufen.js, Wächter-Test in tests/vorschlaege-test.mjs).
+/// WARUM hier noch einmal fest: Was nicht in dieser Liste steht, lässt serde
+/// beim Einlesen fallen – auch wenn eine kaputte Oberfläche mehr mitschicken
+/// wollte (z. B. die interne Notiz).
+#[derive(Deserialize, Serialize, Debug)]
+struct VorschlagMelden {
+    vorschlag_id: String,
+    termin_id: String,
+    art: String,
+    titel: String,
+    datum: String,
+    von: String,
+    bis: String,
+    raum_id: String,
+    produktion_id: String,
+    hinweis: String,
+    frist: String,
+    personen: Vec<String>,
+    ansprech_id: String,
+}
+
+/// Baut den Text für den Server – nur aus den erlaubten Feldern.
+/// Geprüft wird hier nur die Form der Kennungen und Daten. Inhaltliches
+/// (Titel zu lang …) beurteilt der Server je Vorschlag: Ein einzelner
+/// abgelehnter Vorschlag soll die anderen nicht aufhalten.
+fn vorschlaege_text(melden_json: &str, entfernen: &[String]) -> Result<String, String> {
+    let melden: Vec<VorschlagMelden> = serde_json::from_str(melden_json).map_err(|_| "Die Vorschlags-Liste ist kaputt.".to_string())?;
+    if melden.len() + entfernen.len() > VORSCHLAEGE_ABGLEICH_MAX {
+        return Err("Zu viele Vorschläge auf einmal.".into());
+    }
+    let leer_oder = |s: &str| s.is_empty() || plan_id_ok(s);
+    for v in &melden {
+        let kennungen_ok = plan_id_ok(&v.vorschlag_id)
+            && plan_id_ok(&v.termin_id)
+            && v.personen.iter().all(|p| plan_id_ok(p))
+            && leer_oder(&v.raum_id)
+            && leer_oder(&v.produktion_id)
+            && leer_oder(&v.ansprech_id);
+        if !kennungen_ok || !datum_form_ok(&v.datum) || !datum_form_ok(&v.frist) {
+            return Err("Ein Vorschlag ist unvollständig – nichts gesendet.".into());
+        }
+    }
+    if entfernen.iter().any(|id| !plan_id_ok(id)) {
+        return Err("Ungültige Vorschlags-Kennung – nichts gesendet.".into());
+    }
+    serde_json::to_string(&serde_json::json!({ "melden": melden, "entfernen": entfernen })).map_err(|e| e.to_string())
+}
+
+/// Terminvorschläge anmelden/ändern und entfernen (ein Aufruf). Antwort roh
+/// (JSON: ergebnisse[{vorschlag_id, ergebnis}]).
+#[tauri::command]
+pub async fn vorschlaege_abgleichen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String, melden_json: String, entfernen: Vec<String>) -> Result<String, String> {
+    let body = vorschlaege_text(&melden_json, &entfernen)?;
+    if !plan_id_ok(&plan_id) {
+        return Err("Ungültige Plan-Kennung.".into());
+    }
+    let r = client_team(&ausweis_pem, &ca_pem)?
+        .post(format!("{}/api/dispo/{plan_id}/vorschlaege", basis_url(&zugang_adresse)?))
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))?;
+    let status = r.status().as_u16();
+    let text = r.text().await.unwrap_or_default();
+    if !(200..300).contains(&status) {
+        return Err(status_text(status, &text));
+    }
+    Ok(text)
+}
+
 /// So groß darf die Antwort mit allen Meldungen höchstens sein (Schutz vor
 /// einem kaputten Server, der Dispo mit Daten zuschüttet).
 const MELDUNGEN_MAX_BYTES: usize = 8 * 1024 * 1024;
@@ -1022,6 +1099,25 @@ mod tests {
         assert!(anfragen_text(gut, &["a b".into()]).is_err());
         assert!(anfragen_text("kaputt", &[]).is_err());
         assert!(anfragen_text("[]", &vec!["x".to_string(); ANFRAGEN_ABGLEICH_MAX + 1]).is_err());
+    }
+
+    #[test]
+    fn vorschlaege_nur_erlaubte_felder() {
+        let gut = r#"[{"vorschlag_id":"vs1","termin_id":"t1","art":"probe","titel":"Szene 3","datum":"2026-12-20","von":"10:00","bis":"14:00","raum_id":"","produktion_id":"p1","hinweis":"","frist":"2026-12-12","personen":["lea"],"ansprech_id":"","notiz":"GEHEIM","beteiligte":[{"grund":"GEHEIM"}]}]"#;
+        let t = vorschlaege_text(gut, &["vs0".into()]).unwrap();
+        assert!(!t.contains("GEHEIM") && !t.contains("notiz") && !t.contains("beteiligte"), "{t}");
+        let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+        assert_eq!(v["melden"][0]["titel"], "Szene 3");
+        assert_eq!(v["entfernen"][0], "vs0");
+        // Ein zu langer Titel geht trotzdem raus – das beurteilt der Server je Vorschlag.
+        assert!(vorschlaege_text(&gut.replace("Szene 3", &"x".repeat(5000)), &[]).is_ok());
+        assert!(vorschlaege_text(&gut.replace("\"lea\"", "\"../x\""), &[]).is_err());
+        assert!(vorschlaege_text(&gut.replace("\"p1\"", "\"a b\""), &[]).is_err());
+        assert!(vorschlaege_text(&gut.replace("2026-12-12", "12.12.2026"), &[]).is_err());
+        assert!(vorschlaege_text(&gut.replace(",\"ansprech_id\":\"\"", ""), &[]).is_err(), "fehlendes Feld");
+        assert!(vorschlaege_text(gut, &["a b".into()]).is_err());
+        assert!(vorschlaege_text("kaputt", &[]).is_err());
+        assert!(vorschlaege_text("[]", &vec!["x".to_string(); VORSCHLAEGE_ABGLEICH_MAX + 1]).is_err());
     }
 
     #[test]

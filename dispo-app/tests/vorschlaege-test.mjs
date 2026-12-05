@@ -6,6 +6,7 @@ import * as vs from "../src/lib/vorschlaege.js";
 import * as st from "../src/lib/stufen.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import { readFileSync } from "node:fs";
+import * as tm from "../src/lib/team.js";
 
 let n = 0;
 const test = (titel, fn) => {
@@ -244,4 +245,143 @@ test("Die App benutzt Strg+Z-Schutz und Neu-Melden (App, Team-Verbindung, Sicher
   assert.ok(lies("../src/lib/tresor.js").includes("vorschlaegeUngemeldet(anfragenUngemeldet("), "Sicherung");
 });
 
-console.log(`  ${n} Tests bestanden`);
+// ---- V4: Melden und Antworten abholen ------------------------------------------
+
+const F1 = "2026-12-20|10:00|14:00|r1";
+const zusage = (person_id, wert, fassung = F1, extra = {}) => ({ vorschlag_id: "vs1", person_id, wert, fassung, geaendert_am: "2026-12-06 10:00:00", ...extra });
+const gemeldet = () => {
+  const d = mitVorschlag();
+  return { ...d, vorschlaege: d.vorschlaege.map((v) => ({ ...v, gemeldet_stand: vs.stand(d, v, HEUTE) })) };
+};
+
+test("Vom Server abgelehnt: genau dieser Stand geht nicht noch einmal raus", () => {
+  const d = mitVorschlag();
+  const gesendet = [{ id: "vs1", stand: vs.stand(d, d.vorschlaege[0], HEUTE) }];
+  const ab = vs.abgleichAnwenden(d, gesendet, [{ vorschlag_id: "vs1", ergebnis: "fehler" }], HEUTE);
+  assert.ok(vs.abgelehnt(ab, ab.vorschlaege[0], HEUTE));
+  assert.equal(vs.ungemeldet(ab, HEUTE).length, 1, "zählt als nicht gemeldet");
+  assert.equal(vs.zuMelden(ab, HEUTE).length, 0, "aber geht nicht noch einmal raus");
+  const geaendert = vs.vorschlagAendern(ab, "vs1", angaben({ frist: "2026-12-13" }), HEUTE);
+  assert.equal(vs.zuMelden(geaendert, HEUTE).length, 1, "nach einer Änderung wieder");
+  const ok = vs.abgleichAnwenden(geaendert, [{ id: "vs1", stand: vs.stand(geaendert, geaendert.vorschlaege[0], HEUTE) }], [{ vorschlag_id: "vs1", ergebnis: "ok" }], HEUTE);
+  assert.equal(ok.vorschlaege[0].abgelehnt_stand, "");
+  assert.equal(vs.alleUngemeldet(ab).vorschlaege[0].abgelehnt_stand, "", "neue Verbindung: alles neu versuchen");
+});
+
+test("Antworten einarbeiten: nur gefragte Personen, nur erlaubte Werte, gekürzt", () => {
+  const d = gemeldet();
+  const antwort = {
+    vorschlaege: ["vs1", 7],
+    zusagen: [
+      zusage("lea", "komme"),
+      zusage("max", "kann_nicht", F1, { geaendert_am: "x".repeat(99), extra: "<b>" }),
+      zusage("mia", "komme"), // nicht gefragt
+      zusage("lea", "vielleicht", F1, { vorschlag_id: "vs1" }), // überschreibt nicht mit Unsinn? -> fällt weg
+      zusage("max", "komme", 3),
+      { vorschlag_id: "fremd", person_id: "lea", wert: "komme", fassung: F1 },
+      null,
+    ],
+  };
+  const g = vs.zusagenAnwenden(d, antwort, "2026-12-06T10:00:00.000Z", HEUTE);
+  const v = g.vorschlaege[0];
+  assert.deepEqual(Object.keys(v.antworten).sort(), ["lea", "max"]);
+  assert.deepEqual(v.antworten.lea, { wert: "komme", fassung: F1, geaendert_am: "2026-12-06 10:00:00" });
+  assert.equal(v.antworten.max.wert, "kann_nicht");
+  assert.equal(v.antworten.max.geaendert_am.length, 30);
+  assert.ok(!("extra" in v.antworten.max));
+  assert.equal(v.abgeholt_am, "2026-12-06T10:00:00.000Z");
+  // Zurückgenommen (Server hat keine Antwort mehr): verschwindet auch hier.
+  assert.deepEqual(vs.zusagenAnwenden(g, { vorschlaege: ["vs1"], zusagen: [] }, "später", HEUTE).vorschlaege[0].antworten, {});
+});
+
+test("Antworten einarbeiten: alter Server ohne Feld = nichts anfassen; unbekannt = behalten und neu melden", () => {
+  const d = vs.zusagenAnwenden(gemeldet(), { vorschlaege: ["vs1"], zusagen: [zusage("lea", "komme")] }, "t1", HEUTE);
+  assert.equal(vs.zusagenAnwenden(d, { anfragen: [], meldungen: [] }, "t2", HEUTE), d, "Server von vor V2");
+  const weg = vs.zusagenAnwenden(d, { vorschlaege: [], zusagen: [] }, "t2", HEUTE);
+  assert.equal(weg.vorschlaege[0].antworten.lea.wert, "komme", "Antworten bleiben");
+  assert.equal(weg.vorschlaege[0].gemeldet_stand, "", "laufender Vorschlag wird neu gemeldet");
+  const beendet = vs.vorschlagBeenden(d, "vs1", HEUTE);
+  const b = { ...beendet, vorschlaege: beendet.vorschlaege.map((v) => ({ ...v, gemeldet_stand: vs.WEG })) };
+  assert.equal(vs.zusagenAnwenden(b, { vorschlaege: [], zusagen: [] }, "t2", HEUTE).vorschlaege[0].gemeldet_stand, vs.WEG, "beendet bleibt gelöscht");
+});
+
+test("Rücklauf: kommt, kann nicht, fehlt – und Antworten zur alten Zeit", () => {
+  const d = vs.zusagenAnwenden(gemeldet(), { vorschlaege: ["vs1"], zusagen: [zusage("lea", "komme"), zusage("max", "kann_nicht")] }, "t", HEUTE);
+  assert.deepEqual(vs.rueckmeldung(d, d.vorschlaege[0]), { komme: ["lea"], kann_nicht: ["max"], fehlt: [], alt: [] });
+  const verschoben = { ...d, termine: d.termine.map((t) => (t.id === "t1" ? { ...t, von: "11:00" } : t)) };
+  assert.deepEqual(vs.rueckmeldung(verschoben, verschoben.vorschlaege[0]), { komme: [], kann_nicht: [], fehlt: [], alt: [{ id: "lea", wert: "komme" }, { id: "max", wert: "kann_nicht" }] });
+  const dazu = vs.vorschlagAendern(d, "vs1", angaben({ person_ids: ["lea", "max", "mia"] }), HEUTE);
+  assert.deepEqual(vs.rueckmeldung(dazu, dazu.vorschlaege[0]).fehlt, ["mia"]);
+  const ohneTermin = { ...d, termine: [] };
+  assert.deepEqual(vs.rueckmeldung(ohneTermin, ohneTermin.vorschlaege[0]).komme, ["lea"], "Termin gelöscht: Antworten zählen, wie sie sind");
+});
+
+const team = { ausweis_pem: "AUSWEIS", adresse: "x:8443", plan_id: "plan-1", geteilt_am: "2026-12-01", plan_urheber: true };
+let m = 0;
+async function testAsync(titel, fn) {
+  await fn();
+  m++;
+  console.log("  ✓ " + titel);
+}
+
+await testAsync("Melden: nur die Positivliste geht raus, abgelehnte Vorschläge halten die anderen nicht auf", async () => {
+  let d = { ...mitVorschlag(), team };
+  d = vs.vorschlagAnlegen({ ...d, termine: [...d.termine, termin("t5")] }, "t5", angaben(), HEUTE, "vs2");
+  const aufrufe = [];
+  const aufruf = async (befehl, args) => {
+    aufrufe.push({ befehl, args });
+    return JSON.stringify({ ergebnisse: [{ vorschlag_id: "vs1", ergebnis: "fehler" }, { vorschlag_id: "vs2", ergebnis: "ok" }] });
+  };
+  let stand = d;
+  const speichern = async (fn) => (stand = await fn(stand));
+  await tm.vorschlaegeAbgleichen(d, aufruf, speichern, HEUTE);
+  assert.equal(aufrufe.length, 1);
+  assert.equal(aufrufe[0].befehl, "vorschlaege_abgleichen");
+  const gesendet = JSON.parse(aufrufe[0].args.meldenJson);
+  assert.deepEqual(Object.keys(gesendet[0]), st.VORSCHLAG_MELDUNG);
+  assert.ok(!aufrufe[0].args.meldenJson.includes("INTERN-GEHEIM"));
+  assert.ok(vs.abgelehnt(stand, stand.vorschlaege[0], HEUTE));
+  assert.equal(stand.vorschlaege[1].gemeldet_stand, vs.stand(stand, stand.vorschlaege[1], HEUTE));
+  assert.equal(await tm.vorschlaegeAbgleichen(stand, aufruf, speichern, HEUTE), stand, "nichts mehr zu tun");
+  assert.equal(aufrufe.length, 1);
+});
+
+await testAsync("Entfernen wartet, wenn die Zu- und Absagen vorher nicht abgeholt werden können", async () => {
+  let d = { ...gemeldet(), team };
+  d = vs.vorschlagBeenden(d, "vs1", HEUTE);
+  const befehle = [];
+  const aufruf = async (befehl) => {
+    befehle.push(befehl);
+    throw new Error("Server nicht erreichbar");
+  };
+  await assert.rejects(tm.vorschlaegeAbgleichen(d, aufruf, async (fn) => fn(d), HEUTE), (e) => e.message === tm.VORSCHLAG_WARTET);
+  assert.deepEqual(befehle, ["meldungen_holen"], "kein Entfernen ohne vorheriges Abholen");
+});
+
+await testAsync("Vorschläge gehen NUR über team.js raus; der Befehl ist in Rust angemeldet", async () => {
+  const { readdirSync } = await import("node:fs");
+  const dateien = (ordner) =>
+    readdirSync(new URL(ordner, import.meta.url), { withFileTypes: true }).flatMap((e) =>
+      e.isDirectory() ? dateien(`${ordner}${e.name}/`) : /.(js|svelte)$/.test(e.name) ? [`${ordner}${e.name}`] : [],
+    );
+  const treffer = dateien("../src/").filter((p) => readFileSync(new URL(p, import.meta.url), "utf8").includes("vorschlaege_abgleichen"));
+  assert.deepEqual(treffer, ["../src/lib/team.js"]);
+  assert.ok(readFileSync(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8").includes("team::vorschlaege_abgleichen,"));
+  assert.ok(readFileSync(new URL("../src/lib/team.js", import.meta.url), "utf8").includes("vorschlagMeldung(daten, offen, heute)"));
+});
+
+await testAsync("Gleiche Felder wie der Rust-Teil in Dispo und der Server (Vertrag)", async () => {
+  const felder = (datei, name) => {
+    const text = readFileSync(new URL(datei, import.meta.url), "utf8");
+    const block = text.match(new RegExp(`struct ${name} \\{([\\s\\S]*?)\\r?\\n\\}`))[1];
+    return [...block.matchAll(/^\s*(?:pub )?([a-z_]+):/gm)].map((x) => x[1]);
+  };
+  assert.deepEqual(felder("../src-tauri/src/team.rs", "VorschlagMelden"), st.VORSCHLAG_MELDUNG);
+  assert.deepEqual(felder("../../server/api/src/dispo_vorschlag.rs", "VorschlagMelden"), st.VORSCHLAG_MELDUNG);
+  assert.deepEqual(felder("../../server/api/src/dispo_vorschlag.rs", "ZusageAus"), ["vorschlag_id", "person_id", "wert", "fassung", "geaendert_am"]);
+  const rs = readFileSync(new URL("../../server/api/src/dispo_vorschlag.rs", import.meta.url), "utf8");
+  assert.ok(rs.includes('format!("{datum}|{von}|{bis}|{raum_id}")'), "Fassung wie vorschlaege.fassung");
+  assert.equal(vs.fassung({ datum: "2026-12-20", von: "10:00", bis: "14:00", raum_id: "r1" }), F1);
+});
+
+console.log(`  ${n + m} Tests bestanden`);
