@@ -146,7 +146,8 @@
   function abgleichFehler(erg) {
     switch (erg?.art) {
       case "konflikt":
-        return "Andere Planungsrechner haben gerade mehrmals gleichzeitig gesendet. Überschrieben wurde nichts – Dispo holt ihren Stand und versucht es von selbst gleich wieder.";
+        // Die Zeile über den Knöpfen erklärt den Grund schon – hier nur das Ergebnis.
+        return "Noch nicht gesendet – überschrieben wurde nichts. Dispo versucht es von selbst gleich wieder.";
       case "zurueckgezogen":
         return "Der Plan liegt nicht mehr auf dem Server – er wurde zurückgezogen. Dieser Computer sendet nichts mehr.";
       case "alter_stand":
@@ -307,7 +308,8 @@
     {#if !team.geteilt_am && tm.gruender(team)}<p class="text klein">Ab dem ersten Teilen hält Dispo den Plan auf dem Server automatisch aktuell, bis du ihn zurückziehst.</p>{/if}
     {#if !tm.gruender(team)}
       <p class="text klein">
-        {team.geteilt_am ? "Dieser Computer plant mit: Er holt die Änderungen der anderen und sendet seine eigenen." : "Gerade ist kein Plan geteilt. Teilt der Computer, der das Team gegründet hat, ihn wieder, holt Dispo ihn von selbst."}
+        <!-- Nach dem Zurückziehen sagt das schon die Zeile darüber – nicht doppelt. -->
+        {team.geteilt_am ? "Dieser Computer plant mit: Er holt die Änderungen der anderen und sendet seine eigenen." : automatik?.status?.art === "zurueckgezogen" ? "" : "Teilt der Computer, der das Team gegründet hat, den Plan, holt Dispo ihn von selbst."}
         Links für Mitwirkende, Verfügbarkeits-Anfragen, Abendberichte vom Handy und „Plan zurückziehen“ laufen vorerst nur über den Computer, der das Team gegründet hat.
       </p>
     {/if}

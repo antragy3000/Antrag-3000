@@ -591,7 +591,9 @@ export function zustandText(team, heute) {
     if (!schluesselOk(team.team_schluessel)) return `Verbunden als „${team.geraet_name}“, aber ohne Team-Schlüssel – dieser Computer kann nicht mitplanen und sendet nichts. Lass dich vom Gerät, das das Team gegründet hat, neu einladen (das legt eine neue Organisation an).`;
     return `Verbunden als „${team.geraet_name}“. Der gemeinsame Plan kommt, sobald Dispo ihn vom Team holen kann. Bis dahin sendet dieser Computer nichts.`;
   }
-  const geteilt = team.geteilt_am ? "Der Plan wird automatisch aktuell gehalten." : "Plan noch nicht geteilt.";
+  // Ein beigetretener Computer ohne Plan: Der Gründer hat ihn (noch) nicht
+  // geteilt oder zurückgezogen – „noch nicht“ wäre dann falsch.
+  const geteilt = team.geteilt_am ? "Der Plan wird automatisch aktuell gehalten." : gruender(team) ? "Plan noch nicht geteilt." : "Gerade ist kein Plan geteilt.";
   const alt = team.ausweis_am ? tageZwischen(team.ausweis_am, heute) : 0;
   const ablauf = alt >= 80 ? " Der Geräte-Ausweis läuft bald ab. Dispo erneuert ihn beim nächsten Senden – dafür muss dieser Computer online sein." : "";
   return `Verbunden als „${team.geraet_name}“. ${geteilt}${ablauf}`;

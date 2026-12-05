@@ -410,6 +410,10 @@ await test("Fingerabdruck wie auf dem Server (SHA-256 von „abc“)", async () 
 await test("Anzeige-Text", () => {
   assert.equal(tm.zustandText(null, "2026-11-30"), "Nicht mit einem Team verbunden.");
   assert.match(tm.zustandText(beispiel().team, "2026-11-30"), /Verbunden als „Laptop“\. Plan noch nicht geteilt\./);
+  // Beigetreten, Plan gerade nicht da (z. B. zurückgezogen): nicht „noch nicht“.
+  const mit = { ...beispiel().team, eigentuemer: false, plan_urheber: false, stand_uebernommen_am: "2026-11-29" };
+  assert.ok(tm.sendenErlaubt(mit));
+  assert.match(tm.zustandText(mit, "2026-11-30"), /Gerade ist kein Plan geteilt\./);
   assert.match(tm.zustandText(beispiel({ geteilt_am: "2026-11-30" }).team, "2026-11-30"), /automatisch aktuell gehalten/);
   assert.match(tm.zustandText(beispiel({ ausweis_am: "2026-08-01" }).team, "2026-11-30"), /läuft bald ab/);
 });
