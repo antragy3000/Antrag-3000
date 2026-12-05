@@ -91,6 +91,23 @@ export function plusTage(iso, tage) {
   return `${d.getUTCFullYear()}-${zwei(d.getUTCMonth() + 1)}-${zwei(d.getUTCDate())}`;
 }
 
+/**
+ * Letzter Tag der Leistung: Ende des Zeitraums, Monatsende oder der Tag –
+ * ohne Angabe das Rechnungsdatum (dann gilt „Leistung am Rechnungsdatum“).
+ * Bei Soll-Versteuerung entsteht die Steuer mit Ablauf des Zeitraums, in dem
+ * die Leistung fertig ist (§ 13 Abs. 1 Nr. 1 Buchst. a UStG, P9b-2).
+ */
+export function leistungsEnde(r) {
+  const l = r?.leistung ?? {};
+  if (/^\d{4}-\d{2}-\d{2}$/.test(l.bis ?? "")) return l.bis;
+  if (/^\d{4}-\d{2}$/.test(l.von ?? "")) {
+    const [j, m] = l.von.split("-").map(Number);
+    return `${l.von}-${zwei(new Date(Date.UTC(j, m, 0)).getUTCDate())}`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(l.von ?? "")) return l.von;
+  return r?.datum ?? "";
+}
+
 /** Leistungszeitpunkt als Text: Tag, Zeitraum oder Monat (§ 31 Abs. 4 UStDV). */
 export function leistungText(l) {
   if (!l?.von) return "";
@@ -250,6 +267,12 @@ export function rechnungPruefen(bh, r, heute) {
     const st = waechter(bh, jahrVon(r.datum)).stufe;
     if (st === "ueberschritten" || st === "vorjahr_zu_hoch")
       w.push("Laut deinen Buchungen bist du über der Kleinunternehmer-Grenze. Dann müsstest du Umsatzsteuer berechnen – bitte mit Finanzamt oder Steuerberatung klären, bevor du die Rechnung schickst.");
+  }
+  // Soll-Versteuerung: Die Steuer zählt im Zeitraum der Leistung (P9b-2). Ist der schon gemeldet?
+  if (!ku && bh.ust?.versteuerung === "soll" && ["19", "7", "frei"].includes(r.ust_schluessel) && /^\d{4}-\d{2}-\d{2}$/.test(r.datum ?? "")) {
+    const tag = leistungsEnde(r);
+    const m = [...(bh.ust_meldungen ?? [])].reverse().find((x) => x.von <= tag && tag <= x.bis);
+    if (m) w.push(`Die Leistung fällt in einen Zeitraum, den du schon gemeldet hast (${datumDE(m.von)} bis ${datumDE(m.bis)}). Nach dem Fertigstellen musst du ihn unter „Umsatzsteuer“ neu melden.`);
   }
   return { fehler: f, warnungen: w, profil };
 }

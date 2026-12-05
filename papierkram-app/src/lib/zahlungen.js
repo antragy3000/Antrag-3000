@@ -17,9 +17,13 @@
 //
 // „Rest erledigt“ (Skonto, Gebühr, Ausfall): eine Markierung in
 // bh.rechnung_abschluesse (nur anhängen, mit Protokoll), die Rechnung gilt
-// dann als abgeschlossen. Die Berichtigung der Umsatzsteuer nach § 17 UStG
-// gehört zur Soll-Versteuerung (eigene Etappe P9b-2): Bei Ist-Versteuerung
-// zählt ohnehin nur, was gezahlt wurde (§ 13 Abs. 1 Nr. 1 Buchst. b UStG).
+// dann als abgeschlossen. Mit Datum (P9b-2): Bei Soll-Versteuerung berichtigt
+// ust.js an diesem Tag die Umsatzsteuer (§ 17 UStG) – nur bei Skonto und
+// Ausfall. Bei Ist-Versteuerung zählt ohnehin nur, was gezahlt wurde
+// (§ 13 Abs. 1 Nr. 1 Buchst. b UStG).
+//
+// Soll-Versteuerung (P9b-2): Die Steuer einer Rechnung zählt im Zeitraum der
+// Leistung, nicht bei der Zahlung – das rechnet ust.js (sollPosten).
 //
 // Getestet in tests/zahlungen-test.mjs.
 // ============================================================
@@ -28,7 +32,7 @@ import { normalisieren } from "./buchhaltung.js";
 import { buchen, stornoKarte, ustSchluesselFuer } from "./journal.js";
 import { zuordnen, zuordnungsKarte } from "./belege.js";
 import { zeileBuchen } from "./bank.js";
-import { plusTage } from "./rechnungen.js";
+import { plusTage, leistungsEnde } from "./rechnungen.js";
 import { euro, datumDE } from "./geld.js";
 
 export const STATUS = {
@@ -69,6 +73,14 @@ export function ustWechselHinweis(bh, r) {
   if (ustNochMoeglich(bh, r)) return "";
   return `Rechnung ${r.nummer} wurde ${r.ust_schluessel === "ku" ? "als Kleinunternehmer:in (ohne Umsatzsteuer)" : "mit Umsatzsteuer"} geschrieben, deine Einstellung ist inzwischen eine andere. Welche Umsatzsteuer die Zahlung bekommt, klär bitte mit deiner Steuerberatung.`;
 }
+
+/**
+ * Rechnung als Kleinunternehmer:in geschrieben, heute regelbesteuert? Dann
+ * fragt das Zahlungs-Formular, ob die Grenze in diesem Jahr überschritten
+ * wurde (UStAE 19.7 Abs. 1): nein -> die Zahlung bleibt ohne Umsatzsteuer,
+ * ja -> sie wird bei Zahlungseingang versteuert.
+ */
+export const kuNachWechsel = (bh, r) => r?.ust_schluessel === "ku" && bh.ust?.art === "regel";
 
 /** Gilt die Buchung noch? (kein Storno und nicht storniert) */
 const wirksam = (k, b) => b && !b.storno_von && !k.storno[b.lfdnr];
@@ -172,7 +184,7 @@ function letzteKategorie(bh, k) {
  * Belegdatum, Umsatzsteuer der Rechnung. `zeile` (Kontoauszug) gibt Datum,
  * Betrag und Konto vor.
  */
-export function zahlungEntwurf(bh, r, heute, zeile = null) {
+export function zahlungEntwurf(bh, r, heute, zeile = null, { grenze = false } = {}) {
   const k = karten(bh);
   const st = rechnungStand(bh, r, heute, k);
   const konto = zeile?.konto ?? (bh.konten ?? []).find((x) => x.art === "bank")?.id ?? bh.konten?.[0]?.id ?? "";
@@ -183,7 +195,7 @@ export function zahlungEntwurf(bh, r, heute, zeile = null) {
     belegdatum: r.datum,
     text: `Rechnung ${r.nummer}${r.empfaenger?.name ? ` – ${r.empfaenger.name}` : ""}`.slice(0, 200),
     kategorie: letzteKategorie(bh, k),
-    ust_schluessel: r.ust_schluessel,
+    ust_schluessel: kuNachWechsel(bh, r) ? (grenze ? "19" : "0") : r.ust_schluessel,
     konto,
     gegenkonto: "",
     herkunft: zeile ? "bank" : "rechnung",
@@ -292,26 +304,50 @@ export function rechnungenFuerZeile(bh, z, heute, k = karten(bh), schonGebucht =
 
 // ---------- Rest erledigt ----------
 
-/** Rest als erledigt markieren (nur anhängen, mit Protokoll). */
-export function restErledigtSetzen(bh, rechnungId, grund, notiz, heute, jetzt, appVersion) {
+/** Bei Skonto und Ausfall berichtigt die Soll-Versteuerung die Umsatzsteuer (§ 17 UStG). */
+export const REST_MIT_BERICHTIGUNG = new Set(["skonto", "ausfall"]);
+
+/** Datum einer Markierung (ältere Einträge ohne Datum: der Tag des Eintrags). */
+export const abschlussDatum = (a) => a.datum ?? String(a.wann ?? "").slice(0, 10);
+
+/** Vorschlag für das Datum „Rest erledigt“: Tag der letzten Zahlung, sonst heute. */
+export function restDatumVorschlag(st, heute) {
+  return st.zahlungen.reduce((m, z) => (z.datum > m ? z.datum : m), "") || heute;
+}
+
+/** An welchem Tag berichtigt die Soll-Versteuerung? Frühestens am Ende der Leistung. */
+export function berichtigungsDatum(r, datum) {
+  const l = leistungsEnde(r);
+  return datum < l ? l : datum;
+}
+
+/**
+ * Rest als erledigt markieren (nur anhängen, mit Protokoll).
+ * datum: wann klar war, dass der Rest nicht kommt (zwischen Rechnungsdatum und heute).
+ */
+export function restErledigtSetzen(bh, rechnungId, grund, notiz, heute, jetzt, appVersion, datum = heute) {
   const d = normalisieren(bh);
   const r = finden(d, rechnungId);
   if (!REST_GRUENDE[grund]) throw new Error("Bitte wähle, warum der Rest nicht mehr kommt.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datum ?? "")) throw new Error("Bitte das Datum angeben.");
+  if (datum < r.datum) throw new Error(`Das Datum liegt vor dem Rechnungsdatum (${datumDE(r.datum)}).`);
+  if (datum > heute) throw new Error("Das Datum liegt in der Zukunft.");
   const st = rechnungStand(d, r, heute);
   if (st.offen <= 0) throw new Error(`Bei Rechnung ${r.nummer} ist nichts mehr offen.`);
   const text = String(notiz ?? "").trim().slice(0, 200);
-  d.rechnung_abschluesse = [...d.rechnung_abschluesse, { wann: jetzt, nummer: r.nummer, was: "rest_erledigt", grund, notiz: text, cent: st.offen, app_version: appVersion }];
-  d.protokoll.push({ wann: jetzt, was: "rechnung_rest_erledigt", feld: "rechnungen", neu: `${r.nummer}: ${euro(st.offen)} – ${REST_GRUENDE[grund]}${text ? ` (${text})` : ""}`, app_version: appVersion });
+  d.rechnung_abschluesse = [...d.rechnung_abschluesse, { wann: jetzt, datum, nummer: r.nummer, was: "rest_erledigt", grund, notiz: text, cent: st.offen, app_version: appVersion }];
+  d.protokoll.push({ wann: jetzt, was: "rechnung_rest_erledigt", feld: "rechnungen", neu: `${r.nummer}: ${euro(st.offen)} am ${datumDE(datum)} – ${REST_GRUENDE[grund]}${text ? ` (${text})` : ""}`, app_version: appVersion });
   return d;
 }
 
-/** Markierung „Rest erledigt“ zurücknehmen. */
-export function wiederOffen(bh, rechnungId, jetzt, appVersion) {
+/** Markierung „Rest erledigt“ zurücknehmen (datum: ab wann wieder offen, sonst heute). */
+export function wiederOffen(bh, rechnungId, jetzt, appVersion, datum = String(jetzt).slice(0, 10)) {
   const d = normalisieren(bh);
   const r = finden(d, rechnungId);
   const alt = restErledigt(d, r.nummer);
   if (!alt) throw new Error(`Rechnung ${r.nummer} ist nicht als erledigt markiert.`);
-  d.rechnung_abschluesse = [...d.rechnung_abschluesse, { wann: jetzt, nummer: r.nummer, was: "wieder_offen", app_version: appVersion }];
-  d.protokoll.push({ wann: jetzt, was: "rechnung_wieder_offen", feld: "rechnungen", alt: `${r.nummer}: ${euro(alt.cent)} erledigt am ${datumDE(alt.wann.slice(0, 10))}`, app_version: appVersion });
+  const tag = datum < abschlussDatum(alt) ? abschlussDatum(alt) : datum;
+  d.rechnung_abschluesse = [...d.rechnung_abschluesse, { wann: jetzt, datum: tag, nummer: r.nummer, was: "wieder_offen", app_version: appVersion }];
+  d.protokoll.push({ wann: jetzt, was: "rechnung_wieder_offen", feld: "rechnungen", alt: `${r.nummer}: ${euro(alt.cent)} erledigt am ${datumDE(abschlussDatum(alt))}`, app_version: appVersion });
   return d;
 }

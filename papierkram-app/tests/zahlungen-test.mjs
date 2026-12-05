@@ -182,7 +182,7 @@ await test("Rest erledigt (mit Protokoll), wieder offen; überfällig nach Zahlu
   assert.equal(st.offen, 0);
   assert.equal(st.rest.cent, 1070);
   assert.deepEqual(ueberfaellige(bh, HEUTE), []);
-  assert.equal(bh.protokoll.at(-1).neu, "2026-001: 10,70 € – Skonto oder Rabatt abgezogen (2 %)");
+  assert.equal(bh.protokoll.at(-1).neu, "2026-001: 10,70 € am 28.11.2026 – Skonto oder Rabatt abgezogen (2 %)");
   assert.match(zahlungPasstNicht(bh, r, { ...e, betrag_cent: 1070 }, HEUTE), /Wieder offen/);
   bh = wiederOffen(bh, r.id, T, "0.1.0");
   st = rechnungStand(bh, r, HEUTE);

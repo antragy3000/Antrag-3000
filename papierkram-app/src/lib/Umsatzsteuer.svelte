@@ -6,7 +6,7 @@
   // Schritt ③ (P7b): nach dem Abschicken abschließen; ändert sich danach
   // etwas im Zeitraum, zeigt die Seite „neu melden“ mit den Unterschieden.
   // P7c: Kleinunternehmer:innen sehen hier nur ihre Auslands-Leistungen (§ 13b).
-  import { zeitraeume, faelligkeit, steuerDatum, stand, abschliessen, meldeArt, mitDauerfrist, wechselHinweis } from "./ust.js";
+  import { zeitraeume, faelligkeit, steuerDatum, stand, abschliessen, meldeArt, mitDauerfrist, wechselHinweis, mitSollRechnungen, sollPosten, doppeltVerdacht } from "./ust.js";
   import { hat13b } from "./ku.js";
   import { vordruckFuer } from "./werte.js";
   import { ZEITRAEUME } from "./buchhaltung.js";
@@ -22,14 +22,18 @@
   const versteuerung = $derived(bh.ust?.versteuerung === "soll" ? "soll" : "ist");
   const dauerfrist = $derived(mitDauerfrist(bh));
   const tag = heute();
+  // Soll: offene Rechnung + nicht verbundene Einnahme über genau den Betrag -> zählt evtl. doppelt
+  const doppelt = $derived(doppeltVerdacht(bh, tag));
 
-  // Jahre, in denen es Buchungen gibt – und das laufende.
+  // Jahre, in denen es Buchungen gibt – und das laufende. Bei Soll-Versteuerung
+  // auch die Jahre, in denen Rechnungen zählen (Tag der Leistung, P9b-2).
   const jahre = $derived.by(() => {
     const s = new Set([Number(tag.slice(0, 4))]);
     for (const b of bh.journal ?? []) {
       const d = b.ust_schluessel ? steuerDatum(b, versteuerung) : null;
       if (d) s.add(Number(d.slice(0, 4)));
     }
+    if (mitSollRechnungen(bh)) for (const p of sollPosten(bh).posten) if (p.datum) s.add(Number(p.datum.slice(0, 4)));
     return [...s].sort((a, b) => b - a);
   });
   let jahr = $state(Number((untrack(() => start) ?? tag).slice(0, 4)));
@@ -65,11 +69,19 @@
     return (cent / 100).toFixed(2).replace(".", ",");
   }
 
+  /** „3 Buchungen und 1 Rechnung“ – Rechnungen zählen nur bei Soll-Versteuerung selbst. */
+  function herkunft(anzahl, rechnungen = 0) {
+    const b = anzahl - rechnungen, teile = [];
+    if (b) teile.push(`${b} ${b === 1 ? "Buchung" : "Buchungen"}`);
+    if (rechnungen) teile.push(`${rechnungen} ${rechnungen === 1 ? "Rechnung" : "Rechnungen"}`);
+    return teile.join(" und ");
+  }
+
   // Zeilen zum Abtippen: je Feld eine Zeile, bei § 13b dazu das Steuer-Feld.
   const zeilen = $derived.by(() => {
     const z = [];
     for (const f of aktuell.k.felder) {
-      z.push({ kz: f.kz, titel: f.titel, hilfe: f.hilfe, text: elsterText(f.wert_cent, f.ganze_euro), cent: f.wert_cent, ganz: f.ganze_euro, anzahl: f.anzahl,
+      z.push({ kz: f.kz, titel: f.titel, hilfe: f.hilfe, text: elsterText(f.wert_cent, f.ganze_euro), cent: f.wert_cent, ganz: f.ganze_euro, anzahl: f.anzahl, rechnungen: f.rechnungen ?? 0,
         elster: f.steuer_cent !== undefined && !f.steuer_kz ? f.steuer_cent : null });
       if (f.steuer_kz) z.push({ kz: f.steuer_kz, titel: "Steuer darauf (19 %)", hilfe: "mit Cent", text: elsterText(f.steuer_cent, false), cent: f.steuer_cent, ganz: false, anzahl: null, elster: null });
     }
@@ -117,7 +129,7 @@
   {#if ku}
     <p class="unter leise">Als Kleinunternehmer:in nur für Leistungen aus dem Ausland ohne deutsche Steuer (§ 13b) · Meldung je Quartal</p>
   {:else}
-    <p class="unter leise">Voranmeldung {ZEITRAEUME[art] ?? art}{dauerfrist ? " · mit Dauerfristverlängerung" : ""} · Steuer fällig {versteuerung === "soll" ? "mit der Rechnung" : "wenn das Geld da ist"}
+    <p class="unter leise">Voranmeldung {ZEITRAEUME[art] ?? art}{dauerfrist ? " · mit Dauerfristverlängerung" : ""} · Steuer fällig {versteuerung === "soll" ? "mit der Leistung (Soll)" : "wenn das Geld da ist"}
       · <button class="link" onclick={zuEinstellungen}>ändern</button></p>
   {/if}
 </div>
@@ -146,6 +158,11 @@
       korrigiere sie unter „Buchungen“ und wähle dort die Steuer.</div>
   {/if}
   {#if vordruck.hinweis}<div class="warnung block" role="note">⚠ {vordruck.hinweis}</div>{/if}
+  {#if doppelt.length}
+    <div class="warnung block" role="note">⚠ <b>Zählt hier etwas doppelt?</b> Rechnungen aus Papierkram zählen schon selbst. Diese Einnahmen passen genau zu einer offenen Rechnung, sind aber nicht mit ihr verbunden:
+      <ul>{#each doppelt as d (d.nummer + "-" + d.nr)}<li>Buchung Nr. {d.nr} vom {datumDE(d.datum)} über {euro(d.cent)} – Rechnung {d.nummer}</li>{/each}</ul>
+      Gehört die Einnahme zur Rechnung, verbinde sie unter „Rechnungen“ → „Zahlung …“ → „Schon gebucht? Verbinden“. Dann zählt nur noch die Rechnung.</div>
+  {/if}
 
   <div class="karte block">
     <div class="zeile">
@@ -167,7 +184,7 @@
               {#if z.laeuft}<small class="leise">läuft noch</small>{/if}</td>
             <td class="nowrap">{z.frist ? datumDE(z.frist) : "–"}{#if z.status === "offen" && z.frist >= tag}<small class="bald">jetzt fällig</small>{:else if z.status === "offen" && z.k.anzahl}<small class="bald">Frist vorbei</small>{/if}</td>
             <td class="betrag">{#if !z.k.anzahl}<span class="leise">–</span>{:else if z.k.zahllast_cent >= 0}{euro(z.k.zahllast_cent)}<small class="leise">ans Finanzamt</small>{:else}{euro(-z.k.zahllast_cent)}<small class="leise">zurück</small>{/if}</td>
-            <td class="betrag">{z.k.anzahl}{#if z.k.ohne_steuerart}<small class="bald">+ {z.k.ohne_steuerart} ohne Steuer</small>{/if}</td>
+            <td class="betrag">{z.k.anzahl - z.k.aus_rechnungen}{#if z.k.aus_rechnungen}<small class="leise">+ {z.k.aus_rechnungen} {z.k.aus_rechnungen === 1 ? "Rechnung" : "Rechnungen"}</small>{/if}{#if z.k.ohne_steuerart}<small class="bald">+ {z.k.ohne_steuerart} ohne Steuer</small>{/if}</td>
             <td class="nowrap" class:ok={z.status === "gemeldet"} class:bald-text={z.status === "neu_melden"}>{z.status === "offen" && !z.k.anzahl && z.frist < tag ? "" : STAND[z.status] ?? ""}</td>
           </tr>
         {/each}
@@ -225,6 +242,10 @@
     {:else}
       <p class="klein">In „Mein ELSTER“: Formulare &amp; Leistungen → Umsatzsteuer-Voranmeldung {jahr} → Zeitraum „{aktuell.kurz}“. Dann diese Felder ausfüllen (Feld-Nummern stehen im Formular):</p>
     {/if}
+    {#if aktuell.k.ausfall?.length}
+      <div class="warnung block" role="note">⚠ <b>Zahlungsausfall in diesem Zeitraum</b> ({aktuell.k.ausfall.map((a) => `Rechnung ${a.nummer}: ${euro(a.basis_cent)} ohne Steuer`).join(", ")}). Er ist in den Feldern unten schon abgezogen.
+        ELSTER fragt solche Minderungen wegen „Uneinbringlichkeit“ zusätzlich in einem eigenen Feld ab (in den Vordrucken bis 2024: Feld 50). Trag den Betrag dort bitte ebenfalls ein – Papierkram hat dieses Feld im Vordruck {jahr} nicht geprüft, frag im Zweifel deine Steuerberatung.</div>
+    {/if}
     {#if wechsel?.art === "jahresbeginn"}
       <div class="hinweis" role="note">
         <b>Feld 70 „Datum des Wechsels“:</b> {jahr - 1} warst du noch Kleinunternehmer:in.
@@ -253,7 +274,7 @@
         {#each zeilen as z (z.kz)}
           <tr>
             <td class="kz">{z.kz}</td>
-            <td>{z.titel}<small class="leise">{z.hilfe}{z.anzahl ? ` · aus ${z.anzahl} ${z.anzahl === 1 ? "Buchung" : "Buchungen"}` : ""}</small>
+            <td>{z.titel}<small class="leise">{z.hilfe}{z.anzahl ? ` · aus ${herkunft(z.anzahl, z.rechnungen)}` : ""}</small>
               {#if z.elster !== null && z.cent}<small class="leise">ELSTER rechnet die Steuer selbst aus: {euro(z.elster)}</small>{/if}</td>
             {#if z.cent}
               <td class="betrag wert">{z.text} €</td>
@@ -272,6 +293,7 @@
       </tbody>
     </table>
     <p class="klein leise">Felder ohne Zahl lässt du in ELSTER leer. Förderungen, Zuschüsse und Buchungen „ohne Umsatzsteuer“ gehören nicht in die Meldung.
+      {#if mitSollRechnungen(bh)} Rechnungen, die du in Papierkram geschrieben hast, zählen im Zeitraum der Leistung (bei Anzahlungen: wenn das Geld kam). Zahlungen, die mit der Rechnung verbunden sind (über „Zahlung …“ oder „Als Zahlung buchen“ auf der Seite „Bank“), zählen nicht noch einmal. Skonto und Zahlungsausfall („Rest erledigt“) mindern die Steuer am Tag, den du dort angibst.{/if}
       {#if dauerfrist && art === "monat" && aktuell.id.endsWith("-12")} In der Dezember-Meldung ziehst du die Sondervorauszahlung ab (Feld 39) – das rechnet Papierkram noch nicht mit ein.{/if}</p>
     {/if}
 

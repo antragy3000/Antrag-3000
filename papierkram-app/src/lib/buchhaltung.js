@@ -38,7 +38,7 @@ export const ZEITRAEUME = {
 
 export const VERSTEUERUNG = {
   ist: { titel: "Wenn das Geld da ist", text: "Die Steuer fällt an, sobald die Zahlung eingeht („Ist-Versteuerung“). Üblich bei Freiberufler:innen und kleinen Vereinen." },
-  soll: { titel: "Wenn die Rechnung geschrieben ist", text: "Die Steuer fällt schon mit der Rechnung an, auch wenn noch nicht bezahlt wurde („Soll-Versteuerung“)." },
+  soll: { titel: "Wenn die Leistung erbracht ist", text: "Die Steuer fällt an, sobald du die Arbeit erledigt hast – auch wenn noch nicht bezahlt wurde („Soll-Versteuerung“). Bei Rechnungen aus Papierkram zählt das Leistungsdatum." },
 };
 
 /** Lesbare Namen der Felder fürs Änderungsprotokoll. */

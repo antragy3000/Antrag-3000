@@ -6,13 +6,16 @@
   import { kategorienFuer, kategorie } from "./kategorien.js";
   import { RICHTUNGEN, UST_SCHLUESSEL, ustSchluesselFuer, entwurfPruefen } from "./journal.js";
   import { centLesen, eingabeText, heute } from "./geld.js";
-  import { gemeldetAm, meldungTitel, steuerDatum, zaehltInMeldung } from "./ust.js";
+  import { gemeldetAm, meldungTitel, steuerDatum, zaehltInMeldung, zahlungSteuerDatum } from "./ust.js";
+  import { rechnungZuBuchung } from "./zahlungen.js";
   import { einnahmePruefen } from "./ku.js";
 
   // bankzeile: Buchung zu einer Kontobewegung (Bank-Seite). Dann stehen
   // Betrag und Konto fest – die Buchung muss das Konto genau so bewegen
   // wie der Kontoauszug (sonst stimmt der Kontostand nie).
-  let { bh, start = null, knopf = "Buchen", absenden, abbrechen, weiterKnopf = false, bankzeile = null } = $props();
+  // rechnung: die Buchung ist eine Zahlung zu dieser Rechnung (P9b-2) – dann
+  // zählt sie bei Soll-Versteuerung meist gar nicht selbst (die Rechnung zählt).
+  let { bh, start = null, knopf = "Buchen", absenden, abbrechen, weiterKnopf = false, bankzeile = null, rechnung = null } = $props();
   const bk = untrack(() => bankzeile?.konto ?? null);
   const eingang = untrack(() => (bankzeile ? bankzeile.betrag_cent > 0 : null));
   const erlaubt = bk ? (eingang ? ["einnahme", "umbuchung"] : ["ausgabe", "umbuchung"]) : Object.keys(RICHTUNGEN);
@@ -78,13 +81,24 @@
   // der schon ans Finanzamt gemeldet ist? Dann vorher Bescheid sagen: Danach
   // muss dieser Zeitraum neu gemeldet werden (Entscheidung P7: berichtigte Meldung).
   const vs = untrack(() => bh.ust?.versteuerung);
+  // Zahlung zu einer Rechnung (neu oder beim Korrigieren)? Dann gilt deren Steuer-Tag.
+  const zuRechnung = untrack(() => rechnung ?? (start?.lfdnr ? rechnungZuBuchung(bh, start.lfdnr) : null));
+  const steuerTag = (x) => (zuRechnung && x.richtung === "einnahme" ? zahlungSteuerDatum(bh, zuRechnung, x) : steuerDatum(x, vs));
   const gemeldetAlt = untrack(() =>
-    start?.lfdnr && zaehltInMeldung(start.richtung, start.ust_schluessel, { ku: bh.ust?.art !== "regel", kategorie: start.kategorie }) ? gemeldetAm(bh, steuerDatum(start, vs)) : null);
+    start?.lfdnr && zaehltInMeldung(start.richtung, start.ust_schluessel, { ku: bh.ust?.art !== "regel", kategorie: start.kategorie }) ? gemeldetAm(bh, steuerTag(start)) : null);
   let gemeldetNeu = $derived(
     zaehltInMeldung(e.richtung, e.ust_schluessel, { ku: bh.ust?.art !== "regel", kategorie: e.kategorie })
-      ? gemeldetAm(bh, steuerDatum({ richtung: e.richtung, zahlungsdatum: e.zahlungsdatum, belegdatum: e.belegdatum || null }, vs))
+      ? gemeldetAm(bh, steuerTag({ richtung: e.richtung, zahlungsdatum: e.zahlungsdatum, belegdatum: e.belegdatum || null, ust_schluessel: e.ust_schluessel }))
       : null);
   let gemeldet = $derived(gemeldetNeu ?? gemeldetAlt);
+  // Welcher Tag zählt für die Steuer? (Hinweis unter „Bezahlt am“)
+  const sollRechnung = untrack(() => regel && vs === "soll" && zuRechnung && ["19", "7", "frei"].includes(zuRechnung.ust_schluessel));
+  let datumHilfe = $derived(
+    regel && e.richtung === "ausgabe" ? "Für die Vorsteuer zählt das Rechnungsdatum (unter „Mehr“)."
+      : regel && vs === "soll" && e.richtung === "einnahme"
+        ? sollRechnung ? "Für die Steuer zählt die Rechnung (Tag der Leistung), nicht diese Zahlung – außer das Geld kommt vor der Leistung (Anzahlung)."
+          : zuRechnung ? "Für die Steuer zählt der Tag der Zahlung." : "Für die Steuer zählt das Rechnungsdatum (unter „Mehr“), ohne Rechnungsdatum der Tag der Zahlung."
+        : "Für die Steuer zählt der Tag der Zahlung.");
 
   // Kleinunternehmer-Wächter (P7c): Würde diese Einnahme eine Grenze
   // überschreiten? Bei „Korrigieren“ zählt die alte Buchung nicht mit.
@@ -175,7 +189,7 @@
       {#if fehler.betrag_cent}<em>{fehler.betrag_cent}</em>{:else if bk}<small class="hilfe">So steht es auf dem Kontoauszug.</small>{/if}</div>
     <div class="feld" class:falsch={fehler.zahlungsdatum}><label for="b-datum">Bezahlt am</label>
       <input id="b-datum" type="date" bind:value={e.zahlungsdatum} />
-      {#if fehler.zahlungsdatum}<em>{fehler.zahlungsdatum}</em>{:else}<small class="hilfe">{regel && e.richtung === "ausgabe" ? "Für die Vorsteuer zählt das Rechnungsdatum (unter „Mehr“)." : "Für die Steuer zählt der Tag der Zahlung."}</small>{/if}</div>
+      {#if fehler.zahlungsdatum}<em>{fehler.zahlungsdatum}</em>{:else}<small class="hilfe">{datumHilfe}</small>{/if}</div>
   </div>
 
   <div class="feld" class:falsch={fehler.text}><label for="b-text">Was war das?</label>

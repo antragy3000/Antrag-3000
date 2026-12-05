@@ -34,11 +34,27 @@
 // Feld 70 „Datum des Wechsels“ (Zeile 12): wer im Jahr von Kleinunternehmer:in
 // zur Regelbesteuerung wechselt, nennt das Datum – siehe wechselHinweis().
 //
-// Getestet in tests/ust-test.mjs (mit Handrechnung).
+// Rechnungen aus Papierkram bei Soll-Versteuerung (P9b-2, Entscheidungen
+// 05.12.2026 in der Spezifikation): Die Steuer entsteht mit Ablauf des
+// Zeitraums, in dem die LEISTUNG ausgeführt ist (§ 13 Abs. 1 Nr. 1 Buchst. a
+// Satz 1 UStG) – nicht bei der Zahlung. Deshalb zählt die Rechnung selbst
+// (sollPosten), und ihre Zahlungen zählen nicht noch einmal:
+//  - Geld vor dem Ende der Leistung (Anzahlung) zählt im Zeitraum der
+//    Zahlung, der Rest beim Ende der Leistung (Satz 4).
+//  - „Rest erledigt“ wegen Skonto oder Ausfall mindert die Steuer im
+//    Zeitraum dieses Datums (§ 17 Abs. 1 und Abs. 2 Nr. 1); „wieder offen“
+//    macht das an seinem Datum rückgängig (Geld kommt doch).
+//  - Rechnung als Kleinunternehmer:in, bezahlt nach dem Wechsel: zählt –
+//    wenn die Zahlung Steuer hat – am Zahlungstag (UStAE 19.7 Abs. 1).
+// Von Hand gebuchte Einnahmen ohne Rechnung zählen wie bisher am Belegdatum.
+//
+// Getestet in tests/ust-test.mjs (mit Handrechnung) und tests/soll-test.mjs.
 // ============================================================
 
 import { normalisieren } from "./buchhaltung.js";
 import { GESCHENKE } from "./werte.js";
+import { leistungsEnde } from "./rechnungen.js";
+import { karten, zahlungenZu, abschlussDatum, berichtigungsDatum, REST_MIT_BERICHTIGUNG, rechnungStand, verbindbareBuchungen } from "./zahlungen.js";
 
 export const SAETZE = { "19": 19, "7": 7 };
 const SATZ_13B = 19; // Auslands-Leistungen werden in aller Regel mit 19 % versteuert
@@ -138,6 +154,93 @@ export function steuerDatum(b, versteuerung) {
   return b.belegdatum || b.zahlungsdatum;
 }
 
+/** Rechnungs-Schlüssel, deren Steuer bei Soll-Versteuerung an der Rechnung hängt. */
+const SOLL_KZ = { "19": "81", "7": "86", frei: "48" };
+const basisAus = (cent, schluessel) => (SAETZE[schluessel] ? netto(cent, SAETZE[schluessel]) : cent);
+
+/** Gilt für diese Buchhaltung die Soll-Rechnung mit Rechnungen? (regelbesteuert + Soll) */
+export const mitSollRechnungen = (bh) => bh.ust?.art === "regel" && bh.ust?.versteuerung === "soll";
+
+/**
+ * Soll-Versteuerung: was die fertigen Rechnungen zur Voranmeldung beitragen.
+ * @returns {{
+ *   posten: {datum, kz, basis_cent, nummer, art: "leistung"|"anzahlung"|"zu_viel"|"berichtigung"|"wieder_offen"}[],
+ *   ueberspringen: Set<number>,   // Zahlungs-Buchungen, die schon über die Rechnung zählen
+ *   datumStatt: Map<number,string> // Zahlungen zu Kleinunternehmer-Rechnungen: Zahlungstag
+ * }}
+ */
+export function sollPosten(bh, k = karten(bh)) {
+  const posten = [], ueberspringen = new Set(), datumStatt = new Map();
+  for (const r of bh.rechnungen ?? []) {
+    if (!r.nummer || !r.beleg_id) continue;
+    const zahlungen = zahlungenZu(bh, r, k).map((z) => k.journal[z.nr - 1]).filter((b) => b.richtung === "einnahme");
+    if (r.ust_schluessel === "ku") {
+      for (const b of zahlungen) datumStatt.set(b.lfdnr, b.zahlungsdatum);
+      continue;
+    }
+    const kz = SOLL_KZ[r.ust_schluessel];
+    if (!kz) continue;
+    const s = r.ust_schluessel, ende = leistungsEnde(r), brutto = r.summen?.brutto ?? 0;
+    let vorab = 0, summe = 0, letzte = "";
+    for (const b of zahlungen) {
+      if (b.ust_schluessel !== s) continue; // andere Steuer: zählt als normale Buchung (mit Hinweis)
+      ueberspringen.add(b.lfdnr);
+      summe += b.betrag_cent;
+      if (b.zahlungsdatum > letzte) letzte = b.zahlungsdatum;
+      if (b.zahlungsdatum < ende) {
+        const basis = basisAus(b.betrag_cent, s);
+        vorab += basis;
+        posten.push({ datum: b.zahlungsdatum, kz, basis_cent: basis, nummer: r.nummer, art: "anzahlung" });
+      }
+    }
+    posten.push({ datum: ende, kz, basis_cent: basisAus(brutto, s) - vorab, nummer: r.nummer, art: "leistung" });
+    if (summe > brutto) posten.push({ datum: letzte, kz, basis_cent: basisAus(summe - brutto, s), nummer: r.nummer, art: "zu_viel" });
+    // § 17: Skonto/Ausfall mindert, „wieder offen“ macht es rückgängig
+    let aktiv = null;
+    for (const a of bh.rechnung_abschluesse ?? []) {
+      if (a.nummer !== r.nummer) continue;
+      if (a.was === "rest_erledigt") {
+        aktiv = REST_MIT_BERICHTIGUNG.has(a.grund) ? a : null;
+        if (aktiv) posten.push({ datum: berichtigungsDatum(r, abschlussDatum(a)), kz, basis_cent: -basisAus(a.cent, s), nummer: r.nummer, art: "berichtigung", grund: a.grund });
+      } else if (a.was === "wieder_offen") {
+        if (aktiv) posten.push({ datum: berichtigungsDatum(r, abschlussDatum(a)), kz, basis_cent: basisAus(aktiv.cent, s), nummer: r.nummer, art: "wieder_offen", grund: aktiv.grund });
+        aktiv = null;
+      }
+    }
+  }
+  return { posten, ueberspringen, datumStatt };
+}
+
+/**
+ * Soll-Versteuerung: offene Rechnungen, zu denen es eine NICHT verbundene
+ * Einnahme über genau den offenen Betrag gibt. Gehört sie zur Rechnung, zählt
+ * die Steuer sonst doppelt (Rechnung + Einnahme) – z. B. bei Zahlungen, die vor
+ * P9b gebucht wurden, oder auf der Seite „Bank“ ohne „Als Zahlung buchen“.
+ * @returns {{nummer, nr, cent, datum}[]}
+ */
+export function doppeltVerdacht(bh, heute) {
+  if (!mitSollRechnungen(bh)) return [];
+  const k = karten(bh), raus = [];
+  for (const r of bh.rechnungen ?? []) {
+    if (!r.nummer || !r.beleg_id || !SOLL_KZ[r.ust_schluessel]) continue;
+    const st = rechnungStand(bh, r, heute, k);
+    if (st.status !== "offen" && st.status !== "teilweise") continue;
+    for (const b of verbindbareBuchungen(bh, r, heute, k)) if (b.genau) raus.push({ nummer: r.nummer, nr: b.nr, cent: b.cent, datum: b.datum });
+  }
+  return raus;
+}
+
+/**
+ * Für das Buchungs-Formular: An welchem Tag zählt eine Zahlung zu Rechnung r
+ * in der Voranmeldung? null = sie zählt gar nicht selbst (die Rechnung zählt).
+ */
+export function zahlungSteuerDatum(bh, r, e) {
+  if (!mitSollRechnungen(bh)) return steuerDatum(e, bh.ust?.versteuerung === "soll" ? "soll" : "ist");
+  if (r.ust_schluessel === "ku") return e.zahlungsdatum;
+  if (!SOLL_KZ[r.ust_schluessel] || e.ust_schluessel !== r.ust_schluessel) return steuerDatum(e, "soll");
+  return e.zahlungsdatum < leistungsEnde(r) ? e.zahlungsdatum : null;
+}
+
 /** Ganze Euro für ELSTER: Cent werden weggelassen. */
 const ganzeEuro = (cent) => Math.trunc(cent / 100);
 
@@ -167,8 +270,10 @@ export function kuUmsatz(b) {
  * Die Zahlen für die Voranmeldung eines Zeitraums.
  * @returns {{
  *   felder: {kz, titel, hilfe, wert_cent, ganze_euro: boolean, steuer_kz?, steuer_cent?, anzahl}[],
- *   steuer_cent, vorsteuer_cent, zahllast_cent, anzahl, ohne_steuerart
+ *   steuer_cent, vorsteuer_cent, zahllast_cent, anzahl, ohne_steuerart, aus_rechnungen
  * }}
+ *  - aus_rechnungen: davon Rechnungen (nur Soll-Versteuerung, sollPosten)
+ *  - ausfall: Zahlungsausfälle im Zeitraum [{nummer, basis_cent}] (schon in 81/86 abgezogen)
  *  - ohne_steuerart: Buchungen im Zeitraum, die als Kleinunternehmer:in (oder
  *    ganz ohne Steuerart) gebucht sind – sie fehlen in der Meldung
  *  - wert_cent: bei ganze_euro der volle-Euro-Betrag in Cent (z. B. 142000), sonst genau
@@ -185,9 +290,28 @@ export function kennzahlen(bh, zr) {
   };
   let anzahl = 0;
   let ohne_steuerart = 0;
+  let aus_rechnungen = 0;
+  const ausfall = [];
+  const soll = !ku && vs === "soll" ? sollPosten(d) : null;
+  if (soll) {
+    // gezählt wird je Rechnung (eine Rechnung kann Anzahlung + Rest im selben Zeitraum haben)
+    const je = { "81": new Set(), "86": new Set(), "48": new Set() }, alle = new Set();
+    for (const p of soll.posten) {
+      if (p.datum < zr.von || p.datum > zr.bis) continue;
+      s[p.kz].basis += p.basis_cent; je[p.kz].add(p.nummer); alle.add(p.nummer);
+    }
+    for (const kz of Object.keys(je)) { s[kz].anzahl += je[kz].size; s[kz].rechnungen = je[kz].size; }
+    // Zahlungsausfall (§ 17 Abs. 2 Nr. 1): ELSTER fragt die Minderung zusätzlich ab (bisher Feld 50)
+    // (je Rechnung saldiert: im selben Zeitraum zurückgenommen = keine Minderung)
+    const je50 = new Map();
+    for (const p of soll.posten) if (p.grund === "ausfall" && p.datum >= zr.von && p.datum <= zr.bis) je50.set(p.nummer, (je50.get(p.nummer) ?? 0) - p.basis_cent);
+    for (const [nummer, basis_cent] of je50) if (basis_cent > 0) ausfall.push({ nummer, basis_cent });
+    anzahl += alle.size; aus_rechnungen = alle.size;
+  }
   for (const b of d.journal) {
     if (b.richtung === "umbuchung") continue;
-    const t = steuerDatum(b, vs);
+    if (soll?.ueberspringen.has(b.lfdnr)) continue;
+    const t = soll?.datumStatt.get(b.lfdnr) ?? steuerDatum(b, vs);
     if (!t || t < zr.von || t > zr.bis) continue;
     const k = b.ust_schluessel;
     if (!k || k === "ku") {
@@ -220,9 +344,9 @@ export function kennzahlen(bh, zr) {
   // § 13b: dieselbe Steuer ist zugleich Vorsteuer – nicht für Kleinunternehmer:innen.
   const vst67 = ku ? 0 : steuer47 + steuer85;
   const felder = [
-    { kz: "81", titel: "Einnahmen mit 19 % Umsatzsteuer", hilfe: "Betrag ohne Steuer, in ganzen Euro", wert_cent: ganzeEuro(s["81"].basis) * 100, ganze_euro: true, steuer_cent: steuer81, anzahl: s["81"].anzahl, immer: true },
-    { kz: "86", titel: "Einnahmen mit 7 % Umsatzsteuer", hilfe: "Betrag ohne Steuer, in ganzen Euro", wert_cent: ganzeEuro(s["86"].basis) * 100, ganze_euro: true, steuer_cent: steuer86, anzahl: s["86"].anzahl, immer: true },
-    { kz: "48", titel: "Steuerfreie Einnahmen (z. B. Theater, § 4 Nr. 20)", hilfe: "in ganzen Euro", wert_cent: ganzeEuro(s["48"].basis) * 100, ganze_euro: true, anzahl: s["48"].anzahl },
+    { kz: "81", titel: "Einnahmen mit 19 % Umsatzsteuer", hilfe: "Betrag ohne Steuer, in ganzen Euro", wert_cent: ganzeEuro(s["81"].basis) * 100, ganze_euro: true, steuer_cent: steuer81, anzahl: s["81"].anzahl, rechnungen: s["81"].rechnungen ?? 0, immer: true },
+    { kz: "86", titel: "Einnahmen mit 7 % Umsatzsteuer", hilfe: "Betrag ohne Steuer, in ganzen Euro", wert_cent: ganzeEuro(s["86"].basis) * 100, ganze_euro: true, steuer_cent: steuer86, anzahl: s["86"].anzahl, rechnungen: s["86"].rechnungen ?? 0, immer: true },
+    { kz: "48", titel: "Steuerfreie Einnahmen (z. B. Theater, § 4 Nr. 20)", hilfe: "in ganzen Euro", wert_cent: ganzeEuro(s["48"].basis) * 100, ganze_euro: true, anzahl: s["48"].anzahl, rechnungen: s["48"].rechnungen ?? 0 },
     { kz: "46", steuer_kz: "47", titel: "Leistungen von Firmen aus der EU (§ 13b)", hilfe: "Betrag in ganzen Euro, dazu die Steuer in Feld 47", wert_cent: ganzeEuro(s["46"].basis) * 100, ganze_euro: true, steuer_cent: steuer47, anzahl: s["46"].anzahl },
     { kz: "84", steuer_kz: "85", titel: "Leistungen von Firmen außerhalb der EU (§ 13b)", hilfe: "Betrag in ganzen Euro, dazu die Steuer in Feld 85", wert_cent: ganzeEuro(s["84"].basis) * 100, ganze_euro: true, steuer_cent: steuer85, anzahl: s["84"].anzahl },
     { kz: "66", titel: "Vorsteuer aus deinen Einkäufen", hilfe: "die Umsatzsteuer in Rechnungen, die du bezahlt hast – mit Cent", wert_cent: s["66"].vst, ganze_euro: false, anzahl: s["66"].anzahl, immer: true },
@@ -234,7 +358,7 @@ export function kennzahlen(bh, zr) {
   }
   const steuer_cent = steuer81 + steuer86 + steuer47 + steuer85;
   const vorsteuer_cent = s["66"].vst + vst67;
-  return { felder, steuer_cent, vorsteuer_cent, zahllast_cent: steuer_cent - vorsteuer_cent, anzahl, ohne_steuerart };
+  return { felder, steuer_cent, vorsteuer_cent, zahllast_cent: steuer_cent - vorsteuer_cent, anzahl, ohne_steuerart, aus_rechnungen, ausfall };
 }
 
 // ---------- Abschließen (P7b) ----------
@@ -299,10 +423,14 @@ export function wechselHinweis(bh, zr) {
   if (bh.ust?.art !== "regel" || zr.art === "jahr") return null;
   const vs = bh.ust?.versteuerung === "soll" ? "soll" : "ist";
   const j = zr.von.slice(0, 4);
-  const einnahmen = (bh.journal ?? []).filter((b) => b.richtung === "einnahme");
-  const datum = (b) => steuerDatum(b, vs) ?? "";
+  // Soll mit Rechnungen (P9b-2): Rechnungen zählen am Tag der Leistung, ihre
+  // Zahlungen nicht; Zahlungen alter Kleinunternehmer-Rechnungen am Zahlungstag.
+  const soll = mitSollRechnungen(bh) ? sollPosten(bh) : null;
+  const einnahmen = (bh.journal ?? []).filter((b) => b.richtung === "einnahme" && !soll?.ueberspringen.has(b.lfdnr));
+  const datum = (b) => soll?.datumStatt.get(b.lfdnr) ?? steuerDatum(b, vs) ?? "";
+  const rechnungsTage = (soll?.posten ?? []).filter((p) => p.art === "leistung" || p.art === "anzahlung").map((p) => p.datum);
   const kuIm = (jahr) => einnahmen.filter((b) => b.ust_schluessel === "ku" && datum(b).startsWith(jahr)).map(datum).sort();
-  const mitSteuerIm = (jahr) => einnahmen.filter((b) => ["19", "7", "frei"].includes(b.ust_schluessel) && datum(b).startsWith(jahr)).map(datum).sort();
+  const mitSteuerIm = (jahr) => [...einnahmen.filter((b) => ["19", "7", "frei"].includes(b.ust_schluessel)).map(datum), ...rechnungsTage].filter((d) => d.startsWith(jahr)).sort();
   const ku = kuIm(j);
   if (ku.length) {
     const letzteKu = ku.at(-1);

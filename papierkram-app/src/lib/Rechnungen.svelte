@@ -6,11 +6,14 @@
   import RechnungFormular from "./RechnungFormular.svelte";
   import BuchungFormular from "./BuchungFormular.svelte";
   import BelegAnsicht from "./BelegAnsicht.svelte";
+  import GrenzeFrage from "./GrenzeFrage.svelte";
   import {
     rechnungsListe, summen, entwurfAnlegen, entwurfLoeschen, alsVorlage, naechsteNummer, startnummerSetzen,
     adresseAnlegen, adresseAendern, adresseLoeschen, adressePruefen, neuFuersAdressbuch, EMPFAENGER_ARTEN, leistungText,
   } from "./rechnungen.js";
-  import { STATUS, REST_GRUENDE, REST_KURZ, karten, rechnungStand, zahlungEntwurf, zahlungBuchen, verbindbareBuchungen, mitBuchungVerbinden, restErledigtSetzen, wiederOffen, ustWechselHinweis } from "./zahlungen.js";
+  import { STATUS, REST_GRUENDE, REST_KURZ, karten, rechnungStand, zahlungEntwurf, zahlungBuchen, verbindbareBuchungen, mitBuchungVerbinden, restErledigtSetzen, wiederOffen, ustWechselHinweis,
+    kuNachWechsel, restDatumVorschlag, REST_MIT_BERICHTIGUNG, berichtigungsDatum, abschlussDatum } from "./zahlungen.js";
+  import { gemeldetAm, meldungTitel, mitSollRechnungen } from "./ust.js";
   import { euro, datumDE, heute } from "./geld.js";
 
   let { bh, appVersion, aendern, fertigstellen, pdfErzeugen, belegLesen, zuEinstellungen } = $props();
@@ -107,12 +110,19 @@
   let zahlModus = $state(null); // null | "buchen" | "verbinden" | "rest"
   let restGrund = $state("");
   let restNotiz = $state("");
+  let restDatum = $state("");
+  let grenzeWert = $state(null); // Kleinunternehmer-Rechnung nach dem Wechsel: "nein" | "ja"
   let zahlFehler = $state("");
+  const soll = $derived(mitSollRechnungen(bh));
+  const mitSteuer = (r) => ["19", "7", "frei"].includes(r.ust_schluessel);
   function zahlungAuf(r) {
     zahlFehler = ""; zahlModus = null;
     zahlungId = zahlungId === r.id ? null : r.id;
   }
-  function modus(m) { zahlFehler = ""; zahlModus = zahlModus === m ? null : m; restGrund = ""; restNotiz = ""; }
+  function modus(m, st) {
+    zahlFehler = ""; zahlModus = zahlModus === m ? null : m;
+    restGrund = ""; restNotiz = ""; restDatum = restDatumVorschlag(st, heute()); grenzeWert = null;
+  }
   async function zahlungFertig(r, entwurf) {
     const neu = await aendern((alt) => zahlungBuchen(alt, r.id, entwurf, heute(), new Date().toISOString(), appVersion));
     zahlModus = null;
@@ -130,14 +140,14 @@
     ev.preventDefault();
     zahlFehler = "";
     try {
-      await aendern((alt) => restErledigtSetzen(alt, r.id, restGrund, restNotiz, heute(), new Date().toISOString(), appVersion));
+      await aendern((alt) => restErledigtSetzen(alt, r.id, restGrund, restNotiz, heute(), new Date().toISOString(), appVersion, restDatum));
       zahlModus = null;
       meldung = `Rechnung ${r.nummer} ist erledigt.`;
     } catch (e) { zahlFehler = e?.message ?? String(e); }
   }
   async function oeffnen(r) {
     zahlFehler = "";
-    try { await aendern((alt) => wiederOffen(alt, r.id, new Date().toISOString(), appVersion)); meldung = `Rechnung ${r.nummer} ist wieder offen.`; }
+    try { await aendern((alt) => wiederOffen(alt, r.id, new Date().toISOString(), appVersion, heute())); meldung = `Rechnung ${r.nummer} ist wieder offen.`; }
     catch (e) { zahlFehler = e?.message ?? String(e); }
   }
   function standText(st) {
@@ -226,20 +236,28 @@
                     {#each st.zahlungen as z (z.nr)}<li><span>Buchung Nr. {z.nr} am {datumDE(z.datum)}: {euro(z.cent)}<small class="leise">{z.text}</small></span></li>{/each}
                   </ul>
                 {/if}
-                {#if st.offen > 0 && ustWechselHinweis(bh, r)}<div class="warnung" role="note">{ustWechselHinweis(bh, r)}</div>{/if}
+                {#if st.offen > 0 && !kuNachWechsel(bh, r) && ustWechselHinweis(bh, r)}<div class="warnung" role="note">{ustWechselHinweis(bh, r)}</div>{/if}
                 {#each st.hinweise as h}<div class="warnung" role="note">⚠ {h} Ändern kannst du die Buchung unter „Buchungen“ (Korrigieren oder Stornieren).</div>{/each}
                 {#if st.status === "erledigt"}
-                  <p class="klein">Rest von {euro(st.rest.cent)} als erledigt markiert am {datumDE(st.rest.wann.slice(0, 10))}: {REST_GRUENDE[st.rest.grund]}{st.rest.notiz ? ` (${st.rest.notiz})` : ""}.</p>
+                  <p class="klein">Rest von {euro(st.rest.cent)} als erledigt markiert am {datumDE(abschlussDatum(st.rest))}: {REST_GRUENDE[st.rest.grund]}{st.rest.notiz ? ` (${st.rest.notiz})` : ""}.</p>
+                  {#if soll && mitSteuer(r) && REST_MIT_BERICHTIGUNG.has(st.rest.grund)}
+                    <p class="klein leise">Die Umsatzsteuer darauf ist gemindert. „Wieder offen“ (z. B. weil das Geld doch noch kommt) zählt sie ab heute wieder dazu.</p>
+                  {/if}
                   <button class="knopf-2 klein-knopf" onclick={() => oeffnen(r)}>Wieder offen</button>
                 {:else if st.offen > 0}
                   <div class="knoepfe">
-                    <button class="knopf klein-knopf" onclick={() => modus("buchen")} aria-expanded={zahlModus === "buchen"}>Zahlung buchen</button>
-                    <button class="knopf-2 klein-knopf" onclick={() => modus("verbinden")} aria-expanded={zahlModus === "verbinden"}>Schon gebucht? Verbinden</button>
-                    <button class="knopf-2 klein-knopf" onclick={() => modus("rest")} aria-expanded={zahlModus === "rest"}>Rest erledigt …</button>
+                    <button class="knopf klein-knopf" onclick={() => modus("buchen", st)} aria-expanded={zahlModus === "buchen"}>Zahlung buchen</button>
+                    <button class="knopf-2 klein-knopf" onclick={() => modus("verbinden", st)} aria-expanded={zahlModus === "verbinden"}>Schon gebucht? Verbinden</button>
+                    <button class="knopf-2 klein-knopf" onclick={() => modus("rest", st)} aria-expanded={zahlModus === "rest"}>Rest erledigt …</button>
                   </div>
                   <p class="klein leise">Kam das Geld aufs Bankkonto und hast du den Kontoauszug eingelesen? Dann buche es am besten auf der Seite „Bank“ – dort schlägt Papierkram diese Rechnung vor.</p>
                   {#if zahlModus === "buchen"}
-                    <div class="unterformular">{#key r.id}<BuchungFormular {bh} start={zahlungEntwurf(bh, r, heute())} absenden={(e) => zahlungFertig(r, e)} abbrechen={() => (zahlModus = null)} />{/key}</div>
+                    <div class="unterformular">
+                      {#if kuNachWechsel(bh, r)}<GrenzeFrage bind:wert={grenzeWert} name="grenze-{r.id}" />{/if}
+                      {#if !kuNachWechsel(bh, r) || grenzeWert}
+                        {#key `${r.id}-${grenzeWert}`}<BuchungFormular {bh} rechnung={r} start={zahlungEntwurf(bh, r, heute(), null, { grenze: grenzeWert === "ja" })} absenden={(e) => zahlungFertig(r, e)} abbrechen={() => (zahlModus = null)} />{/key}
+                      {/if}
+                    </div>
                   {:else if zahlModus === "verbinden"}
                     {@const kand = verbindbareBuchungen(bh, r, heute(), zk)}
                     <div class="unterformular">
@@ -263,9 +281,17 @@
                           <option value="" disabled>bitte wählen</option>
                           {#each Object.entries(REST_GRUENDE) as [k, t] (k)}<option value={k}>{t}</option>{/each}
                         </select></div>
+                      <div class="feld"><label for="rz-datum">Seit wann steht das fest?</label>
+                        <input id="rz-datum" type="date" bind:value={restDatum} min={r.datum} max={heute()} aria-describedby="rz-datum-hilfe" />
+                        <small class="hilfe" id="rz-datum-hilfe">z. B. der Tag, an dem das gekürzte Geld kam, oder an dem klar war, dass nichts mehr kommt.</small></div>
                       <div class="feld"><label for="rz-notiz">Notiz <span class="leise">(freiwillig)</span></label><input id="rz-notiz" bind:value={restNotiz} autocomplete="off" placeholder="z. B. 2 % Skonto" /></div>
-                      {#if bh.ust?.art === "regel" && bh.ust?.versteuerung === "soll"}
-                        <p class="klein warnung" role="note">Du versteuerst nach Rechnung (Soll). Die Umsatzsteuer auf den Rest musst du dann berichtigen (§ 17 UStG). Das rechnet Papierkram noch nicht – sprich es bitte mit deiner Steuerberatung ab.</p>
+                      {#if soll && mitSteuer(r) && REST_MIT_BERICHTIGUNG.has(restGrund)}
+                        {@const tag = berichtigungsDatum(r, restDatum || heute())}
+                        {@const gem = gemeldetAm(bh, tag)}
+                        <p class="klein" role="note">Bei Soll-Versteuerung mindert Papierkram die Umsatzsteuer um diesen Rest – in der Meldung für den Zeitraum mit dem {datumDE(tag)} (§ 17 UStG).</p>
+                        {#if gem}<p class="klein warnung" role="note">⚠ {meldungTitel(gem)} hast du schon gemeldet. Danach musst du ihn unter „Umsatzsteuer“ neu melden.</p>{/if}
+                      {:else if soll && mitSteuer(r) && restGrund}
+                        <p class="klein warnung" role="note">Bei diesem Grund mindert Papierkram die Umsatzsteuer nicht – die ganze Rechnung bleibt in der Meldung. Ob du sie berichtigen darfst, klär bitte mit deiner Steuerberatung.</p>
                       {/if}
                       <div class="knoepfe"><button class="knopf klein-knopf" type="submit">Als erledigt markieren</button>
                         <button class="knopf-2 klein-knopf" type="button" onclick={() => (zahlModus = null)}>Abbrechen</button></div>

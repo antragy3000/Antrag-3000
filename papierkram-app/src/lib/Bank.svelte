@@ -7,12 +7,13 @@
   // wofür eine Zahlung war (Kategorie, Steuer). Es schlägt nur vor –
   // gebucht wird erst, wenn du es bestätigst.
   import BuchungFormular from "./BuchungFormular.svelte";
+  import GrenzeFrage from "./GrenzeFrage.svelte";
   import {
     dateiLesen, aufteilen, importieren, importKonten, kontoVorschlag, karten, zustand, verbundene,
     vorschlaege, entwurfAus, zeileBuchen, verknuepfen, loesen, anfangsbestandSetzen, abgleich,
   } from "./bank.js";
   import { domZuBaum } from "./erechnung.js";
-  import { rechnungenFuerZeile, zahlungEntwurf, zeileAlsZahlung, ustWechselHinweis, karten as zahlKarten } from "./zahlungen.js";
+  import { rechnungenFuerZeile, zahlungEntwurf, zeileAlsZahlung, ustWechselHinweis, kuNachWechsel, karten as zahlKarten } from "./zahlungen.js";
   import { kategorieTitel } from "./kategorien.js";
   import { kontoName } from "./buchhaltung.js";
   import { euro, datumDE, centLesen, eingabeText, heute } from "./geld.js";
@@ -99,6 +100,7 @@
 
   let offenId = $state(null); // Zeile mit offenem Buchungsformular
   let offenRechnung = $state(null); // … als Zahlung zu dieser Rechnung (P9b)
+  let grenzeWert = $state(null); // Kleinunternehmer-Rechnung nach dem Wechsel (P9b-2): "nein" | "ja"
 
   async function buchenFertig(z, entwurf) {
     const jetzt = new Date().toISOString();
@@ -116,6 +118,7 @@
     const zu = offenId === z.id && (offenRechnung?.id ?? null) === (r?.id ?? null);
     offenId = zu ? null : z.id;
     offenRechnung = zu ? null : r;
+    grenzeWert = null;
   }
   async function mitVerknuepfen(z, nr) {
     fehler = ""; meldung = "";
@@ -369,8 +372,11 @@
                   {#if offenRechnung}
                     {@const r = offenRechnung}
                     <p class="klein formular-titel">Zahlung zu Rechnung <b>{r.nummer}</b> ({r.empfaenger?.name || "–"}) – das Rechnungs-PDF wird der Beleg dieser Buchung.</p>
-                    {#if ustWechselHinweis(bh, r)}<p class="klein warnung" role="note">{ustWechselHinweis(bh, r)}</p>{/if}
-                    {#key r.id}<BuchungFormular {bh} bankzeile={z} start={zahlungEntwurf(bh, r, heute(), z)} absenden={(e) => alsZahlungFertig(z, r, e)} abbrechen={() => { offenId = null; offenRechnung = null; }} />{/key}
+                    {#if kuNachWechsel(bh, r)}<GrenzeFrage bind:wert={grenzeWert} name="grenze-{z.id}" />
+                    {:else if ustWechselHinweis(bh, r)}<p class="klein warnung" role="note">{ustWechselHinweis(bh, r)}</p>{/if}
+                    {#if !kuNachWechsel(bh, r) || grenzeWert}
+                      {#key `${r.id}-${grenzeWert}`}<BuchungFormular {bh} bankzeile={z} rechnung={r} start={zahlungEntwurf(bh, r, heute(), z, { grenze: grenzeWert === "ja" })} absenden={(e) => alsZahlungFertig(z, r, e)} abbrechen={() => { offenId = null; offenRechnung = null; }} />{/key}
+                    {/if}
                   {:else}
                     <BuchungFormular {bh} bankzeile={z} start={entwurfAus(z, v?.vorlage)} absenden={(e) => buchenFertig(z, e)} abbrechen={() => (offenId = null)} />
                   {/if}
