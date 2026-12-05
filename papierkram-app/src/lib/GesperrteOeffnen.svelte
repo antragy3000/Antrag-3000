@@ -2,6 +2,7 @@
   // Fenster "Weitere Buchhaltung öffnen": für Buchhaltungen mit eigenem
   // Passwort. Die schon offenen bleiben dabei offen.
   import * as tresor from "./tresor.js";
+  import { alsDialog } from "../../../src/lib/dialog.js";
 
   let { anzahl, fertig, abbrechen, vergessen } = $props();
   let pw = $state("");
@@ -21,8 +22,8 @@
   }
 </script>
 
-<div class="schleier" role="presentation" onclick={(e) => e.target === e.currentTarget && abbrechen()}>
-  <form class="fenster" onsubmit={oeffnen}>
+<div class="schleier">
+  <form class="fenster" onsubmit={oeffnen} use:alsDialog={{ schliessen: arbeitet ? null : abbrechen }}>
     <h2>Weitere Buchhaltung öffnen</h2>
     <p class="leise">{anzahl === 1 ? "Eine Buchhaltung ist" : `${anzahl} Buchhaltungen sind`} noch verschlossen, weil sie ein eigenes Passwort {anzahl === 1 ? "hat" : "haben"}. Gib das Passwort ein – die offenen bleiben offen.</p>
     <div class="feld"><label for="go-pw">Passwort</label><input id="go-pw" type="password" bind:value={pw} /></div>

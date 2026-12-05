@@ -7,6 +7,7 @@
   // und geprueft – sonst laege bei einem Tippfehler unbemerkt ein anderes
   // Passwort auf der neuen Buchhaltung.
   import * as tresor from "./tresor.js";
+  import { alsDialog } from "../../../src/lib/dialog.js";
   import RechtsformWahl from "./RechtsformWahl.svelte";
 
   let { aktiv, appVersion, fertig, abbrechen } = $props();
@@ -38,8 +39,8 @@
   }
 </script>
 
-<div class="schleier" role="presentation" onclick={(e) => e.target === e.currentTarget && abbrechen()}>
-  <form class="fenster" onsubmit={anlegen}>
+<div class="schleier">
+  <form class="fenster" onsubmit={anlegen} use:alsDialog={{ schliessen: arbeitet ? null : abbrechen }}>
     <h2>Neue Buchhaltung</h2>
     <div class="feld"><label for="nb-name">Name</label><input id="nb-name" bind:value={name} placeholder="z. B. Theaterverein Freie Bühne" /></div>
     <div class="feld"><span class="titel">Wer bucht hier?</span></div>

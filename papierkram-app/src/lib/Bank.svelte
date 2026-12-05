@@ -279,7 +279,7 @@
     <b>Kontoauszug hier hineinziehen</b>
     <span class="leise">CSV oder camt.053 (XML) aus dem Online-Banking – meist unter „Umsätze“ → „Exportieren“</span>
     <button type="button" class="knopf-2" onclick={() => feld.click()}>Datei wählen</button>
-    <input bind:this={feld} type="file" hidden accept=".csv,.txt,.xml,.CSV,.XML,text/csv,text/xml,application/xml"
+    <input bind:this={feld} type="file" hidden aria-label="Kontoauszug-Datei wählen" accept=".csv,.txt,.xml,.CSV,.XML,text/csv,text/xml,application/xml"
       onchange={(e) => { nehmen(e.currentTarget.files); e.currentTarget.value = ""; }} />
   </div>
 {/if}

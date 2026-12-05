@@ -8,6 +8,8 @@
 // der Maus nicht – deshalb prüft dieser Test den Quelltext:
 //   1. Jeder graue Schleier (class="schleier…") hat als Fenster ein
 //      Element mit use:alsDialog (src/lib/dialog.js) – kein Eigenbau.
+//      Wer use:alsDialog schreibt, muss es auch importieren (sonst baut
+//      Svelte ohne Meldung, und das Fenster hat keine Tastatur-Hilfen).
 //   2. Jedes Eingabefeld (input/textarea/select) hat eine Beschriftung:
 //      <label for=…>, ein umschließendes <label> oder aria-label.
 //      Ein Platzhalter allein zählt NICHT (er verschwindet beim Tippen).
@@ -124,6 +126,9 @@ export function pruefeDatei(quelltext) {
     }
   }
   if (schleierOffen !== null) funde.push(`${schleierOffen}: Schleier ohne Fenster`);
+  const nutzt = s.search(/use:alsDialog\b/);
+  if (nutzt >= 0 && !/import\s*\{[^}]*\balsDialog\b[^}]*\}\s*from/.test(quelltext))
+    funde.push(`${zeileVon(s, nutzt)}: use:alsDialog ohne import { alsDialog } – das Fenster bliebe ohne Tastatur-Hilfen`);
   return funde;
 }
 
@@ -151,7 +156,9 @@ pruefe(fund('<div class="schleier"><div class="dialog">x</div></div>') === 1, "S
 pruefe(fund('<div class="pdf-schleier" onclick={zu}><div class="pdf-dialog">x</div></div>') === 1, "pdf-schleier ohne alsDialog erkannt");
 pruefe(fund('<div class="overlay" transition:fade><div class="dialog">x</div></div>') === 1, "overlay ohne alsDialog erkannt");
 pruefe(fund('<div class="menu-backdrop"></div>') === 0, "Menü-Hintergrund ist kein Dialog");
-pruefe(fund('<div class="schleier"><div use:alsDialog={{ schliessen: () => (a = 1) }}>x</div></div>') === 0, "Schleier mit alsDialog ok");
+const IMP = '<script>import { alsDialog } from "./dialog.js";</script>';
+pruefe(fund(IMP + '<div class="schleier"><div use:alsDialog={{ schliessen: () => (a = 1) }}>x</div></div>') === 0, "Schleier mit alsDialog ok");
+pruefe(fund('<div class="schleier"><div use:alsDialog={{ schliessen }}>x</div></div>') === 1, "use:alsDialog ohne import erkannt");
 pruefe(fund('<input type="text" placeholder="Name" />') === 1, "Feld nur mit Platzhalter erkannt");
 pruefe(fund('<label>Name <input type="text" /></label>') === 0, "Feld im <label> ok");
 pruefe(fund('<label for="a">Name</label><input id="a" />') === 0, "Feld mit label for ok");
@@ -164,8 +171,9 @@ pruefe(blasseSchrift(".a { color: var(--grau-4); }").length === 1, "Linien-Grau 
 pruefe(blasseSchrift(".a { color: var(--text-leise); background-color: var(--grau-3); border-color: var(--grau-4); }").length === 0, "leise Schrift, Hintergrund und Rahmen ok");
 
 // Geprüfte Oberflächen: die Nutzer-App, Dispo 3000 (von Anfang an nach
-// diesen Regeln gebaut) und die Handy-Seite der Mitwirkenden (HTML). Papierkram 3000 ist (noch) nicht dabei.
-const ORDNER = ["src", "dispo-app/src", "server/mitwirken"];
+// diesen Regeln gebaut), Papierkram 3000 (seit Dezember 2026) und die
+// Handy-Seite der Mitwirkenden (HTML).
+const ORDNER = ["src", "dispo-app/src", "papierkram-app/src", "server/mitwirken"];
 const dateien = [];
 function lauf(d) {
   for (const e of readdirSync(d, { withFileTypes: true })) {

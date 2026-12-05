@@ -47,7 +47,7 @@
     {#if !klein}<b>Rechnung oder Foto hier hineinziehen</b><span class="leise">PDF, Foto oder E-Rechnung (XRechnung, ZUGFeRD)</span>{/if}
     <button type="button" class="knopf-2" onclick={() => feld.click()}>{klein ? "+ Beleg hinzufügen" : "Datei wählen"}</button>
   {/if}
-  <input bind:this={feld} type="file" multiple hidden accept=".pdf,.xml,.jpg,.jpeg,.png,.webp,.gif,application/pdf,image/*,text/xml,application/xml"
+  <input bind:this={feld} type="file" multiple hidden aria-label="Beleg-Datei wählen" accept=".pdf,.xml,.jpg,.jpeg,.png,.webp,.gif,application/pdf,image/*,text/xml,application/xml"
     onchange={(e) => { nehmen(e.currentTarget.files); e.currentTarget.value = ""; }} />
   {#if fehler}<div class="fehler">{fehler}</div>{/if}
 </div>

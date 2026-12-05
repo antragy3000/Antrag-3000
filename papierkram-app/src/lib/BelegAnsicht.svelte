@@ -13,6 +13,7 @@
   import { sha256Hex, belegArt, groesse } from "./belege.js";
   import { erechnungAusText, pdfXmlFinden } from "./erechnung.js";
   import ERechnungAnsicht from "./ERechnungAnsicht.svelte";
+  import { alsDialog } from "../../../src/lib/dialog.js";
 
   let { name, laden, pruefsumme = null, schliessen } = $props();
 
@@ -51,15 +52,10 @@
   })();
 
   onDestroy(() => { if (url) URL.revokeObjectURL(url); });
-
-  function taste(e) { if (e.key === "Escape") { e.stopPropagation(); schliessen(); } }
 </script>
 
-<svelte:window onkeydown={taste} />
-
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="schleier" onclick={(e) => e.target === e.currentTarget && schliessen()}>
-  <div class="fenster gross" role="dialog" aria-modal="true" aria-label="Beleg {name}">
+<div class="schleier">
+  <div class="fenster gross" use:alsDialog={{ schliessen, name: `Beleg ${name}` }}>
     <div class="kopf">
       <div class="titel">
         <b>{name}</b>

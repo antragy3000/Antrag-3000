@@ -9,6 +9,7 @@
   // modus "dazu": es ist schon eine Buchhaltung offen (Passwort wie bei
   //               "Neue Buchhaltung": dasselbe oder ein eigenes).
   import * as tresor from "./tresor.js";
+  import { alsDialog } from "../../../src/lib/dialog.js";
   import { archivPruefen, wiederherstellen, einlesenFertig, belegeUebernehmen, neuerSchluessel, schonDa } from "./einlesen.js";
   import { datumDE } from "./geld.js";
   import { untrack } from "svelte";
@@ -96,8 +97,8 @@
   function zu() { if (!beschaeftigt) (halbFertig ? fertig(halbFertig, true) : abbrechen()); }
 </script>
 
-<div class="schleier" role="presentation" onclick={(e) => e.target === e.currentTarget && zu()}>
-  <form class="fenster" onsubmit={einlesen}>
+<div class="schleier">
+  <form class="fenster" onsubmit={einlesen} use:alsDialog={{ schliessen: beschaeftigt ? null : zu }}>
     <h2>Archiv einlesen</h2>
 
     {#if schritt === "waehlen" || schritt === "pruefen"}

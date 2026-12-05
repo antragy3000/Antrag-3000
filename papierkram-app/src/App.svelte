@@ -388,9 +388,11 @@
   });
   let postfachZahl = $derived(postfach.id === aktiv?.id ? postfach.uebergaben.length : 0);
 
+  // Escape in Dialog-Fenstern regelt dialog.js (use:alsDialog) – auch, dass es
+  // nicht schließt, solange etwas läuft. Hier nur noch das Menü.
   function taste(e) {
-    if (e.key !== "Escape") return;
-    if (dialog) dialog = null; else menueOffen = false;
+    if (e.key !== "Escape" || e.defaultPrevented || dialog) return;
+    menueOffen = false;
   }
 
   // Bereiche der Seitenleiste. Was noch nicht gebaut ist, bleibt grau.

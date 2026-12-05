@@ -316,7 +316,7 @@
     <b>Übergabe aus Antrag 3000 hier hineinziehen</b>
     <span class="leise">Datei mit der Endung .a3kuebergabe – in Antrag 3000 unter Abrechnung → Belege → „An Papierkram übergeben“</span>
     <button type="button" class="knopf-2" onclick={() => feld.click()}>Datei wählen</button>
-    <input bind:this={feld} type="file" hidden accept=".a3kuebergabe"
+    <input bind:this={feld} type="file" hidden aria-label="Übergabe-Datei wählen" accept=".a3kuebergabe"
       onchange={(e) => { nehmen(e.currentTarget.files); e.currentTarget.value = ""; }} />
   </div>
 

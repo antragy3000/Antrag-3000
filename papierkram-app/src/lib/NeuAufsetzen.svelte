@@ -15,6 +15,7 @@
   // modus "alle":      vom Sperrbildschirm – betrifft ALLE Buchhaltungen.
   // modus "gesperrte": aus der offenen App – nur die noch verschlossenen.
   import * as tresor from "./tresor.js";
+  import { alsDialog } from "../../../src/lib/dialog.js";
   import { heute } from "./geld.js";
 
   let { modus = "alle", gesperrteIds = [], anzahl = 0, offeneNamen = [], fertig, abbrechen } = $props();
@@ -43,8 +44,8 @@
   }
 </script>
 
-<div class="schleier" role="presentation" onclick={(e) => e.target === e.currentTarget && !arbeitet && abbrechen()}>
-  <form class="fenster" onsubmit={los}>
+<div class="schleier">
+  <form class="fenster" onsubmit={los} use:alsDialog={{ schliessen: arbeitet ? null : abbrechen }}>
     <h2>Passwort vergessen?</h2>
     <p>Ohne Passwort kann niemand deine Buchhaltung öffnen – auch Papierkram nicht. Das ist Absicht: So bleiben deine Daten geschützt.</p>
 
