@@ -22,7 +22,7 @@
 //
 // Die Netz-Aufrufe kommen als Funktion `aufruf(befehl, args)` herein (in der
 // App: invoke aus Tauri) – so lässt sich alles ohne Netz testen.
-import { stufe3Paket, linkMeldung, anfrageMeldung } from "./stufen.js";
+import { stufe3Paket, stufe2Paket, linkMeldung, anfrageMeldung } from "./stufen.js";
 import { ungemeldet, stand, abgleichAnwenden } from "./weblinks.js";
 import * as anf from "./anfragen.js";
 
@@ -119,7 +119,8 @@ export function mitAktuellemTeam(vorher, jetzt) {
 }
 
 /**
- * Den gültigen Plan teilen (nur Stufe 3). Erneuert vorher den Ausweis, wenn
+ * Den gültigen Plan teilen: Stufe 3 offen, Stufe 2 NUR verschlossen (der
+ * Rust-Teil verschließt sie mit dem Team-Schlüssel, D3b-3). Erneuert vorher den Ausweis, wenn
  * er alt wird. „Letzter gewinnt“: Hat ein anderes Dispo-Gerät inzwischen
  * geteilt, wird überschrieben und das gemeldet.
  * `merken(team)` speichert einen erneuerten Ausweis SOFORT im Tresor – noch
@@ -146,16 +147,22 @@ export async function planTeilen(daten, aufruf, heute, merken = async () => {}, 
     team = { ...team, ausweis_pem: neuerAusweis, ausweis_am: heute };
     await merken(team);
   }
+  // Stufe 2 geht nur verschlossen mit (D3b-3). Fehlt einem Gründer-Rechner
+  // der Schlüssel noch (Verbindung von vor D3b), legt Dispo ihn an und
+  // SPEICHERT ihn, bevor etwas gesendet wird – sonst läge auf dem Server ein
+  // Block, den nach einem Absturz niemand mehr öffnen kann.
+  team = await schluesselSicherstellen(team, aufruf, merken);
   const paketJson = paketText(daten);
-  const stand = await sha256Hex(paketJson);
-  const senden = (basis) => aufruf("plan_teilen", { ...ausweis(team), planId: team.plan_id, paketJson, basisVersion: basis });
+  const stufe2Json = stufe2Text(daten);
+  const stand = await sha256Hex(standAus(paketJson, stufe2Json));
+  const senden = (basis) =>
+    aufruf("plan_teilen", { ...ausweis(team), planId: team.plan_id, paketJson, stufe2Json, teamSchluessel: team.team_schluessel, basisVersion: basis });
   let antwort = JSON.parse(await senden(team.version ?? null));
   let ueberschrieben = false;
-  if (antwort.konflikt && Number.isInteger(antwort.version) && gleicherInhalt(antwort.aktuell, paketJson)) {
-    // Der Server hat schon genau diesen Stand (z. B. ging unsere letzte
-    // Antwort unterwegs verloren): kein echter Konflikt – nur die Nummer übernehmen.
-    antwort = { version: antwort.version, konflikt: false };
-  }
+  // Früher galt „Server hat schon genau diese Stufe 3“ als kein Konflikt. Seit
+  // D3b geht das nicht mehr: Der verschlossene Block lässt sich nicht
+  // vergleichen, und eine reine Entwurfs-Änderung gälte sonst als gesendet.
+  // Ein Konflikt ist darum immer ein Konflikt (Schritt 4 holt und arbeitet ein).
   if (antwort.konflikt) {
     if (!ueberschreiben) return { konflikt: true, team };
     ueberschrieben = true;
@@ -165,26 +172,21 @@ export async function planTeilen(daten, aufruf, heute, merken = async () => {}, 
   return { team: { ...team, version: antwort.version, geteilt_am: heute, geteilt_stand: stand, gesendet_um: jetzt }, ueberschrieben };
 }
 
-/**
- * Gleicher Inhalt, egal in welcher Reihenfolge die Felder stehen (der Server
- * speichert das Paket neu geordnet).
- */
-function gleicherInhalt(serverStand, paketJson) {
-  if (!serverStand || typeof serverStand !== "object") return false;
-  const geordnet = (v) =>
-    Array.isArray(v) ? v.map(geordnet) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, geordnet(v[k])])) : v;
-  try {
-    return JSON.stringify(geordnet(serverStand)) === JSON.stringify(geordnet(JSON.parse(paketJson)));
-  } catch {
-    return false;
-  }
-}
-
-/** Genau der Text, den planTeilen sendet (Stufe-3-Paket). */
+/** Genau der Text, den planTeilen offen sendet (Stufe-3-Paket). */
 export const paketText = (daten) => JSON.stringify(stufe3Paket(daten));
 
-/** Fingerabdruck des Pakets, wie es jetzt gesendet würde. */
-export const paketStand = (daten) => sha256Hex(paketText(daten));
+/** Der Text, den planTeilen VERSCHLOSSEN mitsendet (Stufe-2-Paket). */
+export const stufe2Text = (daten) => JSON.stringify(stufe2Paket(daten));
+
+// Trenner: Zeilenumbruch – JSON.stringify schreibt nie einen echten, also eindeutig.
+const standAus = (paketJson, stufe2Json) => `${paketJson}\n${stufe2Json}`;
+
+/**
+ * Fingerabdruck dessen, was jetzt gesendet würde – BEIDE Pakete. WARUM
+ * beide: Sonst merkte die Automatik (mitlaufen.js) nicht, wenn sich nur ein
+ * Entwurf oder eine Serie ändert, und schickte das nie ans Team.
+ */
+export const paketStand = (daten) => sha256Hex(standAus(paketText(daten), stufe2Text(daten)));
 
 /**
  * Nach dem Teilen NUR die Felder des Teilens in den aktuellen Stand
@@ -209,6 +211,12 @@ export function schluesselUebernehmen(daten, neu) {
   if (!t || t.plan_id !== neu.plan_id || schluesselOk(t.team_schluessel) || !schluesselOk(neu.team_schluessel)) return daten;
   return { ...daten, team: { ...t, team_schluessel: { ...neu.team_schluessel } } };
 }
+
+/**
+ * Was planTeilen unterwegs dauerhaft merken lässt (merken-Rückruf): einen
+ * erneuerten Ausweis UND einen eben angelegten Team-Schlüssel.
+ */
+export const teamUebernehmen = (daten, neu) => schluesselUebernehmen(ausweisUebernehmen(daten, neu), neu);
 
 /** Einen erneuerten Ausweis sofort übernehmen (nur in dieselbe Verbindung). */
 export function ausweisUebernehmen(daten, neu) {

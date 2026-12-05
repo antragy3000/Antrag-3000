@@ -70,7 +70,6 @@ pub fn team_schluessel_neu() -> TeamSchluessel {
 // ihn. Die Tests unten legen das Format schon jetzt fest.
 
 /// Stufe-2-Paket (JSON-Text aus stufen.js) verschließen. -> Bytes für den Server
-#[allow(dead_code)]
 pub fn block_verschliessen(s: &TeamSchluessel, plan_id: &str, paket_json: &str) -> Result<Vec<u8>, String> {
     if !plan_id_ok(plan_id) {
         return Err("Die Plan-Kennung ist ungültig.".into());
@@ -88,8 +87,12 @@ pub fn block_verschliessen(s: &TeamSchluessel, plan_id: &str, paket_json: &str) 
     uebergabe::post_verpacken(&id, &wert, &inhalt, &[])
 }
 
+/// Ist das ein verschlossener Block (Kopf stimmt)? Letzte Kontrolle vor dem Senden.
+pub fn ist_block(bytes: &[u8]) -> bool {
+    block_schluessel_id(bytes).is_ok()
+}
+
 /// Kennung des Schlüssels, mit dem ein Block verschlossen ist (ohne Öffnen).
-#[allow(dead_code)]
 pub fn block_schluessel_id(bytes: &[u8]) -> Result<String, String> {
     uebergabe::post_kopplung_id(bytes).map(|id| uebergabe::hex(&id)).map_err(|_| "Der Team-Stand auf dem Server ist beschädigt.".to_string())
 }

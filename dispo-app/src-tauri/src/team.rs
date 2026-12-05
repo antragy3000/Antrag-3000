@@ -458,13 +458,30 @@ pub(crate) fn plan_id_ok(id: &str) -> bool {
 }
 
 /// Prüft das Paket grob (die genaue Prüfung macht der Server) und baut den
-/// Text, der gesendet wird.
-fn sendetext(paket_json: &str, basis_version: Option<i64>) -> Result<String, String> {
+/// Text, der gesendet wird: Stufe 3 offen, Stufe 2 NUR als verschlossener
+/// Block (base64). WARUM hier in Rust: Der Klartext von Stufe 2 kommt so nie
+/// in die Nähe des Netzes – verschlossen wird unmittelbar vor dem Senden.
+fn sendetext(paket_json: &str, basis_version: Option<i64>, block: &[u8]) -> Result<String, String> {
+    use base64::Engine as _;
     let paket: serde_json::Value = serde_json::from_str(paket_json).map_err(|_| "Das Plan-Paket ist kaputt.".to_string())?;
     if paket.get("format").and_then(|v| v.as_str()) != Some("dispo-stufe3") {
         return Err("Nur das Stufe-3-Paket darf geteilt werden.".into());
     }
-    Ok(serde_json::json!({ "inhalt": paket, "basis_version": basis_version }).to_string())
+    if !teamschluessel::ist_block(block) {
+        return Err("Interner Fehler: Der Team-Stand ist nicht verschlossen – nichts gesendet.".into());
+    }
+    let stufe2 = base64::engine::general_purpose::STANDARD.encode(block);
+    Ok(serde_json::json!({ "inhalt": paket, "basis_version": basis_version, "stufe2": stufe2 }).to_string())
+}
+
+/// Stufe-2-Paket prüfen und verschließen. Nur das Paket aus stufen.js
+/// (format dispo-stufe2) – sonst nichts.
+fn stufe2_verschliessen(s: &teamschluessel::TeamSchluessel, plan_id: &str, stufe2_json: &str) -> Result<Vec<u8>, String> {
+    let p: serde_json::Value = serde_json::from_str(stufe2_json).map_err(|_| "Das Team-Paket ist kaputt.".to_string())?;
+    if p.get("format").and_then(|v| v.as_str()) != Some("dispo-stufe2") {
+        return Err("Nur das Stufe-2-Paket darf verschlossen geteilt werden.".into());
+    }
+    teamschluessel::block_verschliessen(s, plan_id, stufe2_json)
 }
 
 fn plan_url(adresse: &str, plan_id: &str) -> Result<String, String> {
@@ -478,6 +495,7 @@ fn status_text(status: u16, text: &str) -> String {
     match status {
         401 | 403 => "Dieses Gerät ist für Dispo nicht (mehr) freigeschaltet – gesperrt, Ausweis abgelaufen oder als Antrag-Gerät verbunden.".into(),
         402 => "Für dieses Team ist kein aktives Abo hinterlegt.".into(),
+        409 => "Der Plan auf dem Team-Server ist mit einem anderen Team-Schlüssel verschlossen. Lass dich vom Gerät, das das Team gegründet hat, neu einladen.".into(),
         413 => "Der Plan ist zu groß zum Teilen.".into(),
         422 => format!("Der Server hat den Plan abgelehnt: {}", text.chars().take(200).collect::<String>()),
         429 => "Zu viele Versuche – bitte kurz warten.".into(),
@@ -485,10 +503,23 @@ fn status_text(status: u16, text: &str) -> String {
     }
 }
 
-/// Plan teilen. Antwort roh (JSON: version, konflikt, aktuell).
+/// Plan teilen: Stufe 3 + verschlossener Stufe-2-Block in EINER Sendung.
+/// Antwort roh (JSON: version, konflikt, aktuell, stufe2).
 #[tauri::command]
-pub async fn plan_teilen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String, paket_json: String, basis_version: Option<i64>) -> Result<String, String> {
-    let body = sendetext(&paket_json, basis_version)?;
+#[allow(clippy::too_many_arguments)]
+pub async fn plan_teilen(
+    zugang_adresse: String,
+    ausweis_pem: String,
+    ca_pem: String,
+    plan_id: String,
+    paket_json: String,
+    stufe2_json: String,
+    team_schluessel: teamschluessel::TeamSchluessel,
+    basis_version: Option<i64>,
+) -> Result<String, String> {
+    let block = stufe2_verschliessen(&team_schluessel, &plan_id, &stufe2_json)?;
+    drop(stufe2_json); // Klartext nicht länger als nötig im Speicher
+    let body = sendetext(&paket_json, basis_version, &block)?;
     let r = client_team(&ausweis_pem, &ca_pem)?
         .put(plan_url(&zugang_adresse, &plan_id)?)
         .header("content-type", "application/json")
@@ -501,7 +532,18 @@ pub async fn plan_teilen(zugang_adresse: String, ausweis_pem: String, ca_pem: St
     if !(200..300).contains(&status) {
         return Err(status_text(status, &text));
     }
+    pruefe_stufe2_marke(&text)?;
     Ok(text)
+}
+
+/// Ein Server von vor D3b übergeht den Block still. Dann ist der Team-Stand
+/// NICHT angekommen – das muss Dispo ehrlich sagen statt „geteilt“.
+fn pruefe_stufe2_marke(antwort: &str) -> Result<(), String> {
+    let v: serde_json::Value = serde_json::from_str(antwort).map_err(|_| "Antwort des Servers nicht lesbar.".to_string())?;
+    if v.get("stufe2").and_then(|x| x.as_bool()) != Some(true) {
+        return Err("Der Team-Server ist noch nicht auf dem neuen Stand – der gemeinsame Plan (Entwürfe, Serien …) wurde nicht gespeichert. Bitte den Server aktualisieren.".into());
+    }
+    Ok(())
 }
 
 // ---- Links für Mitwirkende (W2) --------------------------------------------
@@ -892,13 +934,27 @@ mod tests {
 
     #[test]
     fn nur_stufe3_pakete_gehen_raus() {
-        let t = sendetext(r#"{"format":"dispo-stufe3","version":1,"termine":[]}"#, Some(3)).unwrap();
+        let s = teamschluessel::neu();
+        let block = stufe2_verschliessen(&s, "plan-1", r#"{"format":"dispo-stufe2","version":1,"termine":[{"titel":"GEHEIM-ENTWURF"}]}"#).unwrap();
+        let t = sendetext(r#"{"format":"dispo-stufe3","version":1,"termine":[]}"#, Some(3), &block).unwrap();
+        // Stufe 2 nur verschlossen: kein Klartext im Sendetext, auch nicht in base64.
+        assert!(!t.contains("GEHEIM") && !t.contains("dispo-stufe2"), "Stufe 2 im Klartext gesendet");
+        use base64::Engine as _;
+        let roh = base64::engine::general_purpose::STANDARD.decode(serde_json::from_str::<serde_json::Value>(&t).unwrap()["stufe2"].as_str().unwrap()).unwrap();
+        assert!(!String::from_utf8_lossy(&roh).contains("GEHEIM"));
+        assert_eq!(teamschluessel::block_oeffnen(&roh, &s, "plan-1").unwrap().contains("GEHEIM-ENTWURF"), true);
+        // Unverschlossenes oder falsches Paket geht nie raus.
+        assert!(sendetext(r#"{"format":"dispo-stufe3","version":1}"#, None, br#"{"format":"dispo-stufe2"}"#).is_err());
+        assert!(stufe2_verschliessen(&s, "plan-1", r#"{"format":"dispo-organisation"}"#).is_err());
+        // Alter Server ohne Marke -> Fehler statt „geteilt“.
+        assert!(pruefe_stufe2_marke(r#"{"version":2,"konflikt":false,"aktuell":null}"#).is_err());
+        assert!(pruefe_stufe2_marke(r#"{"version":2,"konflikt":false,"aktuell":null,"stufe2":true}"#).is_ok());
         let v: serde_json::Value = serde_json::from_str(&t).unwrap();
         assert_eq!(v["basis_version"], 3);
         assert_eq!(v["inhalt"]["format"], "dispo-stufe3");
         // Die ganze Organisation (mit Honoraren usw.) wird abgewiesen.
-        assert!(sendetext(r#"{"format":"dispo-organisation","honorare":[]}"#, None).is_err());
-        assert!(sendetext("kaputt", None).is_err());
+        assert!(sendetext(r#"{"format":"dispo-organisation","honorare":[]}"#, None, &block).is_err());
+        assert!(sendetext("kaputt", None, &block).is_err());
         assert!(plan_url("team.antrag3000.de:8443", "../x").is_err());
         assert_eq!(plan_url("team.antrag3000.de:8443", "a1-B_2").unwrap(), "https://team.antrag3000.de:8443/api/dispo/a1-B_2/stufe3");
     }

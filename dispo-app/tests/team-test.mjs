@@ -24,7 +24,7 @@ function beispiel(team = {}) {
     { id: "b", art: "probe", titel: "Entwurf", datum: "2027-01-13", von: "10:00", bis: "14:00", produktion_id: null, raum_id: null, status: "entwurf", beteiligte: [], hinweis: "", notiz: "", serie: null },
   ];
   d.honorare = [{ id: "h", person_id: "lea", posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654 }], notiz: "" }];
-  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-abc", version: null, geteilt_am: null, plan_urheber: true, ...team };
+  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-abc", version: null, geteilt_am: null, plan_urheber: true, team_schluessel: SCHLUESSEL, ...team };
   return normalisieren(d);
 }
 
@@ -59,7 +59,7 @@ await test("Zugang aus der Server-Antwort", () => {
   assert.ok(!tm.verbunden({}));
 });
 
-await test("Teilen schickt NUR das Stufe-3-Paket – nie Ausweis, Kontakte, Notizen, Honorare, Entwürfe", async () => {
+await test("Das offene Paket ist NUR Stufe 3 – nie Ausweis, Kontakte, Notizen, Honorare, Entwürfe", async () => {
   const { aufruf, aufrufe } = attrappe({ plan_teilen: JSON.stringify({ version: 1, konflikt: false, aktuell: null }) });
   const erg = await tm.planTeilen(beispiel(), aufruf, "2026-11-30");
   assert.equal(aufrufe.length, 1);
@@ -76,6 +76,55 @@ await test("Teilen schickt NUR das Stufe-3-Paket – nie Ausweis, Kontakte, Noti
   assert.equal(erg.team.version, 1);
   assert.equal(erg.team.geteilt_am, "2026-11-30");
   assert.equal(erg.ueberschrieben, false);
+});
+
+await test("Teilen schickt Stufe 2 nur als Text für den Verschluss – mit dem Team-Schlüssel, ohne Stufe 1", async () => {
+  const { aufruf, aufrufe } = attrappe({ plan_teilen: JSON.stringify({ version: 1, konflikt: false }) });
+  await tm.planTeilen(beispiel(), aufruf, "2026-11-30");
+  const { args } = aufrufe[0];
+  assert.deepEqual(args.teamSchluessel, SCHLUESSEL);
+  const zwei = JSON.parse(args.stufe2Json);
+  assert.equal(zwei.format, "dispo-stufe2");
+  assert.deepEqual(zwei.termine.map((t) => t.id), ["b"], "der Entwurf steht im Block");
+  for (const geheim of ["GEHEIMER-SCHLUESSEL", "NOTIZ-GEHEIM", "987654", "honorare", "plan-abc"]) {
+    assert.ok(!args.stufe2Json.includes(geheim), "Stufe 1 im Block: " + geheim);
+  }
+  assert.ok(!args.paketJson.includes("dispo-stufe2"), "Block-Inhalt nicht im offenen Paket");
+});
+
+await test("Gründer-Rechner ohne Schlüssel: Schlüssel anlegen, ZUERST speichern, dann senden", async () => {
+  const { aufruf, aufrufe } = attrappe({ team_schluessel_neu: SCHLUESSEL, plan_teilen: JSON.stringify({ version: 1, konflikt: false }) });
+  const gemerkt = [];
+  const erg = await tm.planTeilen(beispiel({ team_schluessel: null }), aufruf, "2026-11-30", async (t) => {
+    gemerkt.push(t);
+    aufrufe.push({ befehl: "(gespeichert)" });
+  });
+  assert.deepEqual(aufrufe.map((a) => a.befehl), ["team_schluessel_neu", "(gespeichert)", "plan_teilen"]);
+  assert.deepEqual(gemerkt[0].team_schluessel, SCHLUESSEL);
+  assert.deepEqual(aufrufe[2].args.teamSchluessel, SCHLUESSEL);
+  assert.deepEqual(erg.team.team_schluessel, SCHLUESSEL, "der Schlüssel bleibt in der Verbindung");
+  // Beigetretener Rechner (darf senden), aber ohne Schlüssel: nichts geht raus.
+  const b = attrappe({ team_schluessel_neu: SCHLUESSEL, plan_teilen: JSON.stringify({ version: 1, konflikt: false }) });
+  const ohne = beispiel({ team_schluessel: null, plan_urheber: false, stand_uebernommen_am: "2026-12-04T10:00:00Z" });
+  await assert.rejects(() => tm.planTeilen(ohne, b.aufruf, "2026-12-04"), /neu einladen/);
+  assert.deepEqual(b.aufrufe, []);
+});
+
+await test("Konflikt beim automatischen Senden ist immer ein Konflikt (auch bei gleicher Stufe 3)", async () => {
+  const { aufruf, aufrufe } = attrappe({ plan_teilen: (a) => JSON.stringify({ version: 4, konflikt: true, aktuell: JSON.parse(a.paketJson) }) });
+  const erg = await tm.planTeilen(beispiel({ version: 2 }), aufruf, "2026-11-30", async () => {}, { ueberschreiben: false });
+  assert.equal(erg.konflikt, true);
+  assert.equal(aufrufe.length, 1, "nicht überschrieben");
+});
+
+await test("Fingerabdruck merkt auch reine Stufe-2-Änderungen (Entwurf)", async () => {
+  const a = beispiel();
+  const b = { ...a, termine: a.termine.map((t) => (t.id === "b" ? { ...t, titel: "Entwurf neu" } : t)) };
+  assert.equal(tm.paketText(a), tm.paketText(b), "Stufe 3 gleich");
+  assert.notEqual(await tm.paketStand(a), await tm.paketStand(b));
+  const { aufruf } = attrappe({ plan_teilen: JSON.stringify({ version: 1, konflikt: false }) });
+  const erg = await tm.planTeilen(a, aufruf, "2026-11-30");
+  assert.equal(erg.team.geteilt_stand, await tm.paketStand(a), "gesendeter Stand = berechneter Stand");
 });
 
 await test("Hat ein anderes Gerät inzwischen geteilt: überschreiben und melden", async () => {
@@ -149,7 +198,7 @@ await test("Zurückziehen und Einladen gehen über den Ausweis", async () => {
   assert.equal(t.ausweis_pem, AUSWEIS, "Verbindung bleibt");
   // Ältere Verbindung ohne Schlüssel: Er entsteht, wird ZUERST gespeichert, dann eingeladen.
   const gemerkt = [];
-  const erg = await tm.einladen(beispiel(), aufruf, "Tablet", "C:/x.dispoeinladung", async (t) => {
+  const erg = await tm.einladen(beispiel({ team_schluessel: null }), aufruf, "Tablet", "C:/x.dispoeinladung", async (t) => {
     gemerkt.push(t);
     aufrufe.push({ befehl: "(gespeichert)" });
   });
@@ -175,7 +224,7 @@ await test("Sende-Sperre: Ein beigetretener Computer sendet nichts, bis er den T
   // Fehlt die Angabe, bleibt es gesperrt (nicht offen).
   for (const t of [null, {}, { plan_urheber: "ja" }, { eigentuemer: false, plan_urheber: false, stand_uebernommen_am: null }]) assert.ok(!tm.sendenErlaubt(t));
   const { aufruf, aufrufe } = attrappe({ plan_teilen: JSON.stringify({ version: 1, konflikt: false }) });
-  const neu = beispiel({ plan_urheber: false, eigentuemer: false, stand_uebernommen_am: null });
+  const neu = beispiel({ plan_urheber: false, eigentuemer: false, stand_uebernommen_am: null, team_schluessel: null });
   await assert.rejects(() => tm.planTeilen(neu, aufruf, "2026-12-04"), /noch nicht bekommen/);
   assert.equal(aufrufe.length, 0, "nichts gesendet – auch kein Ausweis erneuert");
   // Ohne Schlüssel (ältere Verbindung): ehrlich sagen, dass hier nichts mehr ankommt.
@@ -215,7 +264,7 @@ await test("Team-Schlüssel: nur wer den Plan angelegt hat, legt einen an – ni
   const mit = { plan_urheber: true, team_schluessel: SCHLUESSEL };
   assert.equal(await tm.schluesselSicherstellen(mit, aufruf, async () => assert.fail()), mit);
   // Übernehmen: nur in dieselbe Verbindung, nie über einen vorhandenen.
-  const d = beispiel();
+  const d = beispiel({ team_schluessel: null });
   const neu = { ...d.team, team_schluessel: SCHLUESSEL };
   assert.deepEqual(tm.schluesselUebernehmen(d, neu).team.team_schluessel, SCHLUESSEL);
   assert.equal(tm.schluesselUebernehmen(d, { ...neu, plan_id: "plan-anderer" }), d);
@@ -224,7 +273,7 @@ await test("Team-Schlüssel: nur wer den Plan angelegt hat, legt einen an – ni
 });
 
 await test("Strg+Z dreht den Team-Schlüssel nicht zurück", () => {
-  const vorher = beispiel();
+  const vorher = beispiel({ team_schluessel: null });
   const jetzt = beispiel({ team_schluessel: SCHLUESSEL });
   assert.deepEqual(tm.mitAktuellemTeam(vorher, jetzt).team.team_schluessel, SCHLUESSEL);
 });
@@ -272,6 +321,13 @@ await test("Der Plan geht NUR über planTeilen raus (kein zweiter Weg im Code)",
     const treffer = dateien("../src/").filter((p) => readFileSync(new URL(p, import.meta.url), "utf8").includes(befehl));
     assert.deepEqual(treffer, ["../src/lib/team.js"], befehl);
   }
+  // Wächter Stufe 2 (CLAUDE.md): Den Klartext des Stufe-2-Pakets baut nur
+  // stufen.js, und nur team.js reicht ihn weiter – an plan_teilen, wo Rust
+  // ihn verschließt. Kein anderer Weg darf ihn anfassen.
+  const wer = (wort) => dateien("../src/").filter((p) => readFileSync(new URL(p, import.meta.url), "utf8").includes(wort)).sort();
+  assert.deepEqual(wer("stufe2Paket"), ["../src/lib/stufen.js", "../src/lib/team.js"]);
+  assert.deepEqual(wer("stufe2Text"), ["../src/lib/team.js"]);
+  assert.deepEqual(wer("stufe2Json"), ["../src/lib/team.js"]);
 });
 
 await test("Links melden: nur Fingerabdrücke, Sperren als Kennung, nichts doppelt", async () => {

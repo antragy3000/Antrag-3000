@@ -22,8 +22,14 @@
 //! stufen.js die Server-Kopie neu erzeugen (im Ordner dispo-app):
 //!   npm run stufe3-schema   (schreibt auch testdaten/dispo_stufe3_beispiel.json)
 //!
-//! Stufe-2-Angaben (team-verschlüsselt) kommen erst in einem späteren Schritt
-//! und nur als verschlüsselter Block – nie über diese Adresse.
+//! STUFE 2 (D3b-3, gemeinsam planen): Mit jedem Stufe-3-Paket kommt ein
+//! verschlossener Block (Team-Schlüssel, AES-256-GCM, Format „A3KUEB01“ Art
+//! 0x02 aus papierkram-app/src-tauri/src/uebergabe.rs). Der Server kann ihn
+//! NICHT öffnen – er prüft nur den Kopf, liest daraus die Kennung des
+//! Schlüssels (steht dort offen) und lehnt einen Block mit einem ANDEREN
+//! Schlüssel als bisher ab (409). WARUM: Sonst könnte ein Rechner mit einem
+//! falschen Schlüssel den Stand aller anderen unlesbar machen.
+//! Stufe 3 und Block bilden zusammen EINE Version (ein PUT, eine Zeile).
 
 use std::sync::OnceLock;
 
@@ -53,6 +59,16 @@ const PLAN_ID_MAX: usize = 64;
 /// Höchstens so viele Pläne je Team (ein Plan je Dispo-Organisation; die
 /// Grenze verhindert, dass ein Gerät den Server mit Paketen vollschreibt).
 pub const PLAENE_MAX: i64 = 20;
+/// Verschlossener Stufe-2-Block höchstens (wie Dispo: teamschluessel.rs MAX_BLOCK).
+pub const BLOCK_MAX_BYTES: usize = 4 * 1024 * 1024;
+/// So groß darf eine ganze Sendung sein: Stufe 3 + Block in base64 (+ Rand).
+/// WARUM eigens: axum nimmt ohne Angabe nur etwa 2 MB an.
+pub const SENDUNG_MAX_BYTES: usize = PAKET_MAX_BYTES + BLOCK_MAX_BYTES / 3 * 4 + 64 * 1024;
+/// Kopf eines verschlossenen Blocks: Kennung, Art, Schlüssel-Kennung, Nonce, Siegel.
+const BLOCK_KENNUNG: &[u8; 8] = b"A3KUEB01";
+const BLOCK_ART: u8 = 0x02;
+const BLOCK_ID_LAENGE: usize = 16;
+const BLOCK_MIN_BYTES: usize = 8 + 1 + BLOCK_ID_LAENGE + 12 + 16;
 
 fn schema() -> &'static Value {
     static S: OnceLock<Value> = OnceLock::new();
@@ -74,7 +90,37 @@ pub async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     )
     .execute(pool)
     .await?;
+    // D3b-3: verschlossener Stufe-2-Block und die Kennung seines Schlüssels.
+    // Fehler „gibt es schon“ beim zweiten Start ist gewollt (wie in main.rs).
+    let _ = sqlx::query("ALTER TABLE dispo_plan ADD COLUMN stufe2 BLOB").execute(pool).await;
+    let _ = sqlx::query("ALTER TABLE dispo_plan ADD COLUMN schluessel_id TEXT").execute(pool).await;
+    // Letzte Versionsnummer eines zurückgezogenen Plans. WARUM: Wird er neu
+    // geteilt, zählt er weiter statt wieder bei 1 – sonst hielten die anderen
+    // Rechner den neuen Stand für veraltet (teamabgleich.js lehnt kleinere
+    // Nummern ab).
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS dispo_plan_zaehler (
+            konto_id INTEGER NOT NULL REFERENCES konto(id),
+            plan_id TEXT NOT NULL,
+            letzte_version INTEGER NOT NULL,
+            PRIMARY KEY (konto_id, plan_id)
+        )",
+    )
+    .execute(pool)
+    .await?;
     Ok(())
+}
+
+/// Prüft den Kopf eines verschlossenen Blocks. -> Kennung des Schlüssels (32 Hex).
+/// Öffnen kann der Server ihn nicht – das ist Absicht.
+pub fn block_pruefen(bytes: &[u8]) -> Result<String, String> {
+    if bytes.len() > BLOCK_MAX_BYTES {
+        return Err("Der Team-Block ist zu groß.".into());
+    }
+    if bytes.len() < BLOCK_MIN_BYTES || &bytes[..8] != BLOCK_KENNUNG || bytes[8] != BLOCK_ART {
+        return Err("Der Team-Block ist nicht verschlossen oder hat ein unbekanntes Format.".into());
+    }
+    Ok(hex::encode(&bytes[9..9 + BLOCK_ID_LAENGE]))
 }
 
 pub fn plan_id_ok(id: &str) -> bool {
@@ -162,6 +208,7 @@ pub struct PlanAntwort {
 }
 
 /// GET /api/dispo/:plan_id/stufe3 – den abgelegten Stand holen (404 = noch nichts da).
+/// Schlank (ohne Block): Dispo fragt hier oft nur die Version ab.
 pub async fn stufe3_lesen(
     State(st): State<AppState>,
     headers: HeaderMap,
@@ -187,11 +234,52 @@ pub async fn stufe3_lesen(
     }))
 }
 
+#[derive(Serialize, Debug)]
+pub struct StandAntwort {
+    pub inhalt: Value,
+    pub version: i64,
+    pub geaendert_am: String,
+    /// Verschlossener Stufe-2-Block (base64) – null bei Plänen von vor D3b.
+    pub stufe2: Option<String>,
+}
+
+/// GET /api/dispo/:plan_id/stand – der GANZE Stand zum Einarbeiten (D3b):
+/// Stufe 3 und der verschlossene Block, beide aus derselben Version.
+pub async fn stand_lesen(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path(plan_id): Path<String>,
+) -> Result<Json<StandAntwort>, StatusCode> {
+    let (konto_id, _) = dispo_geraet(&st.pool, &headers).await?;
+    if !plan_id_ok(&plan_id) {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let zeile = sqlx::query_as::<_, (String, i64, String, Option<Vec<u8>>)>(
+        "SELECT stufe3_json, version, geaendert_am, stufe2 FROM dispo_plan WHERE konto_id = ? AND plan_id = ?",
+    )
+    .bind(konto_id)
+    .bind(&plan_id)
+    .fetch_optional(&st.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+    .ok_or(StatusCode::NOT_FOUND)?;
+    use base64::Engine as _;
+    Ok(Json(StandAntwort {
+        inhalt: serde_json::from_str(&zeile.0).unwrap_or(Value::Null),
+        version: zeile.1,
+        geaendert_am: zeile.2,
+        stufe2: zeile.3.map(|b| base64::engine::general_purpose::STANDARD.encode(b)),
+    }))
+}
+
 #[derive(Deserialize)]
 pub struct Stufe3Schreiben {
     pub inhalt: Value,
     /// Version, auf der die Änderung beruht (Konflikt-Erkennung wie beim Board).
     pub basis_version: Option<i64>,
+    /// Verschlossener Stufe-2-Block (base64). Pflicht seit D3b-3.
+    #[serde(default)]
+    pub stufe2: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -200,10 +288,15 @@ pub struct Stufe3Antwort {
     pub konflikt: bool,
     /// Bei Konflikt: der aktuelle Server-Stand.
     pub aktuell: Option<Value>,
+    /// Immer true: „Dieser Server speichert den Stufe-2-Block.“ WARUM: Ein
+    /// älterer Server würde das Feld stufe2 still übergehen – Dispo erkennt
+    /// am Fehlen dieser Marke, dass der Team-Stand NICHT angekommen ist.
+    pub stufe2: bool,
 }
 
-/// PUT /api/dispo/:plan_id/stufe3 – Stufe-3-Paket ablegen.
-/// 422 mit kurzem Satz, wenn das Paket nicht zur Positivliste passt.
+/// PUT /api/dispo/:plan_id/stufe3 – Stufe-3-Paket + verschlossenen Block ablegen.
+/// 422 mit kurzem Satz, wenn das Paket nicht zur Positivliste passt oder der
+/// Block fehlt/kaputt ist; 409, wenn der Block einen anderen Schlüssel hat.
 pub async fn stufe3_schreiben(
     State(st): State<AppState>,
     headers: HeaderMap,
@@ -227,8 +320,22 @@ pub async fn stufe3_schreiben(
     }
     paket_pruefen(&body.inhalt).map_err(|satz| (StatusCode::UNPROCESSABLE_ENTITY, satz))?;
 
-    let aktuell = sqlx::query_as::<_, (i64, String)>(
-        "SELECT version, stufe3_json FROM dispo_plan WHERE konto_id = ? AND plan_id = ?",
+    // Der verschlossene Block (Stufe 2).
+    let b64 = body
+        .stufe2
+        .as_deref()
+        .ok_or((StatusCode::UNPROCESSABLE_ENTITY, "Der Team-Block fehlt – bitte Dispo 3000 aktualisieren.".to_string()))?;
+    if b64.len() > BLOCK_MAX_BYTES / 3 * 4 + 4 {
+        return Err(fehler(StatusCode::PAYLOAD_TOO_LARGE));
+    }
+    use base64::Engine as _;
+    let block = base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "Der Team-Block ist nicht lesbar.".to_string()))?;
+    let schluessel_id = block_pruefen(&block).map_err(|satz| (StatusCode::UNPROCESSABLE_ENTITY, satz))?;
+
+    let aktuell = sqlx::query_as::<_, (i64, String, Option<String>)>(
+        "SELECT version, stufe3_json, schluessel_id FROM dispo_plan WHERE konto_id = ? AND plan_id = ?",
     )
     .bind(konto_id)
     .bind(&plan_id)
@@ -236,40 +343,65 @@ pub async fn stufe3_schreiben(
     .await
     .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
 
-    if let (Some(basis), Some((akt_ver, akt_json))) = (body.basis_version, &aktuell) {
+    // Anderer Schlüssel als bisher -> nie überschreiben (vor dem Versions-Vergleich:
+    // mit falschem Schlüssel hilft auch ein neuer Versuch nichts).
+    if let Some((_, _, Some(bisher))) = &aktuell {
+        if *bisher != schluessel_id {
+            return Err((
+                StatusCode::CONFLICT,
+                "Der Plan auf dem Server ist mit einem anderen Team-Schlüssel verschlossen.".into(),
+            ));
+        }
+    }
+    if let (Some(basis), Some((akt_ver, akt_json, _))) = (body.basis_version, &aktuell) {
         if basis != *akt_ver {
             return Ok(Json(Stufe3Antwort {
                 version: *akt_ver,
                 konflikt: true,
                 aktuell: serde_json::from_str(akt_json).ok(),
+                stufe2: true,
             }));
         }
     }
-    if aktuell.is_none() {
-        let anzahl: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dispo_plan WHERE konto_id = ?")
-            .bind(konto_id)
-            .fetch_one(&st.pool)
-            .await
-            .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
-        if anzahl >= PLAENE_MAX {
-            return Err((StatusCode::FORBIDDEN, "Zu viele Pläne in diesem Team.".into()));
+    let neue_version = match &aktuell {
+        Some((v, _, _)) => v + 1,
+        None => {
+            let anzahl: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dispo_plan WHERE konto_id = ?")
+                .bind(konto_id)
+                .fetch_one(&st.pool)
+                .await
+                .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
+            if anzahl >= PLAENE_MAX {
+                return Err((StatusCode::FORBIDDEN, "Zu viele Pläne in diesem Team.".into()));
+            }
+            let zuletzt: Option<i64> =
+                sqlx::query_scalar("SELECT letzte_version FROM dispo_plan_zaehler WHERE konto_id = ? AND plan_id = ?")
+                    .bind(konto_id)
+                    .bind(&plan_id)
+                    .fetch_optional(&st.pool)
+                    .await
+                    .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
+            zuletzt.unwrap_or(0) + 1
         }
-    }
-    let neue_version = aktuell.as_ref().map(|(v, _)| v + 1).unwrap_or(1);
+    };
     sqlx::query(
-        "INSERT INTO dispo_plan (konto_id, plan_id, stufe3_json, version, geaendert_am, geaendert_von_geraet)
-         VALUES (?, ?, ?, ?, datetime('now'), ?)
+        "INSERT INTO dispo_plan (konto_id, plan_id, stufe3_json, version, geaendert_am, geaendert_von_geraet, stufe2, schluessel_id)
+         VALUES (?, ?, ?, ?, datetime('now'), ?, ?, ?)
          ON CONFLICT(konto_id, plan_id) DO UPDATE SET
             stufe3_json = excluded.stufe3_json,
             version = excluded.version,
             geaendert_am = excluded.geaendert_am,
-            geaendert_von_geraet = excluded.geaendert_von_geraet",
+            geaendert_von_geraet = excluded.geaendert_von_geraet,
+            stufe2 = excluded.stufe2,
+            schluessel_id = excluded.schluessel_id",
     )
     .bind(konto_id)
     .bind(&plan_id)
     .bind(&text)
     .bind(neue_version)
     .bind(geraet_id)
+    .bind(&block)
+    .bind(&schluessel_id)
     .execute(&st.pool)
     .await
     .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
@@ -278,10 +410,11 @@ pub async fn stufe3_schreiben(
         .await
         .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
 
-    Ok(Json(Stufe3Antwort { version: neue_version, konflikt: false, aktuell: None }))
+    Ok(Json(Stufe3Antwort { version: neue_version, konflikt: false, aktuell: None, stufe2: true }))
 }
 
 /// DELETE /api/dispo/:plan_id/stufe3 – Plan nicht mehr teilen (alles weg).
+/// Nur die letzte Versionsnummer bleibt (dispo_plan_zaehler, keine Inhalte).
 pub async fn stufe3_loeschen(
     State(st): State<AppState>,
     headers: HeaderMap,
@@ -294,6 +427,17 @@ pub async fn stufe3_loeschen(
     if !plan_id_ok(&plan_id) {
         return Err(StatusCode::BAD_REQUEST);
     }
+    sqlx::query(
+        "INSERT INTO dispo_plan_zaehler (konto_id, plan_id, letzte_version)
+         SELECT konto_id, plan_id, version FROM dispo_plan WHERE konto_id = ? AND plan_id = ?
+         ON CONFLICT(konto_id, plan_id) DO UPDATE SET
+            letzte_version = MAX(dispo_plan_zaehler.letzte_version, excluded.letzte_version)",
+    )
+    .bind(konto_id)
+    .bind(&plan_id)
+    .execute(&st.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     sqlx::query("DELETE FROM dispo_plan WHERE konto_id = ? AND plan_id = ?")
         .bind(konto_id)
         .bind(&plan_id)
@@ -446,8 +590,143 @@ mod tests {
         }
     }
 
+    /// Ein „verschlossener“ Block, wie Dispo ihn sendet: Kopf echt, der Rest
+    /// Zeichensalat (öffnen kann der Server ihn ohnehin nicht).
+    fn block(schluessel: u8, laenge: usize) -> Vec<u8> {
+        let mut b = b"A3KUEB01".to_vec();
+        b.push(0x02);
+        b.extend([schluessel; 16]);
+        b.resize(laenge.max(BLOCK_MIN_BYTES), 0x5a);
+        b
+    }
+    fn b64(b: &[u8]) -> String {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD.encode(b)
+    }
+    fn schreiben_mit(inhalt: Value, basis: Option<i64>, stufe2: Option<String>) -> Json<Stufe3Schreiben> {
+        Json(Stufe3Schreiben { inhalt, basis_version: basis, stufe2 })
+    }
     fn schreiben(inhalt: Value, basis: Option<i64>) -> Json<Stufe3Schreiben> {
-        Json(Stufe3Schreiben { inhalt, basis_version: basis })
+        schreiben_mit(inhalt, basis, Some(b64(&block(0xaa, 200))))
+    }
+
+    #[test]
+    fn block_kopf_wird_geprueft() {
+        assert_eq!(block_pruefen(&block(0xab, 100)).unwrap(), "ab".repeat(16));
+        // Klartext statt verschlossen, falsche Art, zu kurz, zu groß.
+        assert!(block_pruefen(br#"{"format":"dispo-stufe2","termine":[]}"#).is_err());
+        let mut art = block(0xab, 100);
+        art[8] = 0x01;
+        assert!(block_pruefen(&art).is_err());
+        assert!(block_pruefen(&block(0xab, 100)[..BLOCK_MIN_BYTES - 1]).is_err());
+        assert!(block_pruefen(&block(0xab, BLOCK_MAX_BYTES + 1)).is_err());
+        assert!(block_pruefen(&block(0xab, BLOCK_MAX_BYTES)).is_ok());
+        // Eine volle Sendung (Stufe 3 + Block in base64) passt durch die Grenze.
+        assert!(SENDUNG_MAX_BYTES > PAKET_MAX_BYTES + b64(&block(0xab, BLOCK_MAX_BYTES)).len() + 100);
+    }
+
+    #[tokio::test]
+    async fn block_pflicht_schluessel_bleibt_stand_mit_block_lesen() {
+        let st = zwei_teams().await;
+        let k = kopf(b"team-1");
+        let plan = || Path("plan-1".to_string());
+        let lesen = || async { stufe3_lesen(State(st.clone()), kopf(b"team-1"), Path("plan-1".to_string())).await };
+
+        // Ohne Block, mit Klartext, mit kaputtem base64: abgelehnt, nichts gespeichert.
+        for (stufe2, wort) in [
+            (None, "fehlt"),
+            (Some(b64(br#"{"format":"dispo-stufe2","geheim":"Lea"}"#)), "nicht verschlossen"),
+            (Some("kein base64!".to_string()), "nicht lesbar"),
+        ] {
+            st.schreib.lock().unwrap().clear();
+            let (code, satz) = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben_mit(beispiel(), None, stufe2)).await.unwrap_err();
+            assert_eq!(code, StatusCode::UNPROCESSABLE_ENTITY, "{wort}");
+            assert!(satz.contains(wort), "{wort}: {satz}");
+            assert!(!satz.contains("Lea"));
+        }
+        assert_eq!(lesen().await.unwrap_err(), StatusCode::NOT_FOUND);
+
+        // Zu groß.
+        st.schreib.lock().unwrap().clear();
+        let gross = Some(b64(&block(0xaa, BLOCK_MAX_BYTES + 10)));
+        let (code, _) = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben_mit(beispiel(), None, gross)).await.unwrap_err();
+        assert_eq!(code, StatusCode::PAYLOAD_TOO_LARGE);
+
+        // Richtig: gespeichert, Marke stufe2 = true, Block kommt über /stand genauso zurück.
+        st.schreib.lock().unwrap().clear();
+        let a = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben_mit(beispiel(), None, Some(b64(&block(0xaa, 300))))).await.unwrap();
+        assert_eq!((a.0.version, a.0.konflikt, a.0.stufe2), (1, false, true));
+        let stand = stand_lesen(State(st.clone()), k.clone(), plan()).await.unwrap();
+        assert_eq!(stand.0.version, 1);
+        assert_eq!(stand.0.inhalt, beispiel());
+        assert_eq!(stand.0.stufe2.as_deref(), Some(b64(&block(0xaa, 300)).as_str()));
+
+        // Anderer Schlüssel: 409, Stand bleibt – auch mit „richtiger“ Version.
+        st.schreib.lock().unwrap().clear();
+        let fremd = Some(b64(&block(0xbb, 300)));
+        let (code, satz) = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben_mit(beispiel(), Some(1), fremd)).await.unwrap_err();
+        assert_eq!(code, StatusCode::CONFLICT);
+        assert!(satz.contains("anderen Team-Schlüssel"));
+        assert_eq!(stand_lesen(State(st.clone()), k.clone(), plan()).await.unwrap().0.stufe2.as_deref(), Some(b64(&block(0xaa, 300)).as_str()));
+
+        // Fremdes Team sieht den Block nicht.
+        assert_eq!(stand_lesen(State(st.clone()), kopf(b"team-2"), plan()).await.unwrap_err(), StatusCode::NOT_FOUND);
+        // Konflikt-Antwort trägt die Marke ebenfalls.
+        st.schreib.lock().unwrap().clear();
+        let _ = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben(beispiel(), Some(1))).await.unwrap();
+        st.schreib.lock().unwrap().clear();
+        let c = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben(beispiel(), Some(1))).await.unwrap();
+        assert!(c.0.konflikt && c.0.stufe2);
+    }
+
+    /// Der Plan auf dem VPS stammt von vor D3b-3: Zeile da, aber stufe2 und
+    /// schluessel_id leer (die Spalten kamen per ALTER TABLE dazu).
+    #[tokio::test]
+    async fn alter_plan_ohne_block_nimmt_den_ersten_block_an() {
+        let st = zwei_teams().await;
+        let k = kopf(b"team-1");
+        let plan = || Path("plan-1".to_string());
+        let _ = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben(beispiel(), None)).await.unwrap();
+        sqlx::query("UPDATE dispo_plan SET stufe2 = NULL, schluessel_id = NULL").execute(&st.pool).await.unwrap();
+
+        // Holen geht, nur ohne Block.
+        let stand = stand_lesen(State(st.clone()), k.clone(), plan()).await.unwrap();
+        assert_eq!((stand.0.version, stand.0.stufe2), (1, None));
+        // Erste Sendung mit Block: angenommen (kein 409), Schlüssel wird festgelegt.
+        st.schreib.lock().unwrap().clear();
+        let a = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben_mit(beispiel(), Some(1), Some(b64(&block(0xbb, 120))))).await.unwrap();
+        assert_eq!((a.0.version, a.0.konflikt), (2, false));
+        // Danach gilt dieser Schlüssel.
+        st.schreib.lock().unwrap().clear();
+        let (code, _) = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben_mit(beispiel(), Some(2), Some(b64(&block(0xcc, 120))))).await.unwrap_err();
+        assert_eq!(code, StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn nach_zurueckziehen_zaehlt_die_version_weiter() {
+        let st = zwei_teams().await;
+        let k = kopf(b"team-1");
+        let plan = || Path("plan-1".to_string());
+        for basis in [None, Some(1), Some(2)] {
+            st.schreib.lock().unwrap().clear();
+            let _ = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben(beispiel(), basis)).await.unwrap();
+        }
+        st.schreib.lock().unwrap().clear();
+        stufe3_loeschen(State(st.clone()), k.clone(), plan()).await.unwrap();
+        assert_eq!(stand_lesen(State(st.clone()), k.clone(), plan()).await.unwrap_err(), StatusCode::NOT_FOUND);
+        // Neu geteilt (auch mit neuem Schlüssel erlaubt – der alte Stand ist weg): Version 4, nicht 1.
+        st.schreib.lock().unwrap().clear();
+        let neu = stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben_mit(beispiel(), None, Some(b64(&block(0xcc, 100))))).await.unwrap();
+        assert_eq!(neu.0.version, 4);
+        // Zweimal zurückziehen senkt den Zähler nie.
+        st.schreib.lock().unwrap().clear();
+        stufe3_loeschen(State(st.clone()), k.clone(), plan()).await.unwrap();
+        st.schreib.lock().unwrap().clear();
+        stufe3_loeschen(State(st.clone()), k.clone(), plan()).await.unwrap();
+        st.schreib.lock().unwrap().clear();
+        assert_eq!(stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben(beispiel(), None)).await.unwrap().0.version, 5);
+        // Anderes Team: eigener Zähler.
+        assert_eq!(stufe3_schreiben(State(st.clone()), kopf(b"team-2"), plan(), schreiben(beispiel(), None)).await.unwrap().0.version, 1);
     }
 
     #[tokio::test]

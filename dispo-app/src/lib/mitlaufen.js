@@ -6,10 +6,12 @@
 // „Plan zurückziehen“ oder „Verbindung trennen“.
 //
 // Regeln (siehe Tests in tests/mitlaufen-test.mjs):
-//  - Gesendet wird NUR über team.planTeilen, also NUR das Stufe-3-Paket.
-//  - „Etwas geändert?“ = Fingerabdruck des Pakets ≠ zuletzt gesendeter
-//    (team.geteilt_stand). Änderungen an Notizen, Honoraren, Entwürfen …
-//    ändern das Paket nicht und lösen nichts aus.
+//  - Gesendet wird NUR über team.planTeilen: das Stufe-3-Paket offen, das
+//    Stufe-2-Paket verschlossen (Team-Schlüssel, seit D3b-3).
+//  - „Etwas geändert?“ = Fingerabdruck BEIDER Pakete ≠ zuletzt gesendeter
+//    (team.geteilt_stand). Entwürfe und Kontakte (Stufe 2) lösen also auch
+//    eine Sendung aus; interne Notizen, Honorare … (Stufe 1) stehen in keinem
+//    Paket und lösen nichts aus.
 //  - Erst WARTEN_MS nach der letzten Paket-Änderung senden (fünf Änderungen
 //    hintereinander = eine Sendung). Der Wecker startet nur neu, wenn sich das
 //    Paket wirklich ändert.
@@ -146,7 +148,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
         }
       }
       setzen(id, { art: "sendet" });
-      const merken = (t) => speichern(id, (d) => tm.ausweisUebernehmen(d, t));
+      const merken = (t) => speichern(id, (d) => tm.teamUebernehmen(d, t));
       try {
         const erg = await tm.planTeilen(daten, aufruf, heute(), merken, { ueberschreiben, jetzt: jetzt() });
         if (erg.konflikt) {

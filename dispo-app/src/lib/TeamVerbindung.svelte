@@ -7,13 +7,14 @@
   // Dispo etwas ins Internet:
   //  - der Plan erst, wenn jemand hier zum ersten Mal auf „Plan teilen“
   //    drückt; danach hält die Automatik ihn aktuell, bis „Plan
-  //    zurückziehen“ oder „Verbindung trennen“. Immer nur das Stufe-3-Paket
-  //    (feste Termine des gültigen Plans, stufen.js);
+  //    zurückziehen“ oder „Verbindung trennen“. Das Stufe-3-Paket offen (feste
+  //    Termine des gültigen Plans, stufen.js), das Stufe-2-Paket NUR
+  //    verschlossen mit dem Team-Schlüssel (D3b-3);
   //  - die Links für Mitwirkende sofort bei jeder Änderung (und beim Teilen)
   //    – je Link nur Person, „gültig bis“ und Fingerabdrücke (stufen.js,
   //    linkMeldung), nie der Link selbst.
-  // Kontakte, Notizen, Honorare, Gagen, Entwürfe und der Geräte-Ausweis
-  // bleiben auf diesem Computer.
+  // Notizen, Honorare, Gagen, Probenberichte und der Geräte-Ausweis bleiben
+  // auf diesem Computer (Stufe 1).
   //
   // Team-Änderungen kommen nicht in den Strg+Z-Verlauf (verlauf: false):
   // Ein Rückgängig darf den Ausweis nicht zurückdrehen.
@@ -151,7 +152,7 @@
       let erg;
       if (automatik) erg = await automatik.jetzt();
       else {
-        erg = await tm.planTeilen(daten, invoke, heute, (t) => aendern((d) => tm.ausweisUebernehmen(d, t), { verlauf: false }));
+        erg = await tm.planTeilen(daten, invoke, heute, (t) => aendern((d) => tm.teamUebernehmen(d, t), { verlauf: false }));
         await aendern((d) => tm.nachTeilen(d, erg.team), { verlauf: false });
       }
       if (!erg) throw new Error("Diese Planung ist mit keinem Team verbunden.");
@@ -251,7 +252,7 @@
   <p class="text klein" role="status">{automatikText}</p>
   <details class="was klein">
     <summary>Was wird geteilt?</summary>
-    <p>Der Plan erst, wenn du zum ersten Mal auf „Plan teilen“ drückst. Danach sendet Dispo jede Änderung daran von selbst (etwa 10 Sekunden nach der letzten Änderung), bis du den Plan zurückziehst oder die Verbindung trennst. Geteilt wird nur, was Mitwirkende sehen sollen:</p>
+    <p>Der Plan erst, wenn du zum ersten Mal auf „Plan teilen“ drückst. Danach sendet Dispo jede Änderung daran von selbst (etwa 10 Sekunden nach der letzten Änderung), bis du den Plan zurückziehst oder die Verbindung trennst. <b>Lesbar geteilt</b> wird nur, was Mitwirkende sehen sollen:</p>
     <ul>
       <li>die <b>festen Termine des gültigen Plans</b>: Titel, Datum, Zeit, Ort, Hinweis und wer dabei ist (Abteilungen und Personen-Kennungen)</li>
       <li>Rufnamen und Abteilungen der Personen</li>
@@ -260,7 +261,8 @@
       <li>für die Links für Mitwirkende – sofort bei jeder Änderung auf der Seite „Links für Mitwirkende“, solange Dispo verbunden ist: je Link nur Person, „gültig bis“ und ein Fingerabdruck, nie der Link selbst</li>
       <li>für Verfügbarkeits-Anfragen (Team › Eingang) – ebenfalls sofort: Zeitraum, Frist, wer gefragt ist und die Ansprechperson. Die Antworten der Mitwirkenden (je Tag „kann“, „kann nicht“ oder „vielleicht“, ohne Begründung) liegen dort, bis du die Anfrage beendest</li>
     </ul>
-    <p><b>Auf diesem Computer bleiben:</b> volle Namen und Kontaktdaten der Personen, Notizen, Honorare, Gagen, Quittungen, Entwürfe, Versionen, Sperrtermine, Berichte und der Geräte-Ausweis.</p>
+    <p><b>Nur verschlossen, für die Planungsrechner deines Teams:</b> volle Namen, Kontaktdaten und Sperrtermine der Personen, Entwürfe, Serien, Zeiträume, Arbeitszeit-Regeln, Versionen, Gastspiel-Angaben und Abendberichte. Sie werden auf diesem Computer mit dem Team-Schlüssel verschlossen; der Server bewahrt nur Zeichensalat auf und kann sie nicht lesen.</p>
+    <p><b>Auf diesem Computer bleiben:</b> interne Notizen, Honorare, Gagen, Quittungen, Probenberichte und der Geräte-Ausweis.</p>
   </details>
 
   {#if !team}

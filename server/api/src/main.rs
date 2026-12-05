@@ -290,10 +290,17 @@ async fn main() {
         .route("/api/board", get(board_lesen))
         .route("/api/board/:projekt_id", put(board_schreiben).delete(board_loeschen))
         // Dispo 3000 (D3): Stufe-3-Paket je Plan, nur per mTLS (:8443).
+        // Seit D3b-3 mit verschlossenem Stufe-2-Block – darum eine eigene,
+        // größere Grenze nur für diese Adresse (axum nimmt sonst ~2 MB an).
         .route(
             "/api/dispo/:plan_id/stufe3",
-            get(dispo::stufe3_lesen).put(dispo::stufe3_schreiben).delete(dispo::stufe3_loeschen),
+            get(dispo::stufe3_lesen)
+                .put(dispo::stufe3_schreiben)
+                .delete(dispo::stufe3_loeschen)
+                .layer(axum::extract::DefaultBodyLimit::max(dispo::SENDUNG_MAX_BYTES)),
         )
+        // Dispo 3000 (D3b): ganzer Stand (Stufe 3 + verschlossener Block) zum Einarbeiten.
+        .route("/api/dispo/:plan_id/stand", get(dispo::stand_lesen))
         // Dispo 3000 (D3, W2): Links für Mitwirkende anmelden/sperren, nur mTLS.
         .route("/api/dispo/:plan_id/links", post(dispo_link::links_abgleichen))
         // Dispo 3000 (W4): Verfügbarkeit anfragen und Antworten abholen, nur mTLS.

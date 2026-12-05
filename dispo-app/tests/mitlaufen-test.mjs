@@ -14,6 +14,7 @@ const test = async (titel, fn) => {
 console.log("mitlaufen.js");
 
 const HEUTE = "2026-11-30";
+const SCHLUESSEL = { id: "0123456789abcdef0123456789abcdef", wert: "ab".repeat(32) };
 const AUSWEIS = "-----BEGIN CERTIFICATE-----\nZERT\n-----END CERTIFICATE-----\n";
 
 function beispiel(team = {}) {
@@ -23,7 +24,7 @@ function beispiel(team = {}) {
     { id: "a", art: "probe", titel: "Szene 4", datum: "2027-01-12", von: "10:00", bis: "14:00", produktion_id: null, raum_id: null, status: "fest", beteiligte: [], hinweis: "", notiz: "", serie: null },
     { id: "b", art: "probe", titel: "Entwurf", datum: "2027-01-13", von: "10:00", bis: "14:00", produktion_id: null, raum_id: null, status: "entwurf", beteiligte: [], hinweis: "", notiz: "", serie: null },
   ];
-  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-abc", version: 1, geteilt_am: "2026-11-29", plan_urheber: true, ...team };
+  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-abc", version: 1, geteilt_am: "2026-11-29", plan_urheber: true, team_schluessel: SCHLUESSEL, ...team };
   return normalisieren(d);
 }
 
@@ -82,6 +83,7 @@ function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (
     aufrufe.push({ befehl, args });
     if (befehl === "ausweis_erneuern") return "-----BEGIN CERTIFICATE-----\nNEU\n-----END CERTIFICATE-----\n";
     if (befehl === "plan_teilen") return teilenAntwort(args, ++nr);
+    if (befehl === "team_schluessel_neu") return SCHLUESSEL;
     throw new Error("unerwartet: " + befehl);
   };
   let m;
@@ -154,14 +156,43 @@ async function aufbauAktuell(team = {}, antwort) {
   return aufbau(d, antwort);
 }
 
-await test("Nur Nicht-Teilbares geändert (Notiz, Entwurf, Kontakt): nichts wird gesendet", async () => {
+await test("Nur Stufe 1 geändert (interne Notiz, Honorar): nichts wird gesendet", async () => {
   const a = await aufbauAktuell();
   await a.aendern((d) => termin(d, "a", { notiz: "nur intern" }));
-  await a.aendern((d) => termin(d, "b", { titel: "Entwurf geändert" }));
-  await a.aendern((d) => ({ ...d, personen: d.personen.map((p) => ({ ...p, kontakt: { telefon: "0170" } })) }));
+  await a.aendern((d) => ({ ...d, honorare: [{ id: "h", person_id: "x", posten: [], notiz: "geheim" }] }));
   assert.deepEqual(a.uhr.offen(), []);
   assert.equal(a.status.A.art, "aktuell");
   assert.equal(a.aufrufe.length, 0);
+});
+
+await test("Entwurf oder Kontakt geändert (Stufe 2): wird verschlossen mitgesendet", async () => {
+  for (const aenderung of [(d) => termin(d, "b", { titel: "Entwurf geändert" }), (d) => ({ ...d, personen: d.personen.map((p) => ({ ...p, kontakt: { telefon: "0170" } })) })]) {
+    const a = await aufbauAktuell();
+    await a.aendern(aenderung);
+    assert.deepEqual(a.uhr.offen(), [WARTEN_MS]);
+    await a.uhr.los();
+    assert.equal(a.teilenAufrufe().length, 1);
+    const args = a.teilenAufrufe()[0].args;
+    assert.equal(JSON.parse(args.stufe2Json).format, "dispo-stufe2");
+    assert.deepEqual(args.teamSchluessel, SCHLUESSEL);
+  }
+});
+
+await test("Gründer-Rechner von vor D3b (ohne Schlüssel): Schlüssel ist gespeichert, BEVOR gesendet wird – und bleibt", async () => {
+  const a = aufbau(beispiel({ team_schluessel: null }));
+  let beimSenden = "nicht gesendet";
+  const alt = a.aufrufe.push.bind(a.aufrufe);
+  a.aufrufe.push = (e) => {
+    if (e.befehl === "plan_teilen") beimSenden = a.orgs.A.team.team_schluessel;
+    return alt(e);
+  };
+  a.m.pruefen("A");
+  await ruhe();
+  await a.uhr.los();
+  assert.deepEqual(a.aufrufe.map((x) => x.befehl), ["team_schluessel_neu", "plan_teilen"]);
+  assert.deepEqual(beimSenden, SCHLUESSEL, "schon im Tresor, als gesendet wurde");
+  assert.deepEqual(a.orgs.A.team.team_schluessel, SCHLUESSEL, "nach dem Speichern der Sendung noch da");
+  assert.equal(a.orgs.A.team.version, 2);
 });
 
 await test("Fünf Änderungen hintereinander: eine Sendung mit dem letzten Stand", async () => {
@@ -383,25 +414,15 @@ await test("Festhalten (Zurückziehen läuft): Speichern stellt keinen Wecker, e
   assert.equal(b.aufrufe.length, 0);
 });
 
-await test("Konflikt mit sich selbst (Antwort ging verloren): Nummer übernehmen statt anhalten", async () => {
-  // Der Server hat schon genau unseren Stand – nur in anderer Feld-Reihenfolge.
-  const geordnet = (v) =>
-    Array.isArray(v) ? v.map(geordnet) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().reverse().map((k) => [k, geordnet(v[k])])) : v;
-  const a = await aufbauAktuell({}, (args) =>
-    JSON.stringify(args.basisVersion === 1 ? { version: 4, konflikt: true, aktuell: geordnet(JSON.parse(args.paketJson)) } : { version: 9, konflikt: false }),
-  );
+await test("Konflikt hält immer an – auch wenn die offene Stufe 3 gleich aussieht (Stufe 2 ist verschlossen)", async () => {
+  // Früher: gleiche Stufe 3 = kein Konflikt. Seit D3b-3 nicht mehr – der
+  // verschlossene Block lässt sich nicht vergleichen. Schritt 4 holt dann ab.
+  const a = await aufbauAktuell({}, (args) => JSON.stringify({ version: 4, konflikt: true, aktuell: JSON.parse(args.paketJson) }));
   await a.aendern((d) => termin(d, "a", { von: "11:00" }));
   await a.uhr.los();
-  assert.equal(a.teilenAufrufe().length, 1, "nichts neu gesendet");
-  assert.equal(a.status.A.art, "aktuell");
-  assert.equal(a.orgs.A.team.version, 4);
-  assert.equal(a.orgs.A.team.geteilt_stand, await tm.paketStand(a.orgs.A));
-
-  // Anderer Inhalt auf dem Server: echter Konflikt, anhalten.
-  const b = await aufbauAktuell({}, () => JSON.stringify({ version: 4, konflikt: true, aktuell: { format: "dispo-stufe3", termine: [] } }));
-  await b.aendern((d) => termin(d, "a", { von: "11:00" }));
-  await b.uhr.los();
-  assert.equal(b.status.A.art, "konflikt");
+  assert.equal(a.teilenAufrufe().length, 1, "nicht überschrieben");
+  assert.equal(a.status.A.art, "konflikt");
+  assert.equal(a.orgs.A.team.version, 1, "Nummer bleibt");
 });
 
 await test("„Plan teilen“ liefert den gespeicherten Stand mit (für Links und Anfragen danach)", async () => {
