@@ -1,13 +1,16 @@
 <script>
   // Seite „Rechnungen“ (P9a): Entwürfe, fertige Rechnungen (versiegeltes PDF),
   // Adressbuch und die Startnummer je Jahr. Rechnen und Prüfen: rechnungen.js.
-  // Ob eine Rechnung bezahlt ist, kommt in P9b.
+  // Zahlungen (P9b): Stand je Rechnung, Zahlung buchen, mit vorhandener
+  // Buchung verbinden, „Rest erledigt“ – Logik in zahlungen.js.
   import RechnungFormular from "./RechnungFormular.svelte";
+  import BuchungFormular from "./BuchungFormular.svelte";
   import BelegAnsicht from "./BelegAnsicht.svelte";
   import {
     rechnungsListe, summen, entwurfAnlegen, entwurfLoeschen, alsVorlage, naechsteNummer, startnummerSetzen,
     adresseAnlegen, adresseAendern, adresseLoeschen, adressePruefen, neuFuersAdressbuch, EMPFAENGER_ARTEN, leistungText,
   } from "./rechnungen.js";
+  import { STATUS, REST_GRUENDE, REST_KURZ, karten, rechnungStand, zahlungEntwurf, zahlungBuchen, verbindbareBuchungen, mitBuchungVerbinden, restErledigtSetzen, wiederOffen, ustWechselHinweis } from "./zahlungen.js";
   import { euro, datumDE, heute } from "./geld.js";
 
   let { bh, appVersion, aendern, fertigstellen, pdfErzeugen, belegLesen, zuEinstellungen } = $props();
@@ -97,6 +100,53 @@
     await aendern((alt) => adresseLoeschen(alt, a.id).bh);
     meldung = `„${a.name}“ aus dem Adressbuch gelöscht.`;
   }
+  // ---------- Zahlungen (P9b) ----------
+  const zk = $derived(karten(bh));
+  const staende = $derived(new Map(liste.fertig.map((r) => [r.id, rechnungStand(bh, r, heute(), zk)])));
+  let zahlungId = $state(null); // Rechnung mit aufgeklapptem Zahlungsbereich
+  let zahlModus = $state(null); // null | "buchen" | "verbinden" | "rest"
+  let restGrund = $state("");
+  let restNotiz = $state("");
+  let zahlFehler = $state("");
+  function zahlungAuf(r) {
+    zahlFehler = ""; zahlModus = null;
+    zahlungId = zahlungId === r.id ? null : r.id;
+  }
+  function modus(m) { zahlFehler = ""; zahlModus = zahlModus === m ? null : m; restGrund = ""; restNotiz = ""; }
+  async function zahlungFertig(r, entwurf) {
+    const neu = await aendern((alt) => zahlungBuchen(alt, r.id, entwurf, heute(), new Date().toISOString(), appVersion));
+    zahlModus = null;
+    meldung = `Zahlung zu Rechnung ${r.nummer} gebucht als Nr. ${neu.journal.length}.`;
+  }
+  async function verbinden(r, nr) {
+    zahlFehler = "";
+    try {
+      await aendern((alt) => mitBuchungVerbinden(alt, r.id, nr, heute(), new Date().toISOString(), appVersion));
+      zahlModus = null;
+      meldung = `Buchung Nr. ${nr} ist jetzt die Zahlung zu Rechnung ${r.nummer}.`;
+    } catch (e) { zahlFehler = e?.message ?? String(e); }
+  }
+  async function restSetzen(ev, r) {
+    ev.preventDefault();
+    zahlFehler = "";
+    try {
+      await aendern((alt) => restErledigtSetzen(alt, r.id, restGrund, restNotiz, heute(), new Date().toISOString(), appVersion));
+      zahlModus = null;
+      meldung = `Rechnung ${r.nummer} ist erledigt.`;
+    } catch (e) { zahlFehler = e?.message ?? String(e); }
+  }
+  async function oeffnen(r) {
+    zahlFehler = "";
+    try { await aendern((alt) => wiederOffen(alt, r.id, new Date().toISOString(), appVersion)); meldung = `Rechnung ${r.nummer} ist wieder offen.`; }
+    catch (e) { zahlFehler = e?.message ?? String(e); }
+  }
+  function standText(st) {
+    if (st.status === "offen") return st.ueberfaellig ? `überfällig seit ${st.ueberfaellig === 1 ? "1 Tag" : `${st.ueberfaellig} Tagen`}` : `offen, fällig ${datumDE(st.faellig_am)}`;
+    if (st.status === "teilweise") return `teilweise bezahlt, offen ${euro(st.offen)}${st.ueberfaellig ? " – überfällig" : ""}`;
+    if (st.status === "erledigt") return `erledigt (${REST_KURZ[st.rest?.grund] ?? "Rest"})`;
+    return STATUS[st.status];
+  }
+
   const adressbuch = $derived([...(bh.adressbuch ?? [])].sort((a, b) => a.name.localeCompare(b.name, "de")));
 </script>
 
@@ -150,25 +200,87 @@
   {#if liste.fertig.length}
     <table>
       <caption class="sr">Fertige Rechnungen</caption>
-      <thead><tr><th scope="col">Nr.</th><th scope="col">Datum</th><th scope="col">An</th><th scope="col">Betreff</th><th scope="col" class="betrag">Betrag</th><th scope="col"><span class="sr">Aktionen</span></th></tr></thead>
+      <thead><tr><th scope="col">Nr.</th><th scope="col">Datum</th><th scope="col">An</th><th scope="col">Betreff</th><th scope="col" class="betrag">Betrag</th><th scope="col">Stand</th><th scope="col"><span class="sr">Aktionen</span></th></tr></thead>
       <tbody>
         {#each liste.fertig as r (r.id)}
+          {@const st = staende.get(r.id)}
           <tr>
             <td class="nr">{r.nummer}</td>
             <td>{datumDE(r.datum)}{#if leistungText(r.leistung)}<small class="leise">Leistung: {leistungText(r.leistung)}</small>{/if}</td>
             <td>{r.empfaenger.name || "–"}</td>
             <td>{r.titel || "–"}</td>
             <td class="betrag">{euro(r.summen.brutto)}</td>
+            <td><span class="chip" class:ok={st.status === "bezahlt" || st.status === "erledigt"} class:warn={st.ueberfaellig > 0 || st.status === "zu_viel" || st.hinweise.length > 0}>{st.status === "bezahlt" ? "✓ " : st.ueberfaellig || st.status === "zu_viel" ? "⚠ " : ""}{standText(st)}</span></td>
             <td class="aktionen">
+              <button class="knopf-2 klein-knopf" onclick={() => zahlungAuf(r)} aria-expanded={zahlungId === r.id} aria-label="Zahlungen zu Rechnung {r.nummer}">Zahlung …</button>
               <button class="knopf-2 klein-knopf" onclick={() => zeigen(r)} aria-label="Rechnung {r.nummer} ansehen oder drucken">Ansehen</button>
               <button class="knopf-2 klein-knopf" onclick={() => neu(alsVorlage(r, heute()))} disabled={Boolean(offen)} aria-label="Neue Rechnung nach dem Muster von {r.nummer}">Als Vorlage</button>
             </td>
           </tr>
+          {#if zahlungId === r.id}
+            <tr class="zahl-zeile"><td colspan="7">
+              <div class="zahlung" role="region" aria-label="Zahlungen zu Rechnung {r.nummer}">
+                <p class="klein"><b>Rechnung {r.nummer}</b> über {euro(st.brutto)} · fällig {datumDE(st.faellig_am)}{#if st.bezahlt}{" · "}bezahlt {euro(st.bezahlt)}{/if}{#if st.offen}{" · "}<b>offen {euro(st.offen)}</b>{/if}</p>
+                {#if st.zahlungen.length}
+                  <ul class="liste">
+                    {#each st.zahlungen as z (z.nr)}<li><span>Buchung Nr. {z.nr} am {datumDE(z.datum)}: {euro(z.cent)}<small class="leise">{z.text}</small></span></li>{/each}
+                  </ul>
+                {/if}
+                {#if st.offen > 0 && ustWechselHinweis(bh, r)}<div class="warnung" role="note">{ustWechselHinweis(bh, r)}</div>{/if}
+                {#each st.hinweise as h}<div class="warnung" role="note">⚠ {h} Ändern kannst du die Buchung unter „Buchungen“ (Korrigieren oder Stornieren).</div>{/each}
+                {#if st.status === "erledigt"}
+                  <p class="klein">Rest von {euro(st.rest.cent)} als erledigt markiert am {datumDE(st.rest.wann.slice(0, 10))}: {REST_GRUENDE[st.rest.grund]}{st.rest.notiz ? ` (${st.rest.notiz})` : ""}.</p>
+                  <button class="knopf-2 klein-knopf" onclick={() => oeffnen(r)}>Wieder offen</button>
+                {:else if st.offen > 0}
+                  <div class="knoepfe">
+                    <button class="knopf klein-knopf" onclick={() => modus("buchen")} aria-expanded={zahlModus === "buchen"}>Zahlung buchen</button>
+                    <button class="knopf-2 klein-knopf" onclick={() => modus("verbinden")} aria-expanded={zahlModus === "verbinden"}>Schon gebucht? Verbinden</button>
+                    <button class="knopf-2 klein-knopf" onclick={() => modus("rest")} aria-expanded={zahlModus === "rest"}>Rest erledigt …</button>
+                  </div>
+                  <p class="klein leise">Kam das Geld aufs Bankkonto und hast du den Kontoauszug eingelesen? Dann buche es am besten auf der Seite „Bank“ – dort schlägt Papierkram diese Rechnung vor.</p>
+                  {#if zahlModus === "buchen"}
+                    <div class="unterformular">{#key r.id}<BuchungFormular {bh} start={zahlungEntwurf(bh, r, heute())} absenden={(e) => zahlungFertig(r, e)} abbrechen={() => (zahlModus = null)} />{/key}</div>
+                  {:else if zahlModus === "verbinden"}
+                    {@const kand = verbindbareBuchungen(bh, r, heute(), zk)}
+                    <div class="unterformular">
+                      {#if kand.length}
+                        <p class="klein">Diese Einnahmen passen (gleiche Umsatzsteuer, höchstens {euro(st.offen)}, noch ohne Rechnung):</p>
+                        <ul class="liste">
+                          {#each kand as b (b.nr)}
+                            <li><span>Nr. {b.nr} am {datumDE(b.datum)}: <b>{euro(b.cent)}</b>{b.genau ? " – genau der offene Betrag" : ""}<small class="leise">{b.text}</small></span>
+                              <button class="knopf-2 klein-knopf" onclick={() => verbinden(r, b.nr)} aria-label="Buchung Nr. {b.nr} mit Rechnung {r.nummer} verbinden">Verbinden</button></li>
+                          {/each}
+                        </ul>
+                      {:else}
+                        <p class="klein leise">Keine passende Einnahme gefunden. Gesucht werden Einnahmen mit derselben Umsatzsteuer, höchstens {euro(st.offen)}, frühestens 60 Tage vor dem Rechnungsdatum.</p>
+                      {/if}
+                    </div>
+                  {:else if zahlModus === "rest"}
+                    <form class="unterformular" onsubmit={(ev) => restSetzen(ev, r)} novalidate>
+                      <p class="klein">Der Rest von <b>{euro(st.offen)}</b> kommt nicht mehr? Dann gilt die Rechnung als erledigt und erscheint nicht mehr als offen.</p>
+                      <div class="feld"><label for="rz-grund">Warum?</label>
+                        <select id="rz-grund" bind:value={restGrund}>
+                          <option value="" disabled>bitte wählen</option>
+                          {#each Object.entries(REST_GRUENDE) as [k, t] (k)}<option value={k}>{t}</option>{/each}
+                        </select></div>
+                      <div class="feld"><label for="rz-notiz">Notiz <span class="leise">(freiwillig)</span></label><input id="rz-notiz" bind:value={restNotiz} autocomplete="off" placeholder="z. B. 2 % Skonto" /></div>
+                      {#if bh.ust?.art === "regel" && bh.ust?.versteuerung === "soll"}
+                        <p class="klein warnung" role="note">Du versteuerst nach Rechnung (Soll). Die Umsatzsteuer auf den Rest musst du dann berichtigen (§ 17 UStG). Das rechnet Papierkram noch nicht – sprich es bitte mit deiner Steuerberatung ab.</p>
+                      {/if}
+                      <div class="knoepfe"><button class="knopf klein-knopf" type="submit">Als erledigt markieren</button>
+                        <button class="knopf-2 klein-knopf" type="button" onclick={() => (zahlModus = null)}>Abbrechen</button></div>
+                    </form>
+                  {/if}
+                {/if}
+                {#if zahlFehler}<div class="fehler" role="alert">{zahlFehler}</div>{/if}
+              </div>
+            </td></tr>
+          {/if}
         {/each}
       </tbody>
     </table>
     <p class="klein leise">Fertige Rechnungen lassen sich nicht ändern oder löschen – das verlangt das Gesetz. Angezeigt wird immer genau das PDF, das beim Fertigstellen versiegelt wurde.
-      Ob eine Rechnung bezahlt ist, zeigt Papierkram im nächsten Schritt; bis dahin buchst du den Zahlungseingang wie gewohnt.</p>
+      Ist das Zahlungsziel vorbei, erscheint die Rechnung in der Übersicht unter „Was ist zu tun?“.</p>
   {:else}
     <p class="leise">Noch keine Rechnung geschrieben.</p>
   {/if}
@@ -281,5 +393,15 @@
   @media (max-width: 700px){ .zwei{grid-template-columns:1fr} }
   .falsch input{border-color:var(--sig-gefahr-rand);background:var(--sig-gefahr-bg)}
   .falsch em{display:block;color:var(--sig-gefahr-text);font-size:var(--fs-xs);font-style:normal;margin-top:4px}
+  .chip{display:inline-block;padding:1px 8px;border:1px solid var(--n-rand);border-radius:999px;font-size:var(--fs-xs);background:var(--n-flaeche-2);color:var(--n-text-2)}
+  .chip.ok,.chip.warn{border-color:transparent}
+  .chip.ok{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text)}
+  .chip.warn{background:var(--sig-warnung-bg);color:var(--sig-warnung-text)}
+  .zahl-zeile td{background:var(--marke-violett-tint)}
+  .zahlung .klein:first-child{margin-top:0}
+  .zahlung .knoepfe{margin-top:8px;justify-content:flex-start}
+  .zahlung .warnung{margin-top:8px}
+  .unterformular{margin-top:10px;border-top:1px solid var(--n-rand);padding-top:10px}
+  .fehler{margin-top:8px}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>

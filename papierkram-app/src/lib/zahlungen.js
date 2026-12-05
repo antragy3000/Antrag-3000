@@ -1,0 +1,317 @@
+// ============================================================
+// Zahlungen zu Rechnungen (P9b) – reine Funktionen, ohne Fenster testbar.
+//
+// WIE eine Zahlung mit ihrer Rechnung verbunden ist: Das versiegelte
+// Rechnungs-PDF ist der Beleg der Einnahme-Buchung. Die Verbindung steht
+// also in bh.zuordnungen (wie bei jedem Beleg, belege.js) – nicht in der
+// Buchung (versiegelt, Hash-Kette) und nicht in der Rechnung (unveränderlicher
+// Schnappschuss). Ob eine Rechnung bezahlt ist, wird jedes Mal abgeleitet:
+//  - Storno einer Zahlung -> die Rechnung ist wieder offen,
+//  - Korrektur -> die Belege ziehen zur neuen Buchung mit (belegeMitnehmen),
+//    die Zahlung zählt mit dem neuen Betrag,
+//  - mehrere Zahlungen (Raten) sind erlaubt; der Rest bleibt offen.
+//
+// Regeln für eine Zahlung (zahlungPasstNicht): Einnahme, dieselbe
+// Umsatzsteuer wie die Rechnung, höchstens der offene Betrag, und eine
+// Buchung gehört zu höchstens einer Rechnung.
+//
+// „Rest erledigt“ (Skonto, Gebühr, Ausfall): eine Markierung in
+// bh.rechnung_abschluesse (nur anhängen, mit Protokoll), die Rechnung gilt
+// dann als abgeschlossen. Die Berichtigung der Umsatzsteuer nach § 17 UStG
+// gehört zur Soll-Versteuerung (eigene Etappe P9b-2): Bei Ist-Versteuerung
+// zählt ohnehin nur, was gezahlt wurde (§ 13 Abs. 1 Nr. 1 Buchst. b UStG).
+//
+// Getestet in tests/zahlungen-test.mjs.
+// ============================================================
+
+import { normalisieren } from "./buchhaltung.js";
+import { buchen, stornoKarte, ustSchluesselFuer } from "./journal.js";
+import { zuordnen, zuordnungsKarte } from "./belege.js";
+import { zeileBuchen } from "./bank.js";
+import { plusTage } from "./rechnungen.js";
+import { euro, datumDE } from "./geld.js";
+
+export const STATUS = {
+  offen: "offen",
+  teilweise: "teilweise bezahlt",
+  bezahlt: "bezahlt",
+  erledigt: "erledigt",
+  zu_viel: "zu viel bezahlt",
+};
+
+/** Warum der Rest nicht mehr kommt. */
+export const REST_GRUENDE = {
+  skonto: "Skonto oder Rabatt abgezogen",
+  gebuehr: "Bankgebühr abgezogen",
+  ausfall: "kommt nicht mehr (Zahlungsausfall)",
+  sonstiges: "anderer Grund",
+};
+/** Kurz für den Stand in der Liste: „erledigt (Skonto)“. */
+export const REST_KURZ = { skonto: "Skonto", gebuehr: "Gebühr", ausfall: "Ausfall", sonstiges: "Rest erlassen" };
+
+const tage = (von, bis) => Math.round((Date.parse(bis + "T00:00:00Z") - Date.parse(von + "T00:00:00Z")) / 86400000);
+
+/** Karten einmal berechnen, dann für alle Rechnungen benutzen. */
+export function karten(bh) {
+  const journal = bh.journal ?? [];
+  return { journal, storno: stornoKarte(journal), zuordnung: zuordnungsKarte(bh) };
+}
+
+/**
+ * Gibt es die Umsatzsteuer-Art der Rechnung mit der heutigen Einstellung
+ * noch? Nach einem Wechsel Kleinunternehmer:in <-> Regelbesteuerung nicht –
+ * dann darf die Zahlung eine andere Art haben (sonst ließe sie sich nie buchen).
+ */
+export const ustNochMoeglich = (bh, r) => ustSchluesselFuer(bh, "einnahme").includes(r.ust_schluessel);
+
+/** Hinweis, wenn die Umsatzsteuer-Art der Rechnung heute nicht mehr wählbar ist – sonst "". */
+export function ustWechselHinweis(bh, r) {
+  if (ustNochMoeglich(bh, r)) return "";
+  return `Rechnung ${r.nummer} wurde ${r.ust_schluessel === "ku" ? "als Kleinunternehmer:in (ohne Umsatzsteuer)" : "mit Umsatzsteuer"} geschrieben, deine Einstellung ist inzwischen eine andere. Welche Umsatzsteuer die Zahlung bekommt, klär bitte mit deiner Steuerberatung.`;
+}
+
+/** Gilt die Buchung noch? (kein Storno und nicht storniert) */
+const wirksam = (k, b) => b && !b.storno_von && !k.storno[b.lfdnr];
+
+/** Beleg-ID -> fertige Rechnung. */
+function rechnungNachBeleg(bh) {
+  const m = {};
+  for (const r of bh.rechnungen ?? []) if (r.nummer && r.beleg_id) m[r.beleg_id] = r;
+  return m;
+}
+
+/** Zu welcher Rechnung gehört Buchung Nr. lfdnr (über ihren Beleg)? Rechnung oder null. */
+export function rechnungZuBuchung(bh, lfdnr, k = karten(bh)) {
+  const ids = k.zuordnung[lfdnr];
+  if (!ids?.size) return null;
+  const m = rechnungNachBeleg(bh);
+  for (const id of ids) if (m[id]) return m[id];
+  return null;
+}
+
+/** Wirksame Buchungen, die das PDF dieser Rechnung als Beleg haben. */
+export function zahlungenZu(bh, r, k = karten(bh)) {
+  if (!r?.beleg_id) return [];
+  const liste = [];
+  for (const [nr, ids] of Object.entries(k.zuordnung)) {
+    if (!ids.has(r.beleg_id)) continue;
+    const b = k.journal[Number(nr) - 1];
+    if (!wirksam(k, b)) continue;
+    const hinweis = b.richtung !== "einnahme"
+      ? "ist keine Einnahme – zählt nicht als Zahlung"
+      : b.ust_schluessel !== r.ust_schluessel && ustNochMoeglich(bh, r) ? "hat eine andere Umsatzsteuer als die Rechnung" : "";
+    liste.push({ nr: b.lfdnr, datum: b.zahlungsdatum, cent: b.richtung === "einnahme" ? b.betrag_cent : 0, text: b.text, hinweis });
+  }
+  return liste.sort((a, b) => a.nr - b.nr);
+}
+
+/** Letzte „Rest erledigt“-Markierung einer Rechnung (oder null, wenn wieder offen). */
+export function restErledigt(bh, nummer) {
+  let stand = null;
+  for (const a of bh.rechnung_abschluesse ?? []) if (a.nummer === nummer) stand = a.was === "rest_erledigt" ? a : null;
+  return stand;
+}
+
+/**
+ * Stand einer fertigen Rechnung:
+ * {status, brutto, bezahlt, offen, faellig_am, ueberfaellig (Tage, 0 = nicht),
+ *  zahlungen, rest (Markierung oder null), hinweise}
+ */
+export function rechnungStand(bh, r, heute, k = karten(bh)) {
+  const brutto = r.summen?.brutto ?? 0;
+  const zahlungen = zahlungenZu(bh, r, k);
+  const bezahlt = zahlungen.reduce((s, z) => s + z.cent, 0);
+  const rest = restErledigt(bh, r.nummer);
+  const faellig_am = plusTage(r.datum, r.zahlungsziel_tage ?? 14);
+  let status;
+  if (bezahlt > brutto) status = "zu_viel";
+  else if (bezahlt === brutto) status = "bezahlt";
+  else if (rest) status = "erledigt";
+  else status = bezahlt > 0 ? "teilweise" : "offen";
+  const offen = status === "offen" || status === "teilweise" ? brutto - bezahlt : 0;
+  const ueberfaellig = offen > 0 && heute > faellig_am ? tage(faellig_am, heute) : 0;
+  const hinweise = zahlungen.filter((z) => z.hinweis).map((z) => `Buchung Nr. ${z.nr} ${z.hinweis}.`);
+  if (status === "zu_viel") hinweise.push(`Es wurden ${euro(bezahlt - brutto)} mehr gebucht, als die Rechnung beträgt. Bitte die Zahlungen prüfen.`);
+  return { status, brutto, bezahlt, offen, faellig_am, ueberfaellig, zahlungen, rest, hinweise };
+}
+
+/** Alle fertigen Rechnungen mit Stand (neueste oben). */
+export function rechnungenMitStand(bh, heute) {
+  const k = karten(bh);
+  return (bh.rechnungen ?? []).filter((r) => r.nummer).sort((a, b) => b.nummer.localeCompare(a.nummer)).map((r) => ({ r, stand: rechnungStand(bh, r, heute, k) }));
+}
+
+/** Für die Übersicht: überfällige Rechnungen (am längsten überfällig zuerst). */
+export function ueberfaellige(bh, heute) {
+  return rechnungenMitStand(bh, heute).filter((x) => x.stand.ueberfaellig > 0).sort((a, b) => b.stand.ueberfaellig - a.stand.ueberfaellig);
+}
+
+function finden(bh, id) {
+  const r = (bh.rechnungen ?? []).find((x) => x.id === id);
+  if (!r) throw new Error("Diese Rechnung gibt es nicht.");
+  if (!r.nummer || !r.beleg_id) throw new Error("Ein Entwurf kann noch nicht bezahlt werden – erst fertigstellen.");
+  return r;
+}
+
+// ---------- Zahlung buchen ----------
+
+/** Kategorie der letzten Zahlung zu einer Rechnung (als Vorschlag), sonst "". */
+function letzteKategorie(bh, k) {
+  const m = rechnungNachBeleg(bh);
+  for (let i = k.journal.length - 1; i >= 0; i--) {
+    const b = k.journal[i];
+    if (b.richtung !== "einnahme" || !wirksam(k, b)) continue;
+    const ids = k.zuordnung[b.lfdnr];
+    if (ids && [...ids].some((id) => m[id])) return b.kategorie ?? "";
+  }
+  return "";
+}
+
+/**
+ * Buchungs-Entwurf für eine Zahlung: offener Betrag, Rechnungsdatum als
+ * Belegdatum, Umsatzsteuer der Rechnung. `zeile` (Kontoauszug) gibt Datum,
+ * Betrag und Konto vor.
+ */
+export function zahlungEntwurf(bh, r, heute, zeile = null) {
+  const k = karten(bh);
+  const st = rechnungStand(bh, r, heute, k);
+  const konto = zeile?.konto ?? (bh.konten ?? []).find((x) => x.art === "bank")?.id ?? bh.konten?.[0]?.id ?? "";
+  return {
+    richtung: "einnahme",
+    betrag_cent: zeile ? Math.abs(zeile.betrag_cent) : st.offen,
+    zahlungsdatum: zeile?.datum ?? heute,
+    belegdatum: r.datum,
+    text: `Rechnung ${r.nummer}${r.empfaenger?.name ? ` – ${r.empfaenger.name}` : ""}`.slice(0, 200),
+    kategorie: letzteKategorie(bh, k),
+    ust_schluessel: r.ust_schluessel,
+    konto,
+    gegenkonto: "",
+    herkunft: zeile ? "bank" : "rechnung",
+  };
+}
+
+/** Erklärt, warum ein Buchungs-Entwurf (oder eine Buchung) nicht als Zahlung passt – oder "". */
+export function zahlungPasstNicht(bh, r, e, heute, k = karten(bh)) {
+  if (e.richtung !== "einnahme") return "Eine Zahlung zu einer Rechnung ist eine Einnahme.";
+  if (e.ust_schluessel !== r.ust_schluessel && ustNochMoeglich(bh, r))
+    return `Die Rechnung ${r.nummer} hat „${r.ust_schluessel === "ku" ? "keine Umsatzsteuer (Kleinunternehmer:in)" : r.ust_schluessel === "frei" ? "steuerfrei" : r.ust_schluessel + " %"}“ – die Zahlung braucht dieselbe Umsatzsteuer.`;
+  const st = rechnungStand(bh, r, heute, k);
+  if (st.status === "bezahlt" || st.status === "zu_viel") return `Rechnung ${r.nummer} ist schon bezahlt.`;
+  if (st.status === "erledigt") return `Rechnung ${r.nummer} ist als erledigt markiert. Bitte erst „Wieder offen“ wählen.`;
+  if (e.betrag_cent > st.offen) return `Offen sind nur noch ${euro(st.offen)} – mehr kann nicht zu Rechnung ${r.nummer} gebucht werden.`;
+  return "";
+}
+
+/** Zahlung von Hand buchen (Seite „Rechnungen“): neue Einnahme + Rechnungs-PDF als Beleg. */
+export async function zahlungBuchen(bh, rechnungId, entwurf, heute, jetzt, appVersion) {
+  const d = normalisieren(bh);
+  const r = finden(d, rechnungId);
+  const grund = zahlungPasstNicht(d, r, entwurf, heute);
+  if (grund) throw new Error(grund);
+  const x = await buchen(d, { ...entwurf, herkunft: "rechnung" }, jetzt);
+  return zuordnen(x, [r.beleg_id], x.journal.length, jetzt, appVersion);
+}
+
+/** Kontobewegung als Zahlung buchen (Seite „Bank“): Zeile buchen + Rechnungs-PDF als Beleg. */
+export async function zeileAlsZahlung(bh, zeilenId, rechnungId, entwurf, heute, jetzt, appVersion) {
+  const d = normalisieren(bh);
+  const r = finden(d, rechnungId);
+  const grund = zahlungPasstNicht(d, r, entwurf, heute);
+  if (grund) throw new Error(grund);
+  const x = await zeileBuchen(d, zeilenId, entwurf, jetzt);
+  return zuordnen(x, [r.beleg_id], x.journal.length, jetzt, appVersion);
+}
+
+/**
+ * Buchungen, die man mit der Rechnung verbinden kann (schon von Hand oder
+ * aus dem Kontoauszug gebucht): wirksame Einnahmen mit gleicher
+ * Umsatzsteuer, höchstens der offene Betrag, ohne andere Rechnung, nicht
+ * vor dem Rechnungsdatum minus 60 Tage (Anzahlungen). Genau passender
+ * Betrag zuerst.
+ */
+export function verbindbareBuchungen(bh, r, heute, k = karten(bh)) {
+  const st = rechnungStand(bh, r, heute, k);
+  if (st.offen <= 0) return [];
+  const frueh = plusTage(r.datum, -60);
+  const liste = [];
+  for (const b of k.journal) {
+    if (!wirksam(k, b) || b.richtung !== "einnahme" || (b.ust_schluessel !== r.ust_schluessel && ustNochMoeglich(bh, r))) continue;
+    if (b.betrag_cent > st.offen || b.zahlungsdatum < frueh) continue;
+    if (rechnungZuBuchung(bh, b.lfdnr, k)) continue;
+    liste.push({ nr: b.lfdnr, datum: b.zahlungsdatum, cent: b.betrag_cent, text: b.text, genau: b.betrag_cent === st.offen });
+  }
+  return liste.sort((a, b) => Number(b.genau) - Number(a.genau) || b.nr - a.nr).slice(0, 8);
+}
+
+/** Vorhandene Buchung als Zahlung mit der Rechnung verbinden. */
+export function mitBuchungVerbinden(bh, rechnungId, lfdnr, heute, jetzt, appVersion) {
+  const d = normalisieren(bh);
+  const r = finden(d, rechnungId);
+  const k = karten(d);
+  const b = k.journal[lfdnr - 1];
+  if (!wirksam(k, b)) throw new Error(`Buchung Nr. ${lfdnr} gibt es nicht (mehr).`);
+  const andere = rechnungZuBuchung(d, lfdnr, k);
+  if (andere) throw new Error(`Buchung Nr. ${lfdnr} gehört schon zu Rechnung ${andere.nummer}.`);
+  const grund = zahlungPasstNicht(d, r, b, heute, k);
+  if (grund) throw new Error(grund);
+  return zuordnen(d, [r.beleg_id], lfdnr, jetzt, appVersion);
+}
+
+// ---------- Kontoauszug: passende Rechnungen ----------
+
+/** Nummer im Verwendungszweck? „2026-001“, „2026 001“, „2026/001“ oder „2026001“. */
+export function nummerImText(nummer, text) {
+  const m = /^(\d{4})-(\d+)$/.exec(nummer ?? "");
+  if (!m) return false;
+  const muster = new RegExp(`(^|\\D)${m[1]}[-/ ]?${m[2]}(\\D|$)`);
+  return muster.test(String(text ?? ""));
+}
+
+/**
+ * Offene Rechnungen, die zu einer Kontobewegung (Geldeingang) passen:
+ * Nummer im Verwendungszweck (grund "nummer") oder genau der offene
+ * Betrag (grund "betrag"). Nummer zuerst. `schonGebucht`: Nummern der
+ * Buchungen, die bank.js als „schon gebucht?“ vorschlägt – ist eine davon
+ * schon eine Zahlung zu der Rechnung, wird die Rechnung NICHT vorgeschlagen
+ * (sonst wäre dasselbe Geld doppelt gebucht).
+ */
+export function rechnungenFuerZeile(bh, z, heute, k = karten(bh), schonGebucht = []) {
+  const schonBezahlt = new Set(schonGebucht.map((nr) => rechnungZuBuchung(bh, nr, k)?.id).filter(Boolean));
+  if (!(z.betrag_cent > 0)) return [];
+  const text = `${z.zweck ?? ""} ${z.name ?? ""}`;
+  const treffer = [];
+  for (const r of bh.rechnungen ?? []) {
+    if (!r.nummer || !r.beleg_id || schonBezahlt.has(r.id)) continue;
+    const st = rechnungStand(bh, r, heute, k);
+    if (st.offen <= 0 || z.betrag_cent > st.offen) continue;
+    const perNummer = nummerImText(r.nummer, text);
+    if (perNummer || z.betrag_cent === st.offen) treffer.push({ r, offen: st.offen, grund: perNummer ? "nummer" : "betrag" });
+  }
+  return treffer.sort((a, b) => (a.grund === b.grund ? b.r.nummer.localeCompare(a.r.nummer) : a.grund === "nummer" ? -1 : 1));
+}
+
+// ---------- Rest erledigt ----------
+
+/** Rest als erledigt markieren (nur anhängen, mit Protokoll). */
+export function restErledigtSetzen(bh, rechnungId, grund, notiz, heute, jetzt, appVersion) {
+  const d = normalisieren(bh);
+  const r = finden(d, rechnungId);
+  if (!REST_GRUENDE[grund]) throw new Error("Bitte wähle, warum der Rest nicht mehr kommt.");
+  const st = rechnungStand(d, r, heute);
+  if (st.offen <= 0) throw new Error(`Bei Rechnung ${r.nummer} ist nichts mehr offen.`);
+  const text = String(notiz ?? "").trim().slice(0, 200);
+  d.rechnung_abschluesse = [...d.rechnung_abschluesse, { wann: jetzt, nummer: r.nummer, was: "rest_erledigt", grund, notiz: text, cent: st.offen, app_version: appVersion }];
+  d.protokoll.push({ wann: jetzt, was: "rechnung_rest_erledigt", feld: "rechnungen", neu: `${r.nummer}: ${euro(st.offen)} – ${REST_GRUENDE[grund]}${text ? ` (${text})` : ""}`, app_version: appVersion });
+  return d;
+}
+
+/** Markierung „Rest erledigt“ zurücknehmen. */
+export function wiederOffen(bh, rechnungId, jetzt, appVersion) {
+  const d = normalisieren(bh);
+  const r = finden(d, rechnungId);
+  const alt = restErledigt(d, r.nummer);
+  if (!alt) throw new Error(`Rechnung ${r.nummer} ist nicht als erledigt markiert.`);
+  d.rechnung_abschluesse = [...d.rechnung_abschluesse, { wann: jetzt, nummer: r.nummer, was: "wieder_offen", app_version: appVersion }];
+  d.protokoll.push({ wann: jetzt, was: "rechnung_wieder_offen", feld: "rechnungen", alt: `${r.nummer}: ${euro(alt.cent)} erledigt am ${datumDE(alt.wann.slice(0, 10))}`, app_version: appVersion });
+  return d;
+}

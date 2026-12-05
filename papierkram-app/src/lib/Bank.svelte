@@ -12,6 +12,7 @@
     vorschlaege, entwurfAus, zeileBuchen, verknuepfen, loesen, anfangsbestandSetzen, abgleich,
   } from "./bank.js";
   import { domZuBaum } from "./erechnung.js";
+  import { rechnungenFuerZeile, zahlungEntwurf, zeileAlsZahlung, ustWechselHinweis, karten as zahlKarten } from "./zahlungen.js";
   import { kategorieTitel } from "./kategorien.js";
   import { kontoName } from "./buchhaltung.js";
   import { euro, datumDE, centLesen, eingabeText, heute } from "./geld.js";
@@ -92,14 +93,29 @@
   const offene = $derived(zeilen.filter((x) => x.st.status === "offen" || x.st.status === "abweichend"));
   const sichtbar = $derived(filter === "offen" ? offene : zeilen);
   const vor = $derived(new Map(sichtbar.filter((x) => x.st.status === "offen").map((x) => [x.z.id, vorschlaege(bh, x.z, k, belegt)])));
+  // Geldeingang: passt eine offene Rechnung (Nummer im Verwendungszweck oder genauer Betrag)? (P9b)
+  const zk = $derived(zahlKarten(bh));
+  const rvor = $derived(new Map(sichtbar.filter((x) => x.st.status === "offen" && x.z.betrag_cent > 0).map((x) => [x.z.id, rechnungenFuerZeile(bh, x.z, heute(), zk, (vor.get(x.z.id)?.schonGebucht ?? []).map((s) => s.nr))])));
 
   let offenId = $state(null); // Zeile mit offenem Buchungsformular
+  let offenRechnung = $state(null); // … als Zahlung zu dieser Rechnung (P9b)
 
   async function buchenFertig(z, entwurf) {
     const jetzt = new Date().toISOString();
     const neu = await aendern((alt) => zeileBuchen(alt, z.id, entwurf, jetzt));
-    offenId = null;
+    offenId = null; offenRechnung = null;
     meldung = `Gebucht als Nr. ${neu.journal.length}.`;
+  }
+  async function alsZahlungFertig(z, r, entwurf) {
+    const jetzt = new Date().toISOString();
+    const neu = await aendern((alt) => zeileAlsZahlung(alt, z.id, r.id, entwurf, heute(), jetzt, appVersion));
+    offenId = null; offenRechnung = null;
+    meldung = `Gebucht als Nr. ${neu.journal.length} – Zahlung zu Rechnung ${r.nummer}.`;
+  }
+  function formularAuf(z, r = null) {
+    const zu = offenId === z.id && (offenRechnung?.id ?? null) === (r?.id ?? null);
+    offenId = zu ? null : z.id;
+    offenRechnung = zu ? null : r;
   }
   async function mitVerknuepfen(z, nr) {
     fehler = ""; meldung = "";
@@ -168,7 +184,7 @@
   </div>
   {#if konten.length > 1}
     <label class="werkzeuge">Konto
-      <select bind:value={konto} onchange={() => { offenId = null; lautEigen = null; meldung = ""; }}>
+      <select bind:value={konto} onchange={() => { offenId = null; offenRechnung = null; lautEigen = null; meldung = ""; }}>
         {#each konten as x}<option value={x.id}>{x.name}</option>{/each}
       </select>
     </label>
@@ -327,24 +343,37 @@
                 {:else if st.status === "verknuepft"}<span class="chip ok">✓ verknüpft mit Nr. {st.nr}</span> <button class="link klein" onclick={() => verknuepfungLoesen(z)}>lösen</button>
                 {:else if st.status === "abweichend"}<span class="chip gefahr">⚠ Nr. {st.nr} passt nicht mehr</span><small class="leise">Die Buchung wurde geändert und bewegt das Konto jetzt anders. Prüfe sie unter „Buchungen“.</small>
                 {:else if v}
+                  {@const rv = rvor.get(z.id) ?? []}
+                  {#each rv as t (t.r.id)}
+                    <div class="vorschlag-zeile"><span class="chip v">Rechnung {t.r.nummer}{t.grund === "nummer" ? " (Nummer im Zweck)" : ""}: {kurz(t.r.empfaenger?.name || "–", 24)}, offen {euro(t.offen)}</span>
+                      <button class="knopf-2 klein-knopf" onclick={() => formularAuf(z, t.r)} aria-label="Als Zahlung zu Rechnung {t.r.nummer} buchen">{offenId === z.id && offenRechnung?.id === t.r.id ? "Schließen" : "Als Zahlung buchen"}</button></div>
+                  {/each}
+                  {#if rv.length > 1}<small class="leise">Mehrere Rechnungen passen – wähle die richtige.</small>{/if}
                   {#each v.schonGebucht as s}
                     <div class="vorschlag-zeile"><span class="chip v">Schon gebucht? Nr. {s.nr}: {kurz(s.text, 30)} ({datumDE(s.datum)})</span>
                       <button class="knopf-2 klein-knopf" onclick={() => mitVerknuepfen(z, s.nr)}>Verknüpfen</button></div>
                   {/each}
                   {#if v.vorlage}<span class="chip">wie am {datumDE(v.vorlage.datum)}: {v.vorlage.richtung === "umbuchung" ? `Umbuchung ${kontoName(bh, v.vorlage.gegen)}` : kategorieTitel(v.vorlage.kategorie)}</span>
-                  {:else if !v.schonGebucht.length}<span class="chip leise-chip">kein Vorschlag</span>{/if}
+                  {:else if !v.schonGebucht.length && !rv.length}<span class="chip leise-chip">kein Vorschlag</span>{/if}
                 {/if}
               </td>
               <td class="nowrap">
                 {#if st.status === "offen"}
-                  <button class="knopf klein-knopf" onclick={() => (offenId = offenId === z.id ? null : z.id)}>{offenId === z.id ? "Schließen" : "Buchen"}</button>
+                  <button class="knopf klein-knopf" onclick={() => formularAuf(z)}>{offenId === z.id && !offenRechnung ? "Schließen" : "Buchen"}</button>
                 {/if}
               </td>
             </tr>
             {#if offenId === z.id}
               <tr class="formular-zeile"><td colspan="6">
                 <div class="formular-rahmen">
-                  <BuchungFormular {bh} bankzeile={z} start={entwurfAus(z, v?.vorlage)} absenden={(e) => buchenFertig(z, e)} abbrechen={() => (offenId = null)} />
+                  {#if offenRechnung}
+                    {@const r = offenRechnung}
+                    <p class="klein formular-titel">Zahlung zu Rechnung <b>{r.nummer}</b> ({r.empfaenger?.name || "–"}) – das Rechnungs-PDF wird der Beleg dieser Buchung.</p>
+                    {#if ustWechselHinweis(bh, r)}<p class="klein warnung" role="note">{ustWechselHinweis(bh, r)}</p>{/if}
+                    {#key r.id}<BuchungFormular {bh} bankzeile={z} start={zahlungEntwurf(bh, r, heute(), z)} absenden={(e) => alsZahlungFertig(z, r, e)} abbrechen={() => { offenId = null; offenRechnung = null; }} />{/key}
+                  {:else}
+                    <BuchungFormular {bh} bankzeile={z} start={entwurfAus(z, v?.vorlage)} absenden={(e) => buchenFertig(z, e)} abbrechen={() => (offenId = null)} />
+                  {/if}
                 </div>
               </td></tr>
             {/if}
@@ -358,6 +387,7 @@
 {/if}
 
 <style>
+  .formular-titel{margin:0 0 8px}
   h1{font-size:var(--fs-xl);margin:6px 0 4px}
   h3{margin:0 0 8px;font-size:var(--fs-lg)}
   .kopf{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:12px}

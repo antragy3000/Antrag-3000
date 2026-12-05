@@ -123,6 +123,7 @@ export function normalisieren(daten) {
   d.anlagen ??= []; // seit AfA-Etappe: Anlagenverzeichnis (anlagen.js)
   d.rechnungen ??= []; // seit P9a: geschriebene Rechnungen und Entwürfe (rechnungen.js)
   d.adressbuch ??= []; // seit P9a: Empfänger:innen für Rechnungen
+  d.rechnung_abschluesse ??= []; // seit P9b: „Rest erledigt“-Markierungen (nur anhängen)
   d.rechnung_einstellungen = { start: {}, ...(d.rechnung_einstellungen ?? {}) };
   d.journal = journal ? [...journal] : [];
   return d;

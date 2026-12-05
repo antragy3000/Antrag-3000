@@ -14,6 +14,7 @@
   import Euer from "./lib/Euer.svelte";
   import Rechnungen from "./lib/Rechnungen.svelte";
   import { fertigVorbereiten, fertigEintragen, pdfFehlerText } from "./lib/rechnungen.js";
+  import { ueberfaellige } from "./lib/zahlungen.js";
   import { sha256Hex } from "./lib/belege.js";
   import Archiv from "./lib/Archiv.svelte";
   import ArchivEinlesen from "./lib/ArchivEinlesen.svelte";
@@ -61,6 +62,8 @@
   // Umsatzsteuer: fällige, überfällige und neu zu meldende Zeiträume (P7b).
   let ustAufgaben = $derived(aktiv ? ustAufgabenBerechnen(aktiv.daten, heute()) : []);
   let ustStart = $state(null);
+  // Rechnungen nach dem Zahlungsziel noch offen (P9b).
+  let rechnungAufgaben = $derived(aktiv ? ueberfaellige(aktiv.daten, heute()) : []);
   function zurUst(zrId) { ustStart = zrId; seite = "ust"; }
   // Kleinunternehmer-Wächter (P7c): nur ohne Umsatzsteuer.
   let ku = $derived(aktiv && aktiv.daten.ust?.art !== "regel" ? waechter(aktiv.daten, jahr) : null);
@@ -521,6 +524,12 @@
               </span>
             </div>
           {/each}
+          {#each rechnungAufgaben as { r, stand } (r.id)}
+            <div class="aufgabe">
+              <span>⏰ <b>Rechnung {r.nummer}</b> an {r.empfaenger?.name || "–"} ist seit {stand.ueberfaellig === 1 ? "1 Tag" : `${stand.ueberfaellig} Tagen`} überfällig – offen {euro(stand.offen)}.</span>
+              <button class="knopf-2" onclick={() => (seite = "rechnungen")}>Ansehen</button>
+            </div>
+          {/each}
           {#each kuAufgaben as text}
             <div class="aufgabe">
               <span>⚠ <b>Kleinunternehmer:in:</b> {text}</span>
@@ -553,7 +562,7 @@
               </div>
             {/each}
             <p class="leise klein">Diese Angaben brauchst du für Rechnungen und das Finanzamt. Du kannst sie jederzeit nachtragen.</p>
-          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen && !postfachZahl && !meineAutoMeldungen.length && !ustAufgaben.length && !kuAufgaben.length}
+          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen && !postfachZahl && !meineAutoMeldungen.length && !ustAufgaben.length && !kuAufgaben.length && !rechnungAufgaben.length}
             <p>✓ Alles erledigt.</p>
           {/if}
         </section>

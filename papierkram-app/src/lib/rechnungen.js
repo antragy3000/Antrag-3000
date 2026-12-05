@@ -56,6 +56,9 @@ export const EMPFAENGER_ARTEN = {
 export const RECHNUNG_WAS = {
   rechnung_fertig: "Rechnung fertiggestellt",
   rechnung_nummer_start: "Startnummer für Rechnungen",
+  // seit P9b (zahlungen.js):
+  rechnung_rest_erledigt: "Rechnung: Rest erledigt",
+  rechnung_wieder_offen: "Rechnung wieder offen",
 };
 
 const LEERER_EMPFAENGER = { name: "", zusatz: "", strasse: "", plz: "", ort: "", land: "", art: "unternehmen" };
