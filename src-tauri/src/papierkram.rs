@@ -32,10 +32,11 @@ use crate::beleg;
 
 // Die gemeinsame Datei aus Papierkram. Davon brauchen wir das Verpacken und
 // das Postfach; das Auspacken ist für Papierkram – darum keine Warnungen für
-// Unbenutztes.
+// Unbenutztes. `pub(crate)`: auch dispo.rs (Verbindung zu Dispo 3000) nutzt
+// es – so wird die Datei nur EINMAL eingebunden.
 #[allow(dead_code)]
 #[path = "../../papierkram-app/src-tauri/src/uebergabe.rs"]
-mod uebergabe;
+pub(crate) mod uebergabe;
 
 /// Eine Datei aus dem Belegordner, die mitkommt. `beleg` ist nur für die
 /// Fehlermeldung („Beleg 1.2.1: Datei fehlt“).

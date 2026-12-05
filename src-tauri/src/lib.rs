@@ -4,6 +4,8 @@
 
 mod backup;
 mod beleg;
+// Verbindung zu Dispo 3000 (Postfach auf demselben Computer), Phase D5.
+mod dispo;
 mod dokument;
 mod excel;
 mod katalog;
@@ -70,6 +72,13 @@ pub fn run() {
             papierkram::papierkram_kopplung_annehmen,
             papierkram::papierkram_kopplung_bestaetigen,
             papierkram::papierkram_postfach_senden,
+            dispo::dispo_da,
+            dispo::dispo_kopplung_annehmen,
+            dispo::dispo_kopplung_bestaetigen,
+            dispo::dispo_projekte_senden,
+            dispo::dispo_postfach_liste,
+            dispo::dispo_postfach_oeffnen,
+            dispo::dispo_postfach_entfernen,
             pdf::antrags_pdf_vorschau,
             pdf::antrags_pdf_speichern,
             sync::zugangspaket_pruefen,
