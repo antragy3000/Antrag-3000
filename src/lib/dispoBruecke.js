@@ -50,10 +50,18 @@ const text = (v, max) => String(v ?? "").trim().slice(0, max);
  * Fristen EINES Projekts, flach und nur mit den abgesprochenen Feldern.
  * Gleiche Kennung zweimal (z. B. dieselbe eigene Frist doppelt eingetragen)
  * kommt nur einmal hinein – Dispo nutzt die Kennung als Schlüssel.
+ * @param {any} projekt @param {any[]} foerderungen @param {Date} heute
  */
 function projektFristen(projekt, foerderungen, heute) {
+  // Gemerkte Förderungen auflösen wie in der App (foerderNameIn): erst
+  // Katalog und vom Team geteilte, dann die EIGENEN Förderungen und
+  // „nicht mehr im Katalog“-Einträge DIESES Projekts. WARUM je Projekt: Die
+  // App kennt sonst nur die eigenen Förderungen des gerade offenen Projekts –
+  // Fristen anderer Projekte fehlten, und jeder Projektwechsel sähe für die
+  // Automatik wie eine Änderung aus.
+  const quellen = [...foerderungen, ...(projekt.eigeneFoerderungen ?? []), ...(projekt.katalogGhosts ?? [])];
   const gemerkte = (projekt.merkliste ?? [])
-    .map((id) => foerderungen.find((f) => f?.id === id))
+    .map((id) => quellen.find((f) => f?.id === id))
     .filter(Boolean);
   const termine = termineSammeln({
     gemerkte,
@@ -85,7 +93,8 @@ function projektFristen(projekt, foerderungen, heute) {
  * @param {object} p
  * @param {{id:string,name:string}} p.organisation  nur id und name werden gelesen
  * @param {any[]} p.projekte  daten.projekte aus dem Tresor
- * @param {any[]} p.foerderungen  Katalog + eigene Förderungen (zum Auflösen der Merkliste)
+ * @param {any[]} p.foerderungen  Katalog + vom Team geteilte Förderungen (zum Auflösen der
+ *   Merkliste; eigene Förderungen und Katalog-Geister nimmt jedes Projekt selbst mit)
  * @param {{name:string,version:string}} p.app
  * @param {string} p.jetzt  ISO-Zeitstempel
  * @param {string} p.uebergabeId  neue UUID (bei JEDEM Senden neu)

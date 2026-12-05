@@ -47,6 +47,9 @@
   import { bausteinTexteUebernehmen } from "$lib/bausteine";
   import { verwendungsnachweisAbschnitte, belegNummern } from "$lib/abrechnung";
   import { uebergabeManifest, uebergabeDateiname, uebergabeStand } from "$lib/uebergabe";
+  import { projekteManifest } from "$lib/dispoBruecke.js";
+  import { kopplungPruefen, kopplungAusAngebot, abgleichen } from "$lib/dispoKopplung.js";
+  import DispoVerbindung from "$lib/komponenten/DispoVerbindung.svelte";
   import { sachberichtFuerQuelle } from "$lib/sachbericht";
   import { projektNamePruefen } from "$lib/projektname";
   import { projekteNachGruppen, leereGruppenEntfernen, gruppeAnlegen, gruppenNamePruefen, gruppeAufloesen } from "$lib/projektgruppen";
@@ -1004,7 +1007,15 @@
   }
 
   // Speichert den gesamten Datenstand verschlüsselt in den Tresor.
+  // Danach sieht die Dispo-Automatik kurz nach, ob sich für Dispo 3000
+  // etwas geändert hat (nur wenn gekoppelt, siehe dispoBald).
   async function tresorSpeichern() {
+    await tresorSpeichernOhneDispo();
+    dispoBald();
+  }
+  // Dasselbe ohne Dispo-Automatik – für die Automatik selbst, damit sie
+  // sich nach dem Merken ihres Stands nicht noch einmal anstößt.
+  async function tresorSpeichernOhneDispo() {
     await invoke("tresor_speichern", {
       org: orgId,
       daten: JSON.stringify($state.snapshot(daten)),
@@ -1439,6 +1450,195 @@
   function papierkramFensterWeg() {
     if (ansicht === "offen" && ABRECHNUNG_BEREICHE.has(bereich) && daten?.papierkram) papierkramAutomatisch();
   }
+
+  // ---------- Dispo 3000 (Phase D5-4) ----------
+  // Kopplung mit Dispo 3000 (Theaterdisposition) auf DIESEM Computer. Dispo
+  // bekommt den Stand aller nicht archivierten Projekte: Name, Titel,
+  // Zeitraum, Ort/Beteiligte als Hinweistext und die Fristen
+  // ($lib/dispoBruecke.js, Positivliste). Der Kopplungs-Schlüssel steht nur
+  // im Tresor dieser Organisation (daten.dispo) – nie in Sync, Weitergabe
+  // oder Protokoll. Logik: $lib/dispoKopplung.js.
+  //
+  // Sichtbar vorerst NUR im Entwickler-Modus (npm run tauri dev) –
+  // Entscheidung 7A: in der veröffentlichten App versteckt, bis Dispo 3000
+  // erscheint. Zum Freischalten hier `true` eintragen.
+  const DISPO_FREIGESCHALTET = import.meta.env.DEV;
+
+  // Das Manifest für Dispo. Die Förderungen: Katalog + vom Team geteilte;
+  // eigene Förderungen nimmt jedes Projekt selbst mit (dispoBruecke.js).
+  /** @param {any} d @param {string | null} id */
+  function dispoManifest(d, id) {
+    return projekteManifest({
+      organisation: { id: id ?? "", name: orgName(d) },
+      projekte: d.projekte ?? [],
+      foerderungen: [...katalog.daten.foerderungen, ...katalog.geteilt],
+      app: { name: "Antrag 3000", version: appVersion },
+      jetzt: new Date().toISOString(),
+      uebergabeId: neueId(),
+    });
+  }
+
+  // Grund, warum zuletzt nicht automatisch gesendet werden konnte – nur für
+  // die Anzeige (nicht im Tresor), gilt für die Organisation, für die
+  // gesendet wurde.
+  let dispoStatus = $state(/** @type {{org: string | null, fehler: string}} */ ({ org: null, fehler: "" }));
+  const dispoFehlerJetzt = $derived(dispoStatus.org === orgId ? dispoStatus.fehler : "");
+
+  // Ein Durchgang: Stand bauen, mit dem zuletzt gesendeten vergleichen,
+  // bei Änderung in Dispos Postfach legen und den neuen Stand merken.
+  // Gibt "gesendet" | "gleich" | "nicht-da" | "aus" zurück; Fehler werden
+  // angezeigt und weitergeworfen. Wechselt währenddessen die Organisation
+  // oder wird die Kopplung gelöst, wird nichts gemerkt und nichts gespeichert.
+  async function dispoEinmal() {
+    const d = daten;
+    const id = orgId; // jetzt festhalten – nach einem await könnte er schon zur nächsten Organisation gehören
+    const k = kopplungPruefen(d?.dispo);
+    if (!d || !id || !k) return "aus";
+    const nochGleich = () => daten === d && orgId === id && d.dispo?.kopplung_id === k.kopplung_id;
+    try {
+      const r = await abgleichen({ kopplung: k, manifest: dispoManifest(d, id), aufruf: invoke });
+      if (!nochGleich()) return "aus";
+      if (!r.neu) {
+        dispoStatus = { org: id, fehler: "" };
+        return "gleich";
+      }
+      if (!r.gesendet) return "nicht-da";
+      d.dispo.gesendet = r.stand;
+      d.dispo.gesendet_am = new Date().toISOString();
+      dispoStatus = { org: id, fehler: "" };
+      // Nicht gemerkt = beim nächsten Mal wird einfach noch einmal gesendet.
+      await tresorSpeichernOhneDispo().catch((e) => console.warn("Dispo: Stand nicht gemerkt:", e));
+      return "gesendet";
+    } catch (e) {
+      console.warn("Dispo: Projekte nicht gesendet:", e);
+      if (nochGleich()) dispoStatus = { org: id, fehler: String(/** @type {any} */ (e)?.message ?? e) };
+      throw e;
+    }
+  }
+
+  // AUTOMATIK: nach dem Koppeln, nach dem Entsperren / Organisationswechsel
+  // und kurz nach jedem Speichern. Läuft schon ein Durchgang, folgt genau
+  // einer danach (nichts geht verloren, nichts läuft doppelt).
+  /** @type {Promise<void> | null} */
+  let dispoLaeuft = null;
+  let dispoNochmal = false;
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let dispoTimer = undefined;
+  function dispoAutomatisch() {
+    if (!DISPO_FREIGESCHALTET) return Promise.resolve();
+    if (dispoLaeuft) {
+      dispoNochmal = true;
+      return dispoLaeuft;
+    }
+    dispoLaeuft = (async () => {
+      try {
+        do {
+          dispoNochmal = false;
+          await dispoEinmal().catch(() => {}); // Fehler stehen schon in der Karte
+        } while (dispoNochmal);
+      } finally {
+        dispoLaeuft = null;
+      }
+    })();
+    return dispoLaeuft;
+  }
+  // Nach dem Speichern: 1,5 s warten – wer gerade tippt, speichert oft
+  // mehrmals hintereinander; gesendet wird dann nur einmal.
+  function dispoBald() {
+    if (!DISPO_FREIGESCHALTET || !daten?.dispo) return;
+    clearTimeout(dispoTimer);
+    dispoTimer = setTimeout(() => {
+      dispoTimer = undefined;
+      dispoAutomatisch();
+    }, 1500);
+  }
+  // Auslöser: nach dem Entsperren / Organisationswechsel nachholen (mit
+  // derselben kurzen Wartezeit – dann sind auch die vom Team geteilten
+  // Förderer schon eingetragen).
+  $effect(() => {
+    if (ansicht === "offen" && orgId) untrack(() => dispoBald());
+  });
+
+  // Für die Karte auf der Seite Stammdaten & Team (DispoVerbindung.svelte).
+  // Reihenfolge beim Koppeln wie bei Papierkram: annehmen (Rust liest nur)
+  // -> Schlüssel im Tresor speichern -> erst dann bestätigen. So kennt Dispo
+  // nie einen Schlüssel, den Antrag 3000 nicht gespeichert hat.
+  const dispoKopplung = {
+    get kopplung() {
+      return kopplungPruefen(daten?.dispo);
+    },
+    get fehler() {
+      return dispoFehlerJetzt;
+    },
+    get zuletzt() {
+      return kopplungPruefen(daten?.dispo)?.gesendet_am ?? "";
+    },
+    da: () => invoke("dispo_da"),
+    /** @param {string} code */
+    async koppeln(code) {
+      // Organisation jetzt festhalten: Das Prüfen des Codes dauert ein paar
+      // Sekunden – wird inzwischen gewechselt, gehört der Schlüssel NICHT in
+      // die andere Organisation.
+      const d = daten;
+      const id = orgId;
+      if (!d || !id) throw new Error("Keine Organisation geöffnet.");
+      if (kopplungPruefen(d.dispo)) throw new Error("Diese Organisation ist schon mit Dispo 3000 gekoppelt.");
+      const a = await invoke("dispo_kopplung_annehmen", { code });
+      if (daten !== d || orgId !== id) {
+        throw new Error("Inzwischen ist eine andere Organisation offen. Bitte den Code dort eingeben, wo gekoppelt werden soll.");
+      }
+      const jetzt = new Date().toISOString();
+      const neu = kopplungAusAngebot(a, jetzt);
+      const vorher = d.dispo ?? null;
+      d.dispo = neu;
+      try {
+        await speichernFuer(id, $state.snapshot(d));
+      } catch (e) {
+        d.dispo = vorher;
+        throw e;
+      }
+      try {
+        await invoke("dispo_kopplung_bestaetigen", {
+          kopplungId: neu.kopplung_id,
+          schluessel: neu.schluessel,
+          organisation: { id, name: orgName(d) },
+          appVersion,
+          jetzt,
+        });
+      } catch (e) {
+        // Nicht halb gekoppelt bleiben: Dispo weiß noch nichts davon. Das
+        // Angebot liegt noch – derselbe Code geht beim nächsten Versuch.
+        d.dispo = vorher;
+        await speichernFuer(id, $state.snapshot(d)).catch(() => {});
+        throw e;
+      }
+      // Gleich den ersten Stand aller Projekte hinüberschicken.
+      dispoAutomatisch();
+      return neu.organisation;
+    },
+    // „Jetzt senden“: wartet einen laufenden Durchgang ab, dann einer mit
+    // Fehlermeldung an den Knopf. Solange er läuft, gilt er als „läuft“ –
+    // die Automatik wartet dann und kommt danach dran (nie zwei Durchgänge
+    // gleichzeitig, beide schreiben dieselbe Datei).
+    async senden() {
+      while (dispoLaeuft) await dispoLaeuft;
+      if (!kopplungPruefen(daten?.dispo)) throw new Error("Nicht mit Dispo 3000 gekoppelt.");
+      const lauf = dispoEinmal();
+      dispoLaeuft = lauf.then(
+        () => {},
+        () => {},
+      ).finally(() => {
+        dispoLaeuft = null;
+        if (dispoNochmal) dispoAutomatisch();
+      });
+      return await lauf;
+    },
+    async loesen() {
+      daten.dispo = null;
+      dispoStatus = { org: orgId, fehler: "" };
+      await tresorSpeichernOhneDispo();
+    },
+  };
 
   // Excel des Kostenfinanzplans NUR auf ausdrücklichen Wunsch erzeugen.
   // Sie liegt danach unverschlüsselt im Projektordner. Gibt den Pfad
@@ -3539,6 +3739,10 @@
               foerderungLabel={boardFoerderungLabel}
               automatisch={daten.netzModus === "auto"}
             />
+            {/if}
+
+            {#if DISPO_FREIGESCHALTET}
+              <DispoVerbindung dispo={dispoKopplung} />
             {/if}
 
             <div class="einzel-panel netz-karte">

@@ -123,6 +123,11 @@ export function frischerTresor() {
     // {kopplung_id, schluessel, buchhaltung, gekoppelt_am} oder null.
     // Der Schlüssel ist geheim – er steht nur hier im Tresor.
     papierkram: null,
+    // Kopplung mit Dispo 3000 auf diesem Computer (Postfach, Phase D5):
+    // {kopplung_id, schluessel, organisation, gekoppelt_am, gesendet,
+    // gesendet_am} oder null – siehe $lib/dispoKopplung.js. Auch dieser
+    // Schlüssel ist geheim und steht nur hier im Tresor.
+    dispo: null,
   };
 }
 

@@ -54,6 +54,7 @@ const frischerTresor = () => ({
   organisation: { name: "" },
   bekannteOrganisationen: [],
   papierkram: null,
+  dispo: null,
 });
 
 let fehler = 0;
@@ -225,6 +226,7 @@ console.log("Organisation weitergeben");
     sync: { adresse: MARKE, ausweis: MARKE + "-ausweis" },
     teamCa: MARKE + "-ca",
     papierkram: { kopplung_id: "00", schluessel: MARKE + "-papierkram", buchhaltung: "x" },
+    dispo: { kopplung_id: "00", schluessel: MARKE + "-dispo", organisation: MARKE + "-dispo-name", gesendet: MARKE + "-stand" },
     katalogMeldungen: [{ text: MARKE + "-meldung" }],
     bekannteOrganisationen: [{ id: "x", name: MARKE + "-andere" }],
     zuletztGeoeffnet: MARKE + "-zeit",
@@ -238,11 +240,20 @@ console.log("Organisation weitergeben");
 
   const roh = JSON.parse(json);
   pruefe(weitergabeName(roh) === "Verein Blau", "Name wird vorgeschlagen");
-  const empfaenger = { ...frischerTresor(), netzModus: "knopf", einzelServer: "https://eigener.example", modus: "team", sync: { adresse: "EMPF" } };
+  const empfaenger = {
+    ...frischerTresor(),
+    netzModus: "knopf",
+    einzelServer: "https://eigener.example",
+    modus: "team",
+    sync: { adresse: "EMPF" },
+    papierkram: { kopplung_id: "11", schluessel: "EMPF-papierkram" },
+    dispo: { kopplung_id: "22", schluessel: "EMPF-dispo" },
+  };
   const r = weitergabeUebernehmen(frischerTresor(), empfaenger, roh, "Verein Blau");
   pruefe(r.ok && r.daten.projekte[0].name === "Fest" && r.daten.stammdaten.bank.iban === "CH00 1234", "Inhalt kommt an");
   pruefe(r.ok && r.daten.sync === null && r.daten.modus === "einzel" && r.daten.teamCa === null, "die neue Organisation hat keine Team-Verbindung");
   pruefe(r.ok && r.daten.netzModus === "knopf" && r.daten.einzelServer === "https://eigener.example", "Geräte-Einstellungen kommen vom Empfänger");
+  pruefe(r.ok && r.daten.papierkram === null && r.daten.dispo === null, "Kopplungen (Papierkram, Dispo) einer anderen Organisation gehen nicht mit");
   pruefe(r.ok && r.daten.organisation.name === "Verein Blau" && !("ordner" in r.daten.organisation), "eigener Name, noch kein Ordner");
 
   // Fremde Daten: Aufbau wird geprüft, eingeschleuste Felder kommen nicht an.

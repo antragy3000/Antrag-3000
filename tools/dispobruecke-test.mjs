@@ -212,6 +212,28 @@ pruefe(ohneIdArchiv, "archiviertes Projekt ohne ID stört nicht");
 const leer = projekteManifest({ organisation: null, projekte: undefined, foerderungen: undefined, app: null, jetzt: "", uebergabeId: "" });
 pruefe(gleich(leer.projekte, []) && leer.organisation.id === "" && leer.app.name === "Antrag 3000", "leere Eingaben -> leeres, gültiges Manifest");
 
+console.log("Eigene Förderungen je Projekt");
+{
+  // Jedes Projekt löst seine EIGENEN Förderungen selbst auf – auch wenn die
+  // App gerade ein anderes Projekt offen hat (D5-4).
+  const pa = {
+    id: "pa", name: "A", merkliste: ["eigen-a", "geist-a"], formular: {},
+    eigeneFoerderungen: [{ id: "eigen-a", name: "Kulturtopf A", fristen: ["2027-04-01"] }],
+    katalogGhosts: [{ id: "geist-a", name: "Alter Fonds", fristen: ["2027-05-01"] }],
+  };
+  const pb = {
+    id: "pb", name: "B", merkliste: ["eigen-b", "eigen-a"], formular: {},
+    eigeneFoerderungen: [{ id: "eigen-b", name: "Kulturtopf B", fristen: ["2027-06-01"] }],
+  };
+  const mm = projekteManifest({ ...eingabe, projekte: [pa, pb] });
+  const fa = mm.projekte[0].fristen.map((f) => f.id);
+  const fb = mm.projekte[1].fristen.map((f) => f.id);
+  pruefe(fa.includes("f|eigen-a|of|2027-04-01"), "eigene Förderung von Projekt A");
+  pruefe(fa.includes("f|geist-a|of|2027-05-01"), "„nicht mehr im Katalog“-Förderung von Projekt A");
+  pruefe(fb.includes("f|eigen-b|of|2027-06-01"), "eigene Förderung von Projekt B");
+  pruefe(!fb.some((i) => i.includes("eigen-a")), "fremde eigene Förderung (von A) zählt bei B nicht");
+}
+
 console.log("Stand (für die Automatik)");
 const m2 = projekteManifest({ ...eingabe, jetzt: "2026-12-06T08:00:00.000Z", uebergabeId: "uuid-2", app: { name: "Antrag 3000", version: "0.9.0" } });
 pruefe(projekteStand(m) === projekteStand(m2), "gleich trotz neuer Kennung, Zeit und App-Version");

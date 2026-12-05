@@ -53,6 +53,14 @@ const S = {
   pkSchluessel: "5e115e15e115e115e115e115e115e115e115e115e115e115e115e115e115e115",
   pkKopplung: "c0ffeec0ffeec0ffeec0ffeec0ffee00",
   pkBuchhaltung: "SENSIBEL_PAPIERKRAM_BUCHHALTUNG",
+  // Kopplung mit Dispo 3000 (D5-4): Schlüssel, Name der Planung und
+  // Prüfsumme des gesendeten Stands bleiben im Tresor.
+  dispoSchluessel: "d15b0d15b0d15b0d15b0d15b0d15b0d15b0d15b0d15b0d15b0d15b0d15b0d15b",
+  dispoKopplung: "d15b0c0ffeec0ffeec0ffeec0ffee000",
+  dispoOrg: "SENSIBEL_DISPO_PLANUNG_Freie_Buehne",
+  dispoStand: "SENSIBEL_DISPO_STAND_abc123",
+  // Zahlen aus Dispo für den Sachbericht (kommen mit D5-8): nie ins Board.
+  dispoZahlen: "SENSIBEL_DISPO_ZAHLEN_Zuschauer_412",
 };
 
 // Verbotene Feldnamen (dürfen als Schlüssel nie im Board stehen).
@@ -77,6 +85,8 @@ const VERBOTENE_FELDNAMEN = [
   "organisation", "bekannteorganisationen", "ordner", "ordnerumzug", "zuletztgeoeffnet",
   // Kopplung mit Papierkram: nur im Tresor dieses Geraets.
   "papierkram", "schluessel", "kopplung_id",
+  // Kopplung mit Dispo 3000 und Zahlen aus Dispo: nur im Tresor dieses Geraets.
+  "dispo", "dispozahlen",
 ];
 
 // Tresor mit erfundenen sensiblen Daten.
@@ -148,6 +158,8 @@ const daten = {
         { id: "dok-1", titel: S.dokTitel, url: S.dokLink, foerderungen: ["de-musikfonds"] },
       ],
       ablageUrl: S.ablageLink,
+      // Ein Feld, das projektFuerBoard nicht kennt, darf nicht durchrutschen.
+      dispoZahlen: { stand: S.dispoStand, text: S.dispoZahlen },
     },
   ],
   aktivesProjektId: "p1",
@@ -155,6 +167,7 @@ const daten = {
   bekannteOrganisationen: [{ id: "cccccccccccccccc", name: S.andereOrg }],
   zuletztGeoeffnet: "2026-11-15T10:00:00.000Z",
   papierkram: { kopplung_id: S.pkKopplung, schluessel: S.pkSchluessel, buchhaltung: S.pkBuchhaltung, gekoppelt_am: "2026-11-23T10:00:00.000Z" },
+  dispo: { kopplung_id: S.dispoKopplung, schluessel: S.dispoSchluessel, organisation: S.dispoOrg, gekoppelt_am: "2026-12-05T10:00:00.000Z", gesendet: S.dispoStand, gesendet_am: "2026-12-05T10:00:01.000Z" },
 };
 
 const board = boardAusTresor(daten);

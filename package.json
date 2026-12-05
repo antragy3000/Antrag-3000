@@ -23,6 +23,7 @@
     "abrechnung": "node tools/abrechnung-test.mjs",
     "uebergabe": "node tools/uebergabe-test.mjs",
     "dispobruecke": "node tools/dispobruecke-test.mjs",
+    "dispokopplung": "node tools/dispokopplung-test.mjs",
     "teilwahl": "node tools/teilwahl-test.mjs",
     "gruppenuebersicht": "node tools/gruppenuebersicht-test.mjs",
     "organisationen": "node tools/organisationen-test.mjs",
