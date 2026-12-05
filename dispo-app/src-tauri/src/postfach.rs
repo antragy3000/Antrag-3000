@@ -516,4 +516,41 @@ mod tests {
 
         std::fs::remove_dir_all(&basis).ok();
     }
+
+    /// Querprobe für die Papierkram-Sitzung (D5-10, Bauplan §4.3): verpackt
+    /// die Beispiel-Honorare (erfundene Daten aus tests/papierkramBruecke-test.mjs)
+    /// so, wie sie ab D5-12 im Postfach von Papierkram liegen werden.
+    /// Kopplungs-ID und Schlüssel sind NUR für diese Probe (feste Werte, damit
+    /// Papierkram sie in seinem Test einsetzen kann) und stehen daneben in
+    /// dispo-honorare-beispiel.schluessel.txt. Läuft nur auf Wunsch:
+    ///   DISPO_BEISPIEL_ORDNER=<Ordner> cargo test honorare_beispiel -- --ignored
+    #[test]
+    #[ignore]
+    fn honorare_beispiel() {
+        const PROBE_ID: &str = "d15b0d15b0d15b0d15b0d15b0d15b0d1";
+        const PROBE_SCHLUESSEL: &str = "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e";
+        let ordner = PathBuf::from(std::env::var_os("DISPO_BEISPIEL_ORDNER").expect("DISPO_BEISPIEL_ORDNER setzen"));
+        let id = uebergabe::id_aus_hex(PROBE_ID).unwrap();
+        let key = uebergabe::schluessel_aus_hex(PROBE_SCHLUESSEL).unwrap();
+        let mut notiz = format!(
+            "Postfach-Probe Dispo 3000 -> Papierkram 3000 (D5-10), NUR erfundene Daten.\n\
+             kopplung_id = {PROBE_ID}\nschluessel  = {PROBE_SCHLUESSEL}\n\n"
+        );
+        for (json, unterordner) in [("dispo-honorare-beispiel.json", "fassung-1"), ("dispo-honorare-beispiel-2.json", "fassung-2")] {
+            let manifest = std::fs::read_to_string(ordner.join(json)).expect("erst den JS-Test mit DISPO_BEISPIEL_ORDNER laufen lassen");
+            let ziel = ordner.join("dispo-postfach").join(unterordner);
+            std::fs::create_dir_all(&ziel).unwrap();
+            let paket = uebergabe::post_verpacken(&id, &key, &manifest, &[]).unwrap();
+            let name = uebergabe::nachricht_dateiname(&id, "honorare").unwrap();
+            uebergabe::postfach_schreiben(&ziel, &name, &paket).unwrap();
+            // Gegenprobe: lässt sich mit genau diesem Schlüssel wieder öffnen.
+            let bytes = uebergabe::postfach_lesen(&ziel, &name).unwrap();
+            assert_eq!(uebergabe::post_kopplung_id(&bytes).unwrap(), id);
+            let (m, dateien) = uebergabe::post_auspacken(&bytes, &key).unwrap();
+            assert_eq!(m, manifest);
+            assert!(dateien.is_empty());
+            notiz.push_str(&format!("{unterordner}: dispo-postfach/{unterordner}/{name} (Inhalt = {json})\n"));
+        }
+        std::fs::write(ordner.join("dispo-honorare-beispiel.schluessel.txt"), notiz).unwrap();
+    }
 }
