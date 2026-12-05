@@ -451,6 +451,12 @@ test("index.html: Manifest nur per seite.js, iPhone-Angaben, CSP gleich wie in C
   const caddy = readFileSync(new URL("../../server/Caddyfile.netcup", import.meta.url), "utf8").match(/Content-Security-Policy "([^"]+)"/)[1];
   assert.equal(caddy, `${seite}; frame-ancestors 'none'`);
   for (const r of ["manifest-src 'self'", "worker-src 'self'", "default-src 'none'"]) assert.ok(seite.includes(r), r);
+  // Kalender-Adresse: in der installierten App immer offen und kopierbar (Nutzerwunsch 05.12.2026).
+  const js = mwText("seite.js");
+  assert.ok(js.includes('$("kopie-box").hidden = !alsApp();'));
+  assert.ok(/<label for="kopie-feld">[^<]+<\/label>\s*<input id="kopie-feld" type="text" readonly/.test(html));
+  // „Link vergessen“ weist auf dem iPhone auf das App-Symbol hin (dort steckt der Link mit drin).
+  assert.ok(/L\.istApple\(navigator\) \? " Hast du die Seite als App/.test(js));
 });
 
 // sw.js in einer kleinen Nachbildung laden: self, caches und fetch sind Attrappen.

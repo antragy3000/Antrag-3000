@@ -135,19 +135,24 @@ function termineZeigen(daten, heute) {
 function kalenderZeigen(k) {
   const a = L.kalenderAdressen(location.origin, k);
   $("kalender").hidden = !a;
-  $("kopie-box").hidden = true;
+  $("kopiert").textContent = "";
   if (!a) return;
   $("webcal").href = a.webcal;
+  $("kopie-feld").value = a.https;
+  // In der installierten App die Adresse immer offen zeigen: Dort öffnet
+  // „Kalender abonnieren“ nicht auf jedem Handy den Kalender, und Kopieren
+  // muss auch von Hand gehen (Nutzerwunsch 05.12.2026).
+  $("kopie-box").hidden = !alsApp();
   $("kopieren").onclick = async () => {
     try {
       await navigator.clipboard.writeText(a.https);
-      meldung("Kalender-Adresse kopiert.");
+      $("kopiert").textContent = "Kalender-Adresse kopiert – jetzt im Kalender einfügen.";
     } catch {
       // Zwischenablage gesperrt: Adresse markiert zeigen.
-      $("kopie-feld").value = a.https;
       $("kopie-box").hidden = false;
       $("kopie-feld").focus();
       $("kopie-feld").select();
+      $("kopiert").textContent = "Automatisch kopieren ging nicht – die Adresse ist markiert: gedrückt halten und „Kopieren“ wählen.";
     }
   };
 }
@@ -790,7 +795,9 @@ $("eingeben-form").addEventListener("submit", (e) => {
 
 $("vergessen").addEventListener("click", () => {
   if (!aktuell) return;
-  if (!confirm("Link und gespeicherte Termine auf diesem Gerät löschen? Öffnen kannst du die Seite danach nur wieder mit dem Link.")) return;
+  // Auf dem iPhone steckt der Link auch im App-Symbol (Entscheidung 1A) – das kann die Seite nicht selbst löschen.
+  const symbol = L.istApple(navigator) ? " Hast du die Seite als App auf dem Home-Bildschirm: bitte auch das Symbol „Dispo“ löschen – es enthält deinen Link." : "";
+  if (!confirm(`Link und gespeicherte Termine auf diesem Gerät löschen? Öffnen kannst du die Seite danach nur wieder mit dem Link.${symbol}`)) return;
   const sp = speicherHolen();
   delete sp.links[aktuell.s];
   speicherSchreiben(sp);
@@ -801,6 +808,8 @@ $("vergessen").addEventListener("click", () => {
 });
 
 $("nochmal").addEventListener("click", () => laden());
+// Kalender-Adresse: Antippen markiert sie ganz (dann nur noch „Kopieren“ wählen).
+$("kopie-feld").addEventListener("focus", (e) => e.target.select());
 window.addEventListener("hashchange", () => laden());
 // Wieder sichtbar (Handy aus der Tasche) und länger als 5 Minuten her: neu holen.
 document.addEventListener("visibilitychange", () => {
