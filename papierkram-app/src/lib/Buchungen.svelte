@@ -8,7 +8,7 @@
   import BuchungFormular from "./BuchungFormular.svelte";
   import { kategorieTitel } from "./kategorien.js";
   import { kontoName } from "./buchhaltung.js";
-  import { buchen, korrigieren, stornieren, stornoKarte, korrekturKarte, summen, jahre, UST_SCHLUESSEL, RICHTUNGEN } from "./journal.js";
+  import { buchen, korrigieren, stornieren, stornoKarte, korrekturKarte, summen, jahre, UST_SCHLUESSEL, RICHTUNGEN, istRueckzahlung } from "./journal.js";
   import { euro, datumDE, heute } from "./geld.js";
   import BelegAblage from "./BelegAblage.svelte";
   import BelegAnsicht from "./BelegAnsicht.svelte";
@@ -219,6 +219,7 @@
                 <td>
                   {#if b.storno_von}<span class="chip">Storno von Nr. {b.storno_von}</span>{/if}
                   {#if b.korrektur_von}<span class="chip v">ersetzt Nr. {b.korrektur_von}</span>{/if}
+                  {#if istRueckzahlung(b)}<span class="chip">Rückzahlung</span>{/if}
                   {b.text}
                   {#if storniert[b.lfdnr]}<span class="chip">aufgehoben</span>{/if}
                   {#if karte[b.lfdnr]?.size}<span class="chip beleg" title="Hat {karte[b.lfdnr].size === 1 ? 'einen Beleg' : `${karte[b.lfdnr].size} Belege`}">📎 {karte[b.lfdnr].size}</span>{/if}
@@ -290,8 +291,11 @@
             <div class="knoepfe-links"><button class="knopf" onclick={stornoBuchen}>Ja, aufheben</button><button class="knopf-2" onclick={() => (stornoFrage = false)}>Abbrechen</button></div>
           </div>
         {:else}
+          {#if istRueckzahlung(auswahl)}
+            <p class="leise klein">Eine Rückzahlung an Kund:innen (Einnahme mit Minus). Stimmt etwas nicht, heb sie auf und buch sie neu – auf der Seite „Rechnungen“ oder „Bank“.</p>
+          {/if}
           <div class="knoepfe-links">
-            <button class="knopf" onclick={() => { modus = "korrigieren"; meldung = ""; }}>Korrigieren</button>
+            {#if !istRueckzahlung(auswahl)}<button class="knopf" onclick={() => { modus = "korrigieren"; meldung = ""; }}>Korrigieren</button>{/if}
             <button class="knopf-2" onclick={() => (stornoFrage = true)}>Aufheben (Storno)</button>
           </div>
         {/if}

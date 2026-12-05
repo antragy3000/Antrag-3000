@@ -164,7 +164,7 @@ export const mitSollRechnungen = (bh) => bh.ust?.art === "regel" && bh.ust?.vers
 /**
  * Soll-Versteuerung: was die fertigen Rechnungen zur Voranmeldung beitragen.
  * @returns {{
- *   posten: {datum, kz, basis_cent, nummer, art: "leistung"|"anzahlung"|"zu_viel"|"berichtigung"|"wieder_offen"|"storno"}[],
+ *   posten: {datum, kz, basis_cent, nummer, art: "leistung"|"anzahlung"|"zu_viel"|"berichtigung"|"wieder_offen"|"storno"|"rueckzahlung_ausgleich"}[],
  *   ueberspringen: Set<number>,   // Zahlungs-Buchungen, die schon über die Rechnung zählen
  *   datumStatt: Map<number,string> // Zahlungen zu Kleinunternehmer-Rechnungen: Zahlungstag
  * }}
@@ -189,6 +189,7 @@ export function sollPosten(bh, k = karten(bh)) {
     const s = r.ust_schluessel, ende = leistungsEnde(r), brutto = r.summen?.brutto ?? 0;
     let vorab = 0, summe = 0, letzte = "";
     for (const b of zahlungen) {
+      if (b.betrag_cent <= 0) { datumStatt.set(b.lfdnr, b.zahlungsdatum); continue; } // Rückzahlung (P9c-2): zählt selbst, am Tag der Rückzahlung
       if (b.ust_schluessel !== s) continue; // andere Steuer: zählt als normale Buchung (mit Hinweis)
       ueberspringen.add(b.lfdnr);
       summe += b.betrag_cent;
@@ -232,6 +233,8 @@ function restPosten(bh, r, kz, posten) {
  *    bezahlt ist, mindert am Tag des Stornos (§ 17 Abs. 1). Was bezahlt ist,
  *    mindert erst mit der Rückzahlung (eine Einnahme mit Minus, P9c-2).
  *  - Mehr gezahlt als max(H, F): zählt am Tag der letzten Zahlung.
+ *  - Rückzahlungen mindern an ihrem Tag; was davon nicht aus Geld über F hinaus kam
+ *    (z. B. Ersatz-Rechnung NACH der Rückzahlung), zählt am Datum von F wieder dazu (§ 17 Abs. 1 Satz 8).
  * Eine bloße Korrektur mit gleichem Betrag und gleicher Leistungszeit ändert
  * so an keiner schon gemeldeten Voranmeldung etwas.
  *  - Anzahlungen (Zahlung vor dem Ende der Leistung der gültigen Rechnung, ohne
@@ -247,7 +250,7 @@ function kettenPosten(bh, kette, k, posten, ueberspringen, datumStatt) {
   // alle Zahlungen der Kette (zu irgendeinem Glied verbunden)
   const zahlungen = kette.glieder.flatMap((g) => zahlungenZu(bh, g, k).map((z) => ({ b: k.journal[z.nr - 1], r: g })))
     .filter(({ b }) => b.richtung === "einnahme");
-  for (const { b, r } of zahlungen) if (r.ust_schluessel === "ku" && b.betrag_cent > 0) datumStatt.set(b.lfdnr, b.zahlungsdatum);
+  for (const { b, r } of zahlungen) if (b.betrag_cent <= 0 || r.ust_schluessel === "ku") datumStatt.set(b.lfdnr, b.zahlungsdatum); // Rückzahlungen und KU: Zahlungstag
   for (const s of new Set(rechnungen.map((r) => r.ust_schluessel))) {
     const kz = SOLL_KZ[s];
     if (!kz) continue;
@@ -278,8 +281,23 @@ function kettenPosten(bh, kette, k, posten, ueberspringen, datumStatt) {
       const U = D - Math.min(D, Math.max(0, P - F));
       if (U > 0) posten.push({ datum: stornoTag > LH ? stornoTag : LH, kz, basis_cent: -basisAus(U, s), nummer, art: "storno" });
     }
+    // Rückzahlungen (zählen selbst, mit Minus, an ihrem Tag) mindern nur, soweit an dem Tag mehr
+    // gezahlt war, als die gültige Rechnung verlangt. Den Rest X schuldet die Kundin mit der neuen
+    // Rechnung wieder: das Entgelt hat sich erneut geändert -> X zählt im Zeitraum dieser Änderung
+    // (§ 17 Abs. 1 Satz 8 UStG), also am Datum der neuen Rechnung bzw. der späteren Rückzahlung.
+    // Gemeldete Monate bleiben so, spätere Zahlungen auf die neue Rechnung ändern daran nichts.
+    let X = 0, verbraucht = 0, xTag = f?.datum ?? "";
+    const rueck = zahlungen.map(({ b }) => b).filter((b) => b.ust_schluessel === s && b.betrag_cent < 0)
+      .sort((a, b) => (a.zahlungsdatum < b.zahlungsdatum ? -1 : a.zahlungsdatum > b.zahlungsdatum ? 1 : a.lfdnr - b.lfdnr));
+    for (const b of rueck) {
+      const bisDahin = zahlungen.reduce((sum, { b: z }) => sum + (z.ust_schluessel === s && z.betrag_cent > 0 && z.zahlungsdatum <= b.zahlungsdatum ? z.betrag_cent : 0), 0);
+      const frei = Math.max(0, bisDahin - F - verbraucht);
+      verbraucht += Math.min(-b.betrag_cent, frei);
+      if (-b.betrag_cent > frei) { X += -b.betrag_cent - frei; if (b.zahlungsdatum > xTag) xTag = b.zahlungsdatum; }
+    }
+    if (X > 0) posten.push({ datum: xTag, kz, basis_cent: basisAus(X, s), nummer, art: "rueckzahlung_ausgleich" });
     const M = Math.max(H, F);
-    if (P > M) posten.push({ datum: letzte, kz, basis_cent: basisAus(P - M, s), nummer, art: "zu_viel" });
+    if (P - X > M) posten.push({ datum: letzte, kz, basis_cent: basisAus(P - X - M, s), nummer, art: "zu_viel" });
     // Skonto/Ausfall (auch alte, schon zurückgenommene Paare stornierter Rechnungen)
     for (const r of rechnungen) if (r.ust_schluessel === s) restPosten(bh, r, kz, posten);
   }

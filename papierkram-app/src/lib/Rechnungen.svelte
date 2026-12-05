@@ -13,9 +13,10 @@
     adresseAnlegen, adresseAendern, adresseLoeschen, adressePruefen, neuFuersAdressbuch, EMPFAENGER_ARTEN, leistungText, stornoGeht,
   } from "./rechnungen.js";
   import { STATUS, REST_GRUENDE, REST_KURZ, karten, rechnungStand, zahlungEntwurf, zahlungBuchen, verbindbareBuchungen, mitBuchungVerbinden, restErledigtSetzen, wiederOffen, ustWechselHinweis,
-    kuNachWechsel, restDatumVorschlag, REST_MIT_BERICHTIGUNG, berichtigungsDatum, abschlussDatum } from "./zahlungen.js";
+    kuNachWechsel, restDatumVorschlag, REST_MIT_BERICHTIGUNG, berichtigungsDatum, abschlussDatum,
+    rueckzahlungEntwurf, rueckzahlungBuchen, rueckzahlungSteuer } from "./zahlungen.js";
   import { gemeldetAm, meldungTitel, mitSollRechnungen } from "./ust.js";
-  import { euro, datumDE, heute } from "./geld.js";
+  import { euro, datumDE, heute, centLesen, eingabeText } from "./geld.js";
 
   let { bh, appVersion, aendern, fertigstellen, stornieren, pdfErzeugen, belegLesen, zuEinstellungen } = $props();
 
@@ -151,6 +152,28 @@
     try { await aendern((alt) => wiederOffen(alt, r.id, new Date().toISOString(), appVersion, heute())); meldung = `Rechnung ${r.nummer} ist wieder offen.`; }
     catch (e) { zahlFehler = e?.message ?? String(e); }
   }
+  // ---------- Rückzahlung (P9c-2) ----------
+  let rueckBetrag = $state("");
+  let rueckDatum = $state("");
+  let rueckKonto = $state("");
+  function rueckAuf(r, st) {
+    zahlFehler = "";
+    zahlModus = zahlModus === "rueck" ? null : "rueck";
+    rueckBetrag = eingabeText(st.guthaben); rueckDatum = heute(); rueckKonto = rueckzahlungEntwurf(bh, r, heute()).konto;
+  }
+  async function rueckBuchen(ev, r) {
+    ev.preventDefault();
+    zahlFehler = "";
+    const cent = centLesen(rueckBetrag);
+    if (!(cent > 0)) { zahlFehler = "Bitte gib den Betrag an, z. B. 107,00."; return; }
+    try {
+      const e = { ...rueckzahlungEntwurf(bh, r, heute()), betrag_cent: -cent, zahlungsdatum: rueckDatum, belegdatum: rueckDatum, konto: rueckKonto };
+      const neu = await aendern((alt) => rueckzahlungBuchen(alt, r.id, e, heute(), new Date().toISOString(), appVersion));
+      zahlModus = null;
+      meldung = `Rückzahlung zu Rechnung ${r.nummer} gebucht als Nr. ${neu.journal.length}.`;
+    } catch (x) { zahlFehler = x?.fehler ? Object.values(x.fehler).join(" ") : x?.message ?? String(x); }
+  }
+
   // ---------- Korrigieren / Stornieren (P9c) ----------
   let stornoArt = $state(null); // null | "korrektur" | "storno"
   let stornoGrund = $state("");
@@ -299,7 +322,26 @@
                   </ul>
                 {/if}
                 {#if st.offen > 0 && !kuNachWechsel(bh, r) && ustWechselHinweis(bh, r)}<div class="warnung" role="note">{ustWechselHinweis(bh, r)}</div>{/if}
-                {#each st.hinweise as h}<div class="warnung" role="note">⚠ {h} Ändern kannst du die Buchung unter „Buchungen“ (Korrigieren oder Stornieren).</div>{/each}
+                {#each st.hinweise as h}<div class="warnung" role="note">⚠ {h}{st.guthaben > 0 ? "" : " Ändern kannst du die Buchung unter „Buchungen“ (Korrigieren oder Stornieren)."}</div>{/each}
+                {#if st.guthaben > 0 && !r.storno_zu && zahlModus !== "storno"}
+                  {@const rs = rueckzahlungSteuer(bh, r, heute(), zk)}
+                  <div class="knoepfe"><button class="knopf klein-knopf" onclick={() => rueckAuf(r, st)} aria-expanded={zahlModus === "rueck"}>Rückzahlung buchen …</button></div>
+                  {#if zahlModus === "rueck"}
+                    <form class="unterformular" onsubmit={(ev) => rueckBuchen(ev, r)} novalidate aria-label="Rückzahlung zu Rechnung {r.nummer}">
+                      <p class="klein">Zurückzuzahlen sind <b>{euro(st.guthaben)}</b>. Papierkram bucht die Rückzahlung als Einnahme mit Minus – so sinken die Einnahmen{bh.ust?.art === "regel" ? " und die Umsatzsteuer" : ""} am Tag der Rückzahlung. Beleg ist {st.kette && !st.kette.aktuell ? "die Storno-Rechnung" : "die Rechnung"}.</p>
+                      <div class="zwei">
+                        <div class="feld"><label for="rk-betrag">Betrag</label><input id="rk-betrag" bind:value={rueckBetrag} inputmode="decimal" autocomplete="off" /></div>
+                        <div class="feld"><label for="rk-datum">Tag der Rückzahlung</label><input id="rk-datum" type="date" bind:value={rueckDatum} min={r.datum} max={heute()} /></div>
+                        <div class="feld"><label for="rk-konto">Von welchem Konto?</label>
+                          <select id="rk-konto" bind:value={rueckKonto}>{#each bh.konten ?? [] as k (k.id)}<option value={k.id}>{k.name}</option>{/each}</select></div>
+                      </div>
+                      {#if rs.hinweis}<p class="klein warnung" role="note">{rs.hinweis}</p>{/if}
+                      <p class="klein leise">Ging das Geld über das Bankkonto und liest du den Kontoauszug ein? Dann buch die Rückzahlung besser auf der Seite „Bank“ – dort schlägt Papierkram diese Rechnung vor. Sonst steht sie doppelt da.</p>
+                      <div class="knoepfe"><button class="knopf klein-knopf" type="submit">Rückzahlung buchen</button>
+                        <button class="knopf-2 klein-knopf" type="button" onclick={() => (zahlModus = null)}>Abbrechen</button></div>
+                    </form>
+                  {/if}
+                {/if}
                 {#if zahlModus === "storno"}
                   <!-- Korrigieren/Stornieren: eigener Bereich unten -->
                 {:else if st.status === "erledigt"}

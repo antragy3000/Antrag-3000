@@ -15,7 +15,13 @@ import {
 import { kennzahlen, meldungsWerte, zeitraeume, abschliessen } from "../src/lib/ust.js";
 import {
   zahlungEntwurf, zahlungBuchen, restErledigtSetzen, wiederOffen, rechnungStand, zahlungPasstNicht, rechnungenFuerZeile, ueberfaellige, verbindbareBuchungen,
+  rueckzahlungEntwurf, rueckzahlungBuchen, zeileAlsRueckzahlung, rueckzahlungenFuerZeile, mitBuchungVerbinden,
 } from "../src/lib/zahlungen.js";
+import { stornieren as buchungStornieren, korrigieren as buchungKorrigieren, istRueckzahlung, rueckzahlungBuchen as rueckzahlungAnhaengen, summen as journalSummen } from "../src/lib/journal.js";
+import { belegeMitnehmen } from "../src/lib/belege.js";
+import { zustand, karten as bankKarten } from "../src/lib/bank.js";
+import { euer } from "../src/lib/euer.js";
+import { umsatzJahr } from "../src/lib/ku.js";
 
 let n = 0;
 async function test(name, fn) { await fn(); n++; console.log("  ✓ " + name); }
@@ -291,6 +297,208 @@ await test("Archiv hin und zurück: Kette und Zahlen bleiben gleich", async () =
   assert.match(csv[3], /^"2026-003";05\.12\.2026;"Rechnung";.*;400,00;28,00;428,00;"";"2026-001";"B0003";/);
   assert.match(lies("daten/index.xml"), /<URL>rechnungen\.csv<\/URL>/);
   assert.match(lies("LIESMICH.txt"), /rechnungen\.csv/);
+});
+
+// ---------- P9c-2 Rückzahlung ----------
+const SPAETER = "2027-01-31"; // „heute“ für Rückzahlungen nach dem 05.12.
+const zurueck = (bh, r, cent, datum, heute = SPAETER) => rueckzahlungBuchen(bh, r.id, { ...rueckzahlungEntwurf(bh, r, heute), betrag_cent: -cent, zahlungsdatum: datum, belegdatum: datum }, heute, T, "0.1.0");
+const DEZ_MINUS = { "86": -50000, "83": -3500 };
+const euerZeile = (bh, s) => [...euer(bh, 2026).einnahmen].find((z) => z.schluessel === s)?.cent ?? 0; // leere Zeilen fehlen
+
+await test("Rückzahlung nach Storno: mindert am Tag der Rückzahlung, Guthaben weg, Beleg = Storno-PDF", async () => {
+  let { bh, r } = mitRechnung(bhMit());
+  bh = await zahlen(bh, r, 53500, "2026-11-20");
+  const s = storno(bh, r);
+  bh = s.bh;
+  assert.equal(rechnungStand(bh, r, HEUTE).guthaben, 53500);
+  const e = rueckzahlungEntwurf(bh, r, HEUTE);
+  assert.equal(e.betrag_cent, -53500);
+  assert.equal(e.kategorie, "honorar_ein"); // wie die Zahlung
+  assert.equal(e.ust_schluessel, "7");
+  await assert.rejects(zurueck(bh, r, 60000, "2026-12-20"), /höchstens 535,00 €/);
+  await assert.rejects(zurueck(bh, r, 1000, "2026-11-01"), /nicht vor der Rechnung/);
+  await assert.rejects(zurueck(bh, r, 1000, "2026-12-20", HEUTE), /Zukunft/);
+  await assert.rejects(rueckzahlungBuchen(bh, s.storno.id, e, HEUTE, T, "0.1.0"), /nicht bei der Storno-Rechnung/);
+  bh = await zurueck(bh, r, 53500, "2026-12-20");
+  const b = bh.journal.at(-1);
+  assert.ok(istRueckzahlung(b));
+  assert.equal(b.betrag_cent, -53500);
+  assert.equal(b.herkunft, "rechnung");
+  assert.deepEqual(bh.zuordnungen.filter((z) => z.lfdnr === b.lfdnr).map((z) => z.beleg), [s.storno.beleg_id]);
+  const st = rechnungStand(bh, r, HEUTE);
+  assert.equal(st.guthaben, 0);
+  assert.equal(st.bezahlt, 0);
+  assert.equal(st.hinweise.length, 0);
+  gleich(bh, { "2026-10": OKT, "2026-11": NULL, "2026-12": DEZ_MINUS }); // Soll: Oktober bleibt, Dezember mindert
+  await assert.rejects(zurueck(bh, r, 100, "2026-12-21"), /nichts zurückzuzahlen/);
+  // EÜR: Einnahme und Rückzahlung heben sich auf
+  assert.equal(euerZeile(bh, "ust_pflichtig"), 0);
+  assert.equal(euerZeile(bh, "ust_vereinnahmt"), 0);
+  // Rückzahlung aufheben -> Guthaben wieder da, Dezember wieder 0
+  const nr = bh.journal.length;
+  await assert.rejects(buchungKorrigieren(bh, nr, { ...bh.journal[nr - 1], betrag_cent: 100 }, T), /nicht korrigieren/);
+  const x = await buchungStornieren(bh, nr, T);
+  assert.equal(rechnungStand(x, r, HEUTE).guthaben, 53500);
+  gleich(x, { "2026-12": NULL });
+});
+
+await test("Rückzahlung bei Ist-Versteuerung und als Kleinunternehmer:in", async () => {
+  let { bh, r } = mitRechnung(bhMit("regel", "ist"));
+  bh = await zahlen(bh, r, 53500, "2026-11-20");
+  bh = storno(bh, r).bh;
+  bh = await zurueck(bh, r, 53500, "2027-01-05");
+  gleich(bh, { "2026-11": OKT, "2026-12": NULL, "2027-01": DEZ_MINUS });
+  let ku = mitRechnung(bhMit("ku", "soll")); // 500,00 ohne Steuer
+  ku.bh = await zahlen(ku.bh, ku.r, 50000, "2026-11-20");
+  ku.bh = storno(ku.bh, ku.r).bh;
+  assert.equal(umsatzJahr(ku.bh, 2026), 50000);
+  ku.bh = await zurueck(ku.bh, ku.r, 20000, "2026-12-10"); // Teil-Rückzahlung
+  assert.equal(umsatzJahr(ku.bh, 2026), 30000); // mindert den Umsatz für die Grenze
+  assert.equal(rechnungStand(ku.bh, ku.r, HEUTE).guthaben, 30000);
+  assert.equal(ku.bh.journal.at(-1).ust_schluessel, "ku");
+});
+
+await test("Zu viel gezahlt (niedriger korrigiert) und ohne Storno: Rückzahlung mindert an ihrem Tag", async () => {
+  // Korrektur 400 statt 500 nach voller Zahlung: 107,00 zurück an die neue Rechnung
+  let { bh, r } = mitRechnung(bhMit());
+  bh = await zahlen(bh, r, 53500, "2026-11-20");
+  const b = korrigieren(bh, r, { positionen: pos(40000) });
+  bh = await zurueck(b.bh, b.r, 10700, "2026-12-20");
+  assert.equal(rechnungStand(bh, b.r, HEUTE).status, "bezahlt");
+  assert.equal(bh.zuordnungen.at(-1).beleg, b.r.beleg_id); // Beleg = die gültige Rechnung
+  gleich(bh, { "2026-10": OKT, "2026-12": { "86": -10000, "83": -700 } });
+  // ohne Storno: Zahlung per Korrektur auf 600,00 erhöht -> 65,00 zu viel
+  ({ bh, r } = mitRechnung(bhMit()));
+  bh = await zahlen(bh, r, 53500, "2026-11-20");
+  bh = belegeMitnehmen(await buchungKorrigieren(bh, 1, { ...bh.journal[0], betrag_cent: 60000 }, T), 1, 3, T, "0.1.0");
+  assert.equal(rechnungStand(bh, r, HEUTE).guthaben, 6500);
+  gleich(bh, { "2026-10": OKT, "2026-11": { "86": 6000, "83": 420 } }); // 60,75 netto zu viel am Tag der Zahlung
+  bh = await zurueck(bh, r, 6500, "2026-12-20");
+  assert.equal(rechnungStand(bh, r, HEUTE).status, "bezahlt");
+  gleich(bh, { "2026-10": OKT, "2026-11": { "86": 6000, "83": 420 }, "2026-12": { "86": -6000, "83": -420 } }); // genau spiegelbildlich
+});
+
+await test("Rückzahlung ist keine Zahlung: nicht verbindbar, nicht als Zahlung buchbar, nur über eine Funktion", async () => {
+  let { bh, r } = mitRechnung(bhMit());
+  await assert.rejects(rueckzahlungAnhaengen(bh, { ...zahlungEntwurf(bh, r, HEUTE), kategorie: "honorar_ein" }, T), /negativ/);
+  await assert.rejects(rueckzahlungAnhaengen(bh, { ...zahlungEntwurf(bh, r, HEUTE), kategorie: "honorar_ein", betrag_cent: -100, richtung: "ausgabe" }, T), /Einnahme/);
+  // eine Rückzahlung zu einer anderen Rechnung wird hier nicht als Zahlung angeboten
+  const zwei = mitRechnung(bh, 10000, { titel: "Zweite" });
+  bh = await zahlen(zwei.bh, zwei.r, 10700, "2026-11-20");
+  bh = storno(bh, zwei.r).bh;
+  bh = await zurueck(bh, zwei.r, 10700, "2026-12-01");
+  const nr = bh.journal.length;
+  assert.deepEqual(verbindbareBuchungen(bh, r, HEUTE).map((x) => x.nr).includes(nr), false);
+  assert.match(zahlungPasstNicht(bh, r, bh.journal[nr - 1], HEUTE), /Rückzahlung/);
+  assert.throws(() => mitBuchungVerbinden(bh, r.id, nr, HEUTE, T, "0.1.0"), /gehört schon zu Rechnung|Rückzahlung/);
+});
+
+await test("Bank: abgehendes Geld wird als Rückzahlung vorgeschlagen und gebucht", async () => {
+  let { bh, r } = mitRechnung(bhMit());
+  bh = await zahlen(bh, r, 53500, "2026-11-20");
+  bh = storno(bh, r, { korrektur: true }).bh; // Korrektur-Entwurf liegt, aber noch nicht fertig -> Guthaben 535
+  const zeile = (id, betrag_cent, zweck) => ({ id, datei: "f1", konto: bh.konten[0].id, datum: "2026-12-10", valuta: "2026-12-10", betrag_cent, name: "Theater Beispiel", iban: "", zweck, art: "", fp: id, lfdnr: null, weg: null });
+  bh = { ...bh, bankimporte: [zeile("z1", -20000, "Erstattung zu Rechnung 2026-001"), zeile("z2", -53500, "Erstattung"), zeile("z3", 53500, "Eingang"), zeile("z4", -99900, "2026-001")] };
+  assert.deepEqual(rueckzahlungenFuerZeile(bh, bh.bankimporte[0], HEUTE).map((t) => [t.r.nummer, t.grund]), [["2026-001", "nummer"]]);
+  assert.deepEqual(rueckzahlungenFuerZeile(bh, bh.bankimporte[1], HEUTE).map((t) => [t.r.nummer, t.grund]), [["2026-001", "betrag"]]);
+  assert.deepEqual(rueckzahlungenFuerZeile(bh, bh.bankimporte[2], HEUTE), []); // Eingang
+  assert.deepEqual(rueckzahlungenFuerZeile(bh, bh.bankimporte[3], HEUTE), []); // mehr als das Guthaben
+  bh = await zeileAlsRueckzahlung(bh, "z1", r.id, SPAETER, T, "0.1.0");
+  const b = bh.journal.at(-1);
+  assert.equal(b.betrag_cent, -20000);
+  assert.equal(b.herkunft, "bank");
+  assert.equal(b.zahlungsdatum, "2026-12-10");
+  assert.equal(zustand(bankKarten(bh), bh.bankimporte[0]).status, "gebucht");
+  assert.equal(rechnungStand(bh, r, HEUTE).guthaben, 33500);
+  await assert.rejects(zeileAlsRueckzahlung(bh, "z3", r.id, SPAETER, T, "0.1.0"), /vom Konto abgeht/);
+  await assert.rejects(zeileAlsRueckzahlung(bh, "z4", r.id, SPAETER, T, "0.1.0"), /höchstens 335,00 €/);
+});
+
+await test("Archiv hin und zurück mit Rückzahlung", async () => {
+  let { bh, r } = mitRechnung(bhMit());
+  bh = await zahlen(bh, r, 53500, "2026-11-20");
+  bh = storno(bh, r).bh;
+  bh = await zurueck(bh, r, 21400, "2026-12-20");
+  const pdf = new TextEncoder().encode("%PDF Rechnung");
+  const sha = await sha256Hex(pdf);
+  bh.belege = bh.belege.map((x) => ({ ...x, groesse: pdf.length, sha256: sha }));
+  bh.beleg_schluessel = "f".repeat(64);
+  const dateien = new Map();
+  await archivErstellen(bh, { jetzt: T, appVersion: "0.1.0", ordner: "A", schreiben: async (p, d) => dateien.set(p, d), belegLesen: async () => pdf, pdf: async (d) => new TextEncoder().encode("%PDF " + d.titel) });
+  const g = await archivPruefen({ lesen: async (p) => { if (!dateien.has(p)) throw new Error("fehlt " + p); return dateien.get(p); } });
+  const neu = wiederherstellen(g, { jetzt: "2026-12-06T09:00:00.000Z", appVersion: "0.1.1", schluessel: neuerSchluessel(), ordner: "E:/A" });
+  for (const id of ["2026-10", "2026-11", "2026-12"]) assert.deepEqual(werte(neu, id), werte(bh, id), id);
+  assert.equal(rechnungStand(neu, r, HEUTE).guthaben, 53500 - 21400);
+  assert.deepEqual(journalSummen(neu.journal), journalSummen(bh.journal));
+});
+
+const summe86 = (bh) => ["2026-10", "2026-11", "2026-12", "2027-01"].reduce((s, id) => s + (werte(bh, id)["86"] ?? 0), 0);
+const zahlenSpaeter = async (bh, r, cent, datum) => zahlungBuchen(bh, r.id, { ...zahlungEntwurf(bh, r, SPAETER), kategorie: "honorar_ein", betrag_cent: cent, zahlungsdatum: datum }, SPAETER, T, "0.1.0");
+const GEMELDET = ["2026-10", "2026-11", "2026-12"];
+
+await test("Erst Rückzahlung, dann neue Rechnung: zählt im Monat der neuen Rechnung (§ 17 Abs. 1 Satz 8), Gemeldetes bleibt", async () => {
+  // [netto neu, Rückzahlung, Kz 86 im Januar (ganze Euro), danach offen]
+  for (const [netto, rueck, jan, offen] of [[50000, 53500, 50000, 53500], [40000, 53500, 40000, 42800], [50000, 20000, 18600, 20000]]) {
+    let { bh, r } = mitRechnung(bhMit());
+    bh = await zahlen(bh, r, 53500, "2026-11-20");
+    bh = storno(bh, r).bh;
+    bh = await zurueck(bh, r, rueck, "2026-12-05");
+    bh = abschliessen(bh, zr("2026-10"), { heute: HEUTE, jetzt: T, appVersion: "0.1.0" });
+    const vorher = GEMELDET.map((id) => werte(bh, id));
+    const e = entwurfAnlegen(bh, { ...alsVorlage(r, "2027-01-10"), leistung: r.leistung, ersetzt: r.nummer, positionen: pos(netto) }, T);
+    const hinweise = rechnungPruefen(e.bh, e.rechnung, SPAETER).warnungen ?? [];
+    assert.equal(hinweise.some((w) => /schon gemeldet/.test(w)), false, `${netto}/${rueck}: ${hinweise}`);
+    const v = fertigVorbereiten(e.bh, e.rechnung.id, SPAETER);
+    const x = fertigEintragen(e.bh, e.rechnung.id, v, beleg(e.rechnung.id), T, "0.1.0");
+    assert.deepEqual(GEMELDET.map((id) => werte(x.bh, id)), vorher, `${netto}/${rueck}: Okt–Dez bleiben`);
+    assert.equal(werte(x.bh, "2027-01")["86"], jan);
+    assert.ok(Math.abs(summe86(x.bh) - netto) <= 100, "Summe = neue Rechnung (bis auf ganze Euro je Monat)");
+    assert.equal(rechnungStand(x.bh, x.rechnung, SPAETER).offen, offen);
+    const nachher = await zahlenSpaeter(x.bh, x.rechnung, offen, "2027-01-20");
+    assert.deepEqual([...GEMELDET, "2027-01"].map((id) => werte(nachher, id)), [...vorher, werte(x.bh, "2027-01")], "Zahlung ändert nichts");
+    assert.equal(rechnungStand(nachher, x.rechnung, SPAETER).status, "bezahlt");
+  }
+  // Korrigieren: Rückzahlung, während die neue Rechnung noch Entwurf ist (alles am 05.12.)
+  let { bh, r } = mitRechnung(bhMit());
+  bh = await zahlen(bh, r, 53500, "2026-11-20");
+  const s = storno(bh, r, { korrektur: true });
+  bh = await zurueck(s.bh, r, 20000, "2026-12-05");
+  const vorher = ["2026-10", "2026-11"].map((id) => werte(bh, id));
+  const b = fertig(bh, s.entwurf.id);
+  assert.deepEqual(["2026-10", "2026-11"].map((id) => werte(b.bh, id)), vorher);
+  assert.equal(summe86(b.bh), 50000);
+  assert.equal(rechnungStand(b.bh, b.r, SPAETER).offen, 20000);
+});
+
+await test("Rückzahlung aufheben: Guthaben und Zahlen wie vorher, die Gegenbuchung ist keine Zahlung", async () => {
+  let { bh, r } = mitRechnung(bhMit());
+  bh = await zahlen(bh, r, 53500, "2026-11-20");
+  bh = storno(bh, r).bh;
+  const vorher = GEMELDET.map((id) => werte(bh, id));
+  bh = await zurueck(bh, r, 53500, "2026-12-05");
+  const nr = bh.journal.length;
+  assert.equal(rechnungStand(bh, r, HEUTE).guthaben, 0);
+  assert.notDeepEqual(werte(bh, "2026-12"), vorher[2]);
+  bh = await buchungStornieren(bh, nr, T);
+  assert.equal(rechnungStand(bh, r, HEUTE).guthaben, 53500);
+  assert.deepEqual(GEMELDET.map((id) => werte(bh, id)), vorher);
+  assert.equal(rechnungStand(bh, r, HEUTE).zahlungen.some((z) => z.nr >= nr), false);
+  assert.equal(verbindbareBuchungen(bh, r, HEUTE).some((x) => x.nr >= nr), false);
+  bh = await zurueck(bh, r, 53500, "2026-12-05"); // neu buchen geht
+  assert.equal(rechnungStand(bh, r, HEUTE).guthaben, 0);
+});
+
+await test("Rückzahlung höchstens so viel, wie an dem Tag schon gezahlt war", async () => {
+  let { bh, r } = mitRechnung(bhMit());
+  bh = await zahlen(bh, r, 20000, "2026-11-20");
+  bh = await zahlen(bh, r, 33500, "2026-12-01");
+  bh = storno(bh, r).bh;
+  await assert.rejects(zurueck(bh, r, 53500, "2026-11-25"), /erst 200,00 € zu viel/);
+  await assert.rejects(zurueck(bh, r, 100, "2026-11-15"), /noch gar nicht eingegangen/);
+  bh = await zurueck(bh, r, 33500, "2026-12-02"); // erst die spätere …
+  bh = await zurueck(bh, r, 20000, "2026-11-25"); // … dann die frühere: geht, die 200 € waren da
+  assert.equal(rechnungStand(bh, r, HEUTE).guthaben, 0);
+  assert.ok(Math.abs(summe86(bh)) <= 100, "bis auf ganze Euro je Monat (186,92 + 313,08)");
 });
 
 console.log(`\nStorno und Korrektur von Rechnungen: alle ${n} Tests bestanden.`);

@@ -29,7 +29,7 @@
 // ============================================================
 
 import { normalisieren } from "./buchhaltung.js";
-import { buchen, stornoKarte, ustSchluesselFuer } from "./journal.js";
+import { buchen, stornoKarte, ustSchluesselFuer, rueckzahlungBuchen as rueckzahlungAnhaengen } from "./journal.js";
 import { zuordnen, zuordnungsKarte } from "./belege.js";
 import { zeileBuchen } from "./bank.js";
 import { plusTage, leistungsEnde, ketten } from "./rechnungen.js";
@@ -220,6 +220,7 @@ export function zahlungEntwurf(bh, r, heute, zeile = null, { grenze = false } = 
 /** Erklärt, warum ein Buchungs-Entwurf (oder eine Buchung) nicht als Zahlung passt – oder "". */
 export function zahlungPasstNicht(bh, r, e, heute, k = karten(bh)) {
   if (e.richtung !== "einnahme") return "Eine Zahlung zu einer Rechnung ist eine Einnahme.";
+  if (!(e.betrag_cent > 0)) return "Das ist eine Rückzahlung (Betrag mit Minus), keine Zahlung.";
   if (e.ust_schluessel !== r.ust_schluessel && ustNochMoeglich(bh, r))
     return `Die Rechnung ${r.nummer} hat „${r.ust_schluessel === "ku" ? "keine Umsatzsteuer (Kleinunternehmer:in)" : r.ust_schluessel === "frei" ? "steuerfrei" : r.ust_schluessel + " %"}“ – die Zahlung braucht dieselbe Umsatzsteuer.`;
   const st = rechnungStand(bh, r, heute, k);
@@ -264,7 +265,7 @@ export function verbindbareBuchungen(bh, r, heute, k = karten(bh)) {
   const liste = [];
   for (const b of k.journal) {
     if (!wirksam(k, b) || b.richtung !== "einnahme" || (b.ust_schluessel !== r.ust_schluessel && ustNochMoeglich(bh, r))) continue;
-    if (b.betrag_cent > st.offen || b.zahlungsdatum < frueh) continue;
+    if (!(b.betrag_cent > 0) || b.betrag_cent > st.offen || b.zahlungsdatum < frueh) continue; // keine Rückzahlungen
     if (rechnungZuBuchung(bh, b.lfdnr, k)) continue;
     liste.push({ nr: b.lfdnr, datum: b.zahlungsdatum, cent: b.betrag_cent, text: b.text, genau: b.betrag_cent === st.offen });
   }
@@ -317,6 +318,129 @@ export function rechnungenFuerZeile(bh, z, heute, k = karten(bh), schonGebucht =
     if (perNummer || z.betrag_cent === st.offen) treffer.push({ r, offen: st.offen, grund: perNummer ? "nummer" : "betrag" });
   }
   return treffer.sort((a, b) => (a.grund === b.grund ? b.r.nummer.localeCompare(a.r.nummer) : a.grund === "nummer" ? -1 : 1));
+}
+
+// ---------- Rückzahlung (P9c-2) ----------
+//
+// Ist zu einer stornierten Rechnung schon Geld gekommen oder wurde zu viel
+// gezahlt, steht der Empfängerin ein Guthaben zu (rechnungStand.guthaben).
+// Zahlt man es zurück, entsteht eine Einnahme mit MINUS-Betrag (journal.js
+// rueckzahlungBuchen), verbunden mit dem PDF der Storno-Rechnung bzw. der
+// Rechnung. Sie mindert Einnahmen und Umsatzsteuer am Tag der Rückzahlung.
+
+/** Letzte echte Zahlung (positive Einnahme) einer Rechnung/Kette – oder null. */
+function letzteZahlung(k, st) {
+  for (let i = st.zahlungen.length - 1; i >= 0; i--) {
+    const b = k.journal[st.zahlungen[i].nr - 1];
+    if (b?.richtung === "einnahme" && b.betrag_cent > 0) return b;
+  }
+  return null;
+}
+
+/**
+ * Umsatzsteuer der Rückzahlung: wie die Zahlung. Passt die nicht mehr zur
+ * heutigen Steuerart (Wechsel Kleinunternehmer:in <-> Regel), mit Hinweis.
+ * @returns {{schluessel, hinweis}}
+ */
+export function rueckzahlungSteuer(bh, r, heute, k = karten(bh)) {
+  const st = rechnungStand(bh, r, heute, k);
+  const alt = letzteZahlung(k, st)?.ust_schluessel ?? r.ust_schluessel;
+  const erlaubt = ustSchluesselFuer(bh, "einnahme");
+  if (erlaubt.includes(alt)) return { schluessel: alt, hinweis: "" };
+  const neu = bh.ust?.art === "regel" ? "0" : "ku";
+  return { schluessel: neu, hinweis: `Die Zahlung war mit „${alt === "ku" ? "Kleinunternehmer:in" : alt + " %"}“ gebucht; seit dem Wechsel deiner Steuerart bucht Papierkram die Rückzahlung mit „${neu === "ku" ? "Kleinunternehmer:in" : "0 %"}“. Ob die Umsatzsteuer von damals berichtigt werden muss, klär bitte mit deiner Steuerberatung.` };
+}
+
+/** Welcher Beleg dokumentiert die Rückzahlung? Storno-Rechnung (bei Storno), sonst die Rechnung. */
+function rueckzahlungBeleg(r, st) {
+  if (st.status === "storniert" || st.status === "storno") return st.kette.glieder.filter((g) => g.storno_zu).at(-1).beleg_id;
+  return r.beleg_id;
+}
+
+/** Buchungs-Entwurf einer Rückzahlung (betrag_cent NEGATIV). `zeile` (Kontoauszug) gibt Datum, Betrag und Konto vor. */
+export function rueckzahlungEntwurf(bh, r, heute, zeile = null) {
+  const k = karten(bh);
+  const st = rechnungStand(bh, r, heute, k);
+  const letzte = letzteZahlung(k, st);
+  const datum = zeile?.datum ?? heute;
+  return {
+    richtung: "einnahme",
+    betrag_cent: -(zeile ? Math.abs(zeile.betrag_cent) : st.guthaben),
+    zahlungsdatum: datum,
+    belegdatum: datum, // zählt am Tag der Rückzahlung (auch bei Soll-Versteuerung)
+    text: `Rückzahlung zu Rechnung ${r.nummer}${r.empfaenger?.name ? ` – ${r.empfaenger.name}` : ""}`.slice(0, 200),
+    kategorie: letzte?.kategorie ?? "",
+    ust_schluessel: rueckzahlungSteuer(bh, r, heute, k).schluessel,
+    konto: zeile?.konto ?? letzte?.konto ?? (bh.konten ?? []).find((x) => x.art === "bank")?.id ?? bh.konten?.[0]?.id ?? "",
+    gegenkonto: "",
+    herkunft: zeile ? "bank" : "rechnung",
+  };
+}
+
+/** Erklärt, warum ein Rückzahlungs-Entwurf nicht passt – oder "". */
+export function rueckzahlungPasstNicht(bh, r, e, heute, k = karten(bh)) {
+  if (r.storno_zu) return "Buch die Rückzahlung bitte bei der stornierten Rechnung, nicht bei der Storno-Rechnung.";
+  const st = rechnungStand(bh, r, heute, k);
+  if (!(st.guthaben > 0)) return `Zu Rechnung ${r.nummer} ist nichts zurückzuzahlen.`;
+  if (e.richtung !== "einnahme" || !Number.isSafeInteger(e.betrag_cent) || !(e.betrag_cent < 0)) return "Bitte gib an, wie viel zurückgezahlt wurde.";
+  if (-e.betrag_cent > st.guthaben) return `Zurückzuzahlen sind höchstens ${euro(st.guthaben)}.`;
+  if (e.zahlungsdatum < r.datum) return `Die Rückzahlung kann nicht vor der Rechnung (${datumDE(r.datum)}) liegen.`;
+  if (e.zahlungsdatum > heute) return "Die Rückzahlung liegt in der Zukunft – buch sie, wenn das Geld weg ist.";
+  // Zurückzahlen lässt sich nur Geld, das an dem Tag schon da war (so rechnet auch ust.js kettenPosten)
+  const damals = st.guthaben - st.zahlungen.filter((z) => z.datum > e.zahlungsdatum).reduce((s, z) => s + z.cent, 0); // spätere Rückzahlungen zählen zurück
+  if (-e.betrag_cent > damals) return damals > 0
+    ? `Am ${datumDE(e.zahlungsdatum)} waren erst ${euro(damals)} zu viel gezahlt – mehr lässt sich an dem Tag nicht zurückzahlen. Prüf bitte das Datum.`
+    : `Am ${datumDE(e.zahlungsdatum)} war das Geld noch gar nicht eingegangen – prüf bitte das Datum.`;
+  return "";
+}
+
+/** Rückzahlung von Hand buchen (Seite „Rechnungen“): Einnahme mit Minus + Storno-/Rechnungs-PDF als Beleg. */
+export async function rueckzahlungBuchen(bh, rechnungId, entwurf, heute, jetzt, appVersion) {
+  const d = normalisieren(bh);
+  const r = finden(d, rechnungId);
+  const k = karten(d);
+  const grund = rueckzahlungPasstNicht(d, r, entwurf, heute, k);
+  if (grund) throw new Error(grund);
+  const beleg = rueckzahlungBeleg(r, rechnungStand(d, r, heute, k));
+  const x = await rueckzahlungAnhaengen(d, { ...entwurf, herkunft: "rechnung" }, jetzt);
+  return zuordnen(x, [beleg], x.journal.length, jetzt, appVersion);
+}
+
+/** Abgehende Kontobewegung als Rückzahlung buchen (Seite „Bank“). */
+export async function zeileAlsRueckzahlung(bh, zeilenId, rechnungId, heute, jetzt, appVersion) {
+  const d = normalisieren(bh);
+  const r = finden(d, rechnungId);
+  const z = (d.bankimporte ?? []).find((x) => x.id === zeilenId);
+  if (!z) throw new Error("Diese Kontobewegung gibt es nicht.");
+  if (!(z.betrag_cent < 0)) throw new Error("Eine Rückzahlung ist Geld, das vom Konto abgeht.");
+  const k = karten(d);
+  const entwurf = rueckzahlungEntwurf(d, r, heute, z);
+  const grund = rueckzahlungPasstNicht(d, r, entwurf, heute, k);
+  if (grund) throw new Error(grund);
+  const beleg = rueckzahlungBeleg(r, rechnungStand(d, r, heute, k));
+  const x = await zeileBuchen(d, zeilenId, entwurf, jetzt, { rueckzahlung: true });
+  return zuordnen(x, [beleg], x.journal.length, jetzt, appVersion);
+}
+
+/**
+ * Rechnungen mit Guthaben, die zu einer abgehenden Kontobewegung passen:
+ * eine Nummer der Kette im Verwendungszweck (grund "nummer") oder genau das
+ * Guthaben (grund "betrag"). Je Kette nur ein Vorschlag.
+ */
+export function rueckzahlungenFuerZeile(bh, z, heute, k = karten(bh)) {
+  if (!(z.betrag_cent < 0)) return [];
+  const cent = -z.betrag_cent;
+  const text = `${z.zweck ?? ""} ${z.name ?? ""}`;
+  const treffer = [], schon = new Set();
+  for (const r of [...(bh.rechnungen ?? [])].filter((x) => x.nummer && x.beleg_id && !x.storno_zu).sort((a, b) => b.nummer.localeCompare(a.nummer))) {
+    const st = rechnungStand(bh, r, heute, k);
+    if (!(st.guthaben > 0) || cent > st.guthaben) continue;
+    if (st.kette) { if (schon.has(st.kette)) continue; schon.add(st.kette); }
+    const nummern = st.kette ? st.kette.glieder.map((g) => g.nummer) : [r.nummer];
+    const perNummer = nummern.some((n) => nummerImText(n, text));
+    if (perNummer || cent === st.guthaben) treffer.push({ r, guthaben: st.guthaben, grund: perNummer ? "nummer" : "betrag" });
+  }
+  return treffer.sort((a, b) => (a.grund === b.grund ? 0 : a.grund === "nummer" ? -1 : 1));
 }
 
 // ---------- Rest erledigt ----------

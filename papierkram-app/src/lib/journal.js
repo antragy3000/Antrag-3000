@@ -152,6 +152,23 @@ export async function buchen(bh, entwurf, jetzt) {
   return { ...bh, journal: await anhaengen(bh.journal ?? [], [inhaltAus(entwurf)], jetzt) };
 }
 
+/**
+ * Rückzahlung an Kund:innen (P9c-2): eine Einnahme mit MINUS-Betrag, damit sie
+ * Einnahmen, Umsatzsteuer und Kleinunternehmer-Umsatz genau dort mindert, wo
+ * die Zahlung sie erhöht hat. Nur diese Funktion legt so etwas an (sonst gilt
+ * überall „Betrag größer als 0“). entwurf.betrag_cent ist NEGATIV.
+ */
+export async function rueckzahlungBuchen(bh, entwurf, jetzt) {
+  if (entwurf.richtung !== "einnahme") throw new Error("Eine Rückzahlung mindert eine Einnahme.");
+  if (!(entwurf.betrag_cent < 0)) throw new Error("Bei einer Rückzahlung ist der Betrag negativ.");
+  const f = entwurfPruefen({ ...entwurf, betrag_cent: -entwurf.betrag_cent }, bh);
+  if (Object.keys(f).length) fehlerWerfen(f);
+  return { ...bh, journal: await anhaengen(bh.journal ?? [], [inhaltAus(entwurf)], jetzt) };
+}
+
+/** Ist das eine Rückzahlung (Einnahme mit Minus, kein Storno)? */
+export const istRueckzahlung = (b) => b?.richtung === "einnahme" && b.betrag_cent < 0 && !b.storno_von;
+
 /** Wer hat welche Buchung storniert? {lfdnr -> lfdnr des Stornos} (abgeleitet, nicht gespeichert). */
 export function stornoKarte(journal) {
   const karte = {};
@@ -183,6 +200,8 @@ export async function stornieren(bh, lfdnr, jetzt) {
 
 /** Korrigieren = Storno der alten + neue, richtige Buchung – in EINEM Schritt (eine Speicherung). */
 export async function korrigieren(bh, lfdnr, entwurf, jetzt) {
+  if (istRueckzahlung((bh.journal ?? [])[lfdnr - 1]))
+    throw new Error("Eine Rückzahlung lässt sich nicht korrigieren. Storniere sie und buche sie neu (Seite „Rechnungen“ oder „Bank“).");
   const f = entwurfPruefen(entwurf, bh);
   if (Object.keys(f).length) fehlerWerfen(f);
   const journal = bh.journal ?? [];

@@ -13,7 +13,8 @@
     vorschlaege, entwurfAus, zeileBuchen, verknuepfen, loesen, anfangsbestandSetzen, abgleich,
   } from "./bank.js";
   import { domZuBaum } from "./erechnung.js";
-  import { rechnungenFuerZeile, zahlungEntwurf, zeileAlsZahlung, ustWechselHinweis, kuNachWechsel, karten as zahlKarten } from "./zahlungen.js";
+  import { rechnungenFuerZeile, zahlungEntwurf, zeileAlsZahlung, ustWechselHinweis, kuNachWechsel, karten as zahlKarten,
+    rueckzahlungenFuerZeile, zeileAlsRueckzahlung, rueckzahlungSteuer } from "./zahlungen.js";
   import { kategorieTitel } from "./kategorien.js";
   import { kontoName } from "./buchhaltung.js";
   import { euro, datumDE, centLesen, eingabeText, heute } from "./geld.js";
@@ -97,6 +98,20 @@
   // Geldeingang: passt eine offene Rechnung (Nummer im Verwendungszweck oder genauer Betrag)? (P9b)
   const zk = $derived(zahlKarten(bh));
   const rvor = $derived(new Map(sichtbar.filter((x) => x.st.status === "offen" && x.z.betrag_cent > 0).map((x) => [x.z.id, rechnungenFuerZeile(bh, x.z, heute(), zk, (vor.get(x.z.id)?.schonGebucht ?? []).map((s) => s.nr))])));
+
+  // Geld geht ab: Rückzahlung eines Guthabens (stornierte oder zu viel bezahlte Rechnung)? (P9c-2)
+  const rueckVor = $derived(new Map(sichtbar.filter((x) => x.st.status === "offen" && x.z.betrag_cent < 0).map((x) => [x.z.id, rueckzahlungenFuerZeile(bh, x.z, heute(), zk)])));
+  let rueckFrage = $state(null); // "zeilenId|rechnungId" – zweiter Klick bestätigt
+  async function alsRueckzahlung(z, r) {
+    fehler = ""; meldung = "";
+    const schluessel = `${z.id}|${r.id}`;
+    if (rueckFrage !== schluessel) return (rueckFrage = schluessel);
+    rueckFrage = null;
+    try {
+      const neu = await aendern((alt) => zeileAlsRueckzahlung(alt, z.id, r.id, heute(), new Date().toISOString(), appVersion));
+      meldung = `Gebucht als Nr. ${neu.journal.length} – Rückzahlung zu Rechnung ${r.nummer}.`;
+    } catch (e) { fehler = e?.message ?? String(e); }
+  }
 
   let offenId = $state(null); // Zeile mit offenem Buchungsformular
   let offenRechnung = $state(null); // … als Zahlung zu dieser Rechnung (P9b)
@@ -352,12 +367,20 @@
                       <button class="knopf-2 klein-knopf" onclick={() => formularAuf(z, t.r)} aria-label="Als Zahlung zu Rechnung {t.r.nummer} buchen">{offenId === z.id && offenRechnung?.id === t.r.id ? "Schließen" : "Als Zahlung buchen"}</button></div>
                   {/each}
                   {#if rv.length > 1}<small class="leise">Mehrere Rechnungen passen – wähle die richtige.</small>{/if}
+                  {@const rz = rueckVor.get(z.id) ?? []}
+                  {#each rz as t (t.r.id)}
+                    {@const frage = rueckFrage === `${z.id}|${t.r.id}`}
+                    <div class="vorschlag-zeile"><span class="chip v">Rückzahlung zu Rechnung {t.r.nummer}{t.grund === "nummer" ? " (Nummer im Zweck)" : ""}: {kurz(t.r.empfaenger?.name || "–", 24)}, Guthaben {euro(t.guthaben)}</span>
+                      <button class="knopf-2 klein-knopf" onclick={() => alsRueckzahlung(z, t.r)} aria-label="Als Rückzahlung zu Rechnung {t.r.nummer} buchen">{frage ? "Ja, so buchen" : "Als Rückzahlung buchen"}</button>
+                      {#if frage}<button class="link klein" onclick={() => (rueckFrage = null)}>Abbrechen</button>{/if}</div>
+                    {#if frage}<small class="leise">Bucht {euro(-z.betrag_cent)} als Rückzahlung (Einnahme mit Minus) – die Einnahmen{bh.ust?.art === "regel" ? " und die Umsatzsteuer" : ""} sinken am {datumDE(z.datum)}.{rueckzahlungSteuer(bh, t.r, heute(), zk).hinweis ? " " + rueckzahlungSteuer(bh, t.r, heute(), zk).hinweis : ""}</small>{/if}
+                  {/each}
                   {#each v.schonGebucht as s}
                     <div class="vorschlag-zeile"><span class="chip v">Schon gebucht? Nr. {s.nr}: {kurz(s.text, 30)} ({datumDE(s.datum)})</span>
                       <button class="knopf-2 klein-knopf" onclick={() => mitVerknuepfen(z, s.nr)}>Verknüpfen</button></div>
                   {/each}
                   {#if v.vorlage}<span class="chip">wie am {datumDE(v.vorlage.datum)}: {v.vorlage.richtung === "umbuchung" ? `Umbuchung ${kontoName(bh, v.vorlage.gegen)}` : kategorieTitel(v.vorlage.kategorie)}</span>
-                  {:else if !v.schonGebucht.length && !rv.length}<span class="chip leise-chip">kein Vorschlag</span>{/if}
+                  {:else if !v.schonGebucht.length && !rv.length && !rz.length}<span class="chip leise-chip">kein Vorschlag</span>{/if}
                 {/if}
               </td>
               <td class="nowrap">

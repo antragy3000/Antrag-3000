@@ -35,7 +35,7 @@
 //   konten[i].anfangsbestand: { datum, cent }  (Stand zu Beginn des Tages)
 // ============================================================
 
-import { buchen, stornoKarte, korrekturKarte } from "./journal.js";
+import { buchen, stornoKarte, korrekturKarte, rueckzahlungBuchen } from "./journal.js";
 import { normalisieren, kontoName } from "./buchhaltung.js";
 import { euro, datumDE } from "./geld.js";
 
@@ -653,14 +653,17 @@ export function passtNicht(bh, z, entwurf) {
     : `Das Geld ging von „${k}“ ab. Bei einer Umbuchung muss „${k}“ unter „Von“ stehen.`;
 }
 
-/** Zeile buchen: neue Buchung (herkunft "bank") + Verbindung. */
-export async function zeileBuchen(bh, zeilenId, entwurf, jetzt) {
+/**
+ * Zeile buchen: neue Buchung (herkunft "bank") + Verbindung.
+ * rueckzahlung: Einnahme mit Minus-Betrag (P9c-2, nur über zahlungen.js zeileAlsRueckzahlung).
+ */
+export async function zeileBuchen(bh, zeilenId, entwurf, jetzt, { rueckzahlung = false } = {}) {
   const d = normalisieren(bh);
   const z = zeileHolen(d, zeilenId);
   if (zustand(karten(d), z).status !== "offen") throw new Error("Diese Kontobewegung ist schon gebucht.");
   const grund = passtNicht(d, z, entwurf);
   if (grund) throw new Error(grund);
-  const x = await buchen(d, { ...entwurf, herkunft: "bank" }, jetzt);
+  const x = await (rueckzahlung ? rueckzahlungBuchen : buchen)(d, { ...entwurf, herkunft: "bank" }, jetzt);
   x.bankimporte = x.bankimporte.map((y) => (y.id === zeilenId ? { ...y, lfdnr: x.journal.length, weg: "gebucht" } : y));
   return x;
 }
