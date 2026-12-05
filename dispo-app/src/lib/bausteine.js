@@ -79,7 +79,7 @@ export function eintraege(daten, id) {
     case "gastspiele":
       return liste(daten, "gastspiele").length || termine.filter((t) => t.gastspiel_id).length;
     case "mitwirkende":
-      return liste(daten, "weblinks").length + liste(daten, "anfragen").length + liste(daten, "berichte_eingang").length;
+      return liste(daten, "weblinks").length + liste(daten, "anfragen").length + liste(daten, "berichte_eingang").length + liste(daten, "vorschlaege").length;
     case "berichte":
       return liste(daten, "berichte").length;
     case "geld":

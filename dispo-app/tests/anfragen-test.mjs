@@ -281,7 +281,7 @@ await test("Strg+Z und neue Verbindung: Anfragen bleiben, werden neu gemeldet", 
   assert.ok(app.includes("mitAktuellenAnfragen(mitAktuellenLinks("));
   const tv = readFileSync(new URL("../src/lib/TeamVerbindung.svelte", import.meta.url), "utf8");
   assert.ok(tv.includes("anf.alleUngemeldet(wl.alleUngemeldet(d))"), "neue Verbindung");
-  assert.ok(tv.includes("aendern((d) => anf.alleUngemeldet(d)"), "Plan zurückgezogen");
+  assert.ok(tv.includes("aendern((d) => vs.alleUngemeldet(anf.alleUngemeldet(d))"), "Plan zurückgezogen");
   assert.ok(readFileSync(new URL("../src/lib/tresor.js", import.meta.url), "utf8").includes("anfragenUngemeldet(alleUngemeldet("));
 });
 

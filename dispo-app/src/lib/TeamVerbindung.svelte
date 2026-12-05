@@ -23,6 +23,7 @@
   import * as tm from "./team.js";
   import * as wl from "./weblinks.js";
   import * as anf from "./anfragen.js";
+  import * as vs from "./vorschlaege.js";
   import * as eingang from "./berichtEingang.js";
   import { stufe3Paket } from "./stufen.js";
   import { statusText } from "./mitlaufen.js";
@@ -62,7 +63,7 @@
   const verbindungSetzen = (neu) =>
     aendern(
       (d) => {
-        const n = anf.alleUngemeldet(wl.alleUngemeldet(d));
+        const n = vs.alleUngemeldet(anf.alleUngemeldet(wl.alleUngemeldet(d)));
         if (neu) n.team = neu;
         else delete n.team;
         return n;
@@ -249,8 +250,8 @@
       // weiter
     }
     await teamSetzen(await tm.planZurueckziehen(stand, invoke));
-    // Der Server hat auch die Anfragen gelöscht: beim nächsten Teilen neu melden.
-    await aendern((d) => anf.alleUngemeldet(d), { verlauf: false });
+    // Der Server hat auch die Anfragen und Vorschläge gelöscht: beim nächsten Teilen neu melden.
+    await aendern((d) => vs.alleUngemeldet(anf.alleUngemeldet(d)), { verlauf: false });
     fenster = null;
     meldung = "Plan vom Server genommen. Die Verbindung zum Team bleibt.";
     // Was dieser Computer nicht öffnen konnte (Link eines anderen Planungsrechners), ist jetzt auch weg – sagen.

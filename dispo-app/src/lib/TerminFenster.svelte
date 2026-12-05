@@ -24,8 +24,25 @@
   import * as pub from "./publikum.js";
   import * as gs from "./gastspiele.js";
   import * as bst from "./bausteine.js";
+  import * as vs from "./vorschlaege.js";
+  import VorschlagFenster from "./VorschlagFenster.svelte";
+  import { heute as heuteVon } from "./tresor.js";
 
   let { daten, termin, neu, aendern, schliessen, version = null } = $props();
+
+  // Zusagen einholen (vorschlaege.js): nur für gespeicherte Entwürfe im
+  // gültigen Plan. Es zählt der GESPEICHERTE Termin – was hier gerade
+  // bearbeitet wird, geht erst nach „Speichern“ an die Gefragten.
+  const heute = heuteVon();
+  let gespeichert = $derived(neu || version ? null : ((daten.termine ?? []).find((x) => x.id === termin.id) ?? null));
+  let zusageAnfrage = $derived(gespeichert ? vs.zuTermin(daten, gespeichert.id) : null);
+  // Wie die übrigen Mitwirkenden-Funktionen nur, wenn der Bereich angezeigt wird
+  // (Fragebogen, bausteine.js) – eine laufende Anfrage bleibt immer sichtbar.
+  let vorschlagGeht = $derived(!!gespeichert && bst.sichtbar(daten, "mitwirkende") && !vs.geeignet(daten, gespeichert, heute));
+  // V1: Gesendet wird erst mit V4 – bis der Server den Stand bestätigt hat, sagt der Kasten das.
+  let zusageGesendet = $derived(!!zusageAnfrage && zusageAnfrage.gemeldet_stand === vs.stand(daten, zusageAnfrage, heute));
+  let vorschlagFenster = $state(false);
+  let vorschlagMeldung = $state("");
 
   // Arbeitskopie: Änderungen zählen erst nach "Speichern".
   let entwurf = $state(JSON.parse(JSON.stringify({ ...termin, oeffentlich: termin.oeffentlich !== false, gastspiel_id: termin.gastspiel_id ?? null, abendspielleitung_id: termin.abendspielleitung_id ?? null, barrierefrei: { ...pub.leerVorstellung(), ...termin.barrierefrei } })));
@@ -44,6 +61,9 @@
     entwurf.barrierefrei.angebote = an ? [...a, kk] : a.filter((x) => x !== kk);
   }
   let ff = $state({});
+  // Was sich beim Speichern für die Gefragten ändern würde.
+  let fassungNeu = $derived(!!zusageAnfrage && vs.fassung(entwurf) !== vs.fassung(gespeichert));
+  let endetBeimSpeichern = $derived(!!zusageAnfrage && entwurf.status !== "entwurf");
 
   let produktionen = $derived(b.sichtbar(daten.produktionen.filter((p) => !p.archiviert || p.id === entwurf.produktion_id), true, "titel"));
   let raeume = $derived(t.raumAuswahl(daten, entwurf.raum_id));
@@ -265,9 +285,25 @@
       {/each}
     </div>
     <p class="leise klein">
-      {#if entwurf.status === "entwurf"}Entwürfe sehen nur die Planenden.{:else if entwurf.status === "fest"}Feste Termine sollen später auch die Mitwirkenden sehen (Web-Link, ab Etappe D3).{:else}Abgesagte Termine bleiben durchgestrichen in der Liste stehen.{/if}
+      {#if entwurf.status === "entwurf"}Entwürfe sehen nur die Planenden{#if zusageAnfrage} – und die Gefragten bei „Zusagen einholen“{/if}.{:else if entwurf.status === "fest"}Feste Termine sollen später auch die Mitwirkenden sehen (Web-Link, ab Etappe D3).{:else}Abgesagte Termine bleiben durchgestrichen in der Liste stehen.{/if}
     </p>
   </fieldset>
+
+  {#if zusageAnfrage || vorschlagGeht}
+    <section class="zusagen" aria-labelledby="te-zusagen">
+      <h3 id="te-zusagen" class="unterkopf">Zusagen einholen</h3>
+      {#if zusageAnfrage}
+        <p>Gefragt: {zusageAnfrage.person_ids.length} {zusageAnfrage.person_ids.length === 1 ? "Person" : "Personen"} · {vs.zustandText(daten, zusageAnfrage, heute)}{#if !zusageGesendet}{" · vorbereitet, noch nicht gesendet"}{/if}</p>
+        {#if endetBeimSpeichern}<p class="achtung">Beim Speichern als „{t.statusText(entwurf.status)}“ endet die Anfrage. Sie verschwindet dann von den Handy-Seiten.</p>
+        {:else if fassungNeu}<p class="achtung">Du änderst Datum, Uhrzeit oder Ort: Nach dem Speichern müssen alle Gefragten neu antworten.</p>{/if}
+      {:else}
+        <p class="leise">Die Beteiligten sagen auf ihrer Handy-Seite zu oder ab. Fest machst du den Termin danach selbst.</p>
+      {/if}
+      <!-- EIN Knopf für beide Fälle: Nach dem Schließen des kleinen Fensters kehrt der Fokus hierher zurück (dialog.js). -->
+      <button type="button" class="knopf-2" onclick={() => (vorschlagFenster = true)}>{zusageAnfrage ? "Anfrage ansehen oder ändern …" : "Zusagen einholen …"}</button>
+      {#if vorschlagMeldung}<p class="leise" role="status">{vorschlagMeldung}</p>{/if}
+    </section>
+  {/if}
 
   <div class="spalten">
     <div>
@@ -500,6 +536,10 @@
   </div>
 </Dialog>
 
+{#if vorschlagFenster && gespeichert}
+  <VorschlagFenster {daten} terminId={gespeichert.id} {aendern} {heute} schliessen={() => (vorschlagFenster = false)} gemacht={(m) => (vorschlagMeldung = m)} />
+{/if}
+
 <script module>
   const LANG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 </script>
@@ -535,5 +575,7 @@
   .unterkopf{font-weight:600;font-size:var(--fs-sm);margin:4px 0 6px}
   .bf-info{font-size:var(--fs-sm);color:var(--n-text-2);margin-top:8px}
   .bf-info p{margin:0 0 4px}
+  .zusagen{border:1px solid var(--n-rand);border-radius:var(--radius);padding:8px 12px 10px;margin:0 0 12px}
+  .zusagen p{margin:0 0 8px;font-size:var(--fs-sm)}
   .offen{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:6px 8px}
 </style>

@@ -41,6 +41,14 @@ nutzbare internationale Förderungen).
    Ergänzung „Gemeinsam planen“ (vom Nutzer freigegeben am 04.12.2026):
    Serien, Zeiträume und Arbeitszeit-Regeln sind Stufe 2 (die interne Notiz
    einer Serien-Vorlage bleibt Stufe 1, wie die Notiz am Termin).
+   Ergänzung „Zusagen einholen“ (vom Nutzer freigegeben am 05.12.2026):
+   Holt die Disposition für einen Termin-Entwurf Zusagen ein, wird von DIESEM
+   Entwurf eine feste Liste Stufe 3 (Klartext auf dem Server): Kennung,
+   Datum, Uhrzeit, Art, Raum, Produktion, Titel, Hinweis für Mitwirkende,
+   Frist, gefragte Personen, Ansprechperson (nur Kennungen) – dazu die
+   Antworten „komme / kann nicht“. Der Vorschlag erscheint bei den Gefragten
+   auch als „vorläufig“ im Kalender-Abo. Die interne Notiz und alle übrigen
+   Entwürfe bleiben, wie sie sind (Stufe 1 bzw. 2). Kein Freitext vom Handy.
 
 ## Technik-Stack
 - Desktop: Tauri 2.x. Frontend: HTML/CSS/JS (React oder Svelte, einfach halten).

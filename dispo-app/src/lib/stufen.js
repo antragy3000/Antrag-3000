@@ -33,6 +33,7 @@
  *   feld: [{ … }]   -> Liste von Objekten, jedes nur mit den genannten Feldern.
  */
 import { beteiligteAufloesen } from "./termine.js";
+import * as vs from "./vorschlaege.js";
 
 const einfach = (v) => v === null || ["string", "number", "boolean"].includes(typeof v);
 
@@ -313,6 +314,54 @@ export function anfrageMeldung(offen) {
   return { melden, entfernen };
 }
 
+// ---- Vorschlags-Meldung (Zusagen einholen) -----------------------------------
+
+// Diese Felder – und NUR diese – gehen je laufendem Vorschlag an den Server.
+// Freigegeben vom Nutzer am 05.12.2026 (CLAUDE.md Punkt 4, Ergänzung
+// „Zusagen einholen“): genau das, was später auch der feste Termin zeigt.
+// NIE dabei: termin.notiz (intern), die Beteiligten-Struktur, Serien,
+// Warnungen, Sperrtermine, Kontakte. Raum, Produktion und Personen nur als
+// Kennung – Namen kennt der Server schon aus dem Stufe-3-Paket.
+export const VORSCHLAG_MELDUNG = ["vorschlag_id", "termin_id", "art", "titel", "datum", "von", "bis", "raum_id", "produktion_id", "hinweis", "frist", "personen", "ansprech_id"];
+
+const textOderLeer = (x) => (typeof x === "string" ? x : "");
+
+/**
+ * Vorschlags-Meldung bauen. offen = Vorschläge aus vorschlaege.ungemeldet.
+ * Laufende Vorschläge werden gemeldet, alle anderen (beendet, Termin fest,
+ * abgesagt, gelöscht, vorbei) entfernt.
+ * -> { melden: [{…VORSCHLAG_MELDUNG}], entfernen: [vorschlag_id …] }
+ */
+export function vorschlagMeldung(daten, offen, heute) {
+  const melden = [];
+  const entfernen = [];
+  for (const v of offen ?? []) {
+    if (!v || typeof v.id !== "string") continue;
+    const t = vs.terminVon(daten, v);
+    if (!vs.laeuft(vs.zustand(daten, v, heute)) || !t) {
+      entfernen.push(v.id);
+      continue;
+    }
+    const werte = {
+      vorschlag_id: v.id,
+      termin_id: textOderLeer(t.id),
+      art: textOderLeer(t.art),
+      titel: textOderLeer(t.titel),
+      datum: textOderLeer(t.datum),
+      von: textOderLeer(t.von),
+      bis: textOderLeer(t.bis),
+      raum_id: textOderLeer(t.raum_id),
+      produktion_id: textOderLeer(t.produktion_id),
+      hinweis: textOderLeer(t.hinweis),
+      frist: textOderLeer(v.frist),
+      personen: Array.isArray(v.person_ids) ? v.person_ids.filter((x) => typeof x === "string") : [],
+      ansprech_id: textOderLeer(v.ansprech_id),
+    };
+    melden.push(Object.fromEntries(VORSCHLAG_MELDUNG.map((f) => [f, werte[f]])));
+  }
+  return { melden, entfernen };
+}
+
 // ---- „Abgeholt“-Meldung (Abendberichte, W5-4) ---------------------------------
 
 // Nur diese Felder gehen an den Server, wenn Dispo einen Abendbericht aus dem
@@ -375,7 +424,8 @@ export function stufe2Paket(daten) {
 // Was in KEINEM Paket steht (Stufe 1), zur Übersicht und für den Test:
 // honorare, gagen, quittungen, Probenberichte, berichte_eingang
 // (Abendberichte vom Handy, geöffnet), briefkasten, weblinks-Schlüssel,
-// anfragen, termin.notiz, serie.vorlage.notiz, gastspiel.notiz, sowie
+// anfragen, vorschlaege (die Liste selbst – nur vorschlagMeldung geht raus),
+// termin.notiz, serie.vorlage.notiz, gastspiel.notiz, sowie
 // format/version/angelegt_am/app_version der Organisation.
 
 // ---- Gemeinsamer Stand (D3b) --------------------------------------------------
