@@ -144,12 +144,13 @@ function kalenderZeigen(k) {
   // muss auch von Hand gehen (Nutzerwunsch 05.12.2026).
   const app = alsApp();
   $("kopie-box").hidden = !app;
-  // Installierte App: webcal: öffnet dort nicht überall den Kalender (Handy-Test
-  // 05.12.2026, Android: nur ein leeres Fenster). Auf Android darum Chromes
-  // intent:-Adresse; sonst hilft die Anleitung #abo-app (kopieren + einfügen).
+  // Installierte App: Dort reicht das Handy die Kalender-Adresse nicht an den
+  // Kalender weiter (Handy-Test Android 05.12.2026: webcal, neues Fenster und
+  // Chromes Intent-Adresse – nichts davon ging). Darum dort kein „Kalender abonnieren“, sondern
+  // der Hinweis „einmal im Browser abonnieren oder Adresse kopieren“ (#abo-app).
+  $("webcal").hidden = app;
   $("abo-app").hidden = !app;
-  const intent = app && L.istAndroid(navigator) ? L.kalenderIntent(a.https) : null;
-  if (intent) $("webcal").href = intent;
+  $("abo-browser").hidden = app;
   $("kopieren").onclick = async () => {
     try {
       await navigator.clipboard.writeText(a.https);

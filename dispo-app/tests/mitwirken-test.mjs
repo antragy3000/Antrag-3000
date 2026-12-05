@@ -454,16 +454,12 @@ test("index.html: Manifest nur per seite.js, iPhone-Angaben, CSP gleich wie in C
   // Kalender-Adresse: in der installierten App immer offen und kopierbar (Nutzerwunsch 05.12.2026).
   const js = mwText("seite.js");
   assert.ok(js.includes('$("kopie-box").hidden = !app;') && js.includes("const app = alsApp();"));
-  // „Kalender abonnieren“ in der App: Android per intent:, überall Anleitung zum Einfügen (Handy-Test 05.12.2026).
-  // Kein neues Fenster mehr – das zeigte auf Android nur einen leeren Bildschirm.
-  assert.ok(js.includes('$("abo-app").hidden = !app;') && !js.includes("_blank"));
-  assert.ok(js.includes("app && L.istAndroid(navigator) ? L.kalenderIntent(a.https) : null"));
-  const K2 = "BBBBBBBBBBBBBBBBBBBBBB";
-  assert.equal(L.kalenderIntent(`https://sync.antrag3000.de/kalender/${K2}.ics`), `intent://sync.antrag3000.de/kalender/${K2}.ics#Intent;scheme=webcal;end`);
-  for (const kaputt of [null, "", "http://x/kalender/a.ics", "webcal://x/a.ics", "https://x/a.ics#b"]) assert.equal(L.kalenderIntent(kaputt), null, String(kaputt));
-  assert.equal(L.istAndroid({ userAgent: "Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/131.0 Mobile" }), true);
-  assert.equal(L.istAndroid({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148" }), false);
-  assert.ok(/id="abo-app"[^>]*hidden/.test(html) && html.includes("Kalenderabo hinzufügen"));
+  // „Kalender abonnieren“ gibt es in der App nicht (Handy-Test Android 05.12.2026: webcal:, neues
+  // Fenster und intent: – nichts ging). Dort stattdessen: einmal im Browser abonnieren oder kopieren.
+  assert.ok(js.includes('$("webcal").hidden = app;') && js.includes('$("abo-app").hidden = !app;') && js.includes('$("abo-browser").hidden = app;'));
+  assert.ok(!/_blank|intent:/.test(js), "keine Umwege mehr, die auf dem Handy nichts tun");
+  assert.ok(/id="abo-app"[^>]*hidden/.test(html) && html.includes("Kalenderabo hinzufügen") && html.includes("einmal im Browser"));
+  assert.ok(/<b>Tipp:<\/b> Den Kalender am besten vorher hier im Browser abonnieren/.test(html));
   assert.ok(/<label for="kopie-feld">[^<]+<\/label>\s*<input id="kopie-feld" type="text" readonly/.test(html));
   // „Link vergessen“ weist auf dem iPhone auf das App-Symbol hin (dort steckt der Link mit drin).
   assert.ok(/L\.istApple\(navigator\) \? " Hast du die Seite als App/.test(js));
