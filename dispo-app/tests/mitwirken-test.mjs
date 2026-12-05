@@ -1,16 +1,22 @@
 // Tests für die Handy-Seite „Meine Termine“ (server/mitwirken/logik.js, W3).
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import vm from "node:vm";
 import * as L from "../../server/mitwirken/logik.js";
 import { TERMIN_ARTEN } from "../src/lib/termine.js";
 import * as wl from "../src/lib/weblinks.js";
 import { berichtPruefen as dispoPruefen } from "../src/lib/berichte.js";
 
 let n = 0;
+// Asynchrone Tests (geben ein Versprechen zurück) mit `await test(…)` aufrufen.
 const test = (titel, fn) => {
-  fn();
-  n++;
-  console.log("  ✓ " + titel);
+  const fertig = () => {
+    n++;
+    console.log("  ✓ " + titel);
+  };
+  const r = fn();
+  if (r && typeof r.then === "function") return r.then(fertig);
+  fertig();
 };
 console.log("mitwirken/logik.js");
 
@@ -445,6 +451,112 @@ test("index.html: Manifest nur per seite.js, iPhone-Angaben, CSP gleich wie in C
   const caddy = readFileSync(new URL("../../server/Caddyfile.netcup", import.meta.url), "utf8").match(/Content-Security-Policy "([^"]+)"/)[1];
   assert.equal(caddy, `${seite}; frame-ancestors 'none'`);
   for (const r of ["manifest-src 'self'", "worker-src 'self'", "default-src 'none'"]) assert.ok(seite.includes(r), r);
+});
+
+// sw.js in einer kleinen Nachbildung laden: self, caches und fetch sind Attrappen.
+function swLaden({ netz = "ok" } = {}) {
+  const lauscher = {};
+  const ablage = new Map();
+  const protokoll = { geholt: [], gemerkt: [] };
+  const antwort = (text, ok = true) => ({ ok, text, clone() { return this; } });
+  const kontext = {
+    URL,
+    setTimeout,
+    console,
+    self: {
+      registration: { scope: "https://sync.antrag3000.de/mitwirken/" },
+      addEventListener: (art, f) => (lauscher[art] = f),
+      skipWaiting: async () => {},
+      clients: { claim: async () => {} },
+    },
+    caches: {
+      open: async () => ({
+        match: async (k) => ablage.get(k),
+        put: async (k, r) => {
+          protokoll.gemerkt.push(k);
+          ablage.set(k, r);
+        },
+      }),
+      keys: async () => [],
+      delete: async () => true,
+    },
+    fetch: async (adresse, opt) => {
+      protokoll.geholt.push({ adresse, opt });
+      if (netz === "aus") throw new TypeError("offline");
+      return antwort(`netz:${adresse}`);
+    },
+  };
+  vm.runInNewContext(readFileSync(new URL("sw.js", MW), "utf8") + "\n;globalThis.__HUELLE = HUELLE;", kontext);
+  return {
+    lauscher,
+    ablage,
+    protokoll,
+    HUELLE: Array.from(kontext.__HUELLE),
+    setzeNetz: (n) => (netz = n),
+    /** Eine Anfrage durch den fetch-Lauscher schicken -> Antwort oder null (nicht angefasst). */
+    async anfrage(url, method = "GET") {
+      let p = null;
+      lauscher.fetch({ request: { url, method }, respondWith: (x) => (p = x) });
+      return p ? await p : null;
+    },
+  };
+}
+
+test("Service Worker: Hülle = genau die Dateien im Ordner, sonst nichts (W3 Schritt 2c)", () => {
+  const sw = swLaden();
+  const ordner = readdirSync(MW).filter((d) => d !== "sw.js" && d !== "index.html").sort();
+  assert.deepEqual(sw.HUELLE.filter((d) => d !== "./").sort(), ordner, "HUELLE in sw.js an den Ordner anpassen");
+  assert.ok(sw.HUELLE.includes("./"), "die Seite selbst");
+  const quelle = readFileSync(new URL("sw.js", MW), "utf8");
+  // Kein Push, keine Hintergrund-Abfragen, keine Nachrichten, kein Speicher mit Persönlichem.
+  for (const verboten of [/addEventListener\(\s*["'](push|sync|periodicsync|message)/, /localStorage|indexedDB/, /importScripts|import\s*\(/])
+    assert.ok(!verboten.test(quelle), String(verboten));
+  // Seite meldet ihn an, ohne Umweg über den Browser-Zwischenspeicher.
+  assert.ok(mwText("seite.js").includes('register("sw.js", { scope: "./", updateViaCache: "none" })'));
+});
+
+await test("Service Worker: fasst nur die Hülle an – nie Termine, Antworten, Berichte, Kalender", async () => {
+  const sw = swLaden();
+  const S = "https://sync.antrag3000.de";
+  for (const [url, methode] of [
+    [`${S}/mitwirken/daten`, "GET"],
+    [`${S}/mitwirken/antwort`, "POST"],
+    [`${S}/mitwirken/bericht`, "POST"],
+    [`${S}/mitwirken/seite.js`, "POST"],
+    [`${S}/kalender/${"A".repeat(22)}.ics`, "GET"],
+    [`${S}/mitwirken/unbekannt.js`, "GET"],
+    [`${S}/mitwirken/sw.js`, "GET"],
+    [`${S}/api/dispo-oeffentlich/seite`, "GET"],
+    [`https://anderswo.example/mitwirken/seite.js`, "GET"],
+  ])
+    assert.equal(await sw.anfrage(url, methode), null, `${methode} ${url}`);
+  // Die Seite selbst – auch mit ?… – landet immer unter derselben Adresse ohne ? und #.
+  for (const url of [`${S}/mitwirken/`, `${S}/mitwirken/index.html`, `${S}/mitwirken/?utm=x`]) assert.ok(await sw.anfrage(url), url);
+  assert.ok(await sw.anfrage(`${S}/mitwirken/seite.js?v=2`));
+  assert.deepEqual([...new Set(sw.protokoll.gemerkt)].sort(), [`${S}/mitwirken/`, `${S}/mitwirken/seite.js`]);
+  for (const { adresse, opt } of sw.protokoll.geholt) {
+    assert.ok(!/[?#]/.test(adresse), adresse);
+    assert.equal(opt.credentials, "omit");
+    assert.equal(opt.headers, undefined, "keine eigenen Kopfzeilen (kein X-Dispo-Link)");
+  }
+});
+
+await test("Service Worker: mit Netz neueste Fassung, ohne Netz die gemerkte", async () => {
+  const sw = swLaden();
+  const seite = "https://sync.antrag3000.de/mitwirken/";
+  // Erster Besuch mit Netz: vom Server, wird gemerkt.
+  assert.equal((await sw.anfrage(seite)).text, `netz:${seite}`);
+  // Ohne Netz: die gemerkte Fassung.
+  sw.setzeNetz("aus");
+  assert.equal((await sw.anfrage(seite)).text, `netz:${seite}`);
+  // Nie gemerkt und kein Netz: Fehler wie ohne Helfer (Browser zeigt „offline“).
+  await assert.rejects(sw.anfrage("https://sync.antrag3000.de/mitwirken/hpke.js"));
+  // Installieren merkt die ganze Hülle auf einmal.
+  sw.setzeNetz("ok");
+  let warten;
+  sw.lauscher.install({ waitUntil: (p) => (warten = p) });
+  await warten;
+  assert.equal(new Set(sw.protokoll.gemerkt).size, sw.HUELLE.length);
 });
 
 console.log(`  ${n} Tests bestanden.`);

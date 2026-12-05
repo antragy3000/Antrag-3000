@@ -19,6 +19,12 @@ if (L.mitManifest(navigator)) {
   m.href = "manifest.json";
   document.head.append(m);
 }
+// Helfer für das Öffnen ohne Netz (sw.js): merkt nur die festen Dateien der
+// Seite, nie Termine oder den Link. updateViaCache "none": Eine neue Fassung
+// des Helfers kommt sofort an. Kann der Browser das nicht: Seite geht trotzdem.
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js", { scope: "./", updateViaCache: "none" }).catch(() => {});
+}
 const alsApp = () => {
   let medien = false;
   try {
