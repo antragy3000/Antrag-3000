@@ -30,6 +30,7 @@ mod dispo_oeffentlich;
 mod dispo_ics;
 mod dispo_anfrage;
 mod dispo_bericht;
+mod dispo_vorschlag;
 mod service_ca;
 use service_ca::{Ca, StufenCa};
 
@@ -306,6 +307,9 @@ async fn main() {
         // Dispo 3000 (W4): Verfügbarkeit anfragen und Antworten abholen, nur mTLS.
         .route("/api/dispo/:plan_id/anfragen", post(dispo_anfrage::anfragen_abgleichen))
         .route("/api/dispo/:plan_id/meldungen", get(dispo_anfrage::meldungen_lesen))
+        // Termin vorschlagen und Zusagen einholen: Vorschläge anmelden/entfernen,
+        // nur mTLS (Antworten kommen über /meldungen mit).
+        .route("/api/dispo/:plan_id/vorschlaege", post(dispo_vorschlag::vorschlaege_abgleichen))
         // Abendberichte vom Handy (W5-2): abholen und „sicher bei mir“ melden.
         .route("/api/dispo/:plan_id/berichte", get(dispo_bericht::berichte_lesen))
         .route("/api/dispo/:plan_id/berichte/abgeholt", post(dispo_bericht::berichte_abgeholt))
@@ -317,6 +321,8 @@ async fn main() {
         // Antworten auf eine Anfrage (über Caddy :443 POST /mitwirken/antwort).
         .route("/api/dispo-oeffentlich/antwort", post(dispo_anfrage::antwort_schreiben))
         .route("/api/dispo-oeffentlich/bericht", post(dispo_bericht::bericht_einwerfen))
+        // Zu- oder Absage auf einen Terminvorschlag (über Caddy :443 POST /mitwirken/zusage).
+        .route("/api/dispo-oeffentlich/zusage", post(dispo_vorschlag::zusage_schreiben))
         .route("/api/katalog", get(katalog_lesen))
         .route("/api/katalog/version", get(katalog_version))
         // Einzelplatz-Modus (ohne mTLS): oeffentlicher Katalog-Abruf. Wird
@@ -617,6 +623,7 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     dispo_link::schema_anlegen(pool).await?;
     dispo_anfrage::schema_anlegen(pool).await?;
     dispo_bericht::schema_anlegen(pool).await?;
+    dispo_vorschlag::schema_anlegen(pool).await?;
     Ok(())
 }
 

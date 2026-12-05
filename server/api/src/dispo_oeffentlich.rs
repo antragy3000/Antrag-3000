@@ -208,6 +208,9 @@ pub struct Seite {
     /// Eigene Abendberichte im Briefkasten – nur Stand, nie Inhalt (W5-2,
     /// dispo_bericht.rs). Das Handy wirft seine Kopie erst bei „abgeholt“ weg.
     pub berichte: Vec<crate::dispo_bericht::BerichtStand>,
+    /// Laufende Terminvorschläge an diese Person samt eigener Zu-/Absage
+    /// (dispo_vorschlag.rs).
+    pub vorschlaege: Vec<crate::dispo_vorschlag::VorschlagOeffentlich>,
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
@@ -290,7 +293,7 @@ fn rufname(paket: &Value, id: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
-fn produktion_titel(paket: &Value, id: Option<&str>) -> String {
+pub(crate) fn produktion_titel(paket: &Value, id: Option<&str>) -> String {
     let Some(id) = id else { return String::new() };
     liste(&paket["produktionen"])
         .iter()
@@ -299,7 +302,7 @@ fn produktion_titel(paket: &Value, id: Option<&str>) -> String {
         .unwrap_or_default()
 }
 
-fn ort_von(paket: &Value, raum_id: Option<&str>) -> Option<Ort> {
+pub(crate) fn ort_von(paket: &Value, raum_id: Option<&str>) -> Option<Ort> {
     let raum_id = raum_id?;
     liste(&paket["spielstaetten"]).iter().find_map(|s| {
         liste(&s["raeume"]).iter().find(|r| r["id"].as_str() == Some(raum_id)).map(|r| Ort {
@@ -321,6 +324,7 @@ pub fn seite_bauen(g: &Gefunden, heute: &str) -> Seite {
         termine: termine_von(&g.paket, &g.person_id, heute),
         anfragen: Vec::new(),
         berichte: Vec::new(),
+        vorschlaege: Vec::new(),
     }
 }
 
@@ -415,6 +419,7 @@ pub async fn seite_antwort(st: &AppState, headers: &HeaderMap, heute: &str) -> R
             let mut seite = seite_bauen(&g, heute);
             seite.anfragen = crate::dispo_anfrage::fuer_person(&st.pool, &g, heute).await;
             seite.berichte = crate::dispo_bericht::fuer_person(&st.pool, &g).await;
+            seite.vorschlaege = crate::dispo_vorschlag::fuer_person(&st.pool, &g, heute).await;
             let json = serde_json::to_string(&seite).unwrap_or_default();
             schuetzen(([(header::CONTENT_TYPE, "application/json; charset=utf-8")], json).into_response())
         }
@@ -442,7 +447,9 @@ pub async fn kalender_antwort(st: &AppState, headers: &HeaderMap, datei: &str, h
     match finden(&st.pool, Art::Kalender, schluessel, heute).await {
         Some(g) => {
             let s = seite_bauen(&g, heute);
-            let ics = crate::dispo_ics::kalender(&s.theater, &s.rufname, &s.termine, &g.plan_id, &g.stand);
+            // Laufende Vorschläge „vorläufig“ dazu – nicht, wenn abgesagt (E2).
+            let vorlaeufig = crate::dispo_vorschlag::fuer_kalender(crate::dispo_vorschlag::fuer_person(&st.pool, &g, heute).await);
+            let ics = crate::dispo_ics::kalender(&s.theater, &s.rufname, &s.termine, &vorlaeufig, &g.plan_id, &g.stand);
             schuetzen(([(header::CONTENT_TYPE, "text/calendar; charset=utf-8")], ics).into_response())
         }
         None => {
@@ -563,7 +570,7 @@ mod tests {
         }
         let v: Value = serde_json::from_str(&text).unwrap();
         let schluessel: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(schluessel, ["anfragen", "berichte", "format", "gueltig_bis", "rufname", "stand", "termine", "theater", "version"]);
+        assert_eq!(schluessel, ["anfragen", "berichte", "format", "gueltig_bis", "rufname", "stand", "termine", "theater", "version", "vorschlaege"]);
         assert_eq!(v["rufname"], "Lea");
         assert_eq!(v["theater"], "Freie Bühne");
         let ids: Vec<&str> = v["termine"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap()).collect();

@@ -418,6 +418,9 @@ pub async fn stufe3_schreiben(
     crate::dispo_anfrage::personen_aufraeumen(&st.pool, konto_id, &plan_id, &body.inhalt)
         .await
         .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
+    crate::dispo_vorschlag::personen_aufraeumen(&st.pool, konto_id, &plan_id, &body.inhalt)
+        .await
+        .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
 
     Ok(Json(Stufe3Antwort { version: neue_version, konflikt: false, aktuell: None, stufe2: true }))
 }
@@ -455,6 +458,10 @@ pub async fn stufe3_loeschen(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     // Verfügbarkeits-Anfragen und alle Antworten dazu ebenfalls (W4).
     crate::dispo_anfrage::plan_loeschen(&st.pool, konto_id, &plan_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // Terminvorschläge und Zusagen ebenfalls.
+    crate::dispo_vorschlag::plan_loeschen(&st.pool, konto_id, &plan_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     // Abendberichte (W5-2): auch nicht abgeholte – ohne Plan gibt es keinen Weg zu Dispo.

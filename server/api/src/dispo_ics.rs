@@ -17,6 +17,10 @@
 //!    wie im Januar, und die Sommerzeit rechnet der Kalender selbst.
 //!  - Jeder Termin hat eine feste Kennung (UID). Ändert sich ein Termin,
 //!    ersetzt der Kalender ihn, statt ihn doppelt zu zeigen.
+//!  - Terminvorschläge (dispo_vorschlag.rs) stehen als „vorläufig“
+//!    (STATUS:TENTATIVE) drin – mit DERSELBEN UID wie später der feste
+//!    Termin. Macht die Disposition ihn fest, ersetzt der Kalender den
+//!    Vorschlag einfach.
 
 use sha2::{Digest, Sha256};
 
@@ -117,7 +121,23 @@ fn zeitstempel(stand: &str) -> String {
     }
 }
 
-fn termin_zeilen(t: &TerminOeffentlich, plan_id: &str, dtstamp: &str, z: &mut Vec<String>) -> Option<()> {
+/// Ein Terminvorschlag für den Kalender: der Termin (id = Termin-Kennung,
+/// nicht die des Vorschlags), bis wann geantwortet werden soll, und wann er
+/// zuletzt geändert wurde (UTC, für DTSTAMP).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Vorlaeufig {
+    pub termin: TerminOeffentlich,
+    pub frist: String,
+    pub geaendert_am: String,
+}
+
+/// "2026-12-12" -> "12.12.2026"
+fn datum_de(s: &str) -> String {
+    datum_lesen(s).map(|d| format!("{:02}.{:02}.{:04}", d.day(), u8::from(d.month()), d.year())).unwrap_or_default()
+}
+
+/// frist = Some(..): ein Vorschlag (vorläufig), sonst ein fester Termin.
+fn termin_zeilen(t: &TerminOeffentlich, plan_id: &str, dtstamp: &str, frist: Option<&str>, z: &mut Vec<String>) -> Option<()> {
     let datum = datum_lesen(&t.datum)?;
     let von = zeit_lesen(&t.von)?;
     let bis = zeit_lesen(&t.bis)?;
@@ -144,6 +164,7 @@ fn termin_zeilen(t: &TerminOeffentlich, plan_id: &str, dtstamp: &str, z: &mut Ve
     }
     let grund = if t.titel.trim().is_empty() { art_text(&t.art).to_string() } else { t.titel.clone() };
     let titel = if !t.produktion.is_empty() && !grund.contains(&t.produktion) { format!("{grund} – {}", t.produktion) } else { grund };
+    let titel = if frist.is_some() { format!("Vorschlag: {titel}") } else { titel };
     z.push(format!("SUMMARY:{}", maskieren(&titel)));
     if let Some(o) = &t.ort {
         let adresse = o.adresse.replace("\r\n", "\n").split('\n').map(str::trim).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(", ");
@@ -154,6 +175,13 @@ fn termin_zeilen(t: &TerminOeffentlich, plan_id: &str, dtstamp: &str, z: &mut Ve
     }
     // Beschreibung: zuerst, ob diese Person den Abend leitet, dann der Hinweis.
     let mut beschreibung: Vec<&str> = Vec::new();
+    let bitte = frist.map(|f| match datum_de(f).as_str() {
+        "" => "Vorschlag – noch nicht fest. Bitte auf deiner Dispo-Seite zu- oder absagen.".to_string(),
+        d => format!("Vorschlag – noch nicht fest. Bitte bis {d} auf deiner Dispo-Seite zu- oder absagen."),
+    });
+    if let Some(b) = &bitte {
+        beschreibung.push(b);
+    }
     let leitung = format!("Abendspielleitung: {}", t.abendspielleitung_name.trim());
     if t.abendspielleitung {
         beschreibung.push("Du leitest diesen Abend (Abendspielleitung).");
@@ -166,14 +194,14 @@ fn termin_zeilen(t: &TerminOeffentlich, plan_id: &str, dtstamp: &str, z: &mut Ve
     if !beschreibung.is_empty() {
         z.push(format!("DESCRIPTION:{}", maskieren(&beschreibung.join("\n"))));
     }
-    z.push("STATUS:CONFIRMED".into());
+    z.push(if frist.is_some() { "STATUS:TENTATIVE" } else { "STATUS:CONFIRMED" }.into());
     z.push("END:VEVENT".into());
     Some(())
 }
 
 /// Die ganze Kalender-Datei. stand = wann der Plan zuletzt geteilt wurde
 /// (macht die Ausgabe bei gleichem Plan Byte für Byte gleich).
-pub fn kalender(theater: &str, rufname: &str, termine: &[TerminOeffentlich], plan_id: &str, stand: &str) -> String {
+pub fn kalender(theater: &str, rufname: &str, termine: &[TerminOeffentlich], vorlaeufig: &[Vorlaeufig], plan_id: &str, stand: &str) -> String {
     let dtstamp = zeitstempel(stand);
     let mut z: Vec<String> = vec![
         "BEGIN:VCALENDAR".into(),
@@ -189,7 +217,13 @@ pub fn kalender(theater: &str, rufname: &str, termine: &[TerminOeffentlich], pla
     z.extend(VTIMEZONE.iter().map(|s| s.to_string()));
     for t in termine {
         let mut termin = Vec::new();
-        if termin_zeilen(t, plan_id, &dtstamp, &mut termin).is_some() {
+        if termin_zeilen(t, plan_id, &dtstamp, None, &mut termin).is_some() {
+            z.extend(termin);
+        }
+    }
+    for v in vorlaeufig {
+        let mut termin = Vec::new();
+        if termin_zeilen(&v.termin, plan_id, &zeitstempel(&v.geaendert_am), Some(&v.frist), &mut termin).is_some() {
             z.extend(termin);
         }
     }
@@ -241,7 +275,7 @@ mod tests {
     }
 
     fn ics(termine: &[TerminOeffentlich]) -> String {
-        kalender("Freie Bühne", "Lea", termine, "plan-a", "2026-11-29 10:00:00")
+        kalender("Freie Bühne", "Lea", termine, &[], "plan-a", "2026-11-29 10:00:00")
     }
 
     /// Gefaltete Zeilen wieder zusammensetzen.
@@ -352,10 +386,24 @@ mod tests {
         sommer.art = "vorstellung".into();
         sommer.titel = String::new();
         let nacht = t("nacht", "2027-01-16", "22:00", "01:30");
-        let s = kalender("Freie Bühne (Muster)", "Lea", &[t("jan", "2027-01-12", "10:00", "14:00"), lang, ganz, nacht, sommer], "plan-muster", "2026-11-29 10:00:00");
+        let vorschlag = Vorlaeufig { termin: t("vorschlag", "2027-01-13", "10:00", "14:00"), frist: "2027-01-08".into(), geaendert_am: "2026-12-05 09:00:00".into() };
+        let s = kalender("Freie Bühne (Muster)", "Lea", &[t("jan", "2027-01-12", "10:00", "14:00"), lang, ganz, nacht, sommer], &[vorschlag], "plan-muster", "2026-11-29 10:00:00");
         let ziel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("dispo-muster.ics");
         std::fs::write(&ziel, s).unwrap();
         println!("geschrieben: {}", ziel.display());
+    }
+
+    #[test]
+    fn vorschlag_ist_vorlaeufig_mit_derselben_uid() {
+        let v = Vorlaeufig { termin: t("t1", "2027-01-13", "10:00", "14:00"), frist: "2027-01-08".into(), geaendert_am: "2026-12-05 09:00:00".into() };
+        let s = entfaltet(&kalender("Freie Bühne", "Lea", &[], &[v], "plan-a", "2026-11-29 10:00:00"));
+        assert!(s.contains(&format!("UID:{}", uid("plan-a", "t1"))), "gleiche UID wie der spätere feste Termin");
+        assert!(s.contains(&"STATUS:TENTATIVE".to_string()) && !s.contains(&"STATUS:CONFIRMED".to_string()));
+        assert!(s.contains(&"SUMMARY:Vorschlag: Szene 4 – Die Möwe".to_string()));
+        assert!(s.contains(&"DESCRIPTION:Vorschlag – noch nicht fest. Bitte bis 08.01.2027 auf deiner Dispo-Seite zu- oder absagen.".to_string()));
+        assert!(s.contains(&"DTSTAMP:20261205T090000Z".to_string()));
+        // Fester Termin bleibt bestätigt.
+        assert!(ics(&[t("a", "2027-01-12", "10:00", "14:00")]).contains("STATUS:CONFIRMED\r\n"));
     }
 
     #[test]

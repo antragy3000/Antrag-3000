@@ -345,6 +345,10 @@ pub struct MeldungenAntwort {
     /// Welche Anfragen der Server kennt (für „noch nicht angemeldet“).
     pub anfragen: Vec<String>,
     pub meldungen: Vec<MeldungAus>,
+    /// Terminvorschläge, die der Server kennt (dispo_vorschlag.rs).
+    pub vorschlaege: Vec<String>,
+    /// Zu- und Absagen auf diese Vorschläge.
+    pub zusagen: Vec<crate::dispo_vorschlag::ZusageAus>,
 }
 
 /// GET /api/dispo/:plan_id/meldungen – alle Antworten zu den Anfragen des Plans.
@@ -389,7 +393,8 @@ pub async fn meldungen(pool: &SqlitePool, konto_id: i64, plan_id: &str) -> Resul
             geaendert_am,
         })
         .collect();
-    Ok(MeldungenAntwort { anfragen, meldungen })
+    let (vorschlaege, zusagen) = crate::dispo_vorschlag::fuer_dispo(pool, konto_id, plan_id).await.map_err(fehler500)?;
+    Ok(MeldungenAntwort { anfragen, meldungen, vorschlaege, zusagen })
 }
 
 /// Plan zurückgezogen: alle Anfragen und Antworten dazu weg (dispo.rs).

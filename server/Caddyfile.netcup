@@ -106,6 +106,7 @@
 	#                     kommt in der Kopfzeile X-Dispo-Link, nie im Pfad.
 	#  /mitwirken/antwort Antworten auf eine Verfügbarkeits-Anfrage (W4, nur POST).
 	#  /mitwirken/bericht Abendbericht in den Briefkasten (W5, nur POST, verschlossen).
+	#  /mitwirken/zusage  Zu-/Absage auf einen Terminvorschlag (nur POST, kein Freitext).
 	# Sonst nur GET/HEAD; alles andere hier: 404 statt der Begrüßung unten.
 	# X-Real-IP = echte Adresse für die Bremse der api.
 	# (Die Methoden-Sperre steht IN jedem inneren handle: Caddy führt innere
@@ -147,6 +148,20 @@
 				max_size 32KB
 			}
 			rewrite * /api/dispo-oeffentlich/bericht
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Zu- oder Absage auf einen Terminvorschlag: NUR POST, höchstens 4 KB
+		# (die api erlaubt nur 2 KB). Nur „komme“ / „kann nicht“, kein Freitext.
+		@zusage path /mitwirken/zusage
+		handle @zusage {
+			@zusageAndereMethode not method POST
+			respond @zusageAndereMethode 404
+			request_body {
+				max_size 4KB
+			}
+			rewrite * /api/dispo-oeffentlich/zusage
 			reverse_proxy api:8080 {
 				header_up X-Real-IP {remote_host}
 			}

@@ -137,6 +137,8 @@ test("Fassung: nur Datum, Uhrzeit und Ort – nicht Titel oder Hinweis", () => {
   assert.equal(vs.fassung({ ...t, titel: "anders", hinweis: "anders" }), vs.fassung(t));
   assert.notEqual(vs.fassung({ ...t, raum_id: "r2" }), vs.fassung(t));
   assert.notEqual(vs.fassung({ ...t, bis: "15:00" }), vs.fassung(t));
+  // Vertrag mit dem Server (dispo_vorschlag.rs, vertrag_mit_dispo): leere Werte = leer.
+  assert.equal(vs.fassung({ datum: "2026-12-21", von: null, bis: undefined, raum_id: null }), "2026-12-21|||");
 });
 
 test("Beendet -> wird entfernt gemeldet; Entfernen aus der Liste erst nach dem Server", () => {
