@@ -137,6 +137,19 @@ export function kalenderAdressen(herkunft, k) {
   return { https, webcal: https.replace(/^https?:/, "webcal:") };
 }
 
+/**
+ * Kalender-Abo in der INSTALLIERTEN App auf Android: Dort öffnet ein
+ * webcal:-Link nur ein leeres eingebautes Browserfenster (Handy-Test
+ * 05.12.2026). Chromes eigene intent:-Adresse reicht dieselbe webcal-Adresse
+ * an die Kalender-App weiter – wie es der normale Browser von selbst tut.
+ */
+export function kalenderIntent(https) {
+  const m = /^https:\/\/([^#]+)$/.exec(String(https ?? ""));
+  return m ? `intent://${m[1]}#Intent;scheme=webcal;end` : null;
+}
+
+export const istAndroid = ({ userAgent = "" } = {}) => /Android/.test(userAgent);
+
 /** Passt eine Server-Antwort zur erwarteten Form? (sonst wie offline behandeln) */
 export function antwortGueltig(d) {
   return !!d && d.format === "dispo-mitwirken" && Array.isArray(d.termine) && typeof d.rufname === "string";

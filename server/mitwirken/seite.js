@@ -145,15 +145,11 @@ function kalenderZeigen(k) {
   const app = alsApp();
   $("kopie-box").hidden = !app;
   // Installierte App: webcal: öffnet dort nicht überall den Kalender (Handy-Test
-  // 05.12.2026). In einem neuen Fenster gibt das Handy die Adresse eher an den
-  // Kalender weiter; sonst hilft die Anleitung #abo-app (kopieren + einfügen).
+  // 05.12.2026, Android: nur ein leeres Fenster). Auf Android darum Chromes
+  // intent:-Adresse; sonst hilft die Anleitung #abo-app (kopieren + einfügen).
   $("abo-app").hidden = !app;
-  if (app) {
-    $("webcal").target = "_blank";
-    $("webcal").rel = "noopener";
-  } else {
-    $("webcal").removeAttribute("target");
-  }
+  const intent = app && L.istAndroid(navigator) ? L.kalenderIntent(a.https) : null;
+  if (intent) $("webcal").href = intent;
   $("kopieren").onclick = async () => {
     try {
       await navigator.clipboard.writeText(a.https);
