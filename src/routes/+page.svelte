@@ -50,6 +50,7 @@
   import { projekteManifest } from "$lib/dispoBruecke.js";
   import { kopplungPruefen, kopplungAusAngebot, abgleichen } from "$lib/dispoKopplung.js";
   import DispoVerbindung from "$lib/komponenten/DispoVerbindung.svelte";
+  import { abholen as dispoZahlenAbholen, eintragen as dispoZahlenEintragen, zahlenVon } from "$lib/dispoZahlen.js";
   import { sachberichtFuerQuelle } from "$lib/sachbericht";
   import { projektNamePruefen } from "$lib/projektname";
   import { projekteNachGruppen, leereGruppenEntfernen, gruppeAnlegen, gruppenNamePruefen, gruppeAufloesen } from "$lib/projektgruppen";
@@ -1526,9 +1527,52 @@
     }
   }
 
+  // ---- Zahlen von Dispo für den Sachbericht (Phase D5-8, $lib/dispoZahlen.js) ----
+  // Dispo legt sie auf Knopfdruck in UNSER Postfach. Hier: abholen, streng
+  // prüfen, je Projekt in projekt.dispoZahlen merken (Tresor), DANN die
+  // Datei entfernen – so geht nichts verloren, wenn das Speichern scheitert.
+  // Ist nichts Neues dabei, wird nicht gespeichert (sonst liefe Speichern ->
+  // Automatik -> Abholen -> Speichern im Kreis, wenn eine Datei nicht weggeht).
+  let dispoZahlenStatus = $state(/** @type {{org: string | null, fehler: string}} */ ({ org: null, fehler: "" }));
+  const dispoZahlenFehlerJetzt = $derived(dispoZahlenStatus.org === orgId ? dispoZahlenStatus.fehler : "");
+  async function dispoZahlenHolen() {
+    const d = daten;
+    const id = orgId;
+    const k = kopplungPruefen(d?.dispo);
+    if (!d || !id || !k) return;
+    const nochGleich = () => daten === d && orgId === id && d.dispo?.kopplung_id === k.kopplung_id;
+    try {
+      const r = await dispoZahlenAbholen({ daten: $state.snapshot(d), kopplung: k, aufruf: invoke, jetzt: new Date().toISOString() });
+      if (!nochGleich()) return;
+      if (r.neu.length) {
+        dispoZahlenEintragen(d, r.neu);
+        await tresorSpeichernOhneDispo();
+      }
+      if (!nochGleich()) return;
+      dispoZahlenStatus = { org: id, fehler: r.fehler.join(" ") };
+      // Erst nach dem Speichern aufräumen. Klappt es nicht: beim nächsten
+      // Mal erkennt abholen() die Datei als schon übernommen.
+      for (const name of [...r.entfernen, ...r.neu.map((n) => n.name)]) {
+        await invoke("dispo_postfach_entfernen", { kopplungId: k.kopplung_id, name }).catch(() => {});
+      }
+    } catch (e) {
+      console.warn("Dispo: Zahlen nicht abgeholt:", e);
+      if (nochGleich()) dispoZahlenStatus = { org: id, fehler: String(/** @type {any} */ (e)?.message ?? e) };
+    }
+  }
+  // Im Sachbericht angesehen: „neu“ weg (Hinweis in der Seitenleiste).
+  async function dispoZahlenGesehen() {
+    const p = aktivesProjekt;
+    if (!p?.dispoZahlen || p.dispoZahlen.neu !== true) return;
+    p.dispoZahlen.neu = false;
+    await tresorSpeichern().catch((e) => console.warn("Dispo: „gesehen“ nicht gemerkt:", e));
+  }
+  const dispoZahlenNeu = $derived(DISPO_FREIGESCHALTET && zahlenVon(aktivesProjekt)?.neu === true);
+
   // AUTOMATIK: nach dem Koppeln, nach dem Entsperren / Organisationswechsel
   // und kurz nach jedem Speichern. Läuft schon ein Durchgang, folgt genau
-  // einer danach (nichts geht verloren, nichts läuft doppelt).
+  // einer danach (nichts geht verloren, nichts läuft doppelt). Jeder
+  // Durchgang holt zuerst Zahlen ab (D5-8) und sendet dann die Projekte.
   /** @type {Promise<void> | null} */
   let dispoLaeuft = null;
   let dispoNochmal = false;
@@ -1544,6 +1588,7 @@
       try {
         do {
           dispoNochmal = false;
+          await dispoZahlenHolen(); // fängt Fehler selbst ab (stehen in der Karte)
           await dispoEinmal().catch(() => {}); // Fehler stehen schon in der Karte
         } while (dispoNochmal);
       } finally {
@@ -1568,6 +1613,14 @@
   $effect(() => {
     if (ansicht === "offen" && orgId) untrack(() => dispoBald());
   });
+  // Zahlen von Dispo: auch beim Öffnen des Sachberichts und wenn das Fenster
+  // wieder nach vorn kommt (Dispo läuft daneben, D5-8).
+  $effect(() => {
+    if (ansicht === "offen" && bereich === "sachbericht") untrack(() => dispoBald());
+  });
+  function dispoFensterVorn() {
+    if (ansicht === "offen") dispoBald();
+  }
 
   // Für die Karte auf der Seite Stammdaten & Team (DispoVerbindung.svelte).
   // Reihenfolge beim Koppeln wie bei Papierkram: annehmen (Rust liest nur)
@@ -1578,7 +1631,7 @@
       return kopplungPruefen(daten?.dispo);
     },
     get fehler() {
-      return dispoFehlerJetzt;
+      return [dispoFehlerJetzt, dispoZahlenFehlerJetzt].filter(Boolean).join(" ");
     },
     get zuletzt() {
       return kopplungPruefen(daten?.dispo)?.gesendet_am ?? "";
@@ -3145,7 +3198,7 @@
   }
 </script>
 
-<svelte:window onblur={papierkramFensterWeg} />
+<svelte:window onblur={papierkramFensterWeg} onfocus={dispoFensterVorn} />
 
 {#if ansicht === "laden"}
   <div class="buehne"></div>
@@ -3551,6 +3604,7 @@
             >
               <svg class="ic" aria-hidden="true"><use href={`#nav-${e.bereich}`} /></svg><span class="eintrag-text">{e.text}</span>
               {#if zahl}<span class="eintrag-zahl">{zahl}</span>{/if}
+              {#if e.bereich === "sachbericht" && dispoZahlenNeu && !gruppeAktiv}<span class="eintrag-zahl">neu<span class="nur-vorlesen">: Zahlen von Dispo 3000</span></span>{/if}
             </button>
           {/each}
         </div>
@@ -3917,6 +3971,8 @@
             speichern={sachberichtSpeichern}
             quelleSpeichern={quelleSachberichtSpeichern}
             projektName={aktivesProjekt.name}
+            dispo={DISPO_FREIGESCHALTET ? zahlenVon(aktivesProjekt) : null}
+            dispoGesehen={dispoZahlenGesehen}
           />
         {/key}
       {:else if bereich === "fristen"}
@@ -5339,6 +5395,15 @@
     font-weight: 400;
     font-variant-numeric: tabular-nums;
     color: var(--text-muted);
+  }
+  /* Nur fürs Vorleseprogramm (z. B. „neu: Zahlen von Dispo 3000“). */
+  .nur-vorlesen {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .leiste-fuss {
     margin-top: auto;

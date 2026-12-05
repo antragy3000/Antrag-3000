@@ -4,8 +4,11 @@
   // bekommen, denn Förderer fragen oft nach Unterschiedlichem. Ohne eigenen
   // Text gilt für sie die Vorlage. Tresor-Inhalt (bleibt lokal).
   import { hatEigenenSachbericht } from "$lib/sachbericht";
+  import { vorschlagText, regelText, anhaengen, datumDeutsch } from "$lib/dispoZahlen.js";
+  import { onMount, tick } from "svelte";
 
-  let { sachbericht = "", quellen = [], speichern, quelleSpeichern, projektName = "" } = $props();
+  // dispo = Zahlen von Dispo 3000 (D5-8, schon geprüft: zahlenVon) oder null.
+  let { sachbericht = "", quellen = [], speichern, quelleSpeichern, projektName = "", dispo = null, dispoGesehen = async () => {} } = $props();
 
   const VORLAGE = "vorlage";
   let auswahl = $state(VORLAGE);
@@ -53,6 +56,27 @@
     await sichern();
   }
 
+  // ---- Vorschlag aus Dispo 3000 (D5-8) ----
+  // „In den Text einfügen“ hängt unten an und speichert NICHT selbst – der
+  // Text bleibt wie jeder getippte: gespeichert beim Verlassen des Feldes
+  // oder mit „Speichern“. Nichts wird ersetzt.
+  let vorschlag = $derived(vorschlagText(dispo));
+  let eingefuegt = $state(false);
+  /** @type {HTMLTextAreaElement | undefined} */
+  let feld = $state();
+  async function einfuegen() {
+    text = anhaengen(text, vorschlag);
+    eingefuegt = true;
+    await tick();
+    feld?.focus();
+    feld?.setSelectionRange(text.length, text.length);
+    feld && (feld.scrollTop = feld.scrollHeight);
+  }
+  // Angesehen: der Hinweis „neu“ in der Seitenleiste verschwindet.
+  onMount(() => {
+    if (dispo?.neu) dispoGesehen();
+  });
+
   async function zurueckZurVorlage() {
     if (!confirm(`Den eigenen Text für „${quelle.name}" löschen? Danach gilt wieder die gemeinsame Vorlage.`)) return;
     text = "";
@@ -96,6 +120,22 @@
     </div>
   {/if}
 
+  {#if dispo}
+    <section class="dispo-kasten" aria-labelledby="dispo-kasten-titel">
+      <h3 id="dispo-kasten-titel">Vorschlag aus Dispo 3000 <span class="stand">(Stand {datumDeutsch(dispo.stand)})</span>{#if dispo.neu}<span class="neu">neu</span>{/if}</h3>
+      <p class="regel">{regelText(dispo)}</p>
+      <div class="vorlage-text">{vorschlag}</div>
+      {#if nurVorlage}
+        <p class="regel">Zum Einfügen erst „{quelle?.typ === "foerderung" ? "Für diesen Förderer anpassen" : "Für diese Geldquelle anpassen"}“ wählen – oder die Vorlage bearbeiten.</p>
+      {:else}
+        <div class="vorlage-knoepfe">
+          <button class="zweit" onclick={einfuegen}>In den Text einfügen</button>
+          <span class="regel" role="status">{eingefuegt ? "Unten angefügt – prüfen und anpassen. Gespeichert wird wie immer beim Verlassen des Feldes." : "Fügt den Vorschlag unten an deinen Text an; nichts wird ersetzt."}</span>
+        </div>
+      {/if}
+    </section>
+  {/if}
+
   {#if nurVorlage}
     <div class="vorlage-info">
       <p>
@@ -112,6 +152,7 @@
     </div>
   {:else}
     <textarea
+      bind:this={feld}
       bind:value={text}
       onblur={sichern}
       aria-label={quelle ? `Sachbericht für ${quelle.name}` : "Gemeinsame Sachbericht-Vorlage"}
@@ -284,6 +325,32 @@
     margin-top: 14px;
   }
   .vergleich { margin-top: 12px; }
+
+  .dispo-kasten {
+    margin-bottom: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--rand);
+    border-left: 4px solid var(--akzent);
+    border-radius: 10px;
+    background: var(--weiss);
+  }
+  .dispo-kasten h3 { margin: 0 0 4px; font-size: 1rem; font-weight: 600; color: var(--text); }
+  .dispo-kasten .stand { font-weight: 400; color: var(--text-muted); font-size: 0.86rem; }
+  .dispo-kasten .neu { margin-left: 8px; font-size: 0.74rem; font-weight: 600; color: var(--akzent-d4); }
+  .dispo-kasten .vorlage-text { max-height: 180px; margin-top: 8px; }
+  .regel { margin: 0; color: var(--text-muted); font-size: 0.86rem; line-height: 1.5; }
+  button.zweit {
+    padding: 8px 16px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    font-family: inherit;
+    color: var(--akzent-d4);
+    background: var(--weiss);
+    border: 2px solid var(--akzent);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button.zweit:hover { background: var(--akzent-bg); }
   .vergleich summary {
     cursor: pointer;
     color: var(--text-muted);
