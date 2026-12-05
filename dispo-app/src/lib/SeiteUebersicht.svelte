@@ -9,6 +9,7 @@
   import Warnungen from "./Warnungen.svelte";
   import TeamAenderungen from "./TeamAenderungen.svelte";
   import * as bst from "./bausteine.js";
+  import * as ae from "./antragEingang.js";
 
   let { daten, aendern, heute, gehe, fragebogen = null } = $props();
 
@@ -25,6 +26,10 @@
       anpassenFehler = e?.message ?? String(e);
     }
   }
+
+  // ---- Projekte aus Antrag 3000 (D5-5): neue Projekte und Hinweise ----
+  let antragNeu = $derived(ae.offeneProjekte(daten).length);
+  let antragHinweise = $derived(ae.hinweise(daten).length);
 
   // ---- Heute ----
   let heuteListe = $derived(p.termineAm(daten, heute));
@@ -87,6 +92,17 @@
 {/if}
 
 <TeamAenderungen {daten} {aendern} />
+
+{#if antragNeu || antragHinweise}
+  <section class="karte antrag" aria-labelledby="ue-antrag">
+    <h2 id="ue-antrag">Aus Antrag 3000</h2>
+    <p class="klein">
+      {#if antragNeu}{antragNeu === 1 ? "Ein Projekt ist" : `${antragNeu} Projekte sind`} noch nicht in Dispo.{/if}
+      {#if antragHinweise}{antragHinweise === 1 ? "Ein verknüpftes Projekt hat" : `${antragHinweise} verknüpfte Projekte haben`} sich in Antrag 3000 geändert.{/if}
+    </p>
+    <button class="knopf-2" onclick={() => gehe("zeitraeume")}>Ansehen<span class="nur-vorleser"> – Projekte aus Antrag 3000</span></button>
+  </section>
+{/if}
 
 {#if !alleErledigt}
   <h2 class="zwischen">Erste Schritte</h2>
@@ -191,5 +207,8 @@
   .anpassen{margin:18px 0 0;max-width:980px}
   .anpassen h2{font-size:var(--fs-md);margin:0 0 6px}
   .anpassen p{margin:0 0 10px;line-height:1.45}
+  .antrag{margin:18px 0 0;max-width:980px}
+  .antrag h2{font-size:var(--fs-md);margin:0 0 6px}
+  .antrag p{margin:0 0 10px;line-height:1.45}
   .knoepfe-zeile{display:flex;flex-wrap:wrap;gap:8px}
 </style>

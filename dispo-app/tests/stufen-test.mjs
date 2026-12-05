@@ -47,7 +47,8 @@ const termin = (id, status, extra = {}) => ({
 
 function beispiel() {
   const d = neueOrganisation("Freie Bühne", "2026-11-29T10:00:00.000Z", "0.2.0");
-  d.zeitraeume = [{ id: "z1", name: "Spielzeit", art: "spielzeit", von: "2026-09-01", bis: "2027-07-31", archiviert: false }];
+  // Verknüpfung mit einem Projekt aus Antrag 3000 (D5-5): Stufe 1.
+  d.zeitraeume = [{ id: "z1", name: "Spielzeit", art: "spielzeit", von: "2026-09-01", bis: "2027-07-31", archiviert: false, antrag: { projekt_id: "PROJ-GEHEIM", name: "Hafenklang", produktionen: ["p"], gesehen_stand: { titel: "Hafenklang", von: "2027-03-01", bis: "2027-06-30" } } }];
   d.personen = [
     {
       id: "lea",
@@ -137,6 +138,12 @@ function beispiel() {
   d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: "SCHLUESSEL", ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: 3, geteilt_am: "2026-11-29", team_schluessel: { id: "TS-ID", wert: "TS-WERT" }, plan_urheber: true };
   // Kopplung mit Antrag 3000 (D5-3): Schlüssel und Partner – nur auf diesem Computer.
   d.verbindungen = { antrag: { kopplung_id: "ab".repeat(16), schluessel: "cd".repeat(32), status: "gekoppelt", angeboten_am: "2026-12-05", gekoppelt_am: "2026-12-05", partner: { id: "org-a3k", name: "Freie Bühne Nord" } } };
+  // Projekte aus Antrag 3000 (D5-5): die ganze letzte Nachricht – Stufe 1.
+  d.antrag_eingang = {
+    uebergabe_id: "u-1", erstellt_am: "2026-12-05", geholt_am: "2026-12-05", organisation: { id: "org-a3k", name: "Freie Bühne Nord" }, ausgeblendet: ["proj-2"],
+    projekte: [{ id: "PROJ-GEHEIM", name: "Hafenklang", titel: "Hafenklang am Wasser", von: "2027-03-01", bis: null, zeitraum_text: "März bis Juni", ort_text: "Kampnagel", beteiligte_text: "Ensemble", archiviert: false,
+      fristen: [{ id: "FRIST-GEHEIM", datum: "2027-01-15", art: "foerderung", titel: "Fonds", untertitel: "Abgabe" }] }],
+  };
   // Team-Stand (D3b-4): Basis, Hinweise, Konflikte – nur auf diesem Computer.
   d.teamstand = { basis: { org: {}, listen: { termine: [{ id: "t", titel: "BASIS" }] } }, version: 2, runde: 1, geholt_am: "2027-01-02", hinweise: [{ art: "geaendert", liste: "termine", id: "t", titel: "H" }], konflikte: [{ liste: "termine", id: "t", titel: "K", mein: { titel: "M" }, team: { titel: "T" } }] };
   return normalisieren(d);
@@ -336,6 +343,17 @@ const STUFE_1 = [
   "verbindungen.antrag.angeboten_am",
   "verbindungen.antrag.gekoppelt_am",
   "verbindungen.antrag.partner.name",
+  // Projekte aus Antrag 3000 (D5-5) und die Verknüpfung am Zeitraum.
+  "antrag_eingang.organisation.name",
+  "antrag_eingang.ausgeblendet[]",
+  "antrag_eingang.projekte[].titel",
+  "antrag_eingang.projekte[].ort_text",
+  "antrag_eingang.projekte[].beteiligte_text",
+  "antrag_eingang.projekte[].fristen[].titel",
+  "antrag_eingang.projekte[].fristen[].datum",
+  "zeitraeume[].antrag.name",
+  "zeitraeume[].antrag.produktionen[]",
+  "zeitraeume[].antrag.gesehen_stand.titel",
 ];
 
 const DRUCKEN = process.env.STUFEN_DRUCKEN === "1";
@@ -365,6 +383,11 @@ test("Stufe-1-Felder stehen in keinem Paket (auch nicht in Versionen oder Serien
     assert.ok(alleMarken.includes(x), "Beispiel enthält nicht: " + x);
     assert.ok(!marken(p3).includes(x) && !marken(p2).includes(x), "Stufe 1 in einem Paket: " + x);
   }
+});
+
+test("Antrag-3000-Kennungen (nicht markiert, weil *_id/id) stehen in keinem Paket", () => {
+  assert.ok(JSON.stringify(d).includes("PROJ-GEHEIM") && JSON.stringify(d).includes("FRIST-GEHEIM"), "Beispiel enthält die Kennungen");
+  for (const p of [p3, p2]) for (const g of ["PROJ-GEHEIM", "FRIST-GEHEIM", "antrag_eingang", "gesehen_stand"]) assert.ok(!JSON.stringify(p).includes(g), g + " im Paket");
 });
 
 test("„Abgeholt“-Meldung: nur Abend, Person und Fassung – nie Inhalt", () => {

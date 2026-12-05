@@ -164,4 +164,16 @@ test("Felder in Fenstern: weg, wenn Bereich aus – außer es steht schon etwas 
   assert.equal(b.feldZeigen(leer(), "vorstellungen", ""), true, "ohne Auswahl alles");
 });
 
+test("Projekte aus Antrag 3000 machen den abgewählten Bereich „Zeiträume“ sichtbar (D5-5)", () => {
+  const d = b.waehlen(leer(), { zeitraeume: false });
+  assert.equal(b.seiteSichtbar(d, "zeitraeume"), false);
+  const mit = { ...d, antrag_eingang: { uebergabe_id: "u", erstellt_am: "", organisation: { id: "o", name: "N" }, projekte: [{ id: "p" }], ausgeblendet: [] } };
+  assert.equal(b.seiteSichtbar(mit, "zeitraeume"), true);
+  assert.equal(b.zustand(mit, "zeitraeume"), "aus_mit_daten");
+  assert.match(b.mitDatenText(mit, "zeitraeume"), /Projekte aus Antrag 3000/);
+  const zwei = { ...mit, zeitraeume: [{ id: "z1" }, { id: "z2" }] };
+  assert.match(b.mitDatenText(zwei, "zeitraeume"), /2 Einträge/);
+  assert.equal(b.seiteSichtbar({ ...mit, antrag_eingang: { ...mit.antrag_eingang, projekte: [] } }, "zeitraeume"), false, "ohne Projekte wieder weg");
+});
+
 console.log(`  ${n} Tests bestanden`);

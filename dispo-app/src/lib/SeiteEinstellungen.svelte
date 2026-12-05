@@ -17,7 +17,7 @@
   import * as tresor from "./tresor.js";
   import * as bst from "./bausteine.js";
 
-  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null, fragebogen = null } = $props();
+  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null, fragebogen = null, antragFehler = "" } = $props();
 
   // ---- Grenzwerte ----
   // WARUM {#key stand} unten: Die Seite bleibt offen. Macht jemand mit Strg+Z
@@ -163,7 +163,7 @@
   <h3 id="ei-vb">Verbindungen zu anderen Programmen</h3>
   <p class="text">Hier verbindest du Dispo mit anderen Programmen. Antrag 3000 koppelst du über einen Ordner auf diesem Computer, das geht nicht ins Internet. Ins Internet geht nur, was du oben unter „Team“ teilst, und die Anmeldung der Links für Mitwirkende (nur Fingerabdrücke).</p>
   <ul class="verbindungen">
-    <VerbindungAntrag {daten} {aendern} />
+    <VerbindungAntrag {daten} {aendern} {antragFehler} />
     {#each VERBINDUNGEN as v (v.name)}
       <li>
         <div>

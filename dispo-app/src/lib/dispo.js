@@ -12,6 +12,7 @@ import { leerSpielstaette, leerVorstellung, raumMerkmaleUebertragen } from "./pu
 import { leerVorOrt, besetzungArt } from "./bestand.js";
 import { richtungGueltig } from "./gastspiele.js";
 import { verbindungenNormalisieren } from "./verbindungen.js";
+import { eingangNormalisieren, verknuepfungPruefen } from "./antragEingang.js";
 
 export const FORMAT = "dispo-organisation";
 // Version 1 = D0 (nur Name). Version 2 = D1a (Bestand: Zeiträume, Personen,
@@ -119,6 +120,19 @@ export function normalisieren(daten) {
   // Kopplung mit Antrag 3000 (D5-3, Stufe 1): nur gültige Einträge behalten.
   // Fehlt das Feld, bleibt es weg (gibt es erst nach dem ersten Koppeln).
   if ("verbindungen" in neu) neu.verbindungen = verbindungenNormalisieren(neu.verbindungen);
+  // Projekte aus Antrag 3000 (D5-5, Stufe 1): Unbrauchbares fällt still weg –
+  // ein Fehler hier darf das Öffnen des Tresors nie verhindern.
+  if ("antrag_eingang" in neu) {
+    const e = eingangNormalisieren(neu.antrag_eingang);
+    if (e) neu.antrag_eingang = e;
+    else delete neu.antrag_eingang;
+  }
+  neu.zeitraeume = neu.zeitraeume.map((z) => {
+    if (!z || typeof z !== "object" || !("antrag" in z)) return z;
+    const { antrag, ...rest } = z;
+    const a = verknuepfungPruefen(antrag);
+    return a ? { ...rest, antrag: a } : rest;
+  });
   // Versionen tragen eigene Kopien der Termine (und den gemerkten Stand).
   neu.versionen = neu.versionen.map((v) => (v && typeof v === "object" ? { ...v, termine: termineNeu(v.termine), basis: termineNeu(v.basis) } : v));
   return neu;

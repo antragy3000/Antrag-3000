@@ -16,6 +16,7 @@
 // - Barrierefreiheit (D2a, publikum.js): Spielstätte, Räume (Rollstuhl- und
 //   Begleitplätze) und Inhaltshinweise der Produktion – alles öffentlich.
 import * as pub from "./publikum.js";
+import { verknuepfungPruefen } from "./antragEingang.js";
 // Ticketlink (D2b): nur gewöhnliche Web-Adressen – dieselbe Prüfung wie in
 // Antrag 3000 (geteilt), weil der Link später in einer Webseite steht.
 import { sichereWebUrl } from "../../../src/lib/sicherheit.js";
@@ -119,6 +120,11 @@ export function zeitraumPruefen(f) {
     bis: f.bis ?? "",
     archiviert: !!f.archiviert,
   };
+  // Verknüpfung mit einem Projekt aus Antrag 3000 (D5-5, Stufe 1). WARUM
+  // hier: Diese Prüfung baut den Zeitraum neu – ohne diese Zeile wäre die
+  // Verknüpfung nach dem nächsten Speichern still weg.
+  const antrag = verknuepfungPruefen(f.antrag);
+  if (antrag) wert.antrag = antrag;
   if (!wert.name) fehler.name = "Bitte gib dem Zeitraum einen Namen, z. B. „Spielzeit 2026/27“.";
   if (!datumGueltig(wert.von)) fehler.von = "Bitte ein Anfangsdatum wählen.";
   if (!datumGueltig(wert.bis)) fehler.bis = "Bitte ein Enddatum wählen.";

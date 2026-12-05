@@ -13,7 +13,8 @@
   import * as briefkasten from "./lib/briefkasten.js";
   import * as eingang from "./lib/berichtEingang.js";
   import { mitAktuellemTeamstand, rueckgaengigErlaubt, RUECKGAENGIG_GESPERRT } from "./lib/teamabgleich.js";
-  import { mitAktuellenVerbindungen } from "./lib/verbindungen.js";
+  import * as vb from "./lib/verbindungen.js";
+  import * as ae from "./lib/antragEingang.js";
   import SeiteEingang from "./lib/SeiteEingang.svelte";
   import SeiteLinks from "./lib/SeiteLinks.svelte";
   import SeiteUebersicht from "./lib/SeiteUebersicht.svelte";
@@ -237,6 +238,80 @@
     untrack(() => ids.forEach(nachruestenPruefen));
   });
 
+  // ---- Antrag 3000: Bestätigung und Projekte abholen (D5-3, D5-5) ----
+  // EINE Stelle für alle offenen Planungen (nicht die Einstellungs-Seite):
+  // gleich nach dem Öffnen bzw. Entsperren, wenn das Fenster wieder nach vorn
+  // kommt, und regelmäßig – alle paar Sekunden, solange ein Angebot auf die
+  // Bestätigung wartet, sonst alle 30 Sekunden. Gelesen und geprüft wird
+  // außerhalb der Warteschlange; gespeichert nur, wenn die Kopplung dann
+  // noch dieselbe ist (vb.gekoppeltSetzen, ae.eingangSetzen). Nicht im
+  // Strg+Z-Verlauf. Es geht nichts ins Internet: nur ein Ordner auf diesem
+  // Computer.
+  const ANTRAG_ANGEBOT_MS = 4000;
+  const ANTRAG_TAKTE = 8; // 8 × 4 s ≈ alle 30 s, wenn schon gekoppelt
+  const antragLaeuft = new Set();
+  // id -> letzter Fehler beim Nachsehen. Als kurze Meldung nur einmal, auf
+  // der Karte unter Einstellungen › Verbindungen bleibt er stehen, bis es klappt.
+  const antragFehler = $state({});
+  const antragDaten = (id) => organisationen.find((o) => o.id === id)?.daten ?? null;
+  async function antragNachsehen(id) {
+    if (antragLaeuft.has(id) || !vb.antragVon(antragDaten(id))) return;
+    antragLaeuft.add(id);
+    try {
+      const k = vb.antragVon(antragDaten(id));
+      if (k?.status === vb.ANGEBOTEN) {
+        const r = await vb.bestaetigungSuchen(antragDaten(id), invoke);
+        if (!r) return;
+        await aendern(id, (d) => vb.gekoppeltSetzen(d, r.kopplung_id, r.partner, new Date().toISOString()), { verlauf: false });
+        // Erst nach dem Speichern aufräumen. Scheitert das, ist es harmlos.
+        await invoke("antrag_post_entfernen", { kopplungId: r.kopplung_id, name: r.name }).catch(() => {});
+        await invoke("antrag_angebot_entfernen", { kopplungId: r.kopplung_id }).catch(() => {});
+      }
+      const neu = await ae.abholen(antragDaten(id), invoke);
+      if (neu) await aendern(id, (d) => ae.eingangSetzen(d, neu.kopplung_id, neu.eingang, new Date().toISOString()), { verlauf: false });
+      delete antragFehler[id];
+    } catch (e) {
+      if (!antragDaten(id)) return; // inzwischen gesperrt oder geschlossen
+      const text = e?.message ?? String(e);
+      if (antragFehler[id] !== text) zeigen(`Antrag 3000: ${text}`);
+      antragFehler[id] = text;
+    } finally {
+      antragLaeuft.delete(id);
+    }
+  }
+  let antragGeoeffnet = new Set();
+  $effect(() => {
+    const ids = organisationen.map((o) => o.id);
+    untrack(() => {
+      for (const id of ids) if (!antragGeoeffnet.has(id)) (antragGeoeffnet.add(id), antragNachsehen(id));
+      antragGeoeffnet = new Set([...antragGeoeffnet].filter((id) => ids.includes(id))); // geschlossene vergessen
+    });
+  });
+  $effect(() => {
+    let takt = 0;
+    const alle = () => organisationen.forEach((o) => antragNachsehen(o.id));
+    // Antrag 3000 sendet 1,5 s nach dem Speichern: Wer gleich herüberwechselt,
+    // käme zu früh – darum nach 3 s noch einmal.
+    let spaeter = null;
+    const vorn = () => {
+      alle();
+      clearTimeout(spaeter);
+      spaeter = setTimeout(alle, 3000);
+    };
+    const uhr = setInterval(() => {
+      takt = (takt + 1) % ANTRAG_TAKTE;
+      organisationen.forEach((o) => {
+        if (takt === 0 || vb.antragVon(o.daten)?.status === vb.ANGEBOTEN) antragNachsehen(o.id);
+      });
+    }, ANTRAG_ANGEBOT_MS);
+    window.addEventListener("focus", vorn);
+    return () => {
+      clearInterval(uhr);
+      clearTimeout(spaeter);
+      window.removeEventListener("focus", vorn);
+    };
+  });
+
   // ---- Rückgängig (Strg+Z) ----
   // Die letzten Stände je Organisation, nur im Arbeitsspeicher (nie auf der
   // Festplatte, beim Sperren gelöscht). Rückgängig speichert den vorigen Stand
@@ -264,8 +339,9 @@
     let gesperrt = false;
     try {
       // Der Plan geht zurück; Team-Verbindung (Ausweis), Links für
-      // Mitwirkende, Verfügbarkeits-Anfragen, Briefkasten und die Kopplung
-      // mit Antrag 3000 (verbindungen) bleiben aktuell.
+      // Mitwirkende, Verfügbarkeits-Anfragen, Briefkasten, die Kopplung
+      // mit Antrag 3000 (verbindungen) und die zuletzt von dort gelesenen
+      // Projekte (antrag_eingang) bleiben aktuell.
       // Nie über ein Einarbeiten vom Team hinweg (teamabgleich.js) – geprüft
       // erst hier, in der Warteschlange: Ein Abgleich kann gerade davor laufen.
       await aendern(
@@ -275,7 +351,7 @@
             gesperrt = true;
             throw new Error(RUECKGAENGIG_GESPERRT);
           }
-          return mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
+          return ae.mitAktuellemAntragEingang(vb.mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
         },
         { rueck: true },
       );
@@ -581,6 +657,7 @@
             bearbeiten={() => (orgFenster = "bearbeiten")}
             beitreten={(pfad) => (orgFenster = { beitreten: pfad })}
             fragebogen={() => (orgFenster = "anpassen")}
+            antragFehler={antragFehler[orgId] ?? ""}
             teilen={{ status: teilStatus[orgId] ?? null, jetzt: () => automatik.teilen(orgId), anhalten: () => automatik.anhalten(orgId) }}
           />
         {:else}

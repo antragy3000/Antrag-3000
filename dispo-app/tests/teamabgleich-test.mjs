@@ -200,4 +200,37 @@ test("Die Kopplung mit Antrag 3000 bleibt beim Einarbeiten (D5-3, Stufe 1)", () 
   assert.deepEqual(r.daten.verbindungen, kopplung, "Kopplung unverändert");
 });
 
+test("Verknüpfung mit Antrag 3000 am Zeitraum und der Eingang bleiben beim Einarbeiten – auch im Konflikt (D5-5, Stufe 1)", () => {
+  const mitZeitraum = (d) => ({ ...d, zeitraeume: [{ id: "z1", name: "Hafenklang", art: "projekt", von: "2027-03-01", bis: "2027-06-30", archiviert: false }] });
+  const a0 = mitZeitraum(grund());
+  const a = ta.nachSenden(a0, ta.sendeStand(a0), 1);
+  const s0 = senden(a0);
+  const antrag = { projekt_id: "proj-1", name: "Hafenklang", produktionen: ["p"], gesehen_stand: { titel: "Hafenklang", von: "2027-03-01", bis: "2027-06-30" } };
+  const eingang = { uebergabe_id: "u-1", erstellt_am: JETZT, geholt_am: JETZT, organisation: { id: "o", name: "N" }, projekte: [], ausgeblendet: [] };
+  const verknuepft = { ...aendern(a, "zeitraeume", "z1", (z) => ({ ...z, antrag })), antrag_eingang: eingang };
+  assert.ok(gleicherStand(verknuepft, a), "Verknüpfen ist keine Änderung für das Team");
+  // Team benennt denselben Zeitraum um – sauber eingearbeitet.
+  const team1 = senden(aendern(T.ausTeam(s0, JETZT, "0.3.0").daten, "zeitraeume", "z1", (z) => ({ ...z, name: "Hafenklang (Team)" })));
+  const r1 = ta.einarbeiten(verknuepft, team1, { version: 2, jetzt: JETZT });
+  assert.equal(finde(r1.daten, "zeitraeume", "z1").name, "Hafenklang (Team)");
+  assert.deepEqual(finde(r1.daten, "zeitraeume", "z1").antrag, antrag);
+  assert.deepEqual(r1.daten.antrag_eingang, eingang);
+  // Konflikt: hier und im Team umbenannt; die Team-Fassung wählen.
+  const hier = aendern(verknuepft, "zeitraeume", "z1", (z) => ({ ...z, name: "Meins" }));
+  const r2 = ta.einarbeiten(hier, team1, { version: 2, jetzt: JETZT });
+  assert.equal(r2.konflikte, 1);
+  assert.deepEqual(finde(r2.daten, "zeitraeume", "z1").antrag, antrag);
+  const [k] = ta.teamstandVon(r2.daten).konflikte;
+  const d = ta.fassungWaehlen(r2.daten, ta.konfliktSchluessel(k), "team");
+  assert.equal(finde(d, "zeitraeume", "z1").name, "Hafenklang (Team)");
+  assert.deepEqual(finde(d, "zeitraeume", "z1").antrag, antrag, "Team-Fassung gewählt: Verknüpfung bleibt");
+  for (const p of [st.stufe3Paket(d), st.stufe2Paket(d)]) assert.ok(!JSON.stringify(p).includes("proj-1"));
+  // Spiegelfall: Verknüpfung nach dem Konflikt hier geändert, dann „meine Fassung“.
+  const neuLink = { ...antrag, produktionen: [] };
+  const spaeter = aendern(d, "zeitraeume", "z1", (z) => ({ ...z, antrag: neuLink }));
+  const mein = ta.fassungWaehlen(spaeter, ta.konfliktSchluessel(k), "mein");
+  assert.equal(finde(mein, "zeitraeume", "z1").name, "Meins");
+  assert.deepEqual(finde(mein, "zeitraeume", "z1").antrag, neuLink, "die aktuelle Verknüpfung bleibt");
+});
+
 console.log(`  ${n} Tests grün`);

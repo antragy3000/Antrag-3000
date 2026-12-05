@@ -87,7 +87,8 @@ export function eintraege(daten, id) {
     case "versionen":
       return liste(daten, "versionen").length;
     case "zeitraeume":
-      return liste(daten, "zeitraeume").length;
+      // Projekte aus Antrag 3000 (D5-5) brauchen die Seite zum Übernehmen.
+      return liste(daten, "zeitraeume").length + (daten?.antrag_eingang?.projekte?.length ? 1 : 0);
     case "team":
       return daten?.team ? 1 : 0;
     default:
@@ -155,8 +156,13 @@ export function umschalten(daten, id, an) {
 
 // Text für „aus, aber Einträge da“ in den Einstellungen.
 export function mitDatenText(daten, id) {
-  const n = eintraege(daten, id);
+  let n = eintraege(daten, id);
   if (id === "team") return "bleibt sichtbar, solange diese Planung mit einem Team verbunden ist";
+  if (id === "zeitraeume") {
+    // Projekte aus Antrag 3000 (D5-5) zählen als ein „Eintrag“ – hier ehrlich sagen, warum.
+    n = liste(daten, "zeitraeume").length;
+    if (!n) return "bleibt sichtbar, solange Projekte aus Antrag 3000 zum Übernehmen da sind";
+  }
   return `bleibt sichtbar, weil schon ${n === 1 ? "ein Eintrag" : `${n} Einträge`} da ${n === 1 ? "ist" : "sind"}`;
 }
 

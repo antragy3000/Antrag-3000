@@ -7,20 +7,19 @@
   // derselbe Schlüssel. Es geht nichts ins Internet (CLAUDE.md Prinzip 1),
   // und der Schlüssel ist Stufe 1 (verbindungen.js).
   //
-  // Die Bestätigung von Antrag 3000 sucht Dispo, solange diese Seite offen
-  // ist: gleich beim Öffnen, wenn das Fenster wieder nach vorn kommt, und
-  // alle paar Sekunden, solange ein Angebot wartet.
+  // Die Bestätigung von Antrag 3000 sucht seit D5-5 die App selbst
+  // (App.svelte antragNachsehen) – auch, wenn diese Seite zu ist. Hier wird
+  // nur angezeigt, dass es geklappt hat.
   //
   // Nicht im Strg+Z-Verlauf (verlauf: false): Ein Rückgängig darf die
   // Kopplung nicht zurückdrehen (App.svelte nimmt sie dafür auch mit).
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Dialog from "./Dialog.svelte";
   import * as vb from "./verbindungen.js";
 
-  let { daten, aendern } = $props();
-
-  const NACHSEHEN_MS = 4000;
+  // antragFehler: letzter Fehler beim Nachsehen im Postfach (App.svelte).
+  let { daten, aendern, antragFehler = "" } = $props();
 
   let antrag = $derived(vb.antragVon(daten));
   let statusText = $derived(vb.statusText(daten));
@@ -30,7 +29,6 @@
   let arbeitet = $state(false);
   let meldung = $state("");
   let fehler = $state("");
-  let sucht = false;
 
   const jetzt = () => new Date().toISOString();
   const nichtImVerlauf = (fn) => aendern(fn, { verlauf: false });
@@ -87,38 +85,24 @@
     meldung = "Kopplung gelöst. Löse sie bitte auch in Antrag 3000.";
   }
 
-  /** Liegt die Bestätigung von Antrag 3000 da? Dann „gekoppelt“. */
-  async function nachsehen() {
-    if (sucht || antrag?.status !== vb.ANGEBOTEN) return;
-    sucht = true;
-    try {
-      const r = await vb.bestaetigungSuchen(daten, invoke);
-      if (!r) return;
-      await nichtImVerlauf((d) => vb.gekoppeltSetzen(d, r.kopplung_id, r.partner, jetzt()));
-      // Erst nach dem Speichern aufräumen. Scheitert das, ist es harmlos.
-      await invoke("antrag_post_entfernen", { kopplungId: r.kopplung_id, name: r.name }).catch(() => {});
-      await invoke("antrag_angebot_entfernen", { kopplungId: r.kopplung_id }).catch(() => {});
-      if (fenster === "code") fenster = null;
-      code = "";
-      fehler = "";
-      meldung = `Gekoppelt mit Antrag 3000${r.partner.name ? ` („${r.partner.name}“)` : ""}.`;
-    } catch (e) {
-      fehler = e?.message ?? String(e);
-    } finally {
-      sucht = false;
-    }
-  }
+  // Angebot -> gekoppelt (die App hat die Bestätigung gefunden): Code-Fenster
+  // zu und Bescheid sagen.
+  let vorher = untrack(() => antrag?.status ?? null);
+  $effect(() => {
+    const jetztStatus = antrag?.status ?? null;
+    untrack(() => {
+      if (vorher === vb.ANGEBOTEN && jetztStatus === vb.GEKOPPELT) {
+        if (fenster === "code") fenster = null;
+        code = "";
+        fehler = "";
+        meldung = `Gekoppelt mit Antrag 3000${antrag.partner?.name ? ` („${antrag.partner.name}“)` : ""}.`;
+      }
+      vorher = jetztStatus;
+    });
+  });
 
   onMount(() => {
     invoke("antrag_da").then((da) => (antragDa = da)).catch(() => {});
-    nachsehen();
-    const vorn = () => nachsehen();
-    window.addEventListener("focus", vorn);
-    const takt = setInterval(nachsehen, NACHSEHEN_MS);
-    return () => {
-      window.removeEventListener("focus", vorn);
-      clearInterval(takt);
-    };
   });
 </script>
 
@@ -145,6 +129,7 @@
     {#if meldung}<p class="erfolg">{meldung}</p>{/if}
   </div>
   {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
+  {#if antragFehler && antrag}<div class="fehler">Beim letzten Nachsehen: {antragFehler}</div>{/if}
 
 {#if fenster === "code"}
   <Dialog titel="Code für Antrag 3000" speichern={async () => { code = ""; fenster = null; }} schliessen={() => { code = ""; fenster = null; }} knopf="Fertig" ohneAbbrechen>

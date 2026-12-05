@@ -3,6 +3,7 @@
   // Festivals kommen als eigene Art in Etappe D6.
   import * as b from "./bestand.js";
   import Dialog from "./Dialog.svelte";
+  import AntragProjekte from "./AntragProjekte.svelte";
 
   let { daten, aendern } = $props();
 
@@ -10,6 +11,9 @@
   let entwurf = $state(null);
   let neu = $state(false);
   let ff = $state({});
+  // Verknüpfung mit Antrag 3000 (D5-5): beim Lösen gemerkt, bis gespeichert ist.
+  let antragGeloest = $state(null);
+  let produktionen = $derived(daten.produktionen.filter((p) => !p.archiviert || entwurf?.antrag?.produktionen.includes(p.id)));
 
   // Neueste zuerst: nach Anfangsdatum absteigend.
   let liste = $derived(daten.zeitraeume.filter((z) => mitArchiv || !z.archiviert).slice().sort((x, y) => y.von.localeCompare(x.von)));
@@ -19,7 +23,10 @@
   function oeffnen(z) {
     neu = !z;
     ff = {};
-    entwurf = z ? { ...z } : { id: b.neueId(), name: "", art: "saison", von: "", bis: "", archiviert: false };
+    antragGeloest = null;
+    // Tiefe Kopie: Die Produktionen der Verknüpfung (Liste) würden sonst
+    // schon beim Anklicken im Plan geändert – vor dem Speichern.
+    entwurf = z ? $state.snapshot(z) : { id: b.neueId(), name: "", art: "saison", von: "", bis: "", archiviert: false };
   }
   const zu = () => (entwurf = null);
 
@@ -38,6 +45,8 @@
   <button class="knopf" onclick={() => oeffnen(null)}>+ Zeitraum</button>
 </div>
 
+<AntragProjekte {daten} {aendern} />
+
 {#if !liste.length}
   <div class="leer">
     <p>Ein Zeitraum ist der Rahmen deiner Planung: eine Spielzeit (z. B. September bis Juli) oder ein einzelnes Projekt.</p>
@@ -50,7 +59,7 @@
       <tbody>
         {#each liste as z (z.id)}
           <tr class:archiviert={z.archiviert}>
-            <td><button class="textknopf" onclick={() => oeffnen(z)}>{z.name}</button>{#if z.archiviert} <span class="chip">archiviert</span>{/if}</td>
+            <td><button class="textknopf" onclick={() => oeffnen(z)}>{z.name}</button>{#if z.antrag} <span class="chip">aus Antrag 3000</span>{/if}{#if z.archiviert} <span class="chip">archiviert</span>{/if}</td>
             <td>{artText(z.art)}</td>
             <td>{b.datumDeutsch(z.von)}</td>
             <td>{b.datumDeutsch(z.bis)}</td>
@@ -96,5 +105,30 @@
         {#if ff.bis}<p class="fehlertext" id="zr-bis-f">{ff.bis}</p>{/if}
       </div>
     </div>
+    {#if entwurf.antrag}
+      <fieldset class="feld antrag-feld">
+        <legend>Aus Antrag 3000{entwurf.antrag.name ? `: Projekt „${entwurf.antrag.name}“` : ""}</legend>
+        {#if produktionen.length}
+          <p class="leise klein">Welche Produktionen gehören zu diesem Projekt?</p>
+          <div class="haken-liste">
+            {#each produktionen as p (p.id)}
+              <label><input type="checkbox" value={p.id} bind:group={entwurf.antrag.produktionen} /> {p.titel}</label>
+            {/each}
+          </div>
+        {/if}
+        <button type="button" class="knopf-2 loesen" onclick={() => ((antragGeloest = entwurf.antrag), (entwurf.antrag = null))}>Verknüpfung lösen</button>
+      </fieldset>
+    {:else if antragGeloest}
+      <p class="hinweis" role="status">
+        Die Verknüpfung mit Antrag 3000 wird beim Speichern gelöst. Der Zeitraum selbst bleibt.
+        <button type="button" class="textknopf" onclick={() => ((entwurf.antrag = antragGeloest), (antragGeloest = null))}>Doch behalten</button>
+      </p>
+    {/if}
   </Dialog>
 {/if}
+
+<style>
+  .antrag-feld{border-top:1px solid var(--n-flaeche-3);padding-top:10px}
+  .antrag-feld .haken-liste{margin-bottom:10px}
+  .loesen{margin-top:4px}
+</style>

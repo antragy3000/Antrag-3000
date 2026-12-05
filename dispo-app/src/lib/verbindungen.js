@@ -84,8 +84,16 @@ export function angebotSetzen(daten, k, jetzt) {
   return antragSetzen(daten, eintrag);
 }
 
-/** Kopplung lösen (oder Angebot abbrechen): nur der eigene Schlüssel geht. */
-export const loesen = (daten) => antragSetzen(daten, null);
+/**
+ * Kopplung lösen (oder Angebot abbrechen): der eigene Schlüssel geht und mit
+ * ihm die zuletzt gelesenen Projekte (antrag_eingang, D5-5). Verknüpfte
+ * Zeiträume bleiben – samt Verknüpfung, falls man neu koppelt.
+ */
+export function loesen(daten) {
+  const neu = antragSetzen(daten, null);
+  delete neu.antrag_eingang;
+  return neu;
+}
 
 /**
  * Die Bestätigung aus Antrag 3000 streng prüfen. Gibt den Partner
