@@ -337,7 +337,7 @@ export function zahlungSteuerDatum(bh, r, e) {
 const ganzeEuro = (cent) => Math.trunc(cent / 100);
 
 /** Einnahmen, die keine Umsätze sind (kein Entgelt für eine Leistung). */
-const KEIN_UMSATZ = new Set(["zuschuss", "preis", "spende", "mitgliedsbeitrag", "ust_erstattung"]);
+const KEIN_UMSATZ = new Set(["zuschuss", "preis", "spende", "mitgliedsbeitrag", "ust_erstattung", "zinsen"]); // zinsen seit P10a
 
 /**
  * Geschenk über der 50-€-Grenze (werte.js GESCHENKE)? Gemessen an den

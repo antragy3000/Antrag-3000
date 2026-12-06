@@ -9,6 +9,7 @@
   import { gemeldetAm, meldungTitel, steuerDatum, zaehltInMeldung, zahlungSteuerDatum } from "./ust.js";
   import { rechnungZuBuchung } from "./zahlungen.js";
   import { einnahmePruefen } from "./ku.js";
+  import { SPHAEREN, mitSphaeren, sphaereVorschlag, vorschlagHinweis } from "./sphaeren.js";
 
   // bankzeile: Buchung zu einer Kontobewegung (Bank-Seite). Dann stehen
   // Betrag und Konto fest – die Buchung muss das Konto genau so bewegen
@@ -33,6 +34,7 @@
       konto: s.konto ?? "bank",
       gegenkonto: s.gegenkonto ?? "",
       ust_schluessel: s.ust_schluessel ?? (regel ? "19" : "ku"),
+      sphaere: s.sphaere ?? "",
     };
   }
   let e = $state(untrack(anfang));
@@ -75,6 +77,19 @@
     "13b_eu": "Die Rechnung hat keine deutsche Steuer (z. B. Software-Abo aus Irland). Die Steuer zahlst du selbst – und ziehst sie gleich wieder ab.",
     "13b": "Wie bei Firmen aus der EU, nur von außerhalb (z. B. USA, Schweiz). Die Steuer zahlst du selbst – und ziehst sie gleich wieder ab.",
   };
+  // Bereich eines gemeinnützigen Vereins (P10a). Papierkram schlägt ihn nach
+  // der Kategorie vor. Ein gespeicherter Bereich (Korrigieren, Zahlung zu einer
+  // Rechnung) oder eine eigene Wahl wird NIE vom Vorschlag überschrieben.
+  const mitBereich = untrack(() => mitSphaeren(bh));
+  let bereichVonHand = $state(untrack(() => Boolean(start?.sphaere)));
+  $effect(() => {
+    const k = e.kategorie;
+    if (mitBereich && !untrack(() => bereichVonHand)) e.sphaere = sphaereVorschlag(k);
+  });
+  let bereichHilfe = $derived(
+    !e.sphaere ? "Wofür ist das Geld im Verein? Im Zweifel Steuerberatung fragen."
+      : !bereichVonHand && vorschlagHinweis(e.kategorie) ? "Vorschlag nach der Kategorie. " + vorschlagHinweis(e.kategorie)
+        : SPHAEREN[e.sphaere]?.hilfe ?? "");
   let mitSteuer = $derived(e.ust_schluessel === "19" || e.ust_schluessel === "7");
 
   // Fällt die Buchung (oder die korrigierte alte Buchung) in einen Zeitraum,
@@ -119,6 +134,7 @@
       konto: e.konto,
       gegenkonto: e.gegenkonto,
       ust_schluessel: regel || e.richtung === "ausgabe" ? e.ust_schluessel : "ku",
+      ...(mitBereich && e.richtung !== "umbuchung" ? { sphaere: e.sphaere } : {}),
       // Korrektur einer Bank-Buchung bleibt "bank"; sonst von Hand.
       herkunft: bk ? "bank" : (start?.herkunft ?? "hand"),
     };
@@ -161,6 +177,7 @@
       if (weiter) {
         // Für die nächste Buchung bleiben Richtung, Datum und Konto stehen.
         e = { ...e, betrag: "", text: "", belegdatum: "" };
+        bereichVonHand = false; // die nächste Kategorie bekommt wieder einen Vorschlag
         weiterFokus = true;
       }
     } catch (err) {
@@ -211,6 +228,15 @@
         {#each kategorien as k}<option value={k.id}>{k.titel}</option>{/each}
       </select>
       {#if fehler.kategorie}<em>{fehler.kategorie}</em>{:else if katHilfe}<small class="hilfe">{katHilfe}</small>{/if}</div>
+
+    {#if mitBereich}
+      <div class="feld" class:falsch={fehler.sphaere}><label for="b-bereich">Bereich im Verein</label>
+        <select id="b-bereich" bind:value={e.sphaere} onchange={() => (bereichVonHand = true)}>
+          <option value="" disabled>bitte wählen</option>
+          {#each Object.entries(SPHAEREN) as [id, s]}<option value={id}>{s.titel}</option>{/each}
+        </select>
+        {#if fehler.sphaere}<em>{fehler.sphaere}</em>{:else if bereichHilfe}<small class="hilfe">{bereichHilfe}</small>{/if}</div>
+    {/if}
 
     {#if regel}
       <div class="feld" class:falsch={fehler.ust_schluessel}><label for="b-ust">Umsatzsteuer im Betrag</label>

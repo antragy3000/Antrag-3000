@@ -14,7 +14,8 @@
   } from "./bank.js";
   import { domZuBaum } from "./erechnung.js";
   import { rechnungenFuerZeile, zahlungEntwurf, zeileAlsZahlung, ustWechselHinweis, kuNachWechsel, karten as zahlKarten,
-    rueckzahlungenFuerZeile, zeileAlsRueckzahlung, rueckzahlungSteuer } from "./zahlungen.js";
+    rueckzahlungenFuerZeile, zeileAlsRueckzahlung, rueckzahlungSteuer, rueckzahlungBereich } from "./zahlungen.js";
+  import { SPHAEREN, mitSphaeren } from "./sphaeren.js";
   import { kategorieTitel } from "./kategorien.js";
   import { kontoName } from "./buchhaltung.js";
   import { euro, datumDE, centLesen, eingabeText, heute } from "./geld.js";
@@ -102,13 +103,16 @@
   // Geld geht ab: Rückzahlung eines Guthabens (stornierte oder zu viel bezahlte Rechnung)? (P9c-2)
   const rueckVor = $derived(new Map(sichtbar.filter((x) => x.st.status === "offen" && x.z.betrag_cent < 0).map((x) => [x.z.id, rueckzahlungenFuerZeile(bh, x.z, heute(), zk)])));
   let rueckFrage = $state(null); // "zeilenId|rechnungId" – zweiter Klick bestätigt
+  let rueckBereich = $state(""); // nur, wenn die Zahlung keinen Bereich hat (vor P10a gebucht)
+  const bereichFehlt = (r) => mitSphaeren(bh) && !rueckzahlungBereich(bh, r, heute(), zk);
   async function alsRueckzahlung(z, r) {
     fehler = ""; meldung = "";
     const schluessel = `${z.id}|${r.id}`;
-    if (rueckFrage !== schluessel) return (rueckFrage = schluessel);
+    if (rueckFrage !== schluessel) { rueckBereich = ""; return (rueckFrage = schluessel); }
+    if (bereichFehlt(r) && !rueckBereich) { fehler = "Bitte wähle den Bereich im Verein."; return; }
     rueckFrage = null;
     try {
-      const neu = await aendern((alt) => zeileAlsRueckzahlung(alt, z.id, r.id, heute(), new Date().toISOString(), appVersion));
+      const neu = await aendern((alt) => zeileAlsRueckzahlung(alt, z.id, r.id, heute(), new Date().toISOString(), appVersion, { sphaere: rueckBereich }));
       meldung = `Gebucht als Nr. ${neu.journal.length} – Rückzahlung zu Rechnung ${r.nummer}.`;
     } catch (e) { fehler = e?.message ?? String(e); }
   }
@@ -373,6 +377,10 @@
                     <div class="vorschlag-zeile"><span class="chip v">Rückzahlung zu Rechnung {t.r.nummer}{t.grund === "nummer" ? " (Nummer im Zweck)" : ""}: {kurz(t.r.empfaenger?.name || "–", 24)}, Guthaben {euro(t.guthaben)}</span>
                       <button class="knopf-2 klein-knopf" onclick={() => alsRueckzahlung(z, t.r)} aria-label="Als Rückzahlung zu Rechnung {t.r.nummer} buchen">{frage ? "Ja, so buchen" : "Als Rückzahlung buchen"}</button>
                       {#if frage}<button class="link klein" onclick={() => (rueckFrage = null)}>Abbrechen</button>{/if}</div>
+                    {#if frage && bereichFehlt(t.r)}
+                      <div class="vorschlag-zeile"><label for="rb-{z.id}">Bereich im Verein</label>
+                        <select id="rb-{z.id}" bind:value={rueckBereich}><option value="" disabled>bitte wählen</option>{#each Object.entries(SPHAEREN) as [id, s] (id)}<option value={id}>{s.titel}</option>{/each}</select></div>
+                    {/if}
                     {#if frage}<small class="leise">Bucht {euro(-z.betrag_cent)} als Rückzahlung (Einnahme mit Minus) – die Einnahmen{bh.ust?.art === "regel" ? " und die Umsatzsteuer" : ""} sinken am {datumDE(z.datum)}.{rueckzahlungSteuer(bh, t.r, heute(), zk).hinweis ? " " + rueckzahlungSteuer(bh, t.r, heute(), zk).hinweis : ""}</small>{/if}
                   {/each}
                   {#each v.schonGebucht as s}

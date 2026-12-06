@@ -29,6 +29,7 @@
 
 import { RICHTUNGEN, UST_SCHLUESSEL, kettePruefen } from "./journal.js";
 import { KATEGORIEN, kategorieTitel } from "./kategorien.js";
+import { SPHAEREN, mitSphaeren } from "./sphaeren.js";
 import { kontoName, RECHTSFORMEN, UST_ARTEN, FELDNAMEN, KONTO_ARTEN } from "./buchhaltung.js";
 import { protokollFeldName } from "./jahresangaben.js";
 import { ANLAGE_WAS } from "./anlagen.js";
@@ -156,6 +157,7 @@ export function tabellen(bh) {
         S("Umsatzsteuer", "text"),
         S("Kategorie_ID", "text"),
         S("Kategorie", "text"),
+        S("Bereich", "text", "Nur bei gemeinnützigen Vereinen: ideeller Bereich, Vermögensverwaltung, Zweckbetrieb oder wirtschaftlicher Geschäftsbetrieb"),
         S("Konto", "text"),
         S("Gegenkonto", "text", "Nur bei Umbuchungen: wohin das Geld ging"),
         S("Text", "text"),
@@ -170,6 +172,7 @@ export function tabellen(bh) {
         b.lfdnr, b.erfasst_am, b.zahlungsdatum, b.belegdatum, RICHTUNGEN[b.richtung] ?? b.richtung, b.betrag_cent,
         b.ust_schluessel ? UST_SCHLUESSEL[b.ust_schluessel] ?? b.ust_schluessel : "",
         b.kategorie ?? "", b.kategorie ? kategorieTitel(b.kategorie) : "",
+        b.sphaere ? SPHAEREN[b.sphaere]?.titel ?? b.sphaere : "",
         kontoName(bh, b.konto), b.gegenkonto ? kontoName(bh, b.gegenkonto) : "",
         b.text, b.storno_von, b.korrektur_von, b.herkunft,
         [...(karte[b.lfdnr] ?? [])].map((id) => nummern[id]).sort().join(" "),
@@ -420,6 +423,7 @@ export function liesmich(bh, { jetzt, appVersion, anzahlBelege, ordner }) {
     "  EUER_<Jahr>.pdf         Einnahmen-Überschuss-Rechnung je Jahr: Ausfüllhilfe",
     "                          für die Anlage EÜR (das laufende Jahr ist vorläufig)",
     "  daten/buchungen.csv     alle Buchungen (mit Excel oder LibreOffice öffnen)",
+    ...(mitSphaeren(bh) ? ["                          Spalte „Bereich“: Sphäre des gemeinnützigen Vereins"] : []),
     "  daten/belege.csv        Liste der Belege: welche Datei zu welcher Buchung",
     "  daten/zuordnungen.csv   wann ein Beleg einer Buchung zugeordnet wurde",
     "  daten/ust_meldungen.csv welche Umsatzsteuer-Zahlen ans Finanzamt gemeldet wurden",

@@ -107,7 +107,7 @@ await test("Buchungsliste und CSV nennen dieselben Belegnummern", async () => {
   const bh = await beispiel();
   const csv = tabellen(bh).find((t) => t.datei === "buchungen.csv");
   const liste = tabellenVon(buchungslisteDok(bh, { jetzt: T }))[0];
-  assert.deepEqual(liste.zeilen.map((z) => z.zellen[8]), csv.zeilen.map((z) => z[15]));
+  assert.deepEqual(liste.zeilen.map((z) => z.zellen[8]), csv.zeilen.map((z) => z[csv.spalten.findIndex((x) => x.name === "Belege")]));
 });
 
 await test("Leere Buchhaltung: Berichte entstehen trotzdem, ohne leere Tabellen", () => {

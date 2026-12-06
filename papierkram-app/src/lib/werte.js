@@ -23,6 +23,24 @@ export const KLEINUNTERNEHMER = {
 };
 
 /**
+ * Gemeinnützige Vereine (P10a). Am Gesetzestext geprüft am 06.12.2026
+ * (gesetze-im-internet.de; Fassung seit dem Steueränderungsgesetz 2025).
+ * - wgb_grenze_cent: Übersteigen die Einnahmen (mit Umsatzsteuer) aus
+ *   steuerpflichtigen wirtschaftlichen Geschäftsbetrieben diesen Betrag im
+ *   Jahr, fallen Körperschaft- und Gewerbesteuer an (§ 64 Abs. 3 AO).
+ * - mittelverwendung_cent: Bis zu diesen jährlichen Einnahmen muss der
+ *   Verein seine Mittel nicht zeitnah verwenden (§ 55 Abs. 1 Nr. 5 Satz 4 AO).
+ * Vor 2026 galten andere Grenzen (45.000 €) – dafür rechnet Papierkram nicht.
+ */
+export const VEREIN = {
+  ab: 2026,
+  wgb_grenze_cent: 5_000_000, // 50.000 €
+  mittelverwendung_cent: 10_000_000, // 100.000 €
+  quelle: "§ 64 Abs. 3 AO, § 55 Abs. 1 Nr. 5 Satz 4 AO",
+  geprueft_bis: 2026,
+};
+
+/**
  * Rechnungen (P9). Am Gesetzestext geprüft am 28.11.2026 (gesetze-im-internet.de).
  * - kleinbetrag_cent: Rechnungen bis 250 € brutto brauchen weniger Angaben
  *   und dürfen immer als PDF/Papier gehen (§ 33 UStDV).
@@ -315,6 +333,15 @@ export const JAHRESWERTE = [
     quelle: "gesetze-im-internet.de/estg/__4.html (Absatz 5 Satz 1 Nr. 1 und Satz 2)",
     wo: "werte.js → GESCHENKE: Grenze prüfen, dann geprueft_bis hochzählen",
     geprueft: (j) => GESCHENKE.geprueft_bis >= j,
+    faellig: (j) => `${j}-01-01`,
+  },
+  {
+    id: "verein",
+    titel: "Gemeinnützige Vereine: Grenze wirtschaftlicher Geschäftsbetrieb (§ 64 Abs. 3 AO) und zeitnahe Mittelverwendung (§ 55 Abs. 1 Nr. 5 AO)",
+    erscheint: "nur bei Gesetzesänderung – meist im Jahressteuergesetz (Dezember)",
+    quelle: "gesetze-im-internet.de/ao_1977/__64.html und __55.html; was als Einnahme zählt: AEAO zu § 64 Abs. 3 (ao.bundesfinanzministerium.de)",
+    wo: "werte.js → VEREIN: Werte prüfen, dann geprueft_bis hochzählen; Ausnahmen in sphaeren.js (GRENZE_OHNE)",
+    geprueft: (j) => VEREIN.geprueft_bis >= j,
     faellig: (j) => `${j}-01-01`,
   },
 ];

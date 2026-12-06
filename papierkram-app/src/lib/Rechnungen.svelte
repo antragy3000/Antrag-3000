@@ -14,7 +14,8 @@
   } from "./rechnungen.js";
   import { STATUS, REST_GRUENDE, REST_KURZ, karten, rechnungStand, zahlungEntwurf, zahlungBuchen, verbindbareBuchungen, mitBuchungVerbinden, restErledigtSetzen, wiederOffen, ustWechselHinweis,
     kuNachWechsel, restDatumVorschlag, REST_MIT_BERICHTIGUNG, berichtigungsDatum, abschlussDatum,
-    rueckzahlungEntwurf, rueckzahlungBuchen, rueckzahlungSteuer } from "./zahlungen.js";
+    rueckzahlungEntwurf, rueckzahlungBuchen, rueckzahlungSteuer, rueckzahlungBereich } from "./zahlungen.js";
+  import { SPHAEREN, mitSphaeren } from "./sphaeren.js";
   import { gemeldetAm, meldungTitel, mitSollRechnungen } from "./ust.js";
   import { euro, datumDE, heute, centLesen, eingabeText } from "./geld.js";
 
@@ -156,10 +157,11 @@
   let rueckBetrag = $state("");
   let rueckDatum = $state("");
   let rueckKonto = $state("");
+  let rueckBereich = $state(""); // nur, wenn die Zahlung keinen Bereich hat (vor P10a gebucht)
   function rueckAuf(r, st) {
     zahlFehler = "";
     zahlModus = zahlModus === "rueck" ? null : "rueck";
-    rueckBetrag = eingabeText(st.guthaben); rueckDatum = heute(); rueckKonto = rueckzahlungEntwurf(bh, r, heute()).konto;
+    rueckBetrag = eingabeText(st.guthaben); rueckDatum = heute(); rueckKonto = rueckzahlungEntwurf(bh, r, heute()).konto; rueckBereich = "";
   }
   async function rueckBuchen(ev, r) {
     ev.preventDefault();
@@ -167,7 +169,8 @@
     const cent = centLesen(rueckBetrag);
     if (!(cent > 0)) { zahlFehler = "Bitte gib den Betrag an, z. B. 107,00."; return; }
     try {
-      const e = { ...rueckzahlungEntwurf(bh, r, heute()), betrag_cent: -cent, zahlungsdatum: rueckDatum, belegdatum: rueckDatum, konto: rueckKonto };
+      const v = rueckzahlungEntwurf(bh, r, heute());
+      const e = { ...v, betrag_cent: -cent, zahlungsdatum: rueckDatum, belegdatum: rueckDatum, konto: rueckKonto, sphaere: v.sphaere || rueckBereich };
       const neu = await aendern((alt) => rueckzahlungBuchen(alt, r.id, e, heute(), new Date().toISOString(), appVersion));
       zahlModus = null;
       meldung = `Rückzahlung zu Rechnung ${r.nummer} gebucht als Nr. ${neu.journal.length}.`;
@@ -334,6 +337,10 @@
                         <div class="feld"><label for="rk-datum">Tag der Rückzahlung</label><input id="rk-datum" type="date" bind:value={rueckDatum} min={r.datum} max={heute()} /></div>
                         <div class="feld"><label for="rk-konto">Von welchem Konto?</label>
                           <select id="rk-konto" bind:value={rueckKonto}>{#each bh.konten ?? [] as k (k.id)}<option value={k.id}>{k.name}</option>{/each}</select></div>
+                        {#if mitSphaeren(bh) && !rueckzahlungBereich(bh, r, heute(), zk)}
+                          <div class="feld"><label for="rk-bereich">Bereich im Verein</label>
+                            <select id="rk-bereich" bind:value={rueckBereich}><option value="" disabled>bitte wählen</option>{#each Object.entries(SPHAEREN) as [id, s] (id)}<option value={id}>{s.titel}</option>{/each}</select></div>
+                        {/if}
                       </div>
                       {#if rs.hinweis}<p class="klein warnung" role="note">{rs.hinweis}</p>{/if}
                       <p class="klein leise">Ging das Geld über das Bankkonto und liest du den Kontoauszug ein? Dann buch die Rückzahlung besser auf der Seite „Bank“ – dort schlägt Papierkram diese Rechnung vor. Sonst steht sie doppelt da.</p>

@@ -24,6 +24,7 @@
 // ============================================================
 
 import { kategorie } from "./kategorien.js";
+import { SPHAEREN, mitSphaeren } from "./sphaeren.js";
 
 export const SCHEMA = 1;
 export const START_HASH = "0".repeat(64);
@@ -103,14 +104,21 @@ export function entwurfPruefen(e, bh) {
     const kat = kategorie(e.kategorie);
     if (!kat || kat.richtung !== e.richtung) f.kategorie = "Bitte wähle, wofür das Geld war.";
     if (!ustSchluesselFuer(bh, e.richtung).includes(e.ust_schluessel)) f.ust_schluessel = "Bitte wähle die Umsatzsteuer.";
+    // Gemeinnütziger Verein (P10a): jede Einnahme und Ausgabe gehört zu einem Bereich.
+    if (mitSphaeren(bh) && !SPHAEREN[e.sphaere]) f.sphaere = "Bitte wähle den Bereich.";
   }
   return f;
 }
 
-/** Baut aus einem geprüften Entwurf den festen Inhalt einer Buchung (ohne Nummer/Hash). */
-function inhaltAus(e) {
+/**
+ * Baut aus einem geprüften Entwurf den festen Inhalt einer Buchung (ohne Nummer/Hash).
+ * Den Bereich (`sphaere`) gibt es nur bei gemeinnützigen Vereinen – sonst fehlt
+ * das Feld ganz, damit Buchungen aller anderen genau so aussehen wie vor P10a.
+ */
+function inhaltAus(e, bh) {
   const umbuchung = e.richtung === "umbuchung";
   return {
+    ...(!umbuchung && mitSphaeren(bh) ? { sphaere: e.sphaere } : {}),
     schema: SCHEMA,
     richtung: e.richtung,
     betrag_cent: e.betrag_cent,
@@ -149,7 +157,7 @@ function fehlerWerfen(f) {
 export async function buchen(bh, entwurf, jetzt) {
   const f = entwurfPruefen(entwurf, bh);
   if (Object.keys(f).length) fehlerWerfen(f);
-  return { ...bh, journal: await anhaengen(bh.journal ?? [], [inhaltAus(entwurf)], jetzt) };
+  return { ...bh, journal: await anhaengen(bh.journal ?? [], [inhaltAus(entwurf, bh)], jetzt) };
 }
 
 /**
@@ -163,7 +171,7 @@ export async function rueckzahlungBuchen(bh, entwurf, jetzt) {
   if (!(entwurf.betrag_cent < 0)) throw new Error("Bei einer Rückzahlung ist der Betrag negativ.");
   const f = entwurfPruefen({ ...entwurf, betrag_cent: -entwurf.betrag_cent }, bh);
   if (Object.keys(f).length) fehlerWerfen(f);
-  return { ...bh, journal: await anhaengen(bh.journal ?? [], [inhaltAus(entwurf)], jetzt) };
+  return { ...bh, journal: await anhaengen(bh.journal ?? [], [inhaltAus(entwurf, bh)], jetzt) };
 }
 
 /** Ist das eine Rückzahlung (Einnahme mit Minus, kein Storno)? */
@@ -206,7 +214,7 @@ export async function korrigieren(bh, lfdnr, entwurf, jetzt) {
   if (Object.keys(f).length) fehlerWerfen(f);
   const journal = bh.journal ?? [];
   const storno = stornoInhalt(journal, lfdnr);
-  const neu = { ...inhaltAus(entwurf), korrektur_von: lfdnr };
+  const neu = { ...inhaltAus(entwurf, bh), korrektur_von: lfdnr };
   return { ...bh, journal: await anhaengen(journal, [storno, neu], jetzt) };
 }
 

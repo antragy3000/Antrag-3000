@@ -34,6 +34,7 @@ import { zuordnen, zuordnungsKarte } from "./belege.js";
 import { zeileBuchen } from "./bank.js";
 import { plusTage, leistungsEnde, ketten } from "./rechnungen.js";
 import { euro, datumDE } from "./geld.js";
+import { sphaereVorschlag } from "./sphaeren.js";
 
 export const STATUS = {
   offen: "offen",
@@ -210,6 +211,8 @@ export function zahlungEntwurf(bh, r, heute, zeile = null, { grenze = false } = 
     belegdatum: r.datum,
     text: `Rechnung ${r.nummer}${r.empfaenger?.name ? ` – ${r.empfaenger.name}` : ""}`.slice(0, 200),
     kategorie: letzteKategorie(bh, k),
+    // Bereich (P10a, gemeinnütziger Verein): wie eine frühere Zahlung zu DIESER Rechnung – sonst schlägt das Formular nach der Kategorie vor
+    ...(letzteZahlung(k, st)?.sphaere ? { sphaere: letzteZahlung(k, st).sphaere } : {}),
     ust_schluessel: kuNachWechsel(bh, r) ? (grenze ? "19" : "0") : r.ust_schluessel,
     konto,
     gegenkonto: "",
@@ -351,6 +354,17 @@ export function rueckzahlungSteuer(bh, r, heute, k = karten(bh)) {
   return { schluessel: neu, hinweis: `Die Zahlung war mit „${alt === "ku" ? "Kleinunternehmer:in" : alt + " %"}“ gebucht; seit dem Wechsel deiner Steuerart bucht Papierkram die Rückzahlung mit „${neu === "ku" ? "Kleinunternehmer:in" : "0 %"}“. Ob die Umsatzsteuer von damals berichtigt werden muss, klär bitte mit deiner Steuerberatung.` };
 }
 
+/**
+ * Bereich der Rückzahlung (P10a, gemeinnütziger Verein): wie die Zahlung, die
+ * sie zurückgibt – so sinken die Einnahmen genau dort, wo sie gezählt wurden.
+ * Zahlungen von vor P10a haben keinen Bereich: dann der Vorschlag nach der
+ * Kategorie, sonst "" (dann muss man ihn beim Buchen wählen).
+ */
+export function rueckzahlungBereich(bh, r, heute, k = karten(bh)) {
+  const letzte = letzteZahlung(k, rechnungStand(bh, r, heute, k));
+  return letzte?.sphaere || sphaereVorschlag(letzte?.kategorie ?? "");
+}
+
 /** Welcher Beleg dokumentiert die Rückzahlung? Storno-Rechnung (bei Storno), sonst die Rechnung. */
 function rueckzahlungBeleg(r, st) {
   if (st.status === "storniert" || st.status === "storno") return st.kette.glieder.filter((g) => g.storno_zu).at(-1).beleg_id;
@@ -370,6 +384,7 @@ export function rueckzahlungEntwurf(bh, r, heute, zeile = null) {
     belegdatum: datum, // zählt am Tag der Rückzahlung (auch bei Soll-Versteuerung)
     text: `Rückzahlung zu Rechnung ${r.nummer}${r.empfaenger?.name ? ` – ${r.empfaenger.name}` : ""}`.slice(0, 200),
     kategorie: letzte?.kategorie ?? "",
+    sphaere: rueckzahlungBereich(bh, r, heute, k),
     ust_schluessel: rueckzahlungSteuer(bh, r, heute, k).schluessel,
     konto: zeile?.konto ?? letzte?.konto ?? (bh.konten ?? []).find((x) => x.art === "bank")?.id ?? bh.konten?.[0]?.id ?? "",
     gegenkonto: "",
@@ -407,14 +422,15 @@ export async function rueckzahlungBuchen(bh, rechnungId, entwurf, heute, jetzt, 
 }
 
 /** Abgehende Kontobewegung als Rückzahlung buchen (Seite „Bank“). */
-export async function zeileAlsRueckzahlung(bh, zeilenId, rechnungId, heute, jetzt, appVersion) {
+export async function zeileAlsRueckzahlung(bh, zeilenId, rechnungId, heute, jetzt, appVersion, { sphaere = "" } = {}) {
   const d = normalisieren(bh);
   const r = finden(d, rechnungId);
   const z = (d.bankimporte ?? []).find((x) => x.id === zeilenId);
   if (!z) throw new Error("Diese Kontobewegung gibt es nicht.");
   if (!(z.betrag_cent < 0)) throw new Error("Eine Rückzahlung ist Geld, das vom Konto abgeht.");
   const k = karten(d);
-  const entwurf = rueckzahlungEntwurf(d, r, heute, z);
+  const vorschlag = rueckzahlungEntwurf(d, r, heute, z);
+  const entwurf = { ...vorschlag, sphaere: vorschlag.sphaere || sphaere };
   const grund = rueckzahlungPasstNicht(d, r, entwurf, heute, k);
   if (grund) throw new Error(grund);
   const beleg = rueckzahlungBeleg(r, rechnungStand(d, r, heute, k));

@@ -7,6 +7,7 @@
   import { untrack } from "svelte";
   import BuchungFormular from "./BuchungFormular.svelte";
   import { kategorieTitel } from "./kategorien.js";
+  import { sphaereTitel, mitSphaeren } from "./sphaeren.js";
   import { kontoName } from "./buchhaltung.js";
   import { buchen, korrigieren, stornieren, stornoKarte, korrekturKarte, summen, jahre, UST_SCHLUESSEL, RICHTUNGEN, istRueckzahlung } from "./journal.js";
   import { euro, datumDE, heute } from "./geld.js";
@@ -251,6 +252,7 @@
             <dt>Von → nach</dt><dd>{kontoName(bh, auswahl.konto)} → {kontoName(bh, auswahl.gegenkonto)}</dd>
           {:else}
             <dt>Kategorie</dt><dd>{kategorieTitel(auswahl.kategorie)}</dd>
+            {#if auswahl.sphaere || mitSphaeren(bh)}<dt>Bereich</dt><dd>{sphaereTitel(auswahl.sphaere)}</dd>{/if}
             <dt>Umsatzsteuer</dt><dd>{UST_SCHLUESSEL[auswahl.ust_schluessel] ?? auswahl.ust_schluessel}</dd>
             <dt>Konto</dt><dd>{kontoName(bh, auswahl.konto)}</dd>
           {/if}

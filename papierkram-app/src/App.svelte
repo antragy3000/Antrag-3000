@@ -28,6 +28,7 @@
   import { euro, heute, datumDE } from "./lib/geld.js";
   import { aufgaben as ustAufgabenBerechnen } from "./lib/ust.js";
   import { waechter, hat13b } from "./lib/ku.js";
+  import { mitSphaeren, sphaerenJahr } from "./lib/sphaeren.js";
 
   // Ablauf: laden -> einrichten (noch keine Buchhaltung) | sperre -> offen
   let phase = $state("laden");
@@ -77,6 +78,21 @@
       a.push(`Dein Umsatz ${jahr} liegt über ${eu(ku.grenze_cent)}${ku.ueber ? ` – seit der Einnahme vom ${datumDE(ku.ueber.datum)} (Nr. ${ku.ueber.lfdnr})` : ""}. Ab dieser Einnahme bist du keine Kleinunternehmer:in mehr – schon in ihr steckt Umsatzsteuer. Sprich am besten mit dem Finanzamt oder einer Steuerberatung und stell dann in den Einstellungen um.`);
     if (ku.vorjahr.quelle === null && !aktiv.daten.ust?.gruendungsjahr)
       a.push(`Umsatz ${jahr - 1} fehlt noch – damit Papierkram die Kleinunternehmer-Grenze prüfen kann.`);
+    return a;
+  });
+  // Gemeinnütziger Verein (P10a): Bereiche und die beiden Grenzen aus der AO.
+  let verein = $derived(aktiv && mitSphaeren(aktiv.daten) ? sphaerenJahr(aktiv.daten, jahr) : null);
+  let vereinAufgaben = $derived.by(() => {
+    if (!verein) return [];
+    const a = [];
+    const eu = (c) => euro(c).replace(",00 €", " €");
+    if (verein.ohne.anzahl)
+      a.push({ text: `${verein.ohne.anzahl === 1 ? "Eine Buchung" : `${verein.ohne.anzahl} Buchungen`} ${jahr} ${verein.ohne.anzahl === 1 ? "hat" : "haben"} noch keinen Bereich. Trag ihn unter „Buchungen“ mit „Korrigieren“ nach – sonst stimmen die Summen je Bereich nicht.`, seite: "buchungen", knopf: "Buchungen" });
+    const g = verein.grenzen;
+    if (g && verein.wgb_einnahmen_cent > g.wgb_cent)
+      a.push({ text: `Die Einnahmen des wirtschaftlichen Geschäftsbetriebs liegen ${jahr} über ${eu(g.wgb_cent)} (§ 64 Abs. 3 AO). Dann fallen auf seinen Gewinn Körperschaft- und Gewerbesteuer an – sprich bitte mit einer Steuerberatung.`, seite: "euer", knopf: "Bereiche" });
+    if (g && verein.einnahmen_cent > g.mittel_cent)
+      a.push({ text: `Der Verein hat ${jahr} mehr als ${eu(g.mittel_cent)} eingenommen. Dann muss er sein Geld zeitnah verwenden – spätestens in den zwei Jahren nach dem Eingang (§ 55 Abs. 1 Nr. 5 AO). Das rechnet Papierkram nicht nach – bitte mit einer Steuerberatung klären.`, seite: "euer", knopf: "Bereiche" });
     return a;
   });
   function ustText(a) {
@@ -559,6 +575,12 @@
               <button class="knopf-2" onclick={() => (seite = "einstellungen")}>Einstellungen</button>
             </div>
           {/each}
+          {#each vereinAufgaben as a (a.text)}
+            <div class="aufgabe">
+              <span>⚠ <b>Verein:</b> {a.text}</span>
+              <button class="knopf-2" onclick={() => (seite = a.seite)}>{a.knopf}</button>
+            </div>
+          {/each}
           {#each ustAufgaben as a (a.zr.id)}
             <div class="aufgabe">
               <span>{a.art === "faellig" ? "🧾" : "⚠"} <b>Umsatzsteuer {a.zr.titel}:</b> {ustText(a)}</span>
@@ -585,7 +607,7 @@
               </div>
             {/each}
             <p class="leise klein">Diese Angaben brauchst du für Rechnungen und das Finanzamt. Du kannst sie jederzeit nachtragen.</p>
-          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen && !postfachZahl && !meineAutoMeldungen.length && !ustAufgaben.length && !kuAufgaben.length && !rechnungAufgaben.length}
+          {:else if !archiv?.faellig && !aktiv.daten.einlesen_offen && !postfachZahl && !meineAutoMeldungen.length && !ustAufgaben.length && !kuAufgaben.length && !rechnungAufgaben.length && !vereinAufgaben.length}
             <p>✓ Alles erledigt.</p>
           {/if}
         </section>
@@ -607,6 +629,30 @@
               {:else if ku.naechstes_jahr === "nahe"}Noch {euro(rest25)} bis 25.000 € – darüber musst du ab {jahr + 1} Umsatzsteuer berechnen.
               {:else}Bis 25.000 € bleibst du auch {jahr + 1} Kleinunternehmer:in.{/if}</p>
             <p class="klein leise">Gezählt werden Einnahmen für deine Arbeit. Förderungen, Preise, Stipendien und Spenden zählen nicht mit.</p>
+          </section>
+        {/if}
+        {#if verein}
+          <section class="aufgaben zahlen">
+            <h2>Grenzen für gemeinnützige Vereine {jahr}</h2>
+            {#if verein.grenzen}
+              {@const g = verein.grenzen}
+              {#each [
+                { titel: "Wirtschaftlicher Geschäftsbetrieb", cent: verein.wgb_einnahmen_cent, grenze: g.wgb_cent, text: "Darüber fallen Körperschaft- und Gewerbesteuer an (§ 64 Abs. 3 AO). Gezählt werden Einnahmen aus Verkauf, Werbung usw. – ohne Zuschüsse, Geräteverkäufe und Steuererstattungen." },
+                { titel: "Alle Einnahmen des Vereins", cent: verein.einnahmen_cent, grenze: g.mittel_cent, text: "Darüber muss der Verein sein Geld zeitnah verwenden – spätestens in den zwei Jahren nach dem Eingang (§ 55 Abs. 1 Nr. 5 AO)." },
+              ] as z (z.titel)}
+                {@const anteil = Math.min(100, Math.max(0, (z.cent / z.grenze) * 100))}
+                <p class="klein balken-titel"><b>{z.titel}:</b> {euro(z.cent)} von {euro(z.grenze)}</p>
+                <div class="balken schmal" class:voll={z.cent > z.grenze} class:nahe={z.cent <= z.grenze && anteil >= 80} role="meter"
+                  aria-valuemin="0" aria-valuemax={z.grenze / 100} aria-valuenow={Math.max(0, z.cent) / 100}
+                  aria-label="{z.titel} {jahr}: {euro(z.cent)} von {euro(z.grenze)}">
+                  <div class="fuellung" style="width:{anteil}%"></div>
+                </div>
+                <p class="klein leise">{z.text}</p>
+              {/each}
+              {#if verein.ohne.anzahl}<p class="klein">⚠ {verein.ohne.anzahl === 1 ? "Eine Buchung" : `${verein.ohne.anzahl} Buchungen`} ohne Bereich {verein.ohne.anzahl === 1 ? "zählt" : "zählen"} beim wirtschaftlichen Geschäftsbetrieb noch nicht mit.</p>{/if}
+            {:else}
+              <p class="klein">Die Grenzen für {jahr} hat Papierkram noch nicht geprüft – darum hier keine Balken. Die Summen je Bereich stehen auf der Seite „EÜR“.</p>
+            {/if}
           </section>
         {/if}
         <section class="aufgaben zahlen">
@@ -677,6 +723,8 @@
   .balken{position:relative;height:14px;background:var(--n-flaeche-2);border:1px solid var(--n-rand);border-radius:7px;margin:10px 0 22px}
   .fuellung{height:100%;background:var(--marke-violett);border-radius:7px}
   .balken.nahe .fuellung{background:var(--sig-warnung)}
+  .balken.schmal{margin:4px 0 6px}
+  .balken-titel{margin:12px 0 0}
   .balken.voll .fuellung{background:var(--sig-gefahr)}
   .marke25{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--n-text-2)}
   .marke25 span{position:absolute;top:20px;left:-28px;font-size:var(--fs-xs);color:var(--n-text-2);white-space:nowrap}

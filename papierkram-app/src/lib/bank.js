@@ -610,7 +610,7 @@ export function vorschlaege(bh, z, k = karten(bh), belegt = verbundene(bh, z.kon
     const st = zustand(k, x);
     if (st.status !== "gebucht" && st.status !== "verknuepft") continue;
     const b = k.journal[st.nr - 1];
-    vorlage = { nr: b.lfdnr, datum: x.datum, richtung: b.richtung, kategorie: b.kategorie, ust_schluessel: b.ust_schluessel, gegen: b.richtung === "umbuchung" ? (b.konto === z.konto ? b.gegenkonto : b.konto) : null };
+    vorlage = { nr: b.lfdnr, datum: x.datum, richtung: b.richtung, kategorie: b.kategorie, ust_schluessel: b.ust_schluessel, sphaere: b.sphaere ?? "", gegen: b.richtung === "umbuchung" ? (b.konto === z.konto ? b.gegenkonto : b.konto) : null };
     break;
   }
   return { schonGebucht: schonGebucht.slice(0, 3), vorlage };
@@ -630,6 +630,7 @@ export function entwurfAus(z, vorlage = null) {
   } else if (vorlage && vorlage.richtung === e.richtung) {
     e.kategorie = vorlage.kategorie ?? "";
     if (vorlage.ust_schluessel) e.ust_schluessel = vorlage.ust_schluessel;
+    if (vorlage.sphaere) e.sphaere = vorlage.sphaere; // Bereich wie letztes Mal (P10a)
   }
   return e;
 }

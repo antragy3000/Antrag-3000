@@ -12,6 +12,7 @@
   import BelegAnsicht from "./BelegAnsicht.svelte";
   import { untrack } from "svelte";
   import { euro, datumDE, heute } from "./geld.js";
+  import { SPHAEREN, mitSphaeren, sphaerenJahr } from "./sphaeren.js";
 
   let { bh, zuBuchungen, aendern, appVersion } = $props();
 
@@ -20,6 +21,8 @@
   const jahre = $derived([...new Set([Number(tag.slice(0, 4)), ...euerJahre(bh)])].sort((a, b) => b - a));
   let jahr = $state(Number(tag.slice(0, 4)));
   const e = $derived(euer(bh, jahr));
+  // Gemeinnütziger Verein (P10a): Einnahmen und Ausgaben je Bereich.
+  const sph = $derived(mitSphaeren(bh) ? sphaerenJahr(bh, jahr) : null);
 
   let kopiert = $state("");
   let kopierFehler = $state(false);
@@ -80,10 +83,37 @@
     Es zählt immer das Datum, an dem das Geld geflossen ist.</p>
 </div>
 
-{#if e.koerperschaft}
+{#if sph}
   <div class="warnung block" role="note">
-    <b>Für Vereine nur zur Übersicht.</b> Ein gemeinnütziger Verein füllt die Anlage EÜR nur für seinen steuerpflichtigen wirtschaftlichen
-    Geschäftsbetrieb aus – getrennt nach Bereichen („Sphären“). Das kann Papierkram erst in einer späteren Etappe. Bis dahin diese Zahlen bitte nicht so in ELSTER übertragen.
+    <b>Für Vereine nur zur Übersicht.</b> Die Zahlen oben sind alle Bereiche des Vereins zusammen. Fürs Finanzamt zählt die Trennung
+    nach Bereichen (Tabelle darunter) – diese Gesamtzahlen bitte nicht so in ELSTER übertragen.
+  </div>
+  <div class="karte block">
+    <h3>Bereiche des Vereins {jahr}</h3>
+    <table>
+      <thead><tr><th scope="col">Bereich</th><th scope="col" class="betrag">Einnahmen</th><th scope="col" class="betrag">Ausgaben</th><th scope="col" class="betrag">Ergebnis</th></tr></thead>
+      <tbody>
+        {#each Object.entries(SPHAEREN) as [id, s] (id)}
+          {@const z = sph.je[id]}
+          <tr><th scope="row">{s.titel}</th><td class="betrag">{euro(z.ein)}</td><td class="betrag">{euro(z.aus)}</td><td class="betrag">{euro(z.ein - z.aus)}</td></tr>
+        {/each}
+        {#if sph.ohne.anzahl || sph.ohne.ein || sph.ohne.aus}
+          <tr class="ohne"><th scope="row">ohne Bereich</th><td class="betrag">{euro(sph.ohne.ein)}</td><td class="betrag">{euro(sph.ohne.aus)}</td><td class="betrag">{euro(sph.ohne.ein - sph.ohne.aus)}</td></tr>
+        {/if}
+      </tbody>
+    </table>
+    {#if sph.ohne.anzahl}
+      <p class="klein warnung-text">{sph.ohne.anzahl === 1 ? "Eine Buchung hat" : `${sph.ohne.anzahl} Buchungen haben`} noch keinen Bereich (z. B. gebucht, bevor der Verein als gemeinnützig eingestellt war).
+        Unter „Buchungen“ mit „Korrigieren“ den Bereich nachtragen.
+        {#if zuBuchungen}<button class="link" onclick={() => zuBuchungen()}>Zu den Buchungen</button>{/if}</p>
+    {/if}
+    <p class="klein leise">Wie gezahlt, also mit Umsatzsteuer; es zählt der Tag der Zahlung. Abschreibungen aus dem Anlagenverzeichnis sind hier nicht enthalten.
+      Nur im wirtschaftlichen Geschäftsbetrieb können Steuern anfallen – Körperschaft- und Gewerbesteuer erst, wenn seine Einnahmen über
+      {sph.grenzen ? euro(sph.grenzen.wgb_cent).replace(",00 €", " €") : "der Grenze aus § 64 Abs. 3 AO"} im Jahr liegen.</p>
+  </div>
+{:else if e.koerperschaft}
+  <div class="warnung block" role="note">
+    <b>Für Vereine nur zur Übersicht.</b> Bitte diese Zahlen nicht ohne Steuerberatung so in ELSTER übertragen.
   </div>
 {/if}
 {#if e.vordruck.hinweis}<div class="warnung block" role="note">{e.vordruck.hinweis}</div>{/if}
@@ -246,6 +276,9 @@
   th{color:var(--n-muted);font-weight:600;font-size:var(--fs-xs)}
   td small{display:block;font-size:var(--fs-xs)}
   .betrag{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  tbody th{color:var(--n-text);font-size:var(--fs-sm);font-weight:400}
+  tr.ohne th,tr.ohne td{color:var(--sig-warnung-text)}
+  .warnung-text{color:var(--sig-warnung-text);margin-top:8px}
   .felder .kz{font-weight:700;font-variant-numeric:tabular-nums;width:3em}
   .felder .wert{font-weight:600}
   .felder .ergebnis td{background:var(--n-flaeche-2)}

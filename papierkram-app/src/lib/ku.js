@@ -29,7 +29,7 @@ import { KLEINUNTERNEHMER } from "./werte.js";
 // „anlage_verkauf“: Verkäufe von Geräten aus dem Geschäft (Anlagevermögen) bleiben
 // beim Gesamtumsatz außer Ansatz (§ 19 Abs. 2 Satz 2 UStG) – sie sind zwar ein
 // Umsatz, zählen aber nicht zur Grenze.
-export const KEIN_UMSATZ = new Set(["zuschuss", "preis", "spende", "mitgliedsbeitrag", "ust_erstattung", "anlage_verkauf"]);
+export const KEIN_UMSATZ = new Set(["zuschuss", "preis", "spende", "mitgliedsbeitrag", "ust_erstattung", "anlage_verkauf", "zinsen"]); // zinsen: Guthabenzinsen sind keine Leistung des Vereins (P10a)
 
 /** Zählt diese Buchung zum Umsatz für die Kleinunternehmer-Grenze? */
 export function zaehltZumUmsatz(b) {

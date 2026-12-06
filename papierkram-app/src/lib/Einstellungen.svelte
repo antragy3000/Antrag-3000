@@ -134,7 +134,7 @@
     <RechtsformWahl bind:wert={entwurf.rechtsform} />
     {#if entwurf.rechtsform === "verein"}
       <label class="haken"><input type="checkbox" bind:checked={entwurf.gemeinnuetzig} /> Der Verein ist als gemeinnützig anerkannt
-        <small>Das steht im Freistellungsbescheid oder Körperschaftsteuer-Bescheid vom Finanzamt. Dann trennt Papierkram später eure Einnahmen in die Bereiche, die das Finanzamt unterscheidet.</small></label>
+        <small>Das steht im Freistellungsbescheid oder Körperschaftsteuer-Bescheid vom Finanzamt. Dann fragt Papierkram bei jeder Einnahme und Ausgabe nach dem Bereich, den das Finanzamt unterscheidet (ideeller Bereich, Vermögensverwaltung, Zweckbetrieb, wirtschaftlicher Geschäftsbetrieb).</small></label>
     {/if}
   </section>
 
