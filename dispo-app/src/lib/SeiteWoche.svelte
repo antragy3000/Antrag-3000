@@ -28,10 +28,10 @@
   import * as fr from "./fristen.js";
   import TerminFenster from "./TerminFenster.svelte";
   import Warnungen from "./Warnungen.svelte";
-  import DispoPdfFenster from "./DispoPdfFenster.svelte";
   import Zeitstrahl from "./Zeitstrahl.svelte";
 
-  let { daten, aendern, heute, modusStart = "raeume", version = null } = $props();
+  // zuVersand(montag): Sprung zur Seite „Pläne & Versand“, Dispo-Fenster für diese Woche offen (H1).
+  let { daten, aendern, heute, modusStart = "raeume", version = null, zuVersand = null } = $props();
 
   // svelte-ignore state_referenced_locally
   let start = $state(p.wochenStart(version?.von ?? heute));
@@ -87,8 +87,8 @@
   let rahmen = $state(null);
   let meldung = $state(""); // für Vorleseprogramme (aria-live)
 
-  // Tages-/Wochendispo als PDF oder per Mail (D1f, S3 „Pläne verschicken“)
-  let pdfOffen = $state(false);
+  // Sichtbare Rückmeldung (früher fürs PDF, D1f – das Fenster wohnt seit H1
+  // auf der Seite „Pläne & Versand“).
   let pdfMeldung = $state("");
 
   async function fokus(schluessel) {
@@ -241,9 +241,10 @@
       <h1 tabindex="-1">{personenplan ? "Personenplan" : "Woche"}: {titel}</h1>
     {/if}
     <p class="leise">{p.kwText(start, anzahl)}{zeitraum ? ` · ${zeitraum.name}` : ""}</p>
+    <!-- Pläne erstellen und verschicken gibt es nur noch an einem Ort (Nutzer 06.12.: PS6b). -->
+    {#if !personenplan && !version && zuVersand}<p class="sprung">Diese Woche als PDF oder per Mail: <button class="textknopf" onclick={() => zuVersand(start)}>Pläne &amp; Versand</button></p>{/if}
   </div>
   <div class="aktionen">
-    {#if !personenplan && !version}<button class="knopf-2" onclick={() => { pdfMeldung = ""; pdfOffen = true; }}>Dispo als PDF / verschicken …</button>{/if}
     <!-- Im Personenplan kein „+ Termin“: Dort legt man über „frei“ in der Zeile der Person an (Nutzer 29.11.).
          Im Zeitstrahl ohne Raum-Vorgabe, weil dort keine Raum-Zeilen zu sehen sind. -->
     {#if !personenplan && !version?.nurLesen}
@@ -434,15 +435,6 @@
 {/if}
 <p class="nur-vorleser" aria-live="polite">{meldung}</p>
 
-{#if pdfOffen}
-  <DispoPdfFenster
-    {daten}
-    {heute}
-    {start}
-    schliessen={() => (pdfOffen = false)}
-    gespeichert={(pfad, satz) => { pdfOffen = false; pdfMeldung = meldung = satz ?? `PDF gespeichert: ${pfad}`; }}
-  />
-{/if}
 
 {#if offen}
   <TerminFenster {daten} termin={offen.termin} neu={offen.neu} {aendern} version={version?.name ?? null} schliessen={() => (offen = null)} />
@@ -452,6 +444,7 @@
   .aktionen{display:flex;gap:8px;flex-wrap:wrap}
   .pdf-meldung{margin:-4px 0 10px;font-size:var(--fs-sm);color:var(--n-text-2)}
   .pdf-meldung:empty{display:none}
+  .sprung{margin:2px 0 0;font-size:var(--fs-sm);color:var(--n-text-2)}
   .kopf{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
   .blaettern{display:flex;gap:6px}
   .pfeil{min-width:40px;padding:9px 0;font-size:18px;line-height:1}

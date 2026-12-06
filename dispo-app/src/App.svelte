@@ -19,6 +19,7 @@
   import * as fr from "./lib/fristen.js";
   import SeiteEingang from "./lib/SeiteEingang.svelte";
   import SeiteLinks from "./lib/SeiteLinks.svelte";
+  import SeiteVersand from "./lib/SeiteVersand.svelte";
   import SeiteUebersicht from "./lib/SeiteUebersicht.svelte";
   import SeiteZeitraeume from "./lib/SeiteZeitraeume.svelte";
   import SeitePersonen from "./lib/SeitePersonen.svelte";
@@ -404,6 +405,16 @@
     await tick();
     hauptbereich?.querySelector("h1")?.focus();
   }
+  // Sprung aus dem Wochenplan: „Pläne & Versand“ mit dem Dispo-Fenster für
+  // diese Woche (H1). Gilt nur für diesen einen Seitenwechsel.
+  let versandWoche = $state(null);
+  function zuVersand(montag) {
+    versandWoche = montag;
+    gehe("versand");
+  }
+  $effect(() => {
+    if (seite !== "versand") versandWoche = null;
+  });
 
   // Ausgeblendete Bereiche (bausteine.js): Ist die offene Seite gerade
   // ausgeblendet (Einstellung geändert, andere Organisation, Strg+Z), geht
@@ -570,7 +581,7 @@
       ],
     },
     { titel: "Publikum", punkte: [{ text: "Spielplan", seite: "spielplan" }, { text: "Vorstellungen & Verkauf", baustein: "vorstellungen" }] },
-    { titel: "Team", punkte: [{ text: "Eingang", seite: "eingang" }, { text: "Links für Mitwirkende", seite: "links" }, { text: "Berichte", seite: "berichte" }, { text: "Honorare", seite: "honorare" }] },
+    { titel: "Team", punkte: [{ text: "Pläne & Versand", seite: "versand" }, { text: "Eingang", seite: "eingang" }, { text: "Links für Mitwirkende", seite: "links" }, { text: "Berichte", seite: "berichte" }, { text: "Honorare", seite: "honorare" }] },
     { titel: "Daten", punkte: [{ text: "Sicherung", seite: "sicherung" }] },
   ];
 </script>
@@ -640,7 +651,7 @@
         <!-- Je Organisation frisch aufbauen: Nichts (Filter, Entwürfe) springt mit über. -->
         {#key aktiv.id}
         {#if seite === "woche"}
-          <SeiteWoche {daten} aendern={speichern} heute={tresor.heute()} />
+          <SeiteWoche {daten} aendern={speichern} heute={tresor.heute()} {zuVersand} />
         {:else if seite === "personenplan"}
           <SeiteWoche {daten} aendern={speichern} heute={tresor.heute()} modusStart="personen" />
         {:else if seite === "termine"}
@@ -663,6 +674,8 @@
           <SeiteBerichte {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "eingang"}
           <SeiteEingang {daten} aendern={speichern} heute={tresor.heute()} />
+        {:else if seite === "versand"}
+          <SeiteVersand {daten} heute={tresor.heute()} {gehe} dispoWoche={versandWoche} />
         {:else if seite === "links"}
           <SeiteLinks {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "honorare"}

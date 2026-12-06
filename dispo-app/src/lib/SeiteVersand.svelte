@@ -1,0 +1,148 @@
+<script>
+  // Seite „Pläne & Versand“ (H1, Plan: docs-intern/dispo-plaene-senden-plan.md,
+  // Abschnitt „Ein Ort für alle Pläne“). Nutzer 06.12.2026: EIN Ort, an dem
+  // alle Pläne entstehen und – wo es passt – verschickt werden (PS6b),
+  // gegliedert nach „für wen“ (PS7a). Das ist zugleich die Datenschutz-
+  // Grenze: Jede Gruppe darf etwas anderes sehen.
+  //
+  // Stand H1: Tages-/Wochendispo ist hier zu Hause (Fenster aus S3). Mappe,
+  // Spielplan und die internen Übersichten wohnen noch auf ihren Seiten –
+  // hier steht ein Sprung dorthin. Sie ziehen in H2/H4 um; erst dann
+  // verschwinden ihre alten Knöpfe (es fehlt nie etwas zwischendurch).
+  // „Zuletzt verschickt“ kommt mit dem Vermerk (S4).
+  import { onMount } from "svelte";
+  import DispoPdfFenster from "./DispoPdfFenster.svelte";
+  import * as bst from "./bausteine.js";
+  import * as wl from "./weblinks.js";
+  import { wochenStart } from "./plan.js";
+
+  // gehe(seite): zu einer anderen Seite springen.
+  // dispoWoche: Montag einer Woche – dann öffnet sich das Dispo-Fenster
+  // gleich für diese Woche (Sprung aus dem Wochenplan).
+  let { daten, heute, gehe, dispoWoche = null } = $props();
+
+  let dispoOffen = $state(null); // null oder { start }
+  let meldung = $state("");
+
+  onMount(() => {
+    if (dispoWoche) dispoOffen = { start: dispoWoche };
+  });
+
+  const sichtbar = (seite) => bst.seiteSichtbar(daten, seite);
+  let aktiveLinks = $derived(wl.aktiveLinks(daten, heute).length);
+</script>
+
+<div class="seitenkopf">
+  <h1 tabindex="-1">Pläne &amp; Versand</h1>
+</div>
+
+<p class="text">
+  Hier entstehen die Pläne – als PDF zum Aushängen oder per Mail. Sortiert nach <b>für wen</b>: Jede Gruppe bekommt nur, was für sie
+  bestimmt ist. Dispo schickt selbst nichts übers Netz; Mails legt es als Entwurf in dein Mail-Programm, abschicken tust du.
+</p>
+{#if meldung}<p class="erfolg" role="status">{meldung}</p>{/if}
+
+<section aria-labelledby="pv-mitwirkende">
+  <h2 id="pv-mitwirkende">Für Mitwirkende</h2>
+  <ul class="liste">
+    <li>
+      <div>
+        <h3>Tages- und Wochendispo</h3>
+        <p class="leise-text">Zeit, Ort, Rufnamen und Hinweise – keine internen Notizen, keine Kontaktdaten. Per Mail an alle, die auf dem Blatt stehen.</p>
+      </div>
+      <button class="knopf" onclick={() => { meldung = ""; dispoOffen = { start: wochenStart(heute) }; }}>Tages- oder Wochendispo erstellen oder verschicken …</button>
+    </li>
+    {#if sichtbar("links")}
+      <li>
+        <div>
+          <h3>Persönlicher Plan am Handy und Kalender-Abo</h3>
+          <p class="leise-text">
+            Jede Person sieht über ihren eigenen Link nur ihre Termine – immer aktuell.
+            {aktiveLinks === 0 ? "Noch kein aktiver Link." : aktiveLinks === 1 ? "1 aktiver Link." : `${aktiveLinks} aktive Links.`}
+          </p>
+        </div>
+        <button class="knopf-2" onclick={() => gehe("links")}>Zu „Links für Mitwirkende“</button>
+      </li>
+    {/if}
+  </ul>
+</section>
+
+{#if sichtbar("gastspiele")}
+  <section aria-labelledby="pv-gastgeber">
+    <h2 id="pv-gastgeber">Für Gastgeber und Reiseteam</h2>
+    <ul class="liste">
+      <li>
+        <div>
+          <h3>Gastspiel-Mappe</h3>
+          <p class="leise-text">Mit Kontakten, Unterkunft, Anreise und Rider – nur für Gastgeber und Reiseteam. Noch auf der Seite Gastspiele (Gastspiel wählen, dann „Gastspiel-Mappe“); zieht bald hierher, dann auch per Mail.</p>
+        </div>
+        <button class="knopf-2" onclick={() => gehe("gastspiele")}>Zu „Gastspiele“</button>
+      </li>
+    </ul>
+  </section>
+{/if}
+
+{#if sichtbar("spielplan")}
+  <section aria-labelledby="pv-publikum">
+    <h2 id="pv-publikum">Für Publikum und Presse</h2>
+    <ul class="liste">
+      <li>
+        <div>
+          <h3>Spielplan</h3>
+          <p class="leise-text">Nur Vorstellungen, als PDF, Webseite oder Tabelle. Noch auf der Seite Spielplan; zieht bald hierher, dann auch per Mail an einen Verteiler.</p>
+        </div>
+        <button class="knopf-2" onclick={() => gehe("spielplan")}>Zu „Spielplan“</button>
+      </li>
+    </ul>
+  </section>
+{/if}
+
+{#if sichtbar("berichte") || sichtbar("honorare")}
+  <section aria-labelledby="pv-intern">
+    <h2 id="pv-intern">Nur intern <span class="schild">nicht verschicken</span></h2>
+    <ul class="liste">
+      {#if sichtbar("berichte")}
+        <li>
+          <div>
+            <h3>Zuschauer-Übersicht</h3>
+            <p class="leise-text">Zahlen aus den Abendberichten. Noch auf der Seite Berichte.</p>
+          </div>
+          <button class="knopf-2" onclick={() => gehe("berichte")}>Zu „Berichte“</button>
+        </li>
+      {/if}
+      {#if sichtbar("honorare")}
+        <li>
+          <div>
+            <h3>Honorar-Übersicht</h3>
+            <p class="leise-text">Honorare und Gagen bleiben auf diesem Computer – dafür gibt es nie einen Mail-Knopf. Noch auf der Seite Honorare.</p>
+          </div>
+          <button class="knopf-2" onclick={() => gehe("honorare")}>Zu „Honorare“</button>
+        </li>
+      {/if}
+    </ul>
+  </section>
+{/if}
+
+{#if dispoOffen}
+  <DispoPdfFenster
+    {daten}
+    {heute}
+    start={dispoOffen.start}
+    schliessen={() => (dispoOffen = null)}
+    gespeichert={(pfad, satz) => { dispoOffen = null; meldung = satz ?? `PDF gespeichert: ${pfad}`; }}
+  />
+{/if}
+
+<style>
+  .text{max-width:720px;line-height:1.5;margin:0 0 16px}
+  section{margin:0 0 20px;max-width:960px}
+  h2{font-size:var(--fs-lg, 1.1rem);margin:0 0 8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  h3{font-size:var(--fs-md, 1rem);margin:0 0 2px}
+  .liste{list-style:none;margin:0;padding:0;border:1px solid var(--n-rand);border-radius:var(--radius);background:#fff}
+  .liste li{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-top:1px solid var(--n-flaeche-3)}
+  .liste li:first-child{border-top:0}
+  .liste li > div{flex:1 1 320px}
+  .leise-text{color:var(--n-text-2);font-size:var(--fs-sm);margin:0;line-height:1.45}
+  .schild{font-size:var(--fs-sm);font-weight:600;color:var(--sig-gefahr-text);background:var(--sig-gefahr-bg);border:1px solid var(--sig-gefahr-rand);border-radius:var(--radius);padding:1px 8px}
+  .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:0 0 12px;max-width:720px;overflow-wrap:anywhere}
+</style>
