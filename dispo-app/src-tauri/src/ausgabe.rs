@@ -18,8 +18,9 @@ fn dateiname(name: &str) -> String {
     dateiname_mit(name, "pdf")
 }
 
-/// Wie dateiname(), aber mit beliebiger (fester) Endung.
-fn dateiname_mit(name: &str, endung: &str) -> String {
+/// Wie dateiname(), aber mit beliebiger (fester) Endung. Auch für den
+/// Mail-Entwurf (versand.rs).
+pub(crate) fn dateiname_mit(name: &str, endung: &str) -> String {
     let mut n: String = name
         .chars()
         .map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { '-' } else { c })

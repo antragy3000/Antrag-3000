@@ -111,8 +111,11 @@ export function schnellwahl(daten, { art, wert } = {}) {
  * Steuerzeichen und keins der Zeichen , ; < > " ( ) [ ] \ – mit denen man
  * sonst eine zweite Adresse oder eine ganze Kopfzeile einschleusen könnte.
  */
+// Nur einfache Zeichen (ASCII): Adressen mit Umlauten bräuchten eine
+// Sonder-Kodierung, die nicht jedes Mail-Programm kann – wie in versand.rs.
 export function mailOk(s) {
   if (typeof s !== "string" || s.length > 254) return false;
+  if (/[^\x21-\x7e]/.test(s)) return false;
   if (/[\s,;<>"()[\]\\\u0000-\u001f\u007f]/.test(s)) return false;
   return /^[^@]+@[^@]+\.[^@.]+$/.test(s) && !s.startsWith(".") && !s.includes("..");
 }
@@ -129,7 +132,7 @@ export function empfaenger(daten, ids) {
     const p = (daten.personen ?? []).find((x) => x.id === id);
     const email = (p.kontakt?.email ?? "").trim();
     if (!email) ohne.push({ id, rufname: p.rufname, grund: "keine Mailadresse" });
-    else if (!mailOk(email)) ohne.push({ id, rufname: p.rufname, grund: "Mailadresse unvollständig" });
+    else if (!mailOk(email)) ohne.push({ id, rufname: p.rufname, grund: "Mailadresse unvollständig oder mit Sonderzeichen" });
     else mit.push({ id, rufname: p.rufname, email });
   }
   return { mit, ohne };
@@ -204,6 +207,46 @@ export function textVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
 /** Warnung im Fenster, wenn Entwürfe mitgehen sollen. "" = keine Warnung. */
 export const entwurfWarnung = (optionen) =>
   optionen?.entwuerfe ? "Entwürfe sind noch nicht fest – sie gehen dann an alle Empfänger und stehen als „(Entwurf)“ auf dem Blatt." : "";
+
+// ---- Welcher Weg passt zum Mail-Programm? ----------------------------------------
+
+export const MAIL_WEGE = ["entwurf", "ersatz"];
+
+/**
+ * Aus dem, was Rust über das Mail-Programm herausfindet (mail_programm:
+ * { system, eml, mailto } – die Windows-Kennungen der Programme), den Weg
+ * wählen:
+ *   "entwurf"  fertiger Mail-Entwurf MIT PDF (Thunderbird, Outlook klassisch,
+ *              Apple Mail)
+ *   "ersatz"   Mail-Fenster ohne Anhang + Ordner mit markiertem PDF (neues
+ *              Outlook, Windows-Mail-Apps, Webmail, unbekannt)
+ * `gemerkt` = was der Nutzer auf diesem Rechner nach „Ist das PDF in der
+ * Mail?“ gewählt hat – das gilt vor jeder Vermutung.
+ * -> { weg, programm, getestet }
+ */
+export function mailWeg(info, gemerkt = null) {
+  const eml = String(info?.eml ?? "");
+  let programm = "unbekannt";
+  let weg = "ersatz";
+  let getestet = false;
+  if (info?.system === "macos") {
+    programm = "Apple Mail";
+    weg = "entwurf";
+  } else if (/thunderbird/i.test(eml)) {
+    programm = "Thunderbird";
+    weg = "entwurf";
+    getestet = true; // Probe S0, 06.12.2026
+  } else if (/^outlook\./i.test(eml)) {
+    programm = "Outlook (klassisch)";
+    weg = "entwurf";
+  } else if (/^appx/i.test(eml)) {
+    // Apps aus dem Microsoft Store (z. B. das neue Outlook) öffnen
+    // Mail-Entwürfe laut Berichten oft ohne Text oder Anhang.
+    programm = "eine Windows-App (z. B. das neue Outlook)";
+  }
+  if (MAIL_WEGE.includes(gemerkt)) weg = gemerkt;
+  return { weg, programm, getestet };
+}
 
 // ---- Mail-Link (Ersatzweg, ohne Anhang) --------------------------------------
 

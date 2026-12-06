@@ -57,12 +57,20 @@ getrandom = "0.3"
 # schon in der Bibliotheks-Liste (Cargo.lock, über Tauri) und ist dieselbe,
 # die der Server benutzt.
 base64 = "0.22"
+# tauri-plugin-opener (seit „Pläne verschicken“ S2): den Mail-Entwurf mit dem
+# Mail-Programm öffnen, einen Mail-Link öffnen und den Ordner mit dem PDF
+# zeigen. Keine neue Bibliothek fürs Projekt: dieselbe Version wie in
+# Antrag 3000. Wird NUR aus Rust aufgerufen (versand.rs) – das App-Fenster
+# bekommt keine Rechte, selbst Dateien oder Links zu öffnen.
+tauri-plugin-opener = "2"
 
 # Windows-Anmeldedatenschutz (DPAPI) – vom Tresor-Code fuer "Auf diesem
 # Geraet merken" verwendet (in D0 noch nicht freigeschaltet, aber der Code
 # muss kompilieren).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_Memory"] }
+# "Win32_System_Registry" (seit S2): nur LESEN, welches Programm Mail-Entwürfe
+# öffnet (versand.rs mail_programm) – gleiche Bibliothek, nur ein Teil mehr.
+windows-sys = { version = "0.59", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_Memory", "Win32_System_Registry"] }
 
 [profile.release]
 opt-level = "z"

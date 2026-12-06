@@ -38,6 +38,11 @@ mod pdf;
 // Tages- und Wochendispo als PDF speichern; Spielplan auch als Webseite/CSV.
 mod ausgabe;
 
+// Pläne verschicken (S2): PDF + Mail-Entwurf in einen Ordner legen und mit
+// dem Mail-Programm öffnen. Geht NICHT übers Netz – abschicken tut der
+// Mensch in seinem Mail-Programm.
+mod versand;
+
 // Verbindung zum Team-Server (D3): Team gruenden/beitreten, einladen,
 // Ausweis erneuern, Plan (nur Stufe 3) teilen. Die EINZIGEN Netz-Wege.
 mod team;
@@ -94,6 +99,9 @@ fn main() {
             sicherung::sicherung_lesen,
             ausgabe::pdf_speichern,
             ausgabe::text_speichern,
+            versand::mail_entwurf_oeffnen,
+            versand::ersatzweg_oeffnen,
+            versand::mail_programm,
             team::team_gruenden,
             team::einladung_waehlen,
             team::einladung_ziel_waehlen,

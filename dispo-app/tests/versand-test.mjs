@@ -84,7 +84,7 @@ test("Empfänger: mit/ohne Adresse, kaputte Adresse, gleiche Adresse nur einmal"
   assert.deepEqual(v.adressen(e.mit), ["ben@example.org", "LEA@example.org"]);
   assert.deepEqual(e.ohne, [
     { id: "kim", rufname: "Kim", grund: "keine Mailadresse" },
-    { id: "ute", rufname: "Ute", grund: "Mailadresse unvollständig" },
+    { id: "ute", rufname: "Ute", grund: "Mailadresse unvollständig oder mit Sonderzeichen" },
   ]);
   assert.equal(v.adressenText(e.mit), "ben@example.org, LEA@example.org");
   assert.ok(v.mailLink(e.mit, "x", "y").url.startsWith("mailto:?bcc=ben%40example.org,LEA%40example.org&"));
@@ -92,7 +92,7 @@ test("Empfänger: mit/ohne Adresse, kaputte Adresse, gleiche Adresse nur einmal"
 
 test("Mailadresse: nichts, womit man Felder einschleusen kann", () => {
   for (const gut of ["a@b.de", "vor.name+dispo@theater-x.example.org"]) assert.ok(v.mailOk(gut), gut);
-  for (const schlecht of ["", "a@b", "a b@c.de", "a@b.de\r\nBcc: x@y.de", "a@b.de,c@d.de", "a@b.de;c@d.de", "<a@b.de>", '"a"@b.de', "a@@b.de", "a@b..de", ".a@b.de", "a@b.de\u0000", null, 42])
+  for (const schlecht of ["", "a@b", "a b@c.de", "a@b.de\r\nBcc: x@y.de", "a@b.de,c@d.de", "a@b.de;c@d.de", "<a@b.de>", '"a"@b.de', "a@@b.de", "a@b..de", ".a@b.de", "a@b.de\u0000", "jürgen@b.de", "a@bühne.de", null, 42])
     assert.ok(!v.mailOk(schlecht), String(schlecht));
 });
 
@@ -112,6 +112,18 @@ test("Text: Zeilen bleiben, Steuerzeichen weg; Entwurf-Satz und Warnung nur mit 
   assert.ok(mit.includes("noch nicht fest"));
   assert.equal(v.entwurfWarnung({ entwuerfe: false }), "");
   assert.ok(v.entwurfWarnung({ entwuerfe: true }).includes("alle Empfänger"));
+});
+
+test("Weg je Mail-Programm; gemerkte Wahl gilt vor der Vermutung", () => {
+  assert.deepEqual(v.mailWeg({ system: "windows", eml: "ThunderbirdEML", mailto: "Thunderbird.Url.mailto" }), { weg: "entwurf", programm: "Thunderbird", getestet: true });
+  assert.equal(v.mailWeg({ system: "windows", eml: "Outlook.File.eml.15" }).weg, "entwurf");
+  assert.equal(v.mailWeg({ system: "windows", eml: "AppXq0fevzme2pys62n3e0fbqa7peapykr8v" }).weg, "ersatz");
+  assert.equal(v.mailWeg({ system: "windows", eml: "" }).weg, "ersatz");
+  assert.equal(v.mailWeg({ system: "macos", eml: "" }).weg, "entwurf");
+  assert.equal(v.mailWeg(null).weg, "ersatz");
+  assert.equal(v.mailWeg({ system: "windows", eml: "ThunderbirdEML" }, "ersatz").weg, "ersatz");
+  assert.equal(v.mailWeg({ system: "windows", eml: "" }, "entwurf").weg, "entwurf");
+  assert.equal(v.mailWeg({ system: "windows", eml: "" }, "quatsch").weg, "ersatz");
 });
 
 test("Mail-Link: Bcc + kodiert; zu lang -> ohne Adressen", () => {
