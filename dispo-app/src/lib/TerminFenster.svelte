@@ -25,8 +25,10 @@
   import * as gs from "./gastspiele.js";
   import * as bst from "./bausteine.js";
   import * as vs from "./vorschlaege.js";
+  import { zusagenHolenNoetig } from "./team.js";
   import VorschlagFenster from "./VorschlagFenster.svelte";
   import { heute as heuteVon } from "./tresor.js";
+  import { tick } from "svelte";
 
   let { daten, termin, neu, aendern, schliessen, version = null } = $props();
 
@@ -105,6 +107,30 @@
   }
   let auswahl = $derived(t.beteiligteAuswahl(daten, entwurf.produktion_id, entwurf.beteiligte));
   let aufgeloest = $derived(t.beteiligteAufloesen(daten, entwurf.beteiligte));
+
+  // Rücklauf der Zusagen (V4b). Gezählt wird gegen den GESPEICHERTEN Termin
+  // (dafür galten die Antworten); „dabei“ heißt: in den Beteiligten, wie sie
+  // hier gerade stehen.
+  // Holt der Takt (mitlaufen.js) die Antworten gerade von selbst ab? Gleiche
+  // Bedingung wie dort – sonst kein Versprechen „alle zwei Minuten“.
+  let holtSelbst = $derived(!!zusageAnfrage?.gemeldet_stand && zusageAnfrage.gemeldet_stand !== vs.WEG && zusagenHolenNoetig(daten, heute));
+  let ruecklauf = $derived(zusageAnfrage ? vs.rueckmeldung(daten, zusageAnfrage) : null);
+  let dabeiIds = $derived(new Set(aufgeloest.personen.map((p) => p.id)));
+  let abgesagtDabei = $derived(ruecklauf ? ruecklauf.kann_nicht.filter((id) => dabeiIds.has(id)) : []);
+  let ohneAntwortDabei = $derived(ruecklauf ? [...ruecklauf.fehlt, ...ruecklauf.alt.map((a) => a.id)].filter((id) => dabeiIds.has(id)) : []);
+  const rufname = (id) => (daten.personen ?? []).find((p) => p.id === id)?.rufname ?? "?";
+  const namen = (ids) => ids.map(rufname).join(", ");
+  let herausMeldung = $state("");
+  async function abgesagteHeraus() {
+    const weg = [...abgesagtDabei];
+    const r = vs.ohnePersonen(daten, $state.snapshot(entwurf.beteiligte), weg);
+    entwurf.beteiligte = r.beteiligte;
+    const aufgeloestText = r.aufgeloest.length ? ` ${r.aufgeloest.map((e) => t.beteiligtText(daten, e)).join(", ")} ist dafür in einzelne Personen aufgelöst.` : "";
+    herausMeldung = `${namen(weg)} aus den Beteiligten genommen.${aufgeloestText} Gilt erst nach „Speichern“.`;
+    // Der Knopf ist jetzt weg: Fokus auf die Meldung, damit er nicht ins Leere fällt.
+    await tick();
+    document.getElementById("te-heraus")?.focus();
+  }
   let nacht = $derived(t.ueberNacht(entwurf));
 
   // ---- Serie ----
@@ -294,7 +320,28 @@
       <h3 id="te-zusagen" class="unterkopf">Zusagen einholen</h3>
       {#if zusageAnfrage}
         <p>Gefragt: {zusageAnfrage.person_ids.length} {zusageAnfrage.person_ids.length === 1 ? "Person" : "Personen"} · {vs.zustandText(daten, zusageAnfrage, heute)}{#if !zusageGesendet}{" · noch nicht beim Server"}{/if}</p>
-        {#if endetBeimSpeichern}<p class="achtung">Beim Speichern als „{t.statusText(entwurf.status)}“ endet die Anfrage. Sie verschwindet dann von den Handy-Seiten.</p>
+        {#if ruecklauf}
+          <ul class="ruecklauf">
+            <li><b class="w-komme">{ruecklauf.komme.length === 1 ? "Kommt" : "Kommen"} ({ruecklauf.komme.length}):</b> {namen(ruecklauf.komme) || "–"}</li>
+            <li><b class="w-nicht">{ruecklauf.kann_nicht.length === 1 ? "Kann" : "Können"} nicht ({ruecklauf.kann_nicht.length}):</b> {namen(ruecklauf.kann_nicht) || "–"}</li>
+            {#if ruecklauf.fehlt.length}<li><b>Noch keine Antwort ({ruecklauf.fehlt.length}):</b> {namen(ruecklauf.fehlt)}</li>{/if}
+            {#if ruecklauf.alt.length}<li><b>Nur zur alten Zeit geantwortet ({ruecklauf.alt.length}):</b> {ruecklauf.alt.map((a) => `${rufname(a.id)} (${vs.ZUSAGE_TEXT[a.wert]})`).join(", ")}</li>{/if}
+          </ul>
+          {#if zusageAnfrage.abgeholt_am}<p class="leise">Antworten zuletzt abgeholt: {new Date(zusageAnfrage.abgeholt_am).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })} Uhr.{#if holtSelbst}{" "}Solange der Vorschlag läuft, holt Dispo sie alle zwei Minuten.{/if}</p>{/if}
+        {/if}
+        {#if endetBeimSpeichern && entwurf.status === "fest" && (abgesagtDabei.length || ohneAntwortDabei.length)}
+          <div class="achtung">
+            <p>
+              Fest heißt: Der Termin steht danach bei <b>allen</b> Beteiligten im Plan und auf ihrer Handy-Seite – auch bei
+              {[...abgesagtDabei.map((id) => `${rufname(id)} (hat abgesagt)`), ...ohneAntwortDabei.map((id) => `${rufname(id)} (${ruecklauf.fehlt.includes(id) ? "keine Antwort" : "nur zur alten Zeit geantwortet"})`)].join(", ")}.
+            </p>
+            {#if abgesagtDabei.length}
+              <button type="button" class="knopf-2" onclick={abgesagteHeraus}>{abgesagtDabei.length === 1 ? "Abgesagte Person" : "Abgesagte"} aus den Beteiligten nehmen</button>
+            {/if}
+          </div>
+        {/if}
+        <p id="te-heraus" class="leise" tabindex="-1" role="status">{herausMeldung}</p>
+        {#if endetBeimSpeichern}<p class="achtung">Beim Speichern als „{t.statusText(entwurf.status)}“ endet die Anfrage. Sie verschwindet dann von den Handy-Seiten.{#if fassungNeu}{" "}Du änderst dabei auch Datum, Uhrzeit oder Ort – die Antworten oben gelten für die bisherige Zeit.{/if}</p>
         {:else if fassungNeu}<p class="achtung">Du änderst Datum, Uhrzeit oder Ort: Nach dem Speichern müssen alle Gefragten neu antworten.</p>{/if}
       {:else}
         <p class="leise">Die Beteiligten sagen auf ihrer Handy-Seite zu oder ab. Fest machst du den Termin danach selbst.</p>
@@ -577,5 +624,13 @@
   .bf-info p{margin:0 0 4px}
   .zusagen{border:1px solid var(--n-rand);border-radius:var(--radius);padding:8px 12px 10px;margin:0 0 12px}
   .zusagen p{margin:0 0 8px;font-size:var(--fs-sm)}
+  .zusagen p:empty{display:none}
+  .ruecklauf{list-style:none;margin:0 0 8px;padding:0;font-size:var(--fs-sm)}
+  .ruecklauf li{margin:0 0 2px}
+  .w-komme{color:var(--sig-erfolg-text)}
+  .w-nicht{color:var(--sig-gefahr-text)}
+  .achtung p{margin:0 0 6px}
+  .achtung .knopf-2{margin:0}
+  #te-heraus:focus{outline:none}
   .offen{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:6px 8px}
 </style>

@@ -731,6 +731,32 @@ await test("Festgehalten (Zurückziehen läuft): kein Vorschlag geht raus, erst 
   assert.deepEqual(b.uhr.offen(), [WARTEN_MS]);
 });
 
+await test("Takt: holt Zu- und Absagen, solange ein Vorschlag läuft – sonst nicht", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(a.orgs.A, undefined, { sonst: vsServer() });
+  b.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(b.befehle(), ["plan_abfragen"], "ohne Vorschlag: nichts abholen");
+  await b.aendern(mitVorschlag);
+  b.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(b.befehle().slice(1), ["plan_abfragen"], "noch nicht beim Server: nichts abholen");
+  await b.uhr.los(); // meldet den Vorschlag
+  b.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(b.befehle().slice(-2), ["meldungen_holen", "plan_abfragen"]);
+  assert.equal(b.orgs.A.vorschlaege[0].antworten.lea.wert, "komme");
+  assert.deepEqual(b.uhr.offen(), [], "Abholen stellt keinen Wecker");
+  // Gleiche Antwort beim nächsten Takt: kein Senden, kein Abgleich, kein Wecker
+  // (gespeichert wird nur „zuletzt abgeholt“ – ohne Strg+Z-Verlauf).
+  const vorher = b.befehle().length;
+  b.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(b.befehle().slice(vorher), ["meldungen_holen", "plan_abfragen"]);
+  assert.deepEqual(b.uhr.offen(), []);
+  assert.equal(b.status.A.art, "aktuell");
+});
+
 await test("Nicht-Gründer-Rechner meldet keine Vorschläge", async () => {
   const a = await aufbauAktuell({ plan_urheber: false, eigentuemer: false, stand_uebernommen_am: "2026-11-29" }, undefined);
   const d = mitVorschlag(a.orgs.A);

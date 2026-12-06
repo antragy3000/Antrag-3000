@@ -32,7 +32,7 @@
 // Ein Vorschlag, der schon auf dem Handy steht, darf nicht still aus Dispo
 // verschwinden – sonst ließe er sich hier nicht mehr beenden. (Wie W4.)
 import { datumGueltig, datumDeutsch, neueId } from "./bestand.js";
-import { beteiligteAufloesen, tagPlus } from "./termine.js";
+import { beteiligteAufloesen, tagPlus, tagText, terminTitel } from "./termine.js";
 
 /** Höchstens so viele offene Vorschläge (der Server prüft dasselbe). */
 export const VORSCHLAEGE_MAX = 100;
@@ -314,6 +314,57 @@ export function rueckmeldung(daten, v) {
     else r[a.wert].push(pid);
   }
   return r;
+}
+
+// ---- Fest machen und erinnern (V4b) ------------------------------------------
+
+/**
+ * Personen aus den Beteiligten nehmen (z. B. die, die abgesagt haben).
+ * Einzeln eingetragene fallen weg. Steckt jemand in einer Besetzung, Gruppe
+ * oder Abteilung, wird NUR dieser Eintrag in einzelne Personen aufgelöst
+ * (ohne die Herausgenommenen) – die übrigen Einträge bleiben, wie sie sind.
+ * -> { beteiligte, aufgeloest: [Text des aufgelösten Eintrags …] }
+ */
+export function ohnePersonen(daten, beteiligte, ids) {
+  const raus = new Set(ids);
+  const liste = Array.isArray(beteiligte) ? beteiligte : [];
+  const neu = [];
+  const aufgeloest = [];
+  const schon = new Set();
+  const person = (id) => {
+    if (raus.has(id) || schon.has(id)) return;
+    schon.add(id);
+    neu.push({ typ: "person", person_id: id });
+  };
+  for (const e of liste) {
+    if (e?.typ === "person") {
+      person(e.person_id);
+      continue;
+    }
+    const drin = beteiligteAufloesen(daten, [e]).personen;
+    if (!drin.some((p) => raus.has(p.id))) {
+      neu.push(e);
+      continue;
+    }
+    aufgeloest.push(e);
+    for (const p of drin) person(p.id);
+  }
+  // Einzelne, die ohnehin über einen behaltenen Eintrag dabei sind, nicht doppelt.
+  const ueberGruppe = new Set(beteiligteAufloesen(daten, neu.filter((e) => e.typ !== "person")).personen.map((p) => p.id));
+  const einzeln = new Set(liste.filter((b) => b?.typ === "person").map((b) => b.person_id));
+  return { beteiligte: neu.filter((e) => e.typ !== "person" || einzeln.has(e.person_id) || !ueberGruppe.has(e.person_id)), aufgeloest };
+}
+
+/**
+ * Erinnerungs-Satz zum Kopieren (Messenger, Mail). Ohne Namen – er geht
+ * meist in eine Gruppe; wer fehlt, zeigt Dispo daneben.
+ */
+export function erinnerungText(daten, v, heute) {
+  const t = terminVon(daten, v);
+  if (!t) return "";
+  const zeit = t.von && t.bis ? `, ${t.von}–${t.bis} Uhr` : t.von ? `, ab ${t.von} Uhr` : "";
+  const bis = v.frist >= heute ? `bis ${datumDeutsch(v.frist)} ` : "";
+  return `Kurze Erinnerung: Bitte sag auf deiner Dispo-Seite ${bis}zu oder ab – ${terminTitel(daten, t)} am ${tagText(t.datum)}${zeit}. Danke!`;
 }
 
 /** Für Strg+Z: Vorschläge gehen nicht mit zurück (siehe Kopf der Datei). */

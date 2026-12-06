@@ -7,6 +7,7 @@ import * as st from "../src/lib/stufen.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import { readFileSync } from "node:fs";
 import * as tm from "../src/lib/team.js";
+import * as kf from "../src/lib/konflikte.js";
 
 let n = 0;
 const test = (titel, fn) => {
@@ -314,6 +315,52 @@ test("Rücklauf: kommt, kann nicht, fehlt – und Antworten zur alten Zeit", () 
   assert.deepEqual(vs.rueckmeldung(dazu, dazu.vorschlaege[0]).fehlt, ["mia"]);
   const ohneTermin = { ...d, termine: [] };
   assert.deepEqual(vs.rueckmeldung(ohneTermin, ohneTermin.vorschlaege[0]).komme, ["lea"], "Termin gelöscht: Antworten zählen, wie sie sind");
+});
+
+test("Warnung „Hat abgesagt“: nur zur jetzigen Zeit, nur wer noch dabei ist, „bewusst so“ möglich", () => {
+  const d = vs.zusagenAnwenden(gemeldet(), { vorschlaege: ["vs1"], zusagen: [zusage("lea", "komme"), zusage("max", "kann_nicht")] }, "t", HEUTE);
+  const absagen = (x) => kf.konflikte(x).filter((k) => k.art === "absage");
+  const w = absagen(d);
+  assert.equal(w.length, 1);
+  assert.deepEqual([w[0].personen, w[0].termine], [["max"], ["t1"]]);
+  assert.match(w[0].text, /Max hat auf den Vorschlag „.*“ am .* mit „Ich kann nicht“ geantwortet/);
+  assert.equal(kf.ARTEN.absage, "Hat abgesagt");
+  const ohneMax = { ...d, termine: d.termine.map((t) => (t.id === "t1" ? { ...t, beteiligte: [{ typ: "person", person_id: "lea" }] } : t)) };
+  assert.equal(absagen(ohneMax).length, 0, "nicht mehr dabei");
+  const verschoben = { ...d, termine: d.termine.map((t) => (t.id === "t1" ? { ...t, von: "11:00" } : t)) };
+  assert.equal(absagen(verschoben).length, 0, "zur alten Zeit zählt nicht");
+  const fest = { ...d, termine: d.termine.map((t) => (t.id === "t1" ? { ...t, status: "fest" } : t)) };
+  assert.equal(absagen(fest).length, 1, "auch nach dem Festmachen");
+  const abgesagt = { ...d, termine: d.termine.map((t) => (t.id === "t1" ? { ...t, status: "abgesagt" } : t)) };
+  assert.equal(absagen(abgesagt).length, 0);
+  const zweimal = { ...d, vorschlaege: [...d.vorschlaege, { ...d.vorschlaege[0], id: "vs9", beendet_am: HEUTE }] };
+  assert.equal(absagen(zweimal).length, 1, "nicht doppelt");
+  const quittiert = kf.quittieren(d, w[0], "", HEUTE);
+  assert.equal(kf.offene(absagen(quittiert)).length, 0, "bewusst so");
+});
+
+test("Abgesagte herausnehmen: Einzelne fallen weg, nur die betroffene Besetzung wird aufgelöst", () => {
+  const d = beispiel();
+  d.produktionen = [
+    { id: "p1", titel: "Die Möwe", besetzung: [{ id: "z1", rolle: "Nina", person_id: "lea" }, { id: "z2", rolle: "Kostja", person_id: "max" }], gruppen: [] },
+    { id: "p2", titel: "Andere", besetzung: [{ id: "z3", rolle: "A", person_id: "mia" }], gruppen: [] },
+  ];
+  const direkt = vs.ohnePersonen(d, [{ typ: "person", person_id: "lea" }, { typ: "person", person_id: "max" }], ["max"]);
+  assert.deepEqual(direkt, { beteiligte: [{ typ: "person", person_id: "lea" }], aufgeloest: [] });
+  const gruppe = vs.ohnePersonen(d, [{ typ: "besetzung", produktion_id: "p1" }, { typ: "besetzung", produktion_id: "p2" }, { typ: "person", person_id: "mia" }], ["max"]);
+  assert.deepEqual(gruppe.aufgeloest, [{ typ: "besetzung", produktion_id: "p1" }]);
+  assert.deepEqual(gruppe.beteiligte, [{ typ: "person", person_id: "lea" }, { typ: "besetzung", produktion_id: "p2" }, { typ: "person", person_id: "mia" }], "p2 bleibt, Mia bleibt einzeln");
+  assert.deepEqual(vs.ohnePersonen(d, null, ["max"]), { beteiligte: [], aufgeloest: [] });
+});
+
+test("Erinnerungs-Satz: Termin und Frist, ohne Namen", () => {
+  const d = mitVorschlag();
+  const v = d.vorschlaege[0];
+  const satz = vs.erinnerungText(d, v, HEUTE);
+  assert.match(satz, /^Kurze Erinnerung: Bitte sag auf deiner Dispo-Seite bis 12.12.2026 zu oder ab – .* am So 20.12.2026, 10:00–14:00 Uhr. Danke!$/);
+  assert.ok(!/Lea|Max|INTERN/.test(satz));
+  assert.doesNotMatch(vs.erinnerungText(d, v, "2026-12-13"), /bis/, "Frist vorbei: ohne „bis“");
+  assert.equal(vs.erinnerungText({ ...d, termine: [] }, v, HEUTE), "");
 });
 
 const team = { ausweis_pem: "AUSWEIS", adresse: "x:8443", plan_id: "plan-1", geteilt_am: "2026-12-01", plan_urheber: true };

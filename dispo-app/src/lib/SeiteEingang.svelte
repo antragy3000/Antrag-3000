@@ -224,6 +224,25 @@
       vsMelde = false;
     }
   }
+  // Erinnerungs-Satz (V4b): in die Zwischenablage; klappt das nicht, steht er
+  // zum Markieren und Kopieren unter dem Vorschlag.
+  let erinnerung = $state(null); // { id, text }
+  async function erinnerungKopieren(v) {
+    vsMeldung = vsFehler = "";
+    erinnerung = null;
+    const text = vs.erinnerungText(daten, v, heute);
+    try {
+      await navigator.clipboard.writeText(text);
+      vsMeldung = `Erinnerung kopiert – zum Einfügen in Messenger oder Mail: „${text}“`;
+    } catch {
+      erinnerung = { id: v.id, text };
+      await tick();
+      const feld = document.getElementById("vs-erinnerung");
+      feld?.focus();
+      feld?.select();
+    }
+  }
+
   function vsOeffnen(art, v) {
     vsMeldung = vsFehler = "";
     entwurf = null;
@@ -590,9 +609,16 @@
               </p>
             </div>
             <div class="knoepfe">
+              <button class="knopf-2" aria-label={`Erinnerung für ${vsTitel(v)} kopieren`} onclick={() => erinnerungKopieren(v)}>Erinnerung kopieren</button>
               <button class="knopf-2" aria-label={`Terminvorschlag ${vsTitel(v)} beenden`} onclick={() => vsOeffnen("vs-beenden", v)}>Beenden …</button>
             </div>
           </div>
+          {#if erinnerung?.id === v.id}
+            <div class="feld erinnerung">
+              <label for="vs-erinnerung">Erinnerung zum Kopieren (markiert – Strg+C)</label>
+              <textarea id="vs-erinnerung" rows="2" readonly>{erinnerung.text}</textarea>
+            </div>
+          {/if}
           {@render ruecklauf(v, true)}
         </li>
       {/each}
@@ -892,4 +918,6 @@
   .uebernahme.offen{color:var(--sig-warnung-text);font-weight:600}
   .w-vielleicht{font-weight:600;color:var(--sig-warnung-text)}
   .w-komme{font-weight:600;color:var(--sig-erfolg-text)}
+  .erinnerung{margin:8px 0 0;max-width:720px}
+  .erinnerung textarea{width:100%}
 </style>

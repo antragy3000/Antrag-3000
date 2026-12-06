@@ -42,6 +42,8 @@
 //    ist abgesichert: vorher werden die Zu- und Absagen abgeholt. Ein vom
 //    Server abgelehnter Stand geht nicht noch einmal raus; klappt es nicht
 //    (offline), wird mit wachsendem Abstand neu versucht, wie beim Plan.
+//    Der Takt (abfragen) holt außerdem die Zu- und Absagen ab, solange ein
+//    Vorschlag läuft – damit eine Absage als Warnung erscheint (V4b).
 import * as tm from "./team.js";
 import { teamstandVon } from "./teamabgleich.js";
 
@@ -294,7 +296,25 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
    * Plan weg), folgt ein ganzer Abgleich in derselben Warteschlange. Wirft
    * nie – offline wird es beim nächsten Takt wieder versucht.
    */
-  const abfragen = (id) => verfolgen(abfragenJetzt(id));
+  const abfragen = (id) =>
+    verfolgen(
+      (async () => {
+        await zusagenHolen(id);
+        return abfragenJetzt(id);
+      })(),
+    );
+
+  /** Zu- und Absagen abholen, solange ein Vorschlag läuft (V4b). Wirft nie. */
+  async function zusagenHolen(id) {
+    const e = eintrag(id);
+    const daten = lesen(id);
+    if (e.halten || e.laeuft || !tm.zusagenHolenNoetig(daten, heute())) return;
+    try {
+      await tm.meldungenAbholen(daten, aufruf, (fn) => speichern(id, fn), jetzt());
+    } catch {
+      // offline: beim nächsten Takt
+    }
+  }
   async function abfragenJetzt(id) {
     const e = eintrag(id);
     const daten = lesen(id);

@@ -561,6 +561,22 @@ export const vorschlaegeNoetig = (daten, heute) => {
 };
 
 /**
+ * Lohnt es sich, Zu- und Absagen abzuholen? Nur, solange ein Vorschlag läuft
+ * und beim Server angemeldet ist. Fragt der Takt der Automatik (mitlaufen.js,
+ * abfragen) – so erscheint eine Absage als Warnung, ohne dass jemand den
+ * Eingang öffnet.
+ */
+export const zusagenHolenNoetig = (daten, heute) => {
+  const team = daten?.team;
+  return (
+    !!team?.ausweis_pem &&
+    !!team.geteilt_am &&
+    gruender(team) &&
+    (daten.vorschlaege ?? []).some((v) => !!v.gemeldet_stand && v.gemeldet_stand !== vs.WEG && vs.laeuft(vs.zustand(daten, v, heute)))
+  );
+};
+
+/**
  * Terminvorschläge an- und abmelden (gebaut in stufen.js: vorschlagMeldung).
  * -> null (nichts zu tun) oder { gesendet: [{id, stand}], ergebnisse }
  */

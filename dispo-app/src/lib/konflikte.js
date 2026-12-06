@@ -27,6 +27,10 @@
 //   auch einen aus einer Verfügbarkeits-Anfrage übernommenen („kann nicht“).
 // - Vielleicht verfügbar (W4b-2): Termin fällt in ein übernommenes
 //   „vielleicht“ (Sperre mit weich: true) – eine weiche Warnung.
+// - Hat abgesagt (Zusagen einholen, V4b): Jemand hat auf einen
+//   Terminvorschlag „Ich kann nicht“ geantwortet – zur jetzigen Zeit und am
+//   jetzigen Ort – und steht trotzdem bei den Beteiligten. Gilt auch nach dem
+//   Festmachen, solange Dispo die Antwort kennt.
 // - Reise knapp (D2d-2): Bei einem Gastspiel endet eine Anreise erst, wenn
 //   der Aufbau am Gastspielort schon begonnen hat.
 // Die Grenzwerte sind je Organisation einstellbar (daten.regeln) und gelten
@@ -34,6 +38,7 @@
 // Ein Termin, der über Mitternacht geht, gehört zu dem Tag, an dem er beginnt.
 import { datumGueltig, mehrzeilig } from "./bestand.js";
 import * as t from "./termine.js";
+import { rueckmeldung, fassung, terminVon } from "./vorschlaege.js";
 
 // reise_puffer_min: so viel Zeit soll zwischen Ankunft und Aufbau liegen (0 = nur „zu spät“ warnen).
 export const REGELN_STANDARD = { ruhezeit_h: 11, langer_tag_h: 10, tage_am_stueck: 6, reise_puffer_min: 60 };
@@ -41,6 +46,7 @@ export const REGELN_STANDARD = { ruhezeit_h: 11, langer_tag_h: 10, tage_am_stuec
 export const ARTEN = {
   sperre: "Nicht verfügbar",
   vielleicht: "Vielleicht verfügbar",
+  absage: "Hat abgesagt",
   person: "Doppelbelegung",
   raum: "Raum doppelt belegt",
   ruhe: "Ruhezeit zu kurz",
@@ -222,6 +228,30 @@ export function konflikte(daten) {
           wert: min,
         });
       }
+    }
+  }
+
+  // Hat abgesagt: Antwort „Ich kann nicht“ auf einen Terminvorschlag (V4b).
+  const gezaehlt = new Set(eintraege.map((e) => e.t.id));
+  const schonAbsage = new Set();
+  for (const v of daten.vorschlaege ?? []) {
+    const x = terminVon(daten, v);
+    if (!x || !gezaehlt.has(x.id)) continue; // abgesagt, gelöscht oder ohne gültige Zeit
+    const dabei = new Set(t.beteiligteAufloesen(daten, x.beteiligte).personen.map((p) => p.id));
+    for (const pid of rueckmeldung(daten, v).kann_nicht) {
+      const schluessel = `absage|${pid}|${x.id}|${fassung(x)}`;
+      if (!dabei.has(pid) || schonAbsage.has(schluessel)) continue;
+      schonAbsage.add(schluessel);
+      liste.push({
+        schluessel,
+        art: "absage",
+        text: `${name(pid)} hat auf den Vorschlag „${titel(x)}“ am ${t.tagText(x.datum)} (${t.zeitText(x)}) mit „Ich kann nicht“ geantwortet, steht aber bei den Beteiligten.`,
+        datum: x.datum,
+        termine: [x.id],
+        personen: [pid],
+        raum_id: null,
+        wert: 0,
+      });
     }
   }
 
