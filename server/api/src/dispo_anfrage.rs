@@ -227,6 +227,10 @@ pub async fn anfragen_abgleichen(
     if body.melden.len() + body.entfernen.len() > ABGLEICH_MAX {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
     }
+    // Nur für einen Plan, den das Team geteilt hat (dispo.rs, plan_geteilt).
+    if !crate::dispo::plan_geteilt(&st.pool, konto_id, &plan_id).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)? {
+        return Err(StatusCode::NOT_FOUND);
+    }
     abgleichen(&st.pool, konto_id, &plan_id, &body, &oe::heute()).await.map(Json)
 }
 
@@ -1038,6 +1042,15 @@ mod tests {
         // Anmelden ohne Ausweis: nichts.
         let leer = Json(AnfragenAbgleich { melden: vec![anfrage("x", false, &["lea"])], entfernen: vec![] });
         assert!(anfragen_abgleichen(State(st.clone()), HeaderMap::new(), Path("plan-a".into()), leer).await.is_err());
+        // Nur für einen geteilten Plan (Einbruchtest V5): fremdes Team und
+        // erfundener Plan -> 404, nichts gespeichert; der eigene Plan geht.
+        let neu = || Json(AnfragenAbgleich { melden: vec![anfrage("geist", false, &["lea"])], entfernen: vec![] });
+        assert_eq!(anfragen_abgleichen(State(st.clone()), kopf(b"team-2"), Path("plan-a".into()), neu()).await.unwrap_err(), StatusCode::NOT_FOUND);
+        assert_eq!(anfragen_abgleichen(State(st.clone()), kopf(b"team-1"), Path("plan-erfunden".into()), neu()).await.unwrap_err(), StatusCode::NOT_FOUND);
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dispo_anfrage WHERE anfrage_id = 'geist'").fetch_one(&st.pool).await.unwrap();
+        assert_eq!(n, 0);
+        let ok = anfragen_abgleichen(State(st.clone()), kopf(b"team-1"), Path("plan-a".into()), neu()).await.unwrap().0;
+        assert_eq!(ok.ergebnisse.len(), 1);
     }
 
     #[tokio::test]

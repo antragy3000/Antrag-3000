@@ -123,6 +123,20 @@ pub fn block_pruefen(bytes: &[u8]) -> Result<String, String> {
     Ok(hex::encode(&bytes[9..9 + BLOCK_ID_LAENGE]))
 }
 
+/// Hat dieses Team den Plan geteilt? Terminvorschläge und Anfragen nimmt der
+/// Server nur dafür an. WARUM: Deren Obergrenzen gelten je Plan – ohne diese
+/// Prüfung könnte ein Gerät über erfundene Plan-Kennungen beliebig viel
+/// ablegen. Pläne je Team sind begrenzt (PLAENE_MAX). Gefunden im
+/// Einbruchtest V5 (06.12.2026).
+pub async fn plan_geteilt(pool: &SqlitePool, konto_id: i64, plan_id: &str) -> Result<bool, sqlx::Error> {
+    let da: Option<i64> = sqlx::query_scalar("SELECT 1 FROM dispo_plan WHERE konto_id = ? AND plan_id = ?")
+        .bind(konto_id)
+        .bind(plan_id)
+        .fetch_optional(pool)
+        .await?;
+    Ok(da.is_some())
+}
+
 pub fn plan_id_ok(id: &str) -> bool {
     !id.is_empty() && id.len() <= PLAN_ID_MAX && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }

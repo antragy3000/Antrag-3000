@@ -244,6 +244,10 @@ pub async fn vorschlaege_abgleichen(State(st): State<AppState>, headers: HeaderM
     if body.melden.len() + body.entfernen.len() > ABGLEICH_MAX {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
     }
+    // Nur für einen Plan, den das Team geteilt hat (dispo.rs, plan_geteilt).
+    if !crate::dispo::plan_geteilt(&st.pool, konto_id, &plan_id).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)? {
+        return Err(StatusCode::NOT_FOUND);
+    }
     abgleichen(&st.pool, konto_id, &plan_id, &body, &oe::heute()).await.map(Json)
 }
 
@@ -837,10 +841,19 @@ mod tests {
     async fn abgleich_nur_fuer_das_eigene_team() {
         let st = bereit().await;
         let body = serde_json::to_vec(&json!({"melden": [vorschlag("v1", &["lea"])], "entfernen": []})).unwrap();
-        // Fremdes Team: landet in dessen Bereich, nie in plan-a von Team 1.
-        let r = vorschlaege_abgleichen(State(st.clone()), kopf(b"team-2"), Path("plan-a".into()), body.clone().into()).await.unwrap();
-        assert_eq!(r.0.ergebnisse[0].ergebnis, "ok");
+        // Fremdes Team: hat plan-a nicht geteilt -> 404, nichts gespeichert
+        // (Einbruchtest V5: nur für geteilte Pläne).
+        let e = vorschlaege_abgleichen(State(st.clone()), kopf(b"team-2"), Path("plan-a".into()), body.clone().into()).await.unwrap_err();
+        assert_eq!(e, StatusCode::NOT_FOUND);
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM dispo_vorschlag").fetch_one(&st.pool).await.unwrap();
+        assert_eq!(n, 0);
         assert!(fuer_person(&st.pool, &gefunden(&st, LEA).await, HEUTE).await.is_empty(), "Team 1 sieht nichts von Team 2");
+        // Eigenes Team, aber ein Plan, den es nicht gibt: ebenso 404.
+        let e = vorschlaege_abgleichen(State(st.clone()), kopf(b"team-1"), Path("plan-erfunden".into()), body.clone().into()).await.unwrap_err();
+        assert_eq!(e, StatusCode::NOT_FOUND);
+        // Geteilter Plan: angenommen.
+        let r = vorschlaege_abgleichen(State(st.clone()), kopf(b"team-1"), Path("plan-a".into()), body.clone().into()).await.unwrap();
+        assert_eq!(r.0.ergebnisse[0].ergebnis, "ok");
         // Ohne Ausweis: 401/403.
         assert!(vorschlaege_abgleichen(State(st.clone()), HeaderMap::new(), Path("plan-a".into()), body.into()).await.is_err());
         // Unbekanntes Feld: 422.
