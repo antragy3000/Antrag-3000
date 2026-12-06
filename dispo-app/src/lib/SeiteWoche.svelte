@@ -87,7 +87,7 @@
   let rahmen = $state(null);
   let meldung = $state(""); // für Vorleseprogramme (aria-live)
 
-  // Tages-/Wochendispo als PDF (D1f)
+  // Tages-/Wochendispo als PDF oder per Mail (D1f, S3 „Pläne verschicken“)
   let pdfOffen = $state(false);
   let pdfMeldung = $state("");
 
@@ -243,7 +243,7 @@
     <p class="leise">{p.kwText(start, anzahl)}{zeitraum ? ` · ${zeitraum.name}` : ""}</p>
   </div>
   <div class="aktionen">
-    {#if !personenplan && !version}<button class="knopf-2" onclick={() => { pdfMeldung = ""; pdfOffen = true; }}>Dispo als PDF …</button>{/if}
+    {#if !personenplan && !version}<button class="knopf-2" onclick={() => { pdfMeldung = ""; pdfOffen = true; }}>Dispo als PDF / verschicken …</button>{/if}
     <!-- Im Personenplan kein „+ Termin“: Dort legt man über „frei“ in der Zeile der Person an (Nutzer 29.11.).
          Im Zeitstrahl ohne Raum-Vorgabe, weil dort keine Raum-Zeilen zu sehen sind. -->
     {#if !personenplan && !version?.nurLesen}
@@ -440,7 +440,7 @@
     {heute}
     {start}
     schliessen={() => (pdfOffen = false)}
-    gespeichert={(pfad) => { pdfOffen = false; pdfMeldung = meldung = `PDF gespeichert: ${pfad}`; }}
+    gespeichert={(pfad, satz) => { pdfOffen = false; pdfMeldung = meldung = satz ?? `PDF gespeichert: ${pfad}`; }}
   />
 {/if}
 

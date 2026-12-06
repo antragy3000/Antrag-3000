@@ -209,5 +209,55 @@ test("Zustand: nie / vorbereitet / verschickt / seitdem geändert; jüngster Ver
   assert.ok(v.vermerkZustand(raus, "b".repeat(64)).text.endsWith("Seitdem geändert."));
 });
 
+test("Fenster-Auswahl: Schnellwahl-Liste, Vorschlag/Haus/Niemand, Wechsel des Blatts", () => {
+  const d = beispiel();
+  const liste = v.schnellwahlListe(d);
+  const schl = liste.map((x) => x.schluessel);
+  assert.equal(schl[0], "vorschlag");
+  assert.ok(schl.includes("haus") && schl.includes("abteilung:Technik") && schl.includes("produktion:p"));
+  assert.ok(!schl.includes("produktion:q"), "Produktion nur mit Archivierten nicht anbieten");
+  assert.equal(schl.at(-1), "niemand");
+  const opt = a.OPTIONEN_STANDARD;
+  assert.deepEqual(v.auswahlFuer(d, null, "woche", "2027-01-13", opt), v.vorschlag(d, "woche", "2027-01-13", opt));
+  assert.deepEqual(v.auswahlFuer(d, { art: "niemand" }, "woche", "2027-01-13", opt), []);
+  assert.ok(!v.auswahlFuer(d, { art: "haus" }, "woche", "2027-01-13", opt).includes("ole"));
+  // Schnellwahl gilt weiter, ohne Hinweis
+  const haus = v.auswahlNachWechsel(d, { art: "haus" }, "tag", "2027-01-12", opt);
+  assert.equal(haus.hinweis, "");
+  assert.deepEqual(haus.quelle, { art: "haus" });
+  // Häkchen von Hand: zurück zum Vorschlag des NEUEN Blatts, mit Hinweis
+  const hand = v.auswahlNachWechsel(d, null, "tag", "2027-01-13", opt);
+  assert.deepEqual(hand.ids, v.vorschlag(d, "tag", "2027-01-13", opt));
+  assert.deepEqual(hand.quelle, { art: "vorschlag" });
+  assert.ok(hand.hinweis.length > 0);
+});
+
+test("Mail-Weg merken: nur dieser Rechner, nur Weg + Programm, gilt nur fürs selbe Programm", () => {
+  const ablage = new Map();
+  const speicher = { getItem: (k) => ablage.get(k) ?? null, setItem: (k, x) => ablage.set(k, String(x)), removeItem: (k) => ablage.delete(k) };
+  const tb = { system: "windows", eml: "Thunderbird.Url.mailto", mailto: "" };
+  const neuOutlook = { system: "windows", eml: "AppXabc", mailto: "" };
+  assert.equal(v.wegLesen(speicher), null);
+  v.wegMerken(speicher, "ersatz", tb);
+  assert.deepEqual(v.wegLesen(speicher), { weg: "ersatz", eml: "Thunderbird.Url.mailto" });
+  assert.equal(v.gemerkterWeg(v.wegLesen(speicher), tb), "ersatz");
+  assert.equal(v.gemerkterWeg(v.wegLesen(speicher), neuOutlook), null, "anderes Programm: neu fragen");
+  assert.equal(v.mailWeg(tb, v.gemerkterWeg(v.wegLesen(speicher), tb)).weg, "ersatz");
+  assert.ok(!ablage.get(v.WEG_SPEICHER).includes("@"), "nie Adressen");
+  assert.throws(() => v.wegMerken(speicher, "fax", tb));
+  v.wegVergessen(speicher);
+  assert.equal(v.wegLesen(speicher), null);
+  ablage.set(v.WEG_SPEICHER, "{kaputt");
+  assert.equal(v.wegLesen(speicher), null);
+  ablage.set(v.WEG_SPEICHER, JSON.stringify({ weg: "fax", eml: "" }));
+  assert.equal(v.wegLesen(speicher), null);
+  // Speicher gesperrt (z. B. privat): kein Absturz
+  const gesperrt = { getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); }, removeItem: () => { throw new Error("x"); } };
+  assert.equal(v.wegLesen(gesperrt), null);
+  v.wegMerken(gesperrt, "entwurf", tb);
+  v.wegVergessen(gesperrt);
+  assert.equal(v.wegLesen(null), null);
+});
+
 await Promise.all(warten);
 console.log(`  ${n} Tests bestanden`);

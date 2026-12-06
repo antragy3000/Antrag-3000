@@ -248,6 +248,85 @@ export function mailWeg(info, gemerkt = null) {
   return { weg, programm, getestet };
 }
 
+// Der gewählte Weg wird NUR auf diesem Rechner gemerkt (im App-Fenster, wie
+// „zuletzt offen“) – nicht in den Daten der Organisation, nicht im Team.
+// Gespeichert werden nur der Weg und die Kennung des Mail-Programms – nie
+// Adressen, Betreff oder Text. Wechselt das Mail-Programm (z. B. auf das
+// neue Outlook), gilt das Gemerkte nicht mehr und Dispo fragt neu.
+export const WEG_SPEICHER = "dispo.mailweg";
+
+/** -> { weg, eml } oder null (nichts gemerkt oder unlesbar) */
+export function wegLesen(speicher) {
+  try {
+    const x = JSON.parse(speicher?.getItem(WEG_SPEICHER) ?? "null");
+    if (x && MAIL_WEGE.includes(x.weg) && typeof x.eml === "string") return { weg: x.weg, eml: x.eml };
+  } catch {
+    // unlesbar = nichts gemerkt
+  }
+  return null;
+}
+
+export function wegMerken(speicher, weg, info) {
+  if (!MAIL_WEGE.includes(weg)) throw new Error("Unbekannter Mail-Weg.");
+  try {
+    speicher?.setItem(WEG_SPEICHER, JSON.stringify({ weg, eml: String(info?.eml ?? "") }));
+  } catch {
+    // Speicher voll oder gesperrt: dann fragt Dispo eben beim nächsten Mal wieder
+  }
+}
+
+export function wegVergessen(speicher) {
+  try {
+    speicher?.removeItem(WEG_SPEICHER);
+  } catch {
+    // nichts zu tun
+  }
+}
+
+/** Das Gemerkte gilt nur für dasselbe Mail-Programm. -> "entwurf" | "ersatz" | null */
+export const gemerkterWeg = (gemerkt, info) => (gemerkt && gemerkt.eml === String(info?.eml ?? "") ? gemerkt.weg : null);
+
+// ---- Auswahl im Fenster ----------------------------------------------------------
+
+/**
+ * Was die Schnellwahl im Fenster anbietet. Jede Wahl ERSETZT die Häkchen
+ * (danach kann man einzeln an- oder abhaken).
+ * -> [{ schluessel, text, quelle }]
+ */
+export function schnellwahlListe(daten) {
+  const { abteilungen, produktionen } = schnellwahlOptionen(daten);
+  return [
+    { schluessel: "vorschlag", text: "Alle, die auf diesem Blatt stehen (Vorschlag)", quelle: { art: "vorschlag" } },
+    { schluessel: "haus", text: "Ganzes Haus (alle aktiven Personen)", quelle: { art: "haus" } },
+    ...abteilungen.map((a) => ({ schluessel: `abteilung:${a}`, text: `Abteilung: ${a}`, quelle: { art: "abteilung", wert: a } })),
+    ...produktionen.map((p) => ({ schluessel: `produktion:${p.id}`, text: `Produktion: ${p.titel}`, quelle: { art: "produktion", wert: p.id } })),
+    { schluessel: "niemand", text: "Niemand (selbst ankreuzen)", quelle: { art: "niemand" } },
+  ];
+}
+
+/** Die Kennungen zu einer Schnellwahl (`quelle` wie in schnellwahlListe). */
+export function auswahlFuer(daten, quelle, art, datum, optionen = OPTIONEN_STANDARD) {
+  if (!quelle || quelle.art === "vorschlag") return vorschlag(daten, art, datum, optionen);
+  if (quelle.art === "niemand") return [];
+  return schnellwahl(daten, quelle);
+}
+
+/**
+ * Das Blatt hat gewechselt (Tag/Woche, Datum, Entwürfe, Abgesagte). Eine
+ * Schnellwahl gilt weiter (neu berechnet). Von Hand gesetzte Häkchen
+ * (`quelle` = null) passen meist nicht zum neuen Blatt – dann zurück zum
+ * Vorschlag, mit einem Satz dazu, damit es niemand übersieht.
+ * -> { ids, quelle, hinweis }
+ */
+export function auswahlNachWechsel(daten, quelle, art, datum, optionen = OPTIONEN_STANDARD) {
+  if (quelle) return { ids: auswahlFuer(daten, quelle, art, datum, optionen), quelle, hinweis: "" };
+  return {
+    ids: vorschlag(daten, art, datum, optionen),
+    quelle: { art: "vorschlag" },
+    hinweis: "Das Blatt hat gewechselt – die Empfänger sind neu vorgeschlagen. Deine Häkchen von vorher gelten nicht mehr.",
+  };
+}
+
 // ---- Mail-Link (Ersatzweg, ohne Anhang) --------------------------------------
 
 /**
