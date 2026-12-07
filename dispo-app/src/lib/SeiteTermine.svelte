@@ -5,6 +5,7 @@
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
   import * as k from "./konflikte.js";
+  import * as vs from "./vorschlaege.js";
   import TerminFenster from "./TerminFenster.svelte";
   import Warnungen from "./Warnungen.svelte";
 
@@ -71,6 +72,7 @@
           <tr class="tag"><th scope="colgroup" colspan="5">{t.tagText(tag.datum)}{#if tag.datum === heute} <span class="chip">heute</span>{/if}</th></tr>
           {#each tag.termine as termin (termin.id)}
             {@const w = wer(termin)}
+            {@const zz = vs.kurzZaehlung(daten, termin.id, heute)}
             <tr class:abgesagt={termin.status === "abgesagt"}>
               <td class="zeit">{t.zeitText(termin)}</td>
               <td>
@@ -84,7 +86,23 @@
                 {#if w.personen.length}{t.namenKurz(w.personen)}{:else if !w.offen.length}<span class="leise">–</span>{/if}
                 {#if w.offen.length}<span class="chip warn">{w.offen.length === 1 ? "1 Rolle offen" : `${w.offen.length} Rollen offen`}</span>{/if}
               </td>
-              <td><span class="chip st-{termin.status}">{t.statusText(termin.status)}</span></td>
+              <td>
+                <span class="chip st-{termin.status}">{t.statusText(termin.status)}</span>
+                <!-- V6b: laufende Anfrage „Zusagen einholen“ – Symbole für die Augen,
+                     ganze Wörter fürs Vorleseprogramm. -->
+                {#if zz}
+                  <span class="zusagen-mini" title={zz.gesendet ? `Zusagen: ${zz.komme} kommen · ${zz.kann_nicht} kann nicht · ${zz.offen} ohne Antwort` : "Anfrage noch nicht beim Server"}>
+                    {#if zz.gesendet}
+                      <span class="nur-vorleser">Zusagen: </span>
+                      <span class="z-komme"><span aria-hidden="true">✓</span> {zz.komme}<span class="nur-vorleser">{" "}{zz.komme === 1 ? "kommt" : "kommen"},</span></span>
+                      <span class="z-nicht"><span aria-hidden="true">✗</span> {zz.kann_nicht}<span class="nur-vorleser">{" "}{zz.kann_nicht === 1 ? "kann" : "können"} nicht,</span></span>
+                      <span class="z-offen"><span aria-hidden="true">?</span> {zz.offen}<span class="nur-vorleser">{" "}ohne Antwort</span></span>
+                    {:else}
+                      <span class="z-offen">Anfrage wird gesendet</span>
+                    {/if}
+                  </span>
+                {/if}
+              </td>
             </tr>
           {/each}
         </tbody>
@@ -98,6 +116,10 @@
 {/if}
 
 <style>
+  .zusagen-mini{display:flex;gap:10px;margin-top:4px;font-size:var(--fs-sm);white-space:nowrap}
+  .z-komme{color:var(--sig-erfolg-text);font-weight:600}
+  .z-nicht{color:var(--sig-gefahr-text);font-weight:600}
+  .z-offen{color:var(--n-text-2)}
   .filter{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
   .filter select{width:auto;min-width:200px}
   .filter-label{font-size:var(--fs-sm);font-weight:600;color:var(--n-text);margin:0 -6px 0 0}

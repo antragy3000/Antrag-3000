@@ -431,4 +431,17 @@ await testAsync("Gleiche Felder wie der Rust-Teil in Dispo und der Server (Vertr
   assert.equal(vs.fassung({ datum: "2026-12-20", von: "10:00", bis: "14:00", raum_id: "r1" }), F1);
 });
 
+test("Kurz-Zählung für die Terminliste (V6b)", () => {
+  const d = mitVorschlag();
+  const v = d.vorschlaege[0];
+  assert.deepEqual(vs.kurzZaehlung(d, "t1", HEUTE), { gesendet: false, komme: 0, kann_nicht: 0, offen: 2 });
+  v.gemeldet_stand = vs.stand(d, v, HEUTE);
+  const f = vs.fassung(d.termine.find((x) => x.id === "t1"));
+  v.antworten = { lea: { wert: "komme", fassung: f }, max: { wert: "kann_nicht", fassung: "alt" } };
+  assert.deepEqual(vs.kurzZaehlung(d, "t1", HEUTE), { gesendet: true, komme: 1, kann_nicht: 0, offen: 1 }, "alte Zeit zählt als offen");
+  assert.equal(vs.kurzZaehlung(d, "t2", HEUTE), null, "ohne Anfrage");
+  const fest = { ...d, termine: d.termine.map((x) => (x.id === "t1" ? { ...x, status: "fest" } : x)) };
+  assert.equal(vs.kurzZaehlung(fest, "t1", HEUTE), null, "fest: keine Symbole mehr");
+});
+
 console.log(`  ${n + m} Tests bestanden`);

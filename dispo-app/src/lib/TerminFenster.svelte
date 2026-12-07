@@ -236,6 +236,11 @@
   }
 
   async function speichern() {
+    await sichern();
+    schliessen();
+  }
+  // Prüfen und in den Plan schreiben (ohne das Fenster zu schließen). -> Kennung
+  async function sichern() {
     const { fehler, wert } = t.terminPruefen($state.snapshot(entwurf), daten);
     // Im Serien-Modus zählt das Datum-Feld nicht (bei bestehenden Serien) –
     // dafür das Muster.
@@ -250,7 +255,50 @@
     } else {
       await aendern((d) => t.terminSetzen(d, wert));
     }
+    return wert.id;
+  }
+
+  // V6a: Schon beim Anlegen „Zusagen einholen“ – erst speichern, dann gleich
+  // das Fenster für die Anfrage. Schließt es (fertig oder abgebrochen), ist
+  // auch dieses Fenster fertig: Der Termin ist ja gespeichert.
+  let mitZusagen = $derived(neu && !version && !wiederholen && entwurf.status === "entwurf" && bst.sichtbar(daten, "mitwirkende"));
+  let neuAnfrageFuer = $state(null);
+  async function speichernUndFragen() {
+    // Gleiche Regeln wie vs.geeignet – vorher sagen, statt nach dem Speichern.
+    if (entwurf.datum && entwurf.datum < heute) throw new Error("Der Termin liegt in der Vergangenheit – Zusagen einholen geht nur für kommende Termine.");
+    const id = await sichern();
+    await tick();
+    const neuer = (daten.termine ?? []).find((x) => x.id === id);
+    const warum = vs.geeignet(daten, neuer, heute);
+    if (warum) {
+      schliessen();
+      return;
+    }
+    neuAnfrageFuer = id;
+  }
+  async function nachAnfrage() {
+    neuAnfrageFuer = null;
+    await tick();
     schliessen();
+  }
+
+  // Erinnerungs-Satz (V6a, wie im Eingang): in die Zwischenablage; klappt das
+  // nicht, steht er markiert zum Kopieren in der Kachel.
+  let erinnerung = $state("");
+  let erinnerungMeldung = $state("");
+  async function erinnerungKopieren() {
+    erinnerung = erinnerungMeldung = "";
+    const text = vs.erinnerungText(daten, zusageAnfrage, heute);
+    try {
+      await navigator.clipboard.writeText(text);
+      erinnerungMeldung = `Erinnerung kopiert – zum Einfügen in Messenger oder Mail: „${text}“`;
+    } catch {
+      erinnerung = text;
+      await tick();
+      const feld = document.getElementById("te-erinnerung");
+      feld?.focus();
+      feld?.select();
+    }
   }
   async function loeschen() {
     if (serienModus) await aendern((d) => t.serienPlan(d, serie.id, { ab, loeschen: true }, b.neueId).daten);
@@ -280,6 +328,7 @@
   breit
   {speichern}
   {schliessen}
+  zweiter={mitZusagen ? { text: "Speichern und Zusagen einholen …", tun: speichernUndFragen } : null}
   archiviert={neu ? undefined : false}
   loeschen={neu ? null : loeschen}
   loeschText={version ? "Aus der Version entfernen …" : serienModus ? "Ab hier löschen …" : "Termin löschen …"}
@@ -311,11 +360,13 @@
       {/each}
     </div>
     <p class="leise klein">
-      {#if entwurf.status === "entwurf"}Entwürfe sehen nur die Planenden{#if zusageAnfrage} – und die Gefragten bei „Zusagen einholen“{/if}.{:else if entwurf.status === "fest"}Feste Termine sollen später auch die Mitwirkenden sehen (Web-Link, ab Etappe D3).{:else}Abgesagte Termine bleiben durchgestrichen in der Liste stehen.{/if}
+      {#if entwurf.status === "entwurf"}Entwürfe sehen nur die Planenden{#if zusageAnfrage} – und die Gefragten bei „Zusagen einholen“{/if}.{:else if entwurf.status === "fest"}Feste Termine sehen die Beteiligten mit Link auf ihrer Handy-Seite, sobald der Plan mit dem Team geteilt ist.{:else}Abgesagte Termine bleiben durchgestrichen in der Liste stehen.{/if}
     </p>
   </fieldset>
 
-  {#if zusageAnfrage || vorschlagGeht}
+  <!-- Ist der Termin als fest oder abgesagt GESPEICHERT, ist die Anfrage vorbei:
+       keine Kachel mehr (Rücklauf bleibt im Eingang unter „Beendet“). -->
+  {#if (zusageAnfrage && gespeichert?.status === "entwurf") || vorschlagGeht}
     <section class="zusagen" aria-labelledby="te-zusagen">
       <h3 id="te-zusagen" class="unterkopf">Zusagen einholen</h3>
       {#if zusageAnfrage}
@@ -347,7 +398,19 @@
         <p class="leise">Die Beteiligten sagen auf ihrer Handy-Seite zu oder ab. Fest machst du den Termin danach selbst.</p>
       {/if}
       <!-- EIN Knopf für beide Fälle: Nach dem Schließen des kleinen Fensters kehrt der Fokus hierher zurück (dialog.js). -->
-      <button type="button" class="knopf-2" onclick={() => (vorschlagFenster = true)}>{zusageAnfrage ? "Anfrage ansehen oder ändern …" : "Zusagen einholen …"}</button>
+      <div class="zeile">
+        <button type="button" class="knopf-2" onclick={() => (vorschlagFenster = true)}>{zusageAnfrage ? "Anfrage ansehen oder ändern …" : "Zusagen einholen …"}</button>
+        {#if zusageAnfrage && vs.laeuft(vs.zustand(daten, zusageAnfrage, heute)) && !endetBeimSpeichern}
+          <button type="button" class="knopf-2" onclick={erinnerungKopieren}>Erinnerung kopieren</button>
+        {/if}
+      </div>
+      {#if erinnerung}
+        <div class="feld erinnerung">
+          <label for="te-erinnerung">Erinnerung zum Kopieren (markiert – Strg+C)</label>
+          <textarea id="te-erinnerung" rows="2" readonly>{erinnerung}</textarea>
+        </div>
+      {/if}
+      <p class="leise" role="status">{erinnerungMeldung}</p>
       {#if vorschlagMeldung}<p class="leise" role="status">{vorschlagMeldung}</p>{/if}
     </section>
   {/if}
@@ -583,6 +646,12 @@
   </div>
 </Dialog>
 
+{#if neuAnfrageFuer}
+  <!-- Erst das kleine Fenster zu, dann dieses: So gibt dialog.js den Fokus
+       Schritt für Schritt zurück (zuletzt an den Knopf, der den Termin öffnete). -->
+  <VorschlagFenster {daten} terminId={neuAnfrageFuer} {aendern} {heute} schliessen={nachAnfrage} />
+{/if}
+
 {#if vorschlagFenster && gespeichert}
   <VorschlagFenster {daten} terminId={gespeichert.id} {aendern} {heute} schliessen={() => (vorschlagFenster = false)} gemacht={(m) => (vorschlagMeldung = m)} />
 {/if}
@@ -625,6 +694,9 @@
   .zusagen{border:1px solid var(--n-rand);border-radius:var(--radius);padding:8px 12px 10px;margin:0 0 12px}
   .zusagen p{margin:0 0 8px;font-size:var(--fs-sm)}
   .zusagen p:empty{display:none}
+  .zusagen .zeile{display:flex;flex-wrap:wrap;gap:8px}
+  .erinnerung{margin:8px 0 0}
+  .erinnerung textarea{width:100%}
   .ruecklauf{list-style:none;margin:0 0 8px;padding:0;font-size:var(--fs-sm)}
   .ruecklauf li{margin:0 0 2px}
   .w-komme{color:var(--sig-erfolg-text)}

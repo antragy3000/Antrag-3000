@@ -316,6 +316,24 @@ export function rueckmeldung(daten, v) {
   return r;
 }
 
+/**
+ * Kurz-Zählung für die Terminliste (V6b): Läuft zu diesem Termin eine Anfrage?
+ * -> null oder { gesendet, komme, kann_nicht, offen }
+ *   gesendet – der Server kennt den aktuellen Stand
+ *   offen    – noch keine Antwort oder nur zur alten Zeit geantwortet
+ */
+export function kurzZaehlung(daten, terminId, heute) {
+  const v = zuTermin(daten, terminId);
+  if (!v || !laeuft(zustand(daten, v, heute))) return null;
+  const r = rueckmeldung(daten, v);
+  return {
+    gesendet: !!v.gemeldet_stand && v.gemeldet_stand === stand(daten, v, heute),
+    komme: r.komme.length,
+    kann_nicht: r.kann_nicht.length,
+    offen: r.fehlt.length + r.alt.length,
+  };
+}
+
 // ---- Fest machen und erinnern (V4b) ------------------------------------------
 
 /**

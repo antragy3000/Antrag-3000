@@ -28,6 +28,9 @@
     ohneAbbrechen = false,
     // Beschriftung des Schließen-Knopfs (z. B. „Später“ beim Fragebogen).
     abbrechen = "Abbrechen",
+    // Optional ein zweiter Knopf vor dem Hauptknopf, z. B. „Speichern und
+    // Zusagen einholen …“: { text, tun } – Fehler zeigt das Fenster wie beim Speichern.
+    zweiter = null,
   } = $props();
 
   let arbeitet = $state(false);
@@ -85,6 +88,7 @@
     {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
     <div class="knoepfe">
       {#if !ohneAbbrechen}<button type="button" class="knopf-2" onclick={schliessen} disabled={arbeitet}>{abbrechen}</button>{/if}
+      {#if zweiter}<button type="button" class="knopf-2" onclick={() => ausfuehren(zweiter.tun)} disabled={arbeitet}>{zweiter.text}</button>{/if}
       <button class="knopf" disabled={arbeitet}>{arbeitet ? "Bitte warten …" : knopf}</button>
     </div>
   </form>
