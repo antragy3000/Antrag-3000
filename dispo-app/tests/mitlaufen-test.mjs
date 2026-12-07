@@ -7,6 +7,8 @@ import * as ta from "../src/lib/teamabgleich.js";
 import { mitlaufen, statusText, zeitText, holenAktiv, WARTEN_MS, NOCHMAL_MS } from "../src/lib/mitlaufen.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import * as vs from "../src/lib/vorschlaege.js";
+import * as anf from "../src/lib/anfragen.js";
+import * as bn from "../src/lib/benachrichtigung.js";
 
 let n = 0;
 const test = async (titel, fn) => {
@@ -82,11 +84,12 @@ const serverAus = (d, version) => ({ version, p3: JSON.parse(JSON.stringify(st.s
  * ihn. Startet der Rechner mit einer Version, liegt genau sein Stand auf dem
  * Server und ist auch seine Basis (abgeglichen).
  */
-function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (args.basisVersion ?? 0) + 1, konflikt: false }), { holen, sonst } = {}) {
+function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (args.basisVersion ?? 0) + 1, konflikt: false }), { holen, sonst, neues } = {}) {
   if (Number.isInteger(start.team?.version) && !start.teamstand) start = { ...start, teamstand: { basis: ta.sendeStand(start), version: start.team.version } };
   const orgs = { A: start };
   const aufrufe = [];
   const status = {};
+  const gemeldet = []; // Benachrichtigungen (Push A2): [id, zaehlung]
   const uhr = falscheUhr();
   const srv = { stand: Number.isInteger(start.team?.version) ? serverAus(start, start.team.version) : null };
   let nr = 0;
@@ -121,6 +124,10 @@ function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (
     aufruf,
     heute: () => HEUTE,
     melden: (id, s) => (status[id] = s),
+    neues: (id, z) => {
+      gemeldet.push([id, z]);
+      if (neues) return neues(id, z);
+    },
     uhr,
     jetzt: () => "2026-11-30T21:41:00.000Z",
   });
@@ -134,7 +141,7 @@ function aufbau(start, teilenAntwort = (args, nr) => JSON.stringify({ version: (
   const teilenAufrufe = () => aufrufe.filter((a) => a.befehl === "plan_teilen");
   /** Was ins Netz ging, ohne das Holen (das vor jedem Senden kommt). */
   const befehle = () => aufrufe.map((x) => x.befehl).filter((b) => b !== "plan_holen");
-  return { orgs, aufrufe, status, uhr, m, aendern, teilenAufrufe, befehle, srv };
+  return { orgs, aufrufe, status, uhr, m, aendern, teilenAufrufe, befehle, srv, gemeldet };
 }
 
 await test("Darf nicht senden (beigetreten, Team-Stand fehlt): still, nichts geht raus", async () => {
@@ -783,6 +790,106 @@ await test("Anzeige: Uhrzeit, Datum und Sätze", () => {
   assert.match(statusText({ art: "alter_stand" }, team, HEUTE), /Jetzt senden/);
   assert.match(statusText({ art: "nicht_zu_oeffnen", text: "Anderer Schlüssel." }, team, HEUTE), /Anderer Schlüssel\. Bis das geklärt ist/);
   assert.equal(statusText({ art: "zurueckgezogen" }, null, HEUTE), "");
+});
+
+// ---- Benachrichtigungen (Push A2) ----
+
+await test("Benachrichtigung: neue Zusage wird EINMAL gemeldet, dieselbe beim nächsten Takt nicht", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(a.orgs.A, undefined, { sonst: vsServer() });
+  await b.aendern(mitVorschlag);
+  await b.uhr.los();
+  b.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(b.gemeldet, [["A", { zusagen: 1, anfragen: 0, berichte: 0 }]]);
+  b.m.abfragen("A");
+  await ruhe();
+  assert.equal(b.gemeldet.length, 1, "nichts Neues – keine zweite Meldung");
+  assert.deepEqual(b.uhr.offen(), [], "Abholen stellt keinen Wecker");
+});
+
+const mitAnfrage = (d) => {
+  const neu = anf.anfrageAnlegen(d, { von_datum: "2027-01-12", bis_datum: "2027-01-14", frist: "2027-01-05", halbtage: false, person_ids: ["lea"], ansprech_id: "" }, HEUTE, "an1");
+  return { ...neu, anfragen: neu.anfragen.map((x) => ({ ...x, gemeldet: true })) };
+};
+const anfServer = () => (befehl) => {
+  if (befehl === "meldungen_holen") return JSON.stringify({ anfragen: ["an1"], meldungen: [{ anfrage_id: "an1", person_id: "lea", antworten: [{ tag: "2027-01-12", teil: "", wert: "kann" }], geaendert_am: "2026-11-30 20:00:00" }], vorschlaege: [], zusagen: [] });
+  throw new Error("unerwartet: " + befehl);
+};
+
+await test("Benachrichtigung: Antworten auf Anfragen holt der Takt nur, wenn die Meldung dafür an ist", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(mitAnfrage(a.orgs.A), undefined, { sonst: anfServer() });
+  b.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(b.befehle(), ["meldungen_holen", "plan_abfragen"]);
+  assert.deepEqual(b.gemeldet, [["A", { zusagen: 0, anfragen: 1, berichte: 0 }]]);
+  assert.equal(b.orgs.A.anfragen[0].meldungen.lea.antworten.length, 1, "Antwort liegt im Eingang");
+  assert.deepEqual(b.uhr.offen(), [], "nur Stufe 1 geändert: nichts wird neu geteilt");
+
+  const aus = aufbau(bn.setzen(mitAnfrage(a.orgs.A), "anfragen", false), undefined, { sonst: anfServer() });
+  aus.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(aus.befehle(), ["plan_abfragen"], "Meldung aus: erst der Eingang holt ab");
+  assert.deepEqual(aus.gemeldet, []);
+});
+
+await test("Benachrichtigung: Zu-/Absagen-Meldung aus – abgeholt wird trotzdem (Warnungen), gemeldet nur die Zählung", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(bn.setzen(a.orgs.A, "zusagen", false), undefined, { sonst: vsServer() });
+  await b.aendern(mitVorschlag);
+  await b.uhr.los();
+  b.m.abfragen("A");
+  await ruhe();
+  assert.equal(b.orgs.A.vorschlaege[0].antworten.lea.wert, "komme");
+  // Die Automatik zählt; ob daraus eine Meldung wird, entscheidet sammelMeldung (Schalter).
+  assert.equal(bn.sammelMeldung(b.orgs.A, b.gemeldet[0][1]), null);
+});
+
+const BK = { privat: "A".repeat(43), oeffentlich: "B" + "A".repeat(86), angelegt_am: "2026-11-01" };
+const mitVorstellung = (d, datum) => ({
+  ...d,
+  briefkasten: BK,
+  termine: [...d.termine, { id: "v1", art: "vorstellung", titel: "Premiere", datum, von: "19:30", bis: "22:00", produktion_id: null, raum_id: null, status: "fest", beteiligte: [], hinweis: "", notiz: "", serie: null, abendspielleitung_id: "lea" }],
+});
+const berServer = () => (befehl) => {
+  if (befehl === "berichte_holen") return JSON.stringify({ berichte: [] });
+  throw new Error("unerwartet: " + befehl);
+};
+
+await test("Benachrichtigung: Abendberichte holt der Takt nur nach einer Vorstellung (bis 8 Tage) und mit Schalter an", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(mitVorstellung(a.orgs.A, "2026-11-22"), undefined, { sonst: berServer() });
+  b.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(b.befehle(), ["berichte_holen", "plan_abfragen"], "8 Tage her: noch holen");
+  assert.deepEqual(b.gemeldet, [], "nichts Neues, keine Meldung");
+
+  const alt = aufbau(mitVorstellung(a.orgs.A, "2026-11-21"), undefined, { sonst: berServer() });
+  alt.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(alt.befehle(), ["plan_abfragen"], "9 Tage her: nicht mehr");
+
+  const kuenftig = aufbau(mitVorstellung(a.orgs.A, "2026-12-01"), undefined, { sonst: berServer() });
+  kuenftig.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(kuenftig.befehle(), ["plan_abfragen"], "Vorstellung erst morgen: nichts holen");
+
+  const aus = aufbau(bn.setzen(mitVorstellung(a.orgs.A, "2026-11-30"), "berichte", false), undefined, { sonst: berServer() });
+  aus.m.abfragen("A");
+  await ruhe();
+  assert.deepEqual(aus.befehle(), ["plan_abfragen"], "Schalter aus: erst der Eingang holt ab");
+});
+
+await test("Benachrichtigung geht schief (wirft oder Promise lehnt ab): der Takt läuft weiter", async () => {
+  for (const neues of [() => { throw new Error("kaputt"); }, () => Promise.reject(new Error("kaputt"))]) {
+    const a = await aufbauAktuell({}, undefined);
+    const b = aufbau(mitAnfrage(a.orgs.A), undefined, { sonst: anfServer(), neues });
+    b.m.abfragen("A");
+    await ruhe();
+    assert.deepEqual(b.befehle(), ["meldungen_holen", "plan_abfragen"]);
+    assert.equal(b.gemeldet.length, 1);
+  }
 });
 
 console.log(`  ${n} Tests bestanden.`);

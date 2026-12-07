@@ -31,7 +31,7 @@
 //   wird NIE als abgeholt gemeldet: Es bleibt auf dem Server, bis es geht oder
 //   die Frist abläuft.
 import { neueId } from "./bestand.js";
-import { zeitGueltig } from "./termine.js";
+import { zeitGueltig, tagPlus } from "./termine.js";
 import { berichtFinden, berichtPruefen, berichtSetzen, leerBericht, MAX_ZUSCHAUER } from "./berichte.js";
 import { gueltig as briefkastenGueltig, vonB64u } from "./briefkasten.js";
 import { abgeholtMeldung } from "./stufen.js";
@@ -212,6 +212,22 @@ export async function abholen(daten, aufruf, speichern, jetzt = new Date().toISO
     }
   }
   return { daten: nachher, neu: g.neu.length, nichtZuOeffnen: g.nichtZuOeffnen, kaputt: g.kaputt, meldeFehler };
+}
+
+/**
+ * Lohnt es sich, von selbst nach Abendberichten zu sehen (Push A2)? Nur auf
+ * dem Gründer-Rechner mit Briefkasten, und nur, wenn eine feste Vorstellung
+ * mit Abendspielleitung in den letzten Tagen war (oder heute ist).
+ * WARUM HOLEN_TAGE = 8: Der Server nimmt Berichte bis EINSCHLIESSLICH 7 Tage
+ * nach der Vorstellung an (dispo_bericht.rs, EINWURF_TAGE) – einen Tag mehr,
+ * damit ein Bericht vom späten Abend des 7. Tages noch ankommt.
+ */
+export const HOLEN_TAGE = 8;
+export function holenNoetig(daten, heute) {
+  const team = daten?.team;
+  if (!team?.ausweis_pem || !team.geteilt_am || !gruender(team) || !briefkastenGueltig(daten.briefkasten)) return false;
+  const ab = tagPlus(heute, -HOLEN_TAGE);
+  return (daten.termine ?? []).some((t) => t?.art === "vorstellung" && t.status === "fest" && !!t.abendspielleitung_id && t.datum >= ab && t.datum <= heute);
 }
 
 /** Strg+Z: Der Eingang geht nicht mit zurück (siehe oben). */

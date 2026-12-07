@@ -17,11 +17,25 @@
 // des verschlüsselten Tresors. Also z. B. „Neuer Abendbericht“ ohne Inhalt.
 // ============================================================
 
-use tauri::AppHandle;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_notification::NotificationExt;
 
 const TITEL_MAX: usize = 80;
 const TEXT_MAX: usize = 300;
+
+/// Wohin ein Klick führen darf (Seiten in App.svelte, wie
+/// benachrichtigung.js ZIELE). Alles andere wird ignoriert.
+const ZIELE: [&str; 2] = ["eingang", "versand"];
+
+/// Das Ereignis an die Oberfläche nach einem Klick auf eine Meldung.
+pub const KLICK_EREIGNIS: &str = "benachrichtigung-klick";
+
+#[derive(Clone, Serialize)]
+struct Klick {
+    ziel: String,
+    org: String,
+}
 
 /// Steuerzeichen (Zeilenumbrüche, Tabs …) werden zu Leerzeichen, mehrere
 /// Leerzeichen zu einem; dann auf die Höchstlänge (in Zeichen) kürzen.
@@ -33,8 +47,11 @@ fn saeubern(s: &str, max: usize) -> String {
 
 /// Eine Meldung zeigen. Ein „Ok“ heißt nur: Windows hat sie angenommen.
 /// Ob sie erscheint, entscheidet Windows (z. B. „Nicht stören“).
+///
+/// ziel/org (Push A2): wohin ein Klick führt – nur bekannte Seiten und eine
+/// gültige Organisations-Kennung (wie beim Tresor), sonst führt er nirgendwohin.
 #[tauri::command]
-pub fn benachrichtigung_zeigen(app: AppHandle, titel: String, text: String) -> Result<(), String> {
+pub fn benachrichtigung_zeigen(app: AppHandle, titel: String, text: String, ziel: Option<String>, org: Option<String>) -> Result<(), String> {
     let titel = saeubern(&titel, TITEL_MAX);
     if titel.is_empty() {
         return Err("Die Meldung hat keinen Titel.".into());
@@ -44,7 +61,38 @@ pub fn benachrichtigung_zeigen(app: AppHandle, titel: String, text: String) -> R
     if !text.is_empty() {
         m = m.body(text);
     }
+    if let (Some(ziel), Some(org)) = (ziel, org) {
+        if ZIELE.contains(&ziel.as_str()) && crate::tresor::id_gueltig(&org) {
+            m = m.extra("ziel", ziel).extra("org", org);
+        }
+    }
     m.show().map_err(|e| format!("Das Betriebssystem hat die Meldung nicht angenommen ({e})."))
+}
+
+/// Beim Start einmal aufrufen (main.rs): Ein Klick auf eine Meldung holt das
+/// Fenster nach vorn und sagt der Oberfläche, welche Seite sie öffnen soll.
+///
+/// Grenze (Windows): Den Klick bekommt Dispo nur, solange die Meldung noch
+/// auf dem Bildschirm steht – nicht mehr aus dem Info-Center.
+pub fn klick_einrichten<R: Runtime>(app: &AppHandle<R>) {
+    let griff = app.clone();
+    let _ = app.notification().on_action(move |aktion| {
+        if aktion.action_id() != "tap" {
+            return;
+        }
+        if let Some(fenster) = griff.get_webview_window("main") {
+            let _ = fenster.unminimize();
+            let _ = fenster.show();
+            let _ = fenster.set_focus();
+        }
+        let extra = aktion.notification().map(|n| n.extra().clone()).unwrap_or_default();
+        let wert = |k: &str| extra.get(k).and_then(|v| v.as_str()).map(str::to_owned);
+        if let (Some(ziel), Some(org)) = (wert("ziel"), wert("org")) {
+            if ZIELE.contains(&ziel.as_str()) && crate::tresor::id_gueltig(&org) {
+                let _ = griff.emit(KLICK_EREIGNIS, Klick { ziel, org });
+            }
+        }
+    });
 }
 
 /// Lässt Windows Meldungen überhaupt durch? Nur LESEN aus der Registrierung.

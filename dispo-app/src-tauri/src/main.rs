@@ -76,6 +76,11 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .setup(|app| {
+            // Klick auf eine Meldung: Fenster nach vorn, Seite öffnen (Push A2).
+            benachrichtigung::klick_einrichten(app.handle());
+            Ok(())
+        })
         .manage(tresor::TresorZustand::default())
         .invoke_handler(tauri::generate_handler![
             tresor::tresor_status,

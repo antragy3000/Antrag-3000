@@ -209,8 +209,9 @@
 
 <section class="karte" aria-labelledby="ei-bn">
   <h3 id="ei-bn">Benachrichtigungen</h3>
-  <p class="text">Dispo gibt dir mit einer kleinen Meldung am Bildschirm Bescheid, wenn beim Abholen etwas Neues ankommt – auch wenn das Fenster gerade hinten liegt. Die Meldung nennt nur, <b>was</b> neu ist, keine Namen und keine Inhalte: Windows hebt Meldungen auf, außerhalb der verschlüsselten Planung.</p>
-  <p class="text leise klein">Gemeldet wird nur, solange Dispo läuft, und auf dem Rechner, der die Antworten abholt.</p>
+  <p class="text">Dispo gibt dir mit einer kleinen Meldung am Bildschirm Bescheid, wenn etwas Neues ankommt – auch wenn das Fenster gerade hinten liegt. Ein Klick darauf öffnet den Eingang, solange die Meldung noch auf dem Bildschirm steht. Die Meldung nennt nur die Organisation und <b>wie viel</b> neu ist, keine Namen und keine Inhalte: Windows hebt Meldungen auf, außerhalb der verschlüsselten Planung.</p>
+  <p class="text">Dafür sieht Dispo alle zwei Minuten von selbst beim Server nach: bei Zu- und Absagen, solange ein Terminvorschlag läuft; bei Anfragen, solange eine läuft; bei Abendberichten bis 8 Tage nach einer Vorstellung mit Abendspielleitung. Was ankommt, liegt danach im Eingang (Abendberichte löscht der Server dann, wie beim Abholen im Eingang). Schaltest du Anfragen oder Abendberichte aus, holt Dispo sie erst, wenn du den Eingang öffnest.</p>
+  <p class="text leise klein">Gemeldet wird nur, solange Dispo läuft, und auf dem Rechner, der die Antworten abholt (der den Plan zuerst geteilt hat).</p>
   <fieldset class="bausteine">
     <legend class="nur-vorleser">Bescheid geben bei</legend>
     {#each bn.ARTEN as a (a.id)}

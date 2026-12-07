@@ -4,6 +4,8 @@
   // Ablauf: laden -> sperre (Sperrbildschirm mit Auswahl) -> offen
   import { tick, untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import { listen } from "@tauri-apps/api/event";
+  import * as bn from "./lib/benachrichtigung.js";
   import * as tresor from "./lib/tresor.js";
   import { mitlaufen, ABFRAGEN_MS } from "./lib/mitlaufen.js";
   import { mitAktuellemTeam, beigetreteneOrganisation } from "./lib/team.js";
@@ -183,6 +185,12 @@
     heute: () => tresor.heute(),
     melden: (id, status) => {
       teilStatus[id] = status;
+    },
+    // Push A2: Neues abgeholt -> EINE Sammel-Meldung des Betriebssystems
+    // (ohne Namen, nur eingeschaltete Arten). Ein Fehler stört den Takt nie.
+    neues: (id, zaehlung) => {
+      const m = bn.sammelMeldung(organisationen.find((o) => o.id === id)?.daten, zaehlung);
+      if (m) return invoke("benachrichtigung_zeigen", { titel: m.titel, text: m.text, ziel: m.ziel, org: id });
     },
   });
   // Nach jeder Änderung (organisationen bekommt dann einen neuen Stand)
@@ -442,6 +450,31 @@
     await aendern(aktiv.id, (d) => bst.waehlen(d, auswahl, vorlage), { verlauf: false });
     orgFenster = null;
   }
+
+  // Klick auf eine Meldung (Push A2): Rust holt das Fenster nach vorn und
+  // sagt, welche Organisation und Seite. Gesperrt, nicht mehr offen oder ein
+  // Fenster offen (z. B. ein halb ausgefüllter Termin): nur nach vorn, keine
+  // Seite – sonst ginge die Eingabe verloren. Jedes Fenster trägt beim Öffnen
+  // aria-modal="true" (src/lib/dialog.js).
+  function klickOeffnen(p) {
+    const org = organisationen.find((o) => o.id === p?.org);
+    if (phase !== "offen" || !org || !bn.ZIELE.includes(p.ziel)) return;
+    if (orgFenster !== null || document.querySelector('[aria-modal="true"]')) return;
+    aktivId = org.id;
+    zuletztMerken(org.id);
+    gehe(bst.seiteSichtbar(org.daten, p.ziel) ? p.ziel : "uebersicht");
+  }
+  $effect(() => {
+    let weg = null;
+    let aus = false;
+    listen("benachrichtigung-klick", (e) => klickOeffnen(e.payload))
+      .then((f) => (aus ? f() : (weg = f)))
+      .catch(() => {});
+    return () => {
+      aus = true;
+      weg?.();
+    };
+  });
 
   // ---- Organisationen ----
   // Wechseln: Die Seite bleibt (z. B. Personen), zeigt aber die andere

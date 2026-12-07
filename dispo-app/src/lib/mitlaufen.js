@@ -46,6 +46,8 @@
 //    Vorschlag läuft – damit eine Absage als Warnung erscheint (V4b).
 import * as tm from "./team.js";
 import { teamstandVon } from "./teamabgleich.js";
+import * as bn from "./benachrichtigung.js";
+import * as eingang from "./berichtEingang.js";
 
 export const WARTEN_MS = 10_000;
 /** So oft fragt Dispo nach, ob andere Planungsrechner etwas geändert haben. */
@@ -77,7 +79,7 @@ const BLEIBEN = new Set(["zurueckgezogen", "alter_stand", "nicht_zu_oeffnen"]);
  * heute() -> "JJJJ-MM-TT"
  * melden(id, status) -> Anzeige (status: null | {art, …}, siehe statusText)
  */
-export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, uhr = globalThis, warten = WARTEN_MS, nochmalMs = NOCHMAL_MS, jetzt = () => new Date().toISOString() }) {
+export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, neues = () => {}, uhr = globalThis, warten = WARTEN_MS, nochmalMs = NOCHMAL_MS, jetzt = () => new Date().toISOString() }) {
   const je = new Map();
   const staende = new WeakMap(); // Daten-Objekt -> Fingerabdruck (nicht jedes Mal neu rechnen)
 
@@ -300,20 +302,69 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     verfolgen(
       (async () => {
         await zusagenHolen(id);
+        await berichteHolen(id);
         return abfragenJetzt(id);
       })(),
     );
 
-  /** Zu- und Absagen abholen, solange ein Vorschlag läuft (V4b). Wirft nie. */
+  // Speichern mit Zählen (Push A2): Was neu ist, wird INNERHALB desselben
+  // Speicherns verglichen (vorher/nachher). Gemeldet wird erst danach – und
+  // ein Fehler beim Melden darf den Takt nie stören.
+  function zaehlendSpeichern(id, zaehlung) {
+    return (fn) =>
+      speichern(id, (d) => {
+        const n = fn(d);
+        zaehlung.wert = bn.neuesZaehlen(d, n);
+        return n;
+      });
+  }
+  function neuesMelden(id, zaehlung) {
+    const z = zaehlung.wert;
+    if (!z || !(z.zusagen || z.anfragen || z.berichte)) return;
+    try {
+      const r = neues(id, z);
+      if (r && typeof r.catch === "function") r.catch(() => {});
+    } catch {
+      // Meldung ging nicht – die Antworten sind trotzdem gespeichert.
+    }
+  }
+
+  /**
+   * Zu- und Absagen abholen, solange ein Vorschlag läuft (V4b) – und
+   * Antworten auf Anfragen, wenn die Meldung dafür an ist (Push A2). Beides
+   * kommt in EINER Antwort des Servers. Wirft nie.
+   */
   async function zusagenHolen(id) {
     const e = eintrag(id);
     const daten = lesen(id);
-    if (e.halten || e.laeuft || !tm.zusagenHolenNoetig(daten, heute())) return;
+    if (e.halten || e.laeuft || !daten) return;
+    const h = heute();
+    if (!tm.zusagenHolenNoetig(daten, h) && !(bn.an(daten, "anfragen") && tm.anfrageAntwortenNoetig(daten, h))) return;
+    const zaehlung = { wert: null };
     try {
-      await tm.meldungenAbholen(daten, aufruf, (fn) => speichern(id, fn), jetzt());
+      await tm.meldungenAbholen(daten, aufruf, zaehlendSpeichern(id, zaehlung), jetzt());
     } catch {
       // offline: beim nächsten Takt
     }
+    neuesMelden(id, zaehlung);
+  }
+
+  /**
+   * Abendberichte abholen (Push A2), wenn die Meldung dafür an ist und eine
+   * Vorstellung in den letzten Tagen war. Wie das Abholen im Eingang:
+   * danach liegen sie im Eingang und der Server löscht sie. Wirft nie.
+   */
+  async function berichteHolen(id) {
+    const e = eintrag(id);
+    const daten = lesen(id);
+    if (e.halten || e.laeuft || !daten || !bn.an(daten, "berichte") || !eingang.holenNoetig(daten, heute())) return;
+    const zaehlung = { wert: null };
+    try {
+      await eingang.abholen(daten, aufruf, zaehlendSpeichern(id, zaehlung), jetzt());
+    } catch {
+      // offline: beim nächsten Takt
+    }
+    neuesMelden(id, zaehlung);
   }
   async function abfragenJetzt(id) {
     const e = eintrag(id);

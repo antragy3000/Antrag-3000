@@ -60,4 +60,41 @@ test("Probe-Meldung ist kurz und nennt nichts aus der Planung", () => {
   assert.ok(bn.PROBE.titel.length <= 80 && bn.PROBE.text.length <= 300);
 });
 
+// ---- A2: Neues zählen, Sammel-Meldung ----
+
+const mitAntworten = (zusagen, meldungen, eingang) => ({
+  ...leer(),
+  vorschlaege: [{ id: "vs1", antworten: zusagen }],
+  anfragen: [{ id: "an1", meldungen }],
+  berichte_eingang: eingang,
+});
+
+test("Neues zählen: neue und geänderte Antworten, neue offene Berichte – Gleiches nicht", () => {
+  const vorher = mitAntworten({ lea: { wert: "komme", fassung: "f1", geaendert_am: "1" } }, { lea: { antworten: [1], geaendert_am: "1" } }, [{ id: "b1", erledigt: "" }]);
+  assert.deepEqual(bn.neuesZaehlen(vorher, vorher), { zusagen: 0, anfragen: 0, berichte: 0 });
+  const nachher = mitAntworten(
+    { lea: { wert: "kann_nicht", fassung: "f1", geaendert_am: "2" }, max: { wert: "komme", fassung: "f1", geaendert_am: "2" } },
+    { lea: { antworten: [1], geaendert_am: "1" }, max: { antworten: [2], geaendert_am: "2" } },
+    [{ id: "b1", erledigt: "" }, { id: "b2", erledigt: "" }, { id: "b3", erledigt: "ja" }],
+  );
+  assert.deepEqual(bn.neuesZaehlen(vorher, nachher), { zusagen: 2, anfragen: 1, berichte: 1 });
+  assert.deepEqual(bn.neuesZaehlen(null, null), { zusagen: 0, anfragen: 0, berichte: 0 });
+});
+
+test("Sammel-Meldung: eine für alles, Einzahl/Mehrzahl, nur eingeschaltete Arten, ohne Namen", () => {
+  const d = leer();
+  assert.equal(bn.sammelMeldung(d, { zusagen: 0, anfragen: 0, berichte: 0 }), null);
+  const m = bn.sammelMeldung(d, { zusagen: 1, anfragen: 2, berichte: 1 });
+  assert.equal(m.titel, "Freie Bühne");
+  assert.equal(m.text, "1 neue Zu- oder Absage · 2 neue Antworten auf Anfragen · 1 neuer Abendbericht – im Eingang.");
+  assert.equal(m.ziel, "eingang");
+  assert.ok(bn.ZIELE.includes(m.ziel));
+  assert.equal(bn.sammelMeldung(d, { zusagen: 3, anfragen: 1, berichte: 2 }).text, "3 neue Zu- und Absagen · 1 neue Antwort auf eine Anfrage · 2 neue Abendberichte – im Eingang.");
+  const teilweise = bn.setzen(bn.setzen(d, "zusagen", false), "berichte", false);
+  assert.equal(bn.sammelMeldung(teilweise, { zusagen: 5, anfragen: 0, berichte: 5 }), null);
+  assert.equal(bn.sammelMeldung(teilweise, { zusagen: 5, anfragen: 1, berichte: 5 }).text, "1 neue Antwort auf eine Anfrage – im Eingang.");
+  const gross = bn.sammelMeldung({ ...d, name: "X".repeat(200) }, { zusagen: 9999, anfragen: 9999, berichte: 9999 });
+  assert.ok(gross.titel.length <= 80 && gross.text.length <= 300, "passt in die Grenzen von Rust");
+});
+
 console.log(`  ${n} Tests grün.`);

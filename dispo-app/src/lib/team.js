@@ -577,6 +577,17 @@ export const zusagenHolenNoetig = (daten, heute) => {
 };
 
 /**
+ * Lohnt es sich, Antworten auf Verfügbarkeitsanfragen abzuholen (Push A2)?
+ * Nur Gründer-Rechner, Plan geteilt, und eine Anfrage ist beim Server
+ * angemeldet und noch nicht vorbei. (Ob die Meldung dafür an ist, fragt
+ * mitlaufen.js – ohne Meldung holt erst der Eingang.)
+ */
+export const anfrageAntwortenNoetig = (daten, heute) => {
+  const team = daten?.team;
+  return !!team?.ausweis_pem && !!team.geteilt_am && gruender(team) && anf.offeneAnfragen(daten).some((a) => a.gemeldet && anf.zustand(a, heute) !== "vorbei");
+};
+
+/**
  * Terminvorschläge an- und abmelden (gebaut in stufen.js: vorschlagMeldung).
  * -> null (nichts zu tun) oder { gesendet: [{id, stand}], ergebnisse }
  */
