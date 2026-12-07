@@ -407,11 +407,24 @@
                     {#if w}<span class="wz" aria-hidden="true" title={k.kurzText(w)}>⚠ {w.length === 1 ? "Warnung" : `${w.length} Warnungen`}</span>{/if}
                   </button>
                 {/each}
+                {#if !personenplan && (zelle.length || fort.length)}
+                  <!-- Weiteren Termin an einem Tag, an dem schon etwas steht (Nutzer 08.12.):
+                       erscheint beim Darüberfahren wie das „+“ der leeren Zellen. Nicht im
+                       Tab-Weg (die Pfeiltasten wandern über die Termine) – mit der Tastatur
+                       legt N auf einem Termin am selben Tag an. -->
+                  <button
+                    class="frei mehr"
+                    tabindex="-1"
+                    aria-label={`${zeile.titel}, ${p.tagLang(r.tage[s])}: weiteren Termin anlegen`}
+                    onclick={() => neuIn(z, s)}
+                  ><span aria-hidden="true">+</span></button>
+                {/if}
                 {#if !zelle.length && !fort.length}
                   {@const ks = `leer:${z}:${s}`}
                   <button
                     class="frei"
                     class:sichtbar={personenplan && !gesperrt.length}
+                    class:fuellt={!personenplan}
                     data-k={ks}
                     tabindex={aktivGueltig === ks ? 0 : -1}
                     aria-label={`${zeile.titel}, ${p.tagLang(r.tage[s])}: ${[gesperrt.length ? `nicht verfügbar (${gesperrt.join(", ")})` : "", vielleicht.length ? `vielleicht verfügbar (${vielleicht.join(", ")})` : ""].filter(Boolean).join(", ") || (personenplan ? "frei" : "nichts geplant")} – Enter legt einen Termin an`}
@@ -506,6 +519,12 @@
   .t .wz{margin-top:2px;align-self:flex-start;max-width:100%;overflow-wrap:anywhere;background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:4px;padding:0 4px;font-weight:600}
   .frei{display:block;width:100%;min-height:44px;border:1px dashed transparent;border-radius:6px;background:none;color:transparent;font:inherit;cursor:pointer}
   .frei:hover,.frei:focus-visible{border-color:var(--n-muted);color:var(--n-text-2)}
+  .frei.mehr{min-height:26px;margin-top:2px}
+  /* Wochenansicht: Das Feld eines leeren Tages füllt die ganze Kachel, auch
+     wenn die Zeile durch andere Tage höher ist (Nutzer 08.12.). */
+  .raster td:has(> .frei.fuellt){position:relative;height:54px}
+  .frei.fuellt{position:absolute;inset:3px;width:auto;min-height:0}
+  td:hover > .frei.mehr{border-color:var(--n-muted);color:var(--n-text-2)}
   .frei.sichtbar{color:var(--sig-erfolg-text);background:var(--sig-erfolg-bg);font-size:var(--fs-xs);font-weight:600}
   .klein{font-size:var(--fs-xs);margin:8px 0 0}
   .leer-hinweis{background:#fff;border:1px dashed var(--n-muted);border-radius:var(--radius-gross);padding:22px;text-align:center;color:var(--n-text-2)}

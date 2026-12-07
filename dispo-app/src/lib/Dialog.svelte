@@ -85,17 +85,27 @@
       </div>
     {/if}
 
-    {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
-    <div class="knoepfe">
-      {#if !ohneAbbrechen}<button type="button" class="knopf-2" onclick={schliessen} disabled={arbeitet}>{abbrechen}</button>{/if}
-      {#if zweiter}<button type="button" class="knopf-2" onclick={() => ausfuehren(zweiter.tun)} disabled={arbeitet}>{zweiter.text}</button>{/if}
-      <button class="knopf" disabled={arbeitet}>{arbeitet ? "Bitte warten …" : knopf}</button>
+    <!-- Fuß bleibt unten im Fenster stehen, auch wenn der Inhalt scrollt
+         (Nutzer 08.12.: im Termin-Fenster nicht erst zum Speichern scrollen). -->
+    <div class="fuss">
+      {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
+      <div class="knoepfe">
+        {#if !ohneAbbrechen}<button type="button" class="knopf-2" onclick={schliessen} disabled={arbeitet}>{abbrechen}</button>{/if}
+        {#if zweiter}<button type="button" class="knopf-2" onclick={() => ausfuehren(zweiter.tun)} disabled={arbeitet}>{zweiter.text}</button>{/if}
+        <button class="knopf" disabled={arbeitet}>{arbeitet ? "Bitte warten …" : knopf}</button>
+      </div>
     </div>
   </form>
 </div>
 
 <style>
   .breit{max-width:820px}
+  /* Klebt am unteren Rand des Fensters (dessen Innenabstand: 22px unten, 24px seitlich). */
+  .fuss{position:sticky;bottom:-22px;z-index:2;background:#fff;margin:6px -24px -22px;padding:10px 24px 22px;border-top:1px solid var(--n-flaeche-3)}
+  .fuss .knoepfe{margin-top:0}
+  /* Ein per Tab angesprungenes Feld nicht hinter dem Fuß verstecken. */
+  .fenster{scroll-padding-bottom:96px}
+  .fuss .fehler{margin:0 0 10px}
   .verwalten{border-top:1px solid var(--n-rand);margin-top:14px;padding-top:12px;margin-bottom:12px}
   .zeile{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
   .klein{font-size:var(--fs-sm)}
