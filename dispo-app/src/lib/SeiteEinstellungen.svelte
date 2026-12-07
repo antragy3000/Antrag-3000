@@ -16,6 +16,8 @@
   import * as k from "./konflikte.js";
   import * as tresor from "./tresor.js";
   import * as bst from "./bausteine.js";
+  import * as bn from "./benachrichtigung.js";
+  import { invoke } from "@tauri-apps/api/core";
 
   let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null, fragebogen = null, antragFehler = "" } = $props();
 
@@ -66,6 +68,56 @@
       bsFehler = e?.message ?? String(e);
     } finally {
       bsArbeitet = false;
+    }
+  }
+
+  // ---- Benachrichtigungen (Push A1, benachrichtigung.js) ----
+  // Wie „Was Dispo zeigt“: speichert sofort, nicht im Strg+Z-Verlauf.
+  let bnMeldung = $state("");
+  let bnFehler = $state("");
+  let bnArbeitet = $state(false);
+  async function benachrichtigungSetzen(feld, id, an) {
+    bnMeldung = bnFehler = "";
+    bnArbeitet = true;
+    const name = bn.ARTEN.find((a) => a.id === id)?.name ?? id;
+    try {
+      await aendern((d) => bn.setzen(d, id, an), { verlauf: false });
+      bnMeldung = an ? `„${name}“: Dispo gibt Bescheid.` : `„${name}“: keine Meldung mehr.`;
+    } catch (e) {
+      feld.checked = !an;
+      bnFehler = e?.message ?? String(e);
+    } finally {
+      bnArbeitet = false;
+    }
+  }
+  // Sperrt Windows Meldungen? Dann verwirft es sie STILL – Dispo bekommt
+  // keinen Fehler. Darum vorher nachsehen (nur Lesen, benachrichtigung.rs).
+  let erlaubt = $state("unbekannt");
+  async function erlaubtLesen() {
+    try {
+      erlaubt = await invoke("benachrichtigung_erlaubt");
+    } catch {
+      erlaubt = "unbekannt";
+    }
+  }
+  onMount(erlaubtLesen);
+  // Probe: Ein „Ok“ heißt nur, dass das Betriebssystem die Meldung
+  // angenommen hat – ob sie erscheint, entscheidet es selbst (Nicht stören).
+  async function probeZeigen() {
+    bnMeldung = bnFehler = "";
+    bnArbeitet = true;
+    try {
+      await erlaubtLesen(); // vielleicht inzwischen in Windows eingeschaltet
+      if (erlaubt === "alle_aus" || erlaubt === "dispo_aus") {
+        bnFehler = "Die Probe-Meldung kann nicht erscheinen: Windows lässt gerade keine Meldungen durch (siehe Hinweis oben).";
+        return;
+      }
+      await invoke("benachrichtigung_zeigen", bn.PROBE);
+      bnMeldung = "Probe-Meldung abgeschickt. Sie erscheint unten rechts (bzw. oben rechts am Mac).";
+    } catch (e) {
+      bnFehler = `Die Probe-Meldung ging nicht: ${e?.message ?? String(e)}`;
+    } finally {
+      bnArbeitet = false;
     }
   }
 
@@ -155,6 +207,37 @@
   {#if rgFehler}<div class="fehler" role="alert">{rgFehler}</div>{/if}
 </section>
 
+<section class="karte" aria-labelledby="ei-bn">
+  <h3 id="ei-bn">Benachrichtigungen</h3>
+  <p class="text">Dispo gibt dir mit einer kleinen Meldung am Bildschirm Bescheid, wenn beim Abholen etwas Neues ankommt – auch wenn das Fenster gerade hinten liegt. Die Meldung nennt nur, <b>was</b> neu ist, keine Namen und keine Inhalte: Windows hebt Meldungen auf, außerhalb der verschlüsselten Planung.</p>
+  <p class="text leise klein">Gemeldet wird nur, solange Dispo läuft, und auf dem Rechner, der die Antworten abholt.</p>
+  <fieldset class="bausteine">
+    <legend class="nur-vorleser">Bescheid geben bei</legend>
+    {#each bn.ARTEN as a (a.id)}
+      <label class="haken">
+        <input type="checkbox" checked={bn.an(daten, a.id)} disabled={bnArbeitet} onchange={(e) => benachrichtigungSetzen(e.currentTarget, a.id, e.currentTarget.checked)} aria-describedby={`ei-bn-${a.id}`} />
+        <span>
+          <b>{a.name}</b>
+          <span class="leise beschreibung" id={`ei-bn-${a.id}`}>{a.text}</span>
+        </span>
+      </label>
+    {/each}
+  </fieldset>
+  {#if erlaubt === "alle_aus"}
+    <p class="achtung"><b>In Windows sind Benachrichtigungen gerade für alle Programme ausgeschaltet.</b> Dann zeigt Windows auch keine Meldungen von Dispo. Einschalten: Windows-Einstellungen › System › Benachrichtigungen › oberster Schalter „Benachrichtigungen“.</p>
+  {:else if erlaubt === "dispo_aus"}
+    <p class="achtung"><b>In Windows sind Benachrichtigungen für Dispo 3000 ausgeschaltet.</b> Einschalten: Windows-Einstellungen › System › Benachrichtigungen › in der Liste „Dispo 3000“.</p>
+  {/if}
+  <div class="aktion">
+    <button class="knopf-2" onclick={probeZeigen} aria-describedby="ei-bn-hilfe">Probe-Meldung zeigen</button>
+  </div>
+  <p class="text leise klein" id="ei-bn-hilfe">Erscheint nichts? In den Einstellungen des Betriebssystems unter „Benachrichtigungen“ nachsehen, ob sie für Dispo an sind und „Nicht stören“ aus ist.</p>
+  <div role="status">
+    {#if bnMeldung}<p class="erfolg">{bnMeldung}</p>{/if}
+  </div>
+  {#if bnFehler}<div class="fehler" role="alert">{bnFehler}</div>{/if}
+</section>
+
 {#if bst.sichtbar(daten, "team")}
   <TeamVerbindung {daten} {aendern} heute={tresor.heute()} automatik={teilen} {beitreten} />
 {/if}
@@ -223,6 +306,7 @@
   .verbindungen li:first-child{border-top:0;padding-top:2px}
   .verbindungen p{margin:2px 0 0;font-size:var(--fs-sm)}
   .bald{font-size:var(--fs-xs);color:var(--n-text-2);background:var(--n-flaeche-2);border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .achtung{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);line-height:1.45;margin:10px 0 0;max-width:680px}
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:12px 0 0;max-width:680px;overflow-wrap:anywhere}
   .fehler{margin-top:12px;max-width:680px}
   @media (max-width:640px){.verbindungen li{flex-direction:column;gap:4px}}

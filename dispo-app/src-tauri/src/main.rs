@@ -68,9 +68,14 @@ mod briefkasten;
 // verschlüsselte Nachrichten über einen Ordner, nie übers Netz.
 mod postfach;
 
+// Benachrichtigungen (Push A1): Meldungen des Betriebssystems zeigen
+// (neue Antworten, Erinnerungen). Geht NICHT ins Netz.
+mod benachrichtigung;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(tresor::TresorZustand::default())
         .invoke_handler(tauri::generate_handler![
             tresor::tresor_status,
@@ -133,6 +138,8 @@ fn main() {
             postfach::antrag_post_oeffnen,
             postfach::antrag_post_entfernen,
             postfach::antrag_zahlen_senden,
+            benachrichtigung::benachrichtigung_zeigen,
+            benachrichtigung::benachrichtigung_erlaubt,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");

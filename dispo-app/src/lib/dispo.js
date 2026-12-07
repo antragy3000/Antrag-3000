@@ -14,6 +14,7 @@ import { richtungGueltig } from "./gastspiele.js";
 import { verbindungenNormalisieren } from "./verbindungen.js";
 import { eingangNormalisieren, verknuepfungPruefen } from "./antragEingang.js";
 import { fristenNormalisieren } from "./fristen.js";
+import { normalisieren as benachrichtigungenNormalisieren } from "./benachrichtigung.js";
 
 export const FORMAT = "dispo-organisation";
 // Version 1 = D0 (nur Name). Version 2 = D1a (Bestand: Zeiträume, Personen,
@@ -130,6 +131,9 @@ export function normalisieren(daten) {
     if (e) neu.antrag_eingang = e;
     else delete neu.antrag_eingang;
   }
+  // Schalter für Benachrichtigungen (Push A1, Stufe 1). Fehlt das Feld, sind
+  // alle an – darum bleibt es weg, bis jemand etwas umschaltet.
+  if ("benachrichtigungen" in neu) neu.benachrichtigungen = benachrichtigungenNormalisieren(neu.benachrichtigungen);
   // Förderfristen aus Antrag 3000 (D5-6a): abgeleitete Liste, nur gültige Einträge.
   neu.foerderfristen = fristenNormalisieren(neu.foerderfristen);
   neu.zeitraeume = neu.zeitraeume.map((z) => {

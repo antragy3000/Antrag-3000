@@ -63,6 +63,13 @@ base64 = "0.22"
 # Antrag 3000. Wird NUR aus Rust aufgerufen (versand.rs) – das App-Fenster
 # bekommt keine Rechte, selbst Dateien oder Links zu öffnen.
 tauri-plugin-opener = "2"
+# tauri-plugin-notification (seit Push A1): eine Meldung des Betriebssystems
+# zeigen („2 neue Antworten“, Erinnerung an den Tagesplan). NEU fürs Projekt –
+# WARUM unbedenklich: offizielles Plugin der Tauri-Macher, nutzt nur die
+# eingebaute Meldungs-Funktion von Windows/macOS und geht NICHT ins Netz. Der
+# Text entsteht auf diesem Rechner aus Daten, die schon da sind. Wird NUR aus
+# Rust aufgerufen (benachrichtigung.rs) – das App-Fenster bekommt keine Rechte.
+tauri-plugin-notification = "2"
 
 # Windows-Anmeldedatenschutz (DPAPI) – vom Tresor-Code fuer "Auf diesem
 # Geraet merken" verwendet (in D0 noch nicht freigeschaltet, aber der Code
