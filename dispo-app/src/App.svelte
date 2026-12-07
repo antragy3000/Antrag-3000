@@ -383,7 +383,7 @@
             gesperrt = true;
             throw new Error(RUECKGAENGIG_GESPERRT);
           }
-          return fr.mitAktuellenFristen(ae.mitAktuellemAntragEingang(vb.mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenVorschlaegen(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
+          return bn.mitAktuellenBenachrichtigungen(fr.mitAktuellenFristen(ae.mitAktuellemAntragEingang(vb.mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenVorschlaegen(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
         },
         { rueck: true },
       );
@@ -464,6 +464,37 @@
     zuletztMerken(org.id);
     gehe(bst.seiteSichtbar(org.daten, p.ziel) ? p.ziel : "uebersicht");
   }
+  // Erinnerungen an Tages- und Wochenplan (Push A3): alle 30 Sekunden
+  // nachsehen, was fällig ist (benachrichtigung.js faellig). ERST „erinnert“
+  // vermerken, dann melden – so kommt keine doppelt, auch nicht nach einem
+  // Neustart. Nur solange Dispo läuft und entsperrt ist.
+  let erinnernLaeuft = false;
+  async function erinnern() {
+    if (phase !== "offen" || erinnernLaeuft) return;
+    erinnernLaeuft = true;
+    try {
+      const j = new Date();
+      const uhr = `${String(j.getHours()).padStart(2, "0")}:${String(j.getMinutes()).padStart(2, "0")}`;
+      const h = tresor.heute();
+      for (const o of [...organisationen]) {
+        const f = bn.faellig(o.daten, h, uhr);
+        if (!f.length) continue;
+        try {
+          await aendern(o.id, (d) => bn.erinnert(d, f.map((x) => x.art), h), { verlauf: false });
+        } catch {
+          continue; // nicht gespeichert: beim nächsten Mal wieder versuchen
+        }
+        for (const m of f) invoke("benachrichtigung_zeigen", { titel: m.titel, text: m.text, ziel: m.ziel, org: o.id }).catch(() => {});
+      }
+    } finally {
+      erinnernLaeuft = false;
+    }
+  }
+  $effect(() => {
+    const wecker = setInterval(erinnern, 30_000);
+    return () => clearInterval(wecker);
+  });
+
   $effect(() => {
     let weg = null;
     let aus = false;

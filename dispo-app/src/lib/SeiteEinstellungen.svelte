@@ -90,6 +90,35 @@
       bnArbeitet = false;
     }
   }
+  // ---- Erinnerungen an Tages- und Wochenplan (A3) ----
+  let tp = $derived(bn.erinnerung(daten, "tagesplan"));
+  let wp = $derived(bn.erinnerung(daten, "wochenplan"));
+  const zwei = (n) => String(n).padStart(2, "0");
+  function uhrJetzt() {
+    const j = new Date();
+    return `${zwei(j.getHours())}:${zwei(j.getMinutes())}`;
+  }
+  function erinnerungText(art, e) {
+    if (!e.an) return art === "tagesplan" ? "Keine Erinnerung an den Tagesplan." : "Keine Erinnerung an den Wochenplan.";
+    return art === "tagesplan"
+      ? `Erinnerung an den Tagesplan: täglich um ${e.uhr} Uhr, wenn morgen etwas fest geplant ist.`
+      : `Erinnerung an den Wochenplan: jeden ${bn.WOCHENTAG_NAMEN[e.tag - 1]} um ${e.uhr} Uhr, wenn nächste Woche etwas fest geplant ist.`;
+  }
+  async function erinnerungAendern(art, werte, feld = null) {
+    bnMeldung = bnFehler = "";
+    try {
+      const neu = await aendern((d) => bn.erinnerungSetzen(d, art, werte, tresor.heute(), uhrJetzt()), { verlauf: false });
+      bnMeldung = erinnerungText(art, bn.erinnerung(neu ?? daten, art));
+    } catch (e) {
+      // Feld zeigt wieder den gespeicherten Stand
+      const e2 = bn.erinnerung(daten, art);
+      if (feld?.type === "checkbox") feld.checked = e2.an;
+      else if (feld && "uhr" in werte) feld.value = e2.uhr;
+      else if (feld && "tag" in werte) feld.value = String(e2.tag);
+      bnFehler = e?.message ?? String(e);
+    }
+  }
+
   // Sperrt Windows Meldungen? Dann verwirft es sie STILL – Dispo bekommt
   // keinen Fehler. Darum vorher nachsehen (nur Lesen, benachrichtigung.rs).
   let erlaubt = $state("unbekannt");
@@ -224,6 +253,34 @@
       </label>
     {/each}
   </fieldset>
+  <fieldset class="erinnerungen">
+    <legend>Erinnerungen</legend>
+    <p class="text leise klein" id="ei-er-hilfe">Dispo erinnert dich, den Plan zu prüfen und zu verschicken – nur, wenn es dafür feste Termine gibt, höchstens einmal am Tag. Ein Klick auf die Erinnerung öffnet „Pläne &amp; Versand“. Startet Dispo erst nach der Uhrzeit, kommt sie bis zu {bn.NACHHOLEN_STUNDEN} Stunden später.</p>
+    <div class="er-zeile">
+      <label class="er-an"><input type="checkbox" checked={tp.an} onchange={(e) => erinnerungAendern("tagesplan", { an: e.currentTarget.checked }, e.currentTarget)} aria-describedby="ei-er-hilfe" /> <b>Tagesplan für morgen</b></label>
+      <div class="er-auswahl">
+      <div class="feld er-feld">
+        <label for="ei-er-tp-uhr">täglich um</label>
+        <input id="ei-er-tp-uhr" type="time" value={tp.uhr} onchange={(e) => erinnerungAendern("tagesplan", { uhr: e.currentTarget.value }, e.currentTarget)} />
+      </div>
+      </div>
+    </div>
+    <div class="er-zeile">
+      <label class="er-an"><input type="checkbox" checked={wp.an} onchange={(e) => erinnerungAendern("wochenplan", { an: e.currentTarget.checked }, e.currentTarget)} aria-describedby="ei-er-hilfe" /> <b>Wochenplan für nächste Woche</b></label>
+      <div class="er-auswahl">
+      <div class="feld er-feld">
+        <label for="ei-er-wp-tag">jeden</label>
+        <select id="ei-er-wp-tag" value={String(wp.tag)} onchange={(e) => erinnerungAendern("wochenplan", { tag: Number(e.currentTarget.value) }, e.currentTarget)}>
+          {#each bn.WOCHENTAG_NAMEN as name, i (name)}<option value={String(i + 1)}>{name}</option>{/each}
+        </select>
+      </div>
+      <div class="feld er-feld">
+        <label for="ei-er-wp-uhr">um</label>
+        <input id="ei-er-wp-uhr" type="time" value={wp.uhr} onchange={(e) => erinnerungAendern("wochenplan", { uhr: e.currentTarget.value }, e.currentTarget)} />
+      </div>
+      </div>
+    </div>
+  </fieldset>
   {#if erlaubt === "alle_aus"}
     <p class="achtung"><b>In Windows sind Benachrichtigungen gerade für alle Programme ausgeschaltet.</b> Dann zeigt Windows auch keine Meldungen von Dispo. Einschalten: Windows-Einstellungen › System › Benachrichtigungen › oberster Schalter „Benachrichtigungen“.</p>
   {:else if erlaubt === "dispo_aus"}
@@ -307,6 +364,18 @@
   .verbindungen li:first-child{border-top:0;padding-top:2px}
   .verbindungen p{margin:2px 0 0;font-size:var(--fs-sm)}
   .bald{font-size:var(--fs-xs);color:var(--n-text-2);background:var(--n-flaeche-2);border-radius:999px;padding:2px 8px;white-space:nowrap}
+  .erinnerungen{border:0;border-top:1px solid var(--n-flaeche-3);margin:12px 0 0;padding:12px 0 0;min-width:0}
+  .erinnerungen legend{font-weight:700;padding:0;margin-bottom:4px}
+  /* Haken + Name oben, die Auswahl (Uhrzeit, Wochentag) darunter, bündig mit
+     dem Namen – wie die Haken oben mit ihrer Beschreibung (Nutzer 08.12.). */
+  .er-zeile{padding:8px 0;border-top:1px solid var(--n-flaeche-3)}
+  .er-zeile:first-of-type{border-top:0}
+  .er-an{display:flex;align-items:center;gap:8px;margin:0;cursor:pointer}
+  .er-an input{width:auto;margin:0;flex:none}
+  .er-auswahl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:6px 0 0 21px}
+  .er-feld{display:flex;align-items:center;gap:8px;margin:0}
+  .er-feld label{display:inline;margin:0;font-size:var(--fs-sm);font-weight:400;color:var(--n-text-2)}
+  .er-feld input,.er-feld select{width:auto;padding:6px 8px}
   .achtung{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);line-height:1.45;margin:10px 0 0;max-width:680px}
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:12px 0 0;max-width:680px;overflow-wrap:anywhere}
   .fehler{margin-top:12px;max-width:680px}
