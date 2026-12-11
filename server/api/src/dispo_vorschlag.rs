@@ -295,6 +295,16 @@ pub async fn abgleichen(pool: &SqlitePool, konto_id: i64, plan_id: &str, body: &
                 continue;
             }
         }
+        // Stand vorher – für die Meldung aufs Handy (Push B1b).
+        let vorher = sqlx::query_as::<_, (String, String, String, String, String)>(
+            "SELECT datum, von, bis, raum_id, personen_json FROM dispo_vorschlag WHERE konto_id = ? AND plan_id = ? AND vorschlag_id = ?",
+        )
+        .bind(konto_id)
+        .bind(plan_id)
+        .bind(&v.vorschlag_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(fehler500)?;
         let mut personen: Vec<&str> = v.personen.iter().map(String::as_str).collect();
         personen.sort_unstable();
         personen.dedup();
@@ -344,6 +354,18 @@ pub async fn abgleichen(pool: &SqlitePool, konto_id: i64, plan_id: &str, body: &
                 .execute(&mut *tx)
                 .await
                 .map_err(fehler500)?;
+        }
+        // Meldung aufs Handy vormerken (Push B1b) – nur für einen Vorschlag,
+        // den die Person noch sieht (heute oder später). Fehler: egal.
+        if v.datum.as_str() >= heute {
+            let alt = vorher.as_ref().map(|(d, von, bis, raum, json)| {
+                (fassung(d, von, bis, raum), serde_json::from_str::<Vec<String>>(json).unwrap_or_default())
+            });
+            let gefragt: Vec<String> = personen.iter().map(|p| p.to_string()).collect();
+            let jetzt = fassung(&v.datum, &v.von, &v.bis, &v.raum_id);
+            for (p, art) in crate::dispo_push::vorschlag_vergleichen(alt.as_ref().map(|(f, l)| (f.as_str(), l.as_slice())), &jetzt, &gefragt) {
+                let _ = crate::dispo_push::vormerken(&mut *tx, konto_id, plan_id, &p, &[art]).await;
+            }
         }
         ergebnisse.push(Ergebnis { vorschlag_id: v.vorschlag_id.clone(), ergebnis: "ok" });
     }

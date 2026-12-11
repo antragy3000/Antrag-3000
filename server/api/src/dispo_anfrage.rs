@@ -327,6 +327,14 @@ pub async fn abgleichen(pool: &SqlitePool, konto_id: i64, plan_id: &str, body: &
                 continue;
             }
         }
+        // Gefragte vorher – für die Meldung aufs Handy (Push B1b).
+        let vorher: Option<String> = sqlx::query_scalar("SELECT personen_json FROM dispo_anfrage WHERE konto_id = ? AND plan_id = ? AND anfrage_id = ?")
+            .bind(konto_id)
+            .bind(plan_id)
+            .bind(&a.anfrage_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(fehler500)?;
         let personen: Vec<&str> = {
             let mut p: Vec<&str> = a.personen.iter().map(String::as_str).collect();
             p.sort_unstable();
@@ -396,6 +404,15 @@ pub async fn abgleichen(pool: &SqlitePool, konto_id: i64, plan_id: &str, body: &
                     .execute(&mut *tx)
                     .await
                     .map_err(fehler500)?;
+            }
+        }
+        // Meldung aufs Handy vormerken (Push B1b) – nur, solange die Anfrage
+        // noch auf der Seite steht (Zeitraum nicht vorbei). Fehler: egal.
+        if a.bis_datum.as_str() >= heute {
+            let alt = vorher.map(|json| serde_json::from_str::<Vec<String>>(&json).unwrap_or_default());
+            let gefragt: Vec<String> = personen.iter().map(|p| p.to_string()).collect();
+            for p in crate::dispo_push::anfrage_vergleichen(alt.as_deref(), &gefragt) {
+                let _ = crate::dispo_push::vormerken(&mut *tx, konto_id, plan_id, &p, &["anfrage_neu"]).await;
             }
         }
         ergebnisse.push(Ergebnis { anfrage_id: a.anfrage_id.clone(), ergebnis: "ok" });

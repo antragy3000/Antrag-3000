@@ -439,6 +439,14 @@ pub async fn stufe3_schreiben(
     crate::dispo_push::personen_aufraeumen(&st.pool, konto_id, &plan_id, &body.inhalt)
         .await
         .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
+    // Meldungen aufs Handy vormerken (Push B1b): feste Termine alt/neu je
+    // Person. Ein Fehler hier lässt das Teilen nie scheitern.
+    if let Some((_, alt_json, _)) = &aktuell {
+        if let Ok(alt) = serde_json::from_str::<Value>(alt_json) {
+            let heute = crate::dispo_oeffentlich::heute();
+            let _ = crate::dispo_push::plan_geteilt(&st.pool, konto_id, &plan_id, &alt, &body.inhalt, &heute).await;
+        }
+    }
 
     Ok(Json(Stufe3Antwort { version: neue_version, konflikt: false, aktuell: None, stufe2: true }))
 }
@@ -661,6 +669,51 @@ mod tests {
         assert!(block_pruefen(&block(0xab, BLOCK_MAX_BYTES)).is_ok());
         // Eine volle Sendung (Stufe 3 + Block in base64) passt durch die Grenze.
         assert!(SENDUNG_MAX_BYTES > PAKET_MAX_BYTES + b64(&block(0xab, BLOCK_MAX_BYTES)).len() + 100);
+    }
+
+    /// Push B1b: Teilen merkt Meldungen vor – aber nicht bei einem Konflikt.
+    #[tokio::test]
+    async fn teilen_merkt_meldungen_vor_nur_ohne_konflikt() {
+        let st = zwei_teams().await;
+        let k = kopf(b"team-1");
+        let plan = || Path("plan-1".to_string());
+        let teilen = |inhalt: Value, basis: Option<i64>| {
+            st.schreib.lock().unwrap().clear();
+            stufe3_schreiben(State(st.clone()), k.clone(), plan(), schreiben(inhalt, basis))
+        };
+        assert!(!teilen(beispiel(), None).await.unwrap().0.konflikt);
+        for sql in [
+            "INSERT INTO dispo_link (konto_id, link_id, plan_id, person_id, seite_hash, kalender_hash, gueltig_bis) VALUES (1, 'wl-1', 'plan-1', 'lea', 'x1', 'x2', '2099-12-31')",
+            "INSERT INTO dispo_push (konto_id, link_id, plan_id, person_id, adresse, p256dh, auth) VALUES (1, 'wl-1', 'plan-1', 'lea', 'https://fcm.googleapis.com/x', 'p', 'a')",
+        ] {
+            sqlx::query(sql).execute(&st.pool).await.unwrap();
+        }
+        let arten = || async {
+            sqlx::query_scalar::<_, String>("SELECT arten FROM dispo_push_stand WHERE konto_id = 1 AND plan_id = 'plan-1' AND person_id = 'lea'")
+                .fetch_optional(&st.pool)
+                .await
+                .unwrap()
+                .unwrap_or_default()
+        };
+        let mit_termin = |p: &Value, id: &str| {
+            let mut p = p.clone();
+            let mut t = p["termine"][0].clone();
+            t["id"] = id.into();
+            t["datum"] = "2099-06-01".into();
+            p["termine"].as_array_mut().unwrap().push(t);
+            p
+        };
+
+        let neu = mit_termin(&beispiel(), "neu");
+        assert!(!teilen(neu.clone(), Some(1)).await.unwrap().0.konflikt);
+        assert_eq!(arten().await, "termin_neu");
+        assert!(!teilen(neu.clone(), Some(2)).await.unwrap().0.konflikt);
+        assert_eq!(arten().await, "termin_neu", "gleich nochmal geteilt: nichts dazu");
+
+        // Konflikt (alte Basis): nichts gespeichert, also auch nichts vorgemerkt.
+        sqlx::query("UPDATE dispo_push_stand SET arten = ''").execute(&st.pool).await.unwrap();
+        assert!(teilen(mit_termin(&neu, "noch"), Some(1)).await.unwrap().0.konflikt);
+        assert_eq!(arten().await, "");
     }
 
     #[tokio::test]

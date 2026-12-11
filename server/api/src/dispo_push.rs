@@ -76,6 +76,7 @@ pub async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     )
     .execute(pool)
     .await?;
+    schema_sammeln_anlegen(pool).await?;
     aufraeumen(pool, &oe::heute()).await?;
     Ok(())
 }
@@ -237,6 +238,14 @@ pub async fn aufraeumen(pool: &SqlitePool, heute: &str) -> Result<(), sqlx::Erro
     .bind(heute)
     .execute(pool)
     .await?;
+    // Gesammeltes (B1b) nur für Personen, die noch eine Push-Adresse haben.
+    sqlx::query(
+        "DELETE FROM dispo_push_stand WHERE NOT EXISTS (
+            SELECT 1 FROM dispo_push p WHERE p.konto_id = dispo_push_stand.konto_id
+              AND p.plan_id = dispo_push_stand.plan_id AND p.person_id = dispo_push_stand.person_id)",
+    )
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -249,14 +258,280 @@ pub async fn personen_aufraeumen(pool: &SqlitePool, konto_id: i64, plan_id: &str
         .fetch_all(pool)
         .await?;
     for p in da.iter().filter(|p| !oe::person_im_plan(paket, p)) {
-        sqlx::query("DELETE FROM dispo_push WHERE konto_id = ? AND plan_id = ? AND person_id = ?")
-            .bind(konto_id)
-            .bind(plan_id)
-            .bind(p)
-            .execute(pool)
-            .await?;
+        for sql in [
+            "DELETE FROM dispo_push WHERE konto_id = ? AND plan_id = ? AND person_id = ?",
+            "DELETE FROM dispo_push_stand WHERE konto_id = ? AND plan_id = ? AND person_id = ?",
+        ] {
+            sqlx::query(sql).bind(konto_id).bind(plan_id).bind(p).execute(pool).await?;
+        }
     }
     Ok(())
+}
+
+// ---- Teil 2 (Push B1b): erkennen, was für wen neu ist, und sammeln -------------
+//
+// WAS eine Meldung auslöst (Nutzer 07.12.2026, PB2 = a + b), immer nur für
+// das, was die Person auf ihrer Handy-Seite auch SIEHT:
+//   - fester Termin neu / geändert / weg („abgesagt“) – beim Teilen des Plans,
+//     alter und neuer Stand mit derselben Sicht (termine_von, gleiches „heute“);
+//   - Terminvorschlag neu (oder Person neu gefragt) / verschoben (andere
+//     Fassung: Datum, Uhrzeit, Raum);
+//   - Verfügbarkeits-Anfrage neu (oder Person neu gefragt).
+// Was in der Meldung steht, ist nur die ART (Codes in ARTEN) – das Handy
+// macht daraus den Text („Neuer Termin“ …). Nie Titel, Datum, Ort, Namen.
+//
+// WARUM sammeln: Dispo teilt oft mehrmals hintereinander (jede Änderung).
+// Eine Meldung geht frühestens RUHE_S nach dem ersten Neuen raus und
+// höchstens eine je Person alle ABSTAND_S – alles dazwischen kommt in DIE
+// eine Meldung („Neuer Termin · Neue Anfrage“).
+//
+// Vorgemerkt wird nur für Personen, die Meldungen eingeschaltet haben.
+// Fehler beim Vormerken lassen das Teilen nie scheitern.
+
+/// Arten einer Meldung, in dieser Reihenfolge (das Handy baut den Text, B2).
+pub const ARTEN: [&str; 6] = ["termin_neu", "termin_geaendert", "termin_abgesagt", "vorschlag_neu", "vorschlag_geaendert", "anfrage_neu"];
+/// So lange nach dem ersten Neuen wartet der Server, ob noch mehr kommt.
+#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
+pub const RUHE_S: i64 = 120;
+/// Höchstens eine Meldung je Person in so vielen Sekunden (Plan: 10 Minuten).
+#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
+pub const ABSTAND_S: i64 = 600;
+
+pub async fn schema_sammeln_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    // arten: Komma-Liste aus ARTEN ("" = nichts offen). erstes_am: wann das
+    // erste noch offene Neue kam. zuletzt_am: wann zuletzt gemeldet.
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS dispo_push_stand (
+            konto_id INTEGER NOT NULL REFERENCES konto(id),
+            plan_id TEXT NOT NULL,
+            person_id TEXT NOT NULL,
+            arten TEXT NOT NULL DEFAULT '',
+            erstes_am TEXT,
+            zuletzt_am TEXT,
+            PRIMARY KEY (konto_id, plan_id, person_id)
+        )",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Das, was an einem festen Termin für die Person zählt. Nicht dabei: der
+/// Titel der Produktion und der Name der Abendspielleitung – deren Umbenennen
+/// soll nicht bei allen Beteiligten eine Meldung auslösen. Der Ort zählt mit
+/// (so, wie die Seite ihn zeigt): Auch eine neue Adresse der Spielstätte ist
+/// für die Person eine Änderung.
+fn kern(t: &oe::TerminOeffentlich) -> impl PartialEq + '_ {
+    (&t.art, &t.titel, &t.datum, &t.von, &t.bis, &t.hinweis, &t.ort, t.abendspielleitung)
+}
+
+/// Feste Termine EINER Person vorher/nachher: welche Arten sind neu?
+/// Ein Termin, der aus ihrer Sicht verschwindet (abgesagt, gelöscht oder sie
+/// ist nicht mehr dabei), zählt als „termin_abgesagt“.
+/// Nur Termine ab heute: Wer einen vergangenen Termin nachträgt oder
+/// berichtigt, soll niemanden wecken.
+pub fn termine_vergleichen(alt: &Value, neu: &Value, person_id: &str, heute: &str) -> Vec<&'static str> {
+    let ab_heute = |p: &Value| -> Vec<oe::TerminOeffentlich> {
+        oe::termine_von(p, person_id, heute).into_iter().filter(|t| t.datum.as_str() >= heute).collect()
+    };
+    let vorher = ab_heute(alt);
+    let nachher = ab_heute(neu);
+    let mut arten = Vec::new();
+    for t in &nachher {
+        match vorher.iter().find(|a| a.id == t.id) {
+            None => arten.push("termin_neu"),
+            Some(a) if kern(a) != kern(t) => arten.push("termin_geaendert"),
+            Some(_) => {}
+        }
+    }
+    if vorher.iter().any(|a| !nachher.iter().any(|t| t.id == a.id)) {
+        arten.push("termin_abgesagt");
+    }
+    arten
+}
+
+/// Ein Vorschlag vorher (Fassung + Gefragte, None = neu) und nachher: wer
+/// bekommt welche Art? Wer nicht mehr gefragt ist, bekommt nichts.
+pub fn vorschlag_vergleichen(alt: Option<(&str, &[String])>, fassung: &str, personen: &[String]) -> Vec<(String, &'static str)> {
+    personen
+        .iter()
+        .filter_map(|p| match alt {
+            Some((alt_fassung, alt_personen)) if alt_personen.contains(p) => {
+                (alt_fassung != fassung).then(|| (p.clone(), "vorschlag_geaendert"))
+            }
+            _ => Some((p.clone(), "vorschlag_neu")),
+        })
+        .collect()
+}
+
+/// Eine Anfrage vorher (Gefragte, None = neu) und nachher: wer ist neu gefragt?
+pub fn anfrage_vergleichen(alt: Option<&[String]>, personen: &[String]) -> Vec<String> {
+    personen.iter().filter(|p| !alt.is_some_and(|a| a.contains(p))).cloned().collect()
+}
+
+/// Arten zusammenführen: jede höchstens einmal, in der Reihenfolge von ARTEN.
+fn arten_vereinen(bisher: &str, dazu: &[&str]) -> String {
+    ARTEN
+        .iter()
+        .filter(|a| bisher.split(',').any(|b| b == **a) || dazu.contains(a))
+        .copied()
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// Für eine Person Arten vormerken – nur, wenn sie Meldungen eingeschaltet hat.
+pub async fn vormerken(
+    verbindung: &mut sqlx::SqliteConnection,
+    konto_id: i64,
+    plan_id: &str,
+    person_id: &str,
+    arten: &[&str],
+) -> Result<(), sqlx::Error> {
+    if arten.is_empty() {
+        return Ok(());
+    }
+    let an: Option<i64> = sqlx::query_scalar("SELECT 1 FROM dispo_push WHERE konto_id = ? AND plan_id = ? AND person_id = ? LIMIT 1")
+        .bind(konto_id)
+        .bind(plan_id)
+        .bind(person_id)
+        .fetch_optional(&mut *verbindung)
+        .await?;
+    if an.is_none() {
+        return Ok(());
+    }
+    let bisher: Option<String> = sqlx::query_scalar("SELECT arten FROM dispo_push_stand WHERE konto_id = ? AND plan_id = ? AND person_id = ?")
+        .bind(konto_id)
+        .bind(plan_id)
+        .bind(person_id)
+        .fetch_optional(&mut *verbindung)
+        .await?;
+    let neu = arten_vereinen(bisher.as_deref().unwrap_or(""), arten);
+    sqlx::query(
+        "INSERT INTO dispo_push_stand (konto_id, plan_id, person_id, arten, erstes_am) VALUES (?, ?, ?, ?, datetime('now'))
+         ON CONFLICT(konto_id, plan_id, person_id) DO UPDATE SET
+            arten = excluded.arten,
+            erstes_am = CASE WHEN dispo_push_stand.arten = '' THEN excluded.erstes_am ELSE dispo_push_stand.erstes_am END",
+    )
+    .bind(konto_id)
+    .bind(plan_id)
+    .bind(person_id)
+    .bind(&neu)
+    .execute(&mut *verbindung)
+    .await?;
+    Ok(())
+}
+
+/// Plan geteilt (dispo.rs): feste Termine aller Personen mit Meldungen
+/// vergleichen. Ohne alten Stand (erstes Teilen) gibt es nichts zu melden.
+pub async fn plan_geteilt(pool: &SqlitePool, konto_id: i64, plan_id: &str, alt: &Value, neu: &Value, heute: &str) -> Result<(), sqlx::Error> {
+    let personen: Vec<String> = sqlx::query_scalar("SELECT DISTINCT person_id FROM dispo_push WHERE konto_id = ? AND plan_id = ?")
+        .bind(konto_id)
+        .bind(plan_id)
+        .fetch_all(pool)
+        .await?;
+    if personen.is_empty() {
+        return Ok(());
+    }
+    let mut verbindung = pool.acquire().await?;
+    for p in personen {
+        let arten = termine_vergleichen(alt, neu, &p, heute);
+        vormerken(&mut verbindung, konto_id, plan_id, &p, &arten).await?;
+    }
+    Ok(())
+}
+
+/// Eine Zustellung beim Push-Dienst ging …
+#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub enum Zustellung {
+    /// … durch (oder ist unterwegs).
+    Ok,
+    /// … ins Leere: Diese Push-Adresse gibt es nicht mehr (404/410) -> löschen.
+    Weg,
+    /// … schief (Netz, Dienst gestört) – die Meldung fällt aus, die Adresse bleibt.
+    Fehler,
+}
+
+/// Wohin und womit: eine gespeicherte Push-Adresse samt Handy-Schlüsseln.
+#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
+#[derive(Debug, Clone)]
+pub struct Ziel {
+    pub adresse: String,
+    pub p256dh: String,
+    pub auth: String,
+}
+
+/// Wer Meldungen tatsächlich zustellt. In B1c: verschlüsselt (RFC 8291) beim
+/// Push-Dienst abliefern. In den Tests: eine Attrappe, die nur mitschreibt.
+#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
+pub trait Versand {
+    fn senden(&self, ziel: &Ziel, nutzlast: &[u8]) -> impl std::future::Future<Output = Zustellung> + Send;
+}
+
+/// Was im verschlüsselten Inhalt steht: welcher Link (das Handy kann Links
+/// mehrerer Theater kennen) und welche Arten. Mehr nicht.
+#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
+#[derive(serde::Serialize)]
+struct Nutzlast<'a> {
+    v: u8,
+    link: &'a str,
+    arten: Vec<&'a str>,
+}
+
+/// Ein Durchlauf (B1c: jede Minute): fällige Meldungen bauen und zustellen.
+/// `jetzt` wie SQLite: "JJJJ-MM-TT HH:MM:SS" (UTC). Gibt zurück, wie viele
+/// Zustellungen geklappt haben.
+#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
+pub async fn durchlauf<V: Versand>(pool: &SqlitePool, versand: &V, jetzt: &str) -> Result<usize, sqlx::Error> {
+    aufraeumen(pool, jetzt.get(..10).unwrap_or(jetzt)).await?;
+    let faellig = sqlx::query_as::<_, (i64, String, String, String)>(
+        "SELECT konto_id, plan_id, person_id, arten FROM dispo_push_stand
+         WHERE arten != '' AND erstes_am <= datetime(?, ?)
+           AND (zuletzt_am IS NULL OR zuletzt_am <= datetime(?, ?))",
+    )
+    .bind(jetzt)
+    .bind(format!("-{RUHE_S} seconds"))
+    .bind(jetzt)
+    .bind(format!("-{ABSTAND_S} seconds"))
+    .fetch_all(pool)
+    .await?;
+    let mut zugestellt = 0;
+    for (konto_id, plan_id, person_id, arten) in faellig {
+        // Erst als gemeldet eintragen: Was während des Zustellens neu
+        // dazukommt, wartet dann richtig auf die nächste Meldung.
+        sqlx::query("UPDATE dispo_push_stand SET arten = '', erstes_am = NULL, zuletzt_am = ? WHERE konto_id = ? AND plan_id = ? AND person_id = ?")
+            .bind(jetzt)
+            .bind(konto_id)
+            .bind(&plan_id)
+            .bind(&person_id)
+            .execute(pool)
+            .await?;
+        let ziele = sqlx::query_as::<_, (String, String, String, String)>(
+            "SELECT link_id, adresse, p256dh, auth FROM dispo_push WHERE konto_id = ? AND plan_id = ? AND person_id = ?",
+        )
+        .bind(konto_id)
+        .bind(&plan_id)
+        .bind(&person_id)
+        .fetch_all(pool)
+        .await?;
+        for (link_id, adresse, p256dh, auth) in ziele {
+            let inhalt = Nutzlast { v: 1, link: &link_id, arten: arten.split(',').filter(|a| ARTEN.contains(a)).collect() };
+            let Ok(nutzlast) = serde_json::to_vec(&inhalt) else { continue };
+            match versand.senden(&Ziel { adresse: adresse.clone(), p256dh, auth }, &nutzlast).await {
+                Zustellung::Ok => zugestellt += 1,
+                Zustellung::Weg => {
+                    sqlx::query("DELETE FROM dispo_push WHERE konto_id = ? AND link_id = ? AND adresse = ?")
+                        .bind(konto_id)
+                        .bind(&link_id)
+                        .bind(&adresse)
+                        .execute(pool)
+                        .await?;
+                }
+                Zustellung::Fehler => {}
+            }
+        }
+    }
+    Ok(zugestellt)
 }
 
 #[cfg(test)]
@@ -494,5 +769,232 @@ mod tests {
         sqlx::query("DELETE FROM dispo_plan WHERE konto_id = 1").execute(&st.pool).await.unwrap();
         aufraeumen(&st.pool, HEUTE).await.unwrap();
         assert!(zeilen(&st).await.is_empty(), "Plan zurückgezogen");
+    }
+
+    // ---- B1b ----
+
+    fn termin(id: &str, datum: &str, von: &str, status: &str, personen: &[&str]) -> Value {
+        json!({"id": id, "art": "probe", "titel": "Szene 3", "datum": datum, "von": von, "bis": "14:00",
+               "status": status, "personen": personen, "produktion_id": "p1"})
+    }
+    fn mit_terminen(termine: Vec<Value>, produktion: &str) -> Value {
+        let mut p = paket(&[("lea", false), ("max", false)]);
+        p["termine"] = json!(termine);
+        p["produktionen"] = json!([{"id": "p1", "titel": produktion, "archiviert": false}]);
+        p
+    }
+
+    #[test]
+    fn feste_termine_vergleichen() {
+        let alt = mit_terminen(
+            vec![
+                termin("t1", "2026-12-20", "10:00", "fest", &["lea"]),
+                termin("t2", "2026-12-21", "10:00", "fest", &["lea", "max"]),
+                termin("t3", "2026-12-22", "10:00", "fest", &["max"]),
+                termin("t4", "2026-12-23", "10:00", "entwurf", &["lea"]),
+            ],
+            "Die Möwe",
+        );
+        assert!(termine_vergleichen(&alt, &alt, "lea", HEUTE).is_empty(), "nichts geändert");
+        let umbenannt = mit_terminen(alt["termine"].as_array().unwrap().clone(), "Möwe (neu)");
+        assert!(termine_vergleichen(&alt, &umbenannt, "lea", HEUTE).is_empty(), "Produktion umbenannt: keine Meldung");
+
+        let neu = mit_terminen(
+            vec![
+                termin("t1", "2026-12-20", "11:00", "fest", &["lea"]),     // verschoben
+                termin("t2", "2026-12-21", "10:00", "fest", &["max"]),     // Lea nicht mehr dabei
+                termin("t3", "2026-12-22", "10:00", "abgesagt", &["max"]), // abgesagt (nur Max)
+                termin("t4", "2026-12-23", "10:00", "entwurf", &["lea"]),  // Entwurf bleibt unsichtbar
+                termin("t5", "2026-12-24", "10:00", "fest", &["lea"]),     // neu
+            ],
+            "Die Möwe",
+        );
+        assert_eq!(termine_vergleichen(&alt, &neu, "lea", HEUTE), vec!["termin_geaendert", "termin_neu", "termin_abgesagt"]);
+        assert_eq!(termine_vergleichen(&alt, &neu, "max", HEUTE), vec!["termin_abgesagt"]);
+        // Entwurf wird fest -> „neu“ (Vorschlag festgemacht).
+        let fest = mit_terminen(vec![termin("t4", "2026-12-23", "10:00", "fest", &["lea"])], "Die Möwe");
+        let entwurf = mit_terminen(vec![termin("t4", "2026-12-23", "10:00", "entwurf", &["lea"])], "Die Möwe");
+        assert_eq!(termine_vergleichen(&entwurf, &fest, "lea", HEUTE), vec!["termin_neu"]);
+        // Vergangene Termine zählen nicht – auch nicht die von letzter Woche,
+        // die die Seite noch zeigt (nachgetragen, berichtigt, gelöscht).
+        let leer = mit_terminen(vec![], "Die Möwe");
+        for datum in ["2026-01-05", "2026-12-04", "2026-12-10"] {
+            let vorbei = mit_terminen(vec![termin("t0", datum, "10:00", "fest", &["lea"])], "Die Möwe");
+            let berichtigt = mit_terminen(vec![termin("t0", datum, "09:00", "fest", &["lea"])], "Die Möwe");
+            assert!(termine_vergleichen(&vorbei, &leer, "lea", HEUTE).is_empty(), "{datum} gelöscht");
+            assert!(termine_vergleichen(&leer, &vorbei, "lea", HEUTE).is_empty(), "{datum} nachgetragen");
+            assert!(termine_vergleichen(&vorbei, &berichtigt, "lea", HEUTE).is_empty(), "{datum} berichtigt");
+        }
+        // Heute zählt noch.
+        let heute_t = mit_terminen(vec![termin("t0", HEUTE, "10:00", "fest", &["lea"])], "Die Möwe");
+        assert_eq!(termine_vergleichen(&leer, &heute_t, "lea", HEUTE), vec!["termin_neu"]);
+    }
+
+    #[test]
+    fn vorschlaege_und_anfragen_vergleichen() {
+        let s = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            vorschlag_vergleichen(None, "f1", &s(&["lea", "max"])),
+            vec![("lea".into(), "vorschlag_neu"), ("max".into(), "vorschlag_neu")]
+        );
+        let alt = s(&["lea", "max"]);
+        assert!(vorschlag_vergleichen(Some(("f1", &alt)), "f1", &s(&["lea", "max"])).is_empty(), "gleich: nichts");
+        assert_eq!(
+            vorschlag_vergleichen(Some(("f1", &alt)), "f2", &s(&["lea", "mia"])),
+            vec![("lea".into(), "vorschlag_geaendert"), ("mia".into(), "vorschlag_neu")],
+            "Max nicht mehr gefragt: nichts"
+        );
+        assert_eq!(anfrage_vergleichen(None, &s(&["lea"])), s(&["lea"]));
+        assert_eq!(anfrage_vergleichen(Some(&alt), &s(&["lea", "max", "mia"])), s(&["mia"]));
+        assert_eq!(arten_vereinen("anfrage_neu,termin_neu", &["termin_abgesagt", "termin_neu"]), "termin_neu,termin_abgesagt,anfrage_neu");
+        assert_eq!(arten_vereinen("", &["Unsinn"]), "");
+    }
+
+    /// Schreibt nur mit, was zugestellt würde.
+    struct Attrappe {
+        antwort: Zustellung,
+        gesendet: std::sync::Mutex<Vec<(String, Value)>>,
+    }
+    impl Attrappe {
+        fn neu(antwort: Zustellung) -> Self {
+            Attrappe { antwort, gesendet: std::sync::Mutex::new(Vec::new()) }
+        }
+        fn liste(&self) -> Vec<(String, Value)> {
+            self.gesendet.lock().unwrap().clone()
+        }
+    }
+    impl Versand for Attrappe {
+        fn senden(&self, ziel: &Ziel, nutzlast: &[u8]) -> impl std::future::Future<Output = Zustellung> + Send {
+            self.gesendet.lock().unwrap().push((ziel.adresse.clone(), serde_json::from_slice(nutzlast).unwrap()));
+            let a = self.antwort;
+            async move { a }
+        }
+    }
+
+    /// Zeitpunkt relativ zu jetzt, wie SQLite ihn schreibt.
+    async fn zeit(st: &AppState, verschiebung: &str) -> String {
+        sqlx::query_scalar("SELECT datetime('now', ?)").bind(verschiebung).fetch_one(&st.pool).await.unwrap()
+    }
+
+    async fn merken(st: &AppState, person: &str, arten: &[&str]) {
+        vormerken(&mut st.pool.acquire().await.unwrap(), 1, "plan-a", person, arten).await.unwrap();
+    }
+
+    async fn offen(st: &AppState) -> Vec<(String, String)> {
+        sqlx::query_as("SELECT person_id, arten FROM dispo_push_stand ORDER BY person_id").fetch_all(&st.pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn vormerken_nur_mit_eingeschalteten_meldungen() {
+        let st = bereit().await;
+        merken(&st, "lea", &["termin_neu"]).await;
+        assert!(offen(&st).await.is_empty(), "Lea hat Meldungen nicht an");
+        senden(&st, LEA, an(ADR_1)).await;
+        merken(&st, "lea", &["anfrage_neu"]).await;
+        merken(&st, "lea", &["termin_neu", "anfrage_neu"]).await;
+        assert_eq!(offen(&st).await, vec![("lea".into(), "termin_neu,anfrage_neu".into())]);
+        // Ausschalten -> beim Aufräumen fällt auch das Gesammelte weg.
+        senden(&st, LEA, json!({"an": false, "adresse": ADR_1})).await;
+        aufraeumen(&st.pool, HEUTE).await.unwrap();
+        assert!(offen(&st).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn sammeln_ruhe_und_abstand() {
+        let st = bereit().await;
+        senden(&st, LEA, an(ADR_1)).await;
+        senden(&st, LEA, an(ADR_2)).await;
+        merken(&st, "lea", &["termin_geaendert"]).await;
+        let v = Attrappe::neu(Zustellung::Ok);
+
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+60 seconds").await).await.unwrap(), 0, "noch in der Ruhezeit");
+        let t1 = zeit(&st, "+3 minutes").await;
+        assert_eq!(durchlauf(&st.pool, &v, &t1).await.unwrap(), 2, "beide Geräte");
+        let erste = v.liste();
+        assert_eq!(erste[0].1, json!({"v": 1, "link": "wl-1", "arten": ["termin_geaendert"]}), "nur Link und Art");
+        assert!(offen(&st).await[0].1.is_empty());
+
+        // Gleich danach Neues: wartet den Abstand (10 Minuten) ab.
+        merken(&st, "lea", &["anfrage_neu"]).await;
+        merken(&st, "lea", &["termin_neu"]).await;
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+6 minutes").await).await.unwrap(), 0, "zu kurz nach der letzten");
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+14 minutes").await).await.unwrap(), 2);
+        assert_eq!(v.liste()[2].1["arten"], json!(["termin_neu", "anfrage_neu"]), "eine Meldung für beides");
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+30 minutes").await).await.unwrap(), 0, "nichts mehr offen");
+    }
+
+    #[tokio::test]
+    async fn adresse_weg_wird_geloescht() {
+        let st = bereit().await;
+        senden(&st, LEA, an(ADR_1)).await;
+        merken(&st, "lea", &["termin_neu"]).await;
+        let v = Attrappe::neu(Zustellung::Weg);
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+3 minutes").await).await.unwrap(), 0);
+        assert!(zeilen(&st).await.is_empty(), "Push-Dienst kennt die Adresse nicht mehr");
+        // Fehler (Netz): Adresse bleibt.
+        senden(&st, LEA, an(ADR_1)).await;
+        merken(&st, "lea", &["termin_neu"]).await;
+        let v = Attrappe::neu(Zustellung::Fehler);
+        durchlauf(&st.pool, &v, &zeit(&st, "+20 minutes").await).await.unwrap();
+        assert_eq!(zeilen(&st).await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn teilen_vorschlaege_und_anfragen_merken_vor() {
+        let st = bereit().await;
+        senden(&st, LEA, an(ADR_1)).await;
+        let heute = oe::heute();
+        let morgen: String = sqlx::query_scalar("SELECT date('now', '+1 day')").fetch_one(&st.pool).await.unwrap();
+
+        // Plan geteilt: Leas fester Termin neu.
+        let alt = mit_terminen(vec![], "Die Möwe");
+        let neu = mit_terminen(vec![termin("t1", &morgen, "10:00", "fest", &["lea", "max"])], "Die Möwe");
+        plan_geteilt(&st.pool, 1, "plan-a", &alt, &neu, &heute).await.unwrap();
+        assert_eq!(offen(&st).await, vec![("lea".into(), "termin_neu".into())], "Max hat Meldungen nicht an");
+
+        // Vorschlag an Lea: neu, dann unverändert nochmal (nichts Neues).
+        let v = crate::dispo_vorschlag::VorschlagMelden {
+            vorschlag_id: "v1".into(),
+            termin_id: "t-v1".into(),
+            art: "probe".into(),
+            titel: "Szene 3".into(),
+            datum: morgen.clone(),
+            von: "10:00".into(),
+            bis: "14:00".into(),
+            raum_id: String::new(),
+            produktion_id: String::new(),
+            hinweis: String::new(),
+            frist: morgen.clone(),
+            personen: vec!["lea".into(), "max".into()],
+            ansprech_id: String::new(),
+        };
+        let body = crate::dispo_vorschlag::VorschlaegeAbgleich { melden: vec![v.clone()], entfernen: vec![] };
+        crate::dispo_vorschlag::abgleichen(&st.pool, 1, "plan-a", &body, &heute).await.unwrap();
+        assert_eq!(offen(&st).await[0].1, "termin_neu,vorschlag_neu");
+        sqlx::query("UPDATE dispo_push_stand SET arten = ''").execute(&st.pool).await.unwrap();
+        crate::dispo_vorschlag::abgleichen(&st.pool, 1, "plan-a", &body, &heute).await.unwrap();
+        assert_eq!(offen(&st).await[0].1, "", "unverändert: nichts");
+        let mut spaeter = v;
+        spaeter.von = "11:00".into();
+        let body = crate::dispo_vorschlag::VorschlaegeAbgleich { melden: vec![spaeter], entfernen: vec![] };
+        crate::dispo_vorschlag::abgleichen(&st.pool, 1, "plan-a", &body, &heute).await.unwrap();
+        assert_eq!(offen(&st).await[0].1, "vorschlag_geaendert");
+
+        // Anfrage an Lea: neu; nochmal gemeldet: nichts dazu.
+        let a = crate::dispo_anfrage::AnfrageMelden {
+            anfrage_id: "a1".into(),
+            von_datum: morgen.clone(),
+            bis_datum: morgen.clone(),
+            frist: morgen.clone(),
+            halbtage: false,
+            personen: vec!["lea".into()],
+            ansprech_id: String::new(),
+        };
+        let body = crate::dispo_anfrage::AnfragenAbgleich { melden: vec![a], entfernen: vec![] };
+        crate::dispo_anfrage::abgleichen(&st.pool, 1, "plan-a", &body, &heute).await.unwrap();
+        assert_eq!(offen(&st).await[0].1, "vorschlag_geaendert,anfrage_neu");
+        sqlx::query("UPDATE dispo_push_stand SET arten = ''").execute(&st.pool).await.unwrap();
+        crate::dispo_anfrage::abgleichen(&st.pool, 1, "plan-a", &body, &heute).await.unwrap();
+        assert_eq!(offen(&st).await[0].1, "");
     }
 }
