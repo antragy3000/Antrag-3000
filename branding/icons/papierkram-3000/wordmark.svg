@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="630" height="120" viewBox="0 0 630 120">
+  <svg x="6" y="10" width="100" height="100" viewBox="19.75 9.5 89.5 89.5">
+    <rect x="27" y="88" width="34" height="7" rx="3" transform="rotate(1 44 91.5)" fill="#7c5cf5"/>
+    <rect x="29" y="78.5" width="33" height="7" rx="3" transform="rotate(-2 45 82)" fill="#7c5cf5" opacity="0.9"/>
+    <rect x="26" y="69" width="34" height="7" rx="3" transform="rotate(1.5 43 72.5)" fill="#7c5cf5"/>
+    <rect x="28" y="59.5" width="33" height="7" rx="3" transform="rotate(-1 44 63)" fill="#7c5cf5" opacity="0.92"/>
+    <rect x="68" y="88" width="34" height="7" rx="3" transform="rotate(-1 85 91.5)" fill="#7c5cf5"/>
+    <rect x="66" y="78.5" width="34" height="7" rx="3" transform="rotate(1.5 83 82)" fill="#7c5cf5" opacity="0.92"/>
+    <rect x="69" y="69" width="33" height="7" rx="3" transform="rotate(-1.5 85 72.5)" fill="#7c5cf5"/>
+    <rect x="67" y="59.5" width="34" height="7" rx="3" transform="rotate(2 84 63)" fill="#7c5cf5" opacity="0.9"/>
+    <rect x="68" y="50" width="33" height="7" rx="3" transform="rotate(-1 84 53.5)" fill="#7c5cf5"/>
+    <rect x="66" y="40.5" width="34" height="7" rx="3" transform="rotate(1 83 44)" fill="#7c5cf5" opacity="0.94"/>
+    <rect x="69" y="31" width="33" height="7" rx="3" transform="rotate(-2.5 85 34.5)" fill="#7c5cf5"/>
+    <rect x="67" y="21.5" width="34" height="7" rx="3" transform="rotate(3 84 25)" fill="#7c5cf5"/>
+  </svg>
+  <text x="122" y="82" font-family="Georgia, 'Iowan Old Style', 'Times New Roman', serif" font-size="60" fill="#123a5e">Papierkram <tspan fill="#5b3cc4">3000</tspan></text>
+</svg>
