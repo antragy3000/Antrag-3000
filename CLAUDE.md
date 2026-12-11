@@ -49,6 +49,16 @@ nutzbare internationale Förderungen).
    Antworten „komme / kann nicht“. Der Vorschlag erscheint bei den Gefragten
    auch als „vorläufig“ im Kalender-Abo. Die interne Notiz und alle übrigen
    Entwürfe bleiben, wie sie sind (Stufe 1 bzw. 2). Kein Freitext vom Handy.
+   Ergänzung „Push-Adresse je Link“ (vom Nutzer freigegeben am 07.12.2026):
+   Schaltet eine Mitwirkende auf ihrer Handy-Seite Meldungen ein, speichert
+   der Server je Link ihre Push-Adresse (beim Push-Dienst von Google, Apple,
+   Mozilla oder Microsoft) und die zwei öffentlichen Schlüssel ihres Handys –
+   Stufe 3, nie den Link selbst. Die Meldung geht Ende-zu-Ende verschlüsselt
+   (RFC 8291) über den Push-Dienst und nennt nur die ART („Neuer Termin“,
+   „Neue Anfrage“ …), nie Titel, Datum, Ort oder Namen. Der Push-Dienst sieht,
+   dass das Gerät eine Meldung vom Server bekommt. Die Adresse wird gelöscht
+   beim Ausschalten, Link sperren/ablaufen, Person aus dem Plan, Plan
+   zurückziehen und wenn der Push-Dienst sie nicht mehr kennt.
 
 ## Technik-Stack
 - Desktop: Tauri 2.x. Frontend: HTML/CSS/JS (React oder Svelte, einfach halten).

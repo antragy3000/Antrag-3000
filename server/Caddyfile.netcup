@@ -107,6 +107,7 @@
 	#  /mitwirken/antwort Antworten auf eine Verfügbarkeits-Anfrage (W4, nur POST).
 	#  /mitwirken/bericht Abendbericht in den Briefkasten (W5, nur POST, verschlossen).
 	#  /mitwirken/zusage  Zu-/Absage auf einen Terminvorschlag (nur POST, kein Freitext).
+	#  /mitwirken/push    Meldungen aufs Handy ein-/ausschalten (nur POST, Push-Adresse).
 	# Sonst nur GET/HEAD; alles andere hier: 404 statt der Begrüßung unten.
 	# X-Real-IP = echte Adresse für die Bremse der api.
 	# (Die Methoden-Sperre steht IN jedem inneren handle: Caddy führt innere
@@ -162,6 +163,20 @@
 				max_size 4KB
 			}
 			rewrite * /api/dispo-oeffentlich/zusage
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Meldungen aufs Handy ein-/ausschalten (Push B1a): NUR POST, höchstens
+		# 4 KB (die api erlaubt nur 2 KB). Nur Push-Adresse + öffentliche Schlüssel.
+		@push path /mitwirken/push
+		handle @push {
+			@pushAndereMethode not method POST
+			respond @pushAndereMethode 404
+			request_body {
+				max_size 4KB
+			}
+			rewrite * /api/dispo-oeffentlich/push
 			reverse_proxy api:8080 {
 				header_up X-Real-IP {remote_host}
 			}

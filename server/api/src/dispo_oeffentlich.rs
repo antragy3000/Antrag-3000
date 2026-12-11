@@ -183,6 +183,11 @@ pub fn rufname_von(paket: &Value, person_id: &str) -> String {
     person_von(paket, person_id).map(|p| text(&p["rufname"])).unwrap_or_default()
 }
 
+/// Steht die Person im Paket und ist nicht archiviert? (Push B1a)
+pub fn person_im_plan(paket: &Value, person_id: &str) -> bool {
+    person_von(paket, person_id).is_some()
+}
+
 /// Die Person im Paket – nur, wenn sie dort steht und nicht archiviert ist.
 fn person_von<'a>(paket: &'a Value, person_id: &str) -> Option<&'a Value> {
     liste(&paket["personen"])

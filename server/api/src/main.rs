@@ -31,6 +31,7 @@ mod dispo_ics;
 mod dispo_anfrage;
 mod dispo_bericht;
 mod dispo_vorschlag;
+mod dispo_push;
 mod service_ca;
 use service_ca::{Ca, StufenCa};
 
@@ -323,6 +324,8 @@ async fn main() {
         .route("/api/dispo-oeffentlich/bericht", post(dispo_bericht::bericht_einwerfen))
         // Zu- oder Absage auf einen Terminvorschlag (über Caddy :443 POST /mitwirken/zusage).
         .route("/api/dispo-oeffentlich/zusage", post(dispo_vorschlag::zusage_schreiben))
+        // Meldungen aufs Handy ein-/ausschalten (Push B1a, über Caddy :443 POST /mitwirken/push).
+        .route("/api/dispo-oeffentlich/push", post(dispo_push::push_schalten))
         .route("/api/katalog", get(katalog_lesen))
         .route("/api/katalog/version", get(katalog_version))
         // Einzelplatz-Modus (ohne mTLS): oeffentlicher Katalog-Abruf. Wird
@@ -624,6 +627,8 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     dispo_anfrage::schema_anlegen(pool).await?;
     dispo_bericht::schema_anlegen(pool).await?;
     dispo_vorschlag::schema_anlegen(pool).await?;
+    // Push B1a: braucht dispo_link und dispo_plan (räumt beim Start auf).
+    dispo_push::schema_anlegen(pool).await?;
     Ok(())
 }
 

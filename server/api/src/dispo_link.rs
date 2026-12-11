@@ -239,6 +239,8 @@ pub async fn links_abgleichen(
         ergebnisse.push(Ergebnis { link_id: m.link_id.clone(), ergebnis });
     }
     tx.commit().await.map_err(fehler500)?;
+    // Gesperrte (oder einer anderen Person zugeordnete) Links: Push-Adressen weg (Push B1a).
+    crate::dispo_push::aufraeumen(&st.pool, &crate::dispo_oeffentlich::heute()).await.map_err(fehler500)?;
     Ok(Json(AbgleichAntwort { ergebnisse }))
 }
 
@@ -320,6 +322,28 @@ mod tests {
         // Im selben Aufruf sperren und anmelden: Sperre gewinnt.
         let r = abgleichen(&st, t, vec![link("wl-3", '1', '2', "2027-07-31")], vec!["wl-3"]).await;
         assert_eq!(r, vec![("wl-3".into(), "ok"), ("wl-3".into(), "gesperrt")]);
+    }
+
+    #[tokio::test]
+    async fn sperren_loescht_die_push_adresse() {
+        let st = zwei_teams().await;
+        let t = b"team-1";
+        let paket = serde_json::json!({"personen": [{"id": "lea", "rufname": "Lea", "archiviert": false}]});
+        sqlx::query("INSERT INTO dispo_plan (konto_id, plan_id, stufe3_json, version) VALUES (1, 'plan-1', ?, 1)")
+            .bind(paket.to_string())
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        abgleichen(&st, t, vec![link("wl-1", 'a', 'b', "2099-12-31")], vec![]).await;
+        sqlx::query("INSERT INTO dispo_push (konto_id, link_id, plan_id, person_id, adresse, p256dh, auth) VALUES (1, 'wl-1', 'plan-1', 'lea', 'https://fcm.googleapis.com/x', 'p', 'a')")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let anzahl = || async { sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM dispo_push").fetch_one(&st.pool).await.unwrap() };
+        abgleichen(&st, t, vec![link("wl-1", 'a', 'b', "2099-12-31")], vec![]).await;
+        assert_eq!(anzahl().await, 1, "Verlängern lässt sie stehen");
+        abgleichen(&st, t, vec![], vec!["wl-1"]).await;
+        assert_eq!(anzahl().await, 0, "Sperren nimmt sie mit");
     }
 
     #[tokio::test]
