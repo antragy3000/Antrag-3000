@@ -1,7 +1,17 @@
 /* Grundstil von Dispo 3000. Farben kommen aus tokens.css (gemeinsame
    Quelle: design/tokens.css). Akzent = Beere. */
 *{box-sizing:border-box}
-html,body{margin:0;height:100%}
+/* overscroll-behavior:none – kein Nachfedern („Gummiband“) am Ende und kein
+   Wisch-Zurück mit dem Touchpad, das die ganze Seite quer verschiebt. */
+html,body{margin:0;height:100%;overscroll-behavior:none}
+/* Scrollleisten in den App-Farben statt Windows-Grau (vererbt sich auf alle
+   scrollenden Bereiche). Die Breite bleibt Standard: gut zu greifen.
+   75 % Deckkraft: mind. 3 : 1 zum Hintergrund, also gut zu sehen. */
+html{scrollbar-color:color-mix(in srgb,var(--n-muted) 75%,transparent) transparent}
+/* Bereiche, die quer scrollen (Tabellen, Wochenraster, Zeitstrahl): Am
+   Rand angekommen, schiebt das Wischen nicht das Fenster weiter.
+   Senkrecht reichen sie das Scrollen wie gewohnt an die Seite weiter. */
+.inhalt *{overscroll-behavior-x:none}
 body{font-family:var(--schrift-sans);color:var(--n-text);background:var(--n-flaeche-2);font-size:15px;line-height:1.45}
 .knopf{background:var(--marke-beere);color:#fff;border:1px solid var(--marke-beere);border-radius:var(--radius);padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
 .knopf:hover:not(:disabled){background:var(--marke-beere-dunkel);border-color:var(--marke-beere-dunkel)}
@@ -30,7 +40,10 @@ fieldset.feld legend{font-size:var(--fs-xs);color:var(--n-text-2);font-weight:60
 .seitenkopf{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:16px}
 .seitenkopf h1{margin:0;font-size:var(--fs-xl);flex:1 1 220px}
 .archiv-schalter{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--n-text-2);cursor:pointer}
-.tabelle-rahmen{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);overflow-x:auto}
+/* position:relative: Unsichtbare Vorlese-Texte in breiten Tabellen bleiben
+   im (quer scrollbaren) Rahmen – sonst ragen sie rechts aus dem Fenster und
+   machen die ganze Seite quer verschiebbar. */
+.tabelle-rahmen{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);overflow-x:auto;position:relative}
 .tabelle{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
 .tabelle th{text-align:left;font-size:var(--fs-xs);color:var(--n-text-2);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--n-rand);white-space:nowrap}
 .tabelle td{padding:10px 12px;border-bottom:1px solid var(--n-flaeche-3);vertical-align:top}
@@ -49,7 +62,9 @@ fieldset.feld legend{font-size:var(--fs-xs);color:var(--n-text-2);font-weight:60
 .leise{color:var(--n-muted)}
 /* Dialog-Fenster (immer mit use:alsDialog, siehe CLAUDE.md) */
 .schleier{position:fixed;inset:0;background:rgba(18,58,94,.45);display:grid;place-items:center;padding:20px;z-index:50}
-.fenster{background:#fff;border-radius:var(--radius-gross);padding:22px 24px;width:100%;max-width:520px;max-height:calc(100vh - 40px);overflow:auto;box-shadow:var(--schatten-3)}
+/* overscroll-behavior:contain: Am Ende des Fensters scrollt nicht die Seite
+   dahinter weiter. */
+.fenster{background:#fff;border-radius:var(--radius-gross);padding:22px 24px;width:100%;max-width:520px;max-height:calc(100vh - 40px);overflow:auto;overscroll-behavior:contain;box-shadow:var(--schatten-3)}
 .fenster h2{margin:0 0 12px;font-size:var(--fs-lg)}
 .knoepfe{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;flex-wrap:wrap}
 /* Nur für Vorleseprogramme: unsichtbar, aber vorgelesen. */

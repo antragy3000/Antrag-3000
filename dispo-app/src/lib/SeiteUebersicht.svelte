@@ -204,18 +204,18 @@
 <style>
   h1{font-size:var(--fs-xl);margin:0 0 6px}
   .zwischen{font-size:var(--fs-md);margin:22px 0 10px}
-  .raster{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin:18px 0 0;max-width:980px}
+  .raster{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px;margin:18px 0 0;max-width:980px}
   .karte{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius);padding:12px 14px}
   .karten-kopf{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px}
   .karten-kopf h2{font-size:var(--fs-md);margin:0}
   .datum{font-size:var(--fs-sm);font-weight:400;margin-left:4px}
   .liste{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
   .liste li+li{border-top:1px solid var(--n-flaeche-3)}
-  .zeile{display:grid;grid-template-columns:92px 1fr;gap:10px;width:100%;padding:8px 4px;border:0;background:none;font:inherit;font-size:var(--fs-sm);text-align:left;color:var(--n-text);cursor:pointer;border-radius:6px}
+  .zeile{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;width:100%;padding:8px 4px;border:0;background:none;font:inherit;font-size:var(--fs-sm);text-align:left;color:var(--n-text);cursor:pointer;border-radius:6px}
   .zeile:hover{background:var(--n-flaeche-2)}
   .zeit{font-weight:600;font-variant-numeric:tabular-nums}
   .was{display:flex;flex-direction:column;gap:1px;min-width:0}
-  .frist{display:grid;grid-template-columns:92px 1fr;gap:10px;padding:8px 4px;font-size:var(--fs-sm)}
+  .frist{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:8px 4px;font-size:var(--fs-sm)}
   .was .leise{font-size:var(--fs-xs)}
   .mehr{margin:14px 0 0;max-width:980px}
   .mehr summary{cursor:pointer;font-weight:600;font-size:var(--fs-sm);color:var(--n-text-2)}

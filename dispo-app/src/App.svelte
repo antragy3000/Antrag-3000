@@ -125,6 +125,11 @@
     aktivId = id;
     zuletztMerken(id);
     phase = "offen";
+    // Fokus in den Inhalt (Überschrift), außer ein Fenster ist schon offen:
+    // Weil nur der Inhaltsbereich scrollt, wirken Bild-ab und Pfeiltasten
+    // sonst erst nach einem Klick hinein.
+    await tick();
+    if (!document.querySelector(".schleier")) hauptbereich?.querySelector("h1")?.focus();
   }
 
   async function sperren() {
@@ -411,6 +416,8 @@
     // Nach dem Wechsel den Fokus auf die Überschrift setzen: So hören
     // Vorleseprogramme, wo man jetzt ist, und Tab geht im Inhalt weiter.
     await tick();
+    // Der Inhaltsbereich scrollt für sich: Neue Seite beginnt oben.
+    if (hauptbereich) hauptbereich.scrollTop = 0;
     hauptbereich?.querySelector("h1")?.focus();
   }
   // Sprung aus dem Wochenplan: „Pläne & Versand“ mit dem Dispo-Fenster für
@@ -791,8 +798,16 @@
   .logo{display:flex;align-items:center;gap:8px;font-weight:700}
   .logo small{display:block;font-weight:400;color:var(--n-muted);font-size:var(--fs-xs)}
   .marke{width:28px;height:28px;border-radius:7px;background:var(--marke-beere);color:#fff;display:grid;place-items:center;flex:none}
-  .rahmen{display:flex;min-height:100vh}
-  .seite{width:236px;flex:none;background:#fff;border-right:1px solid var(--n-rand);padding:12px 10px;display:flex;flex-direction:column;gap:12px}
+  /* Fester Rahmen: Das Fenster selbst scrollt nie. Seitenleiste und Inhalt
+     scrollen jeder für sich – so federt am Ende nichts nach, nichts rutscht
+     quer, und die Seitenleiste reicht immer bis ganz unten. */
+  .rahmen{display:flex;height:100vh;height:100dvh;overflow:hidden}
+  .seite{width:236px;flex:none;background:#fff;border-right:1px solid var(--n-rand);padding:12px 10px;display:flex;flex-direction:column;gap:12px;min-height:0;position:relative}
+  /* Nur das Menü scrollt, wenn das Fenster niedrig ist; Logo, Organisation
+     und unten Einstellungen/Sperren bleiben stehen. Der kleine Innenrand
+     hält Platz für den Fokusrahmen (3 px + 2 px Abstand), sonst würde er
+     beim Tabben abgeschnitten. */
+  nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:none;margin:0 -6px;padding:2px 6px}
   nav ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
   .gruppe{margin:12px 10px 4px;font-size:var(--fs-xs);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--n-muted)}
   .punkt{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:7px 10px;border-radius:var(--radius);color:var(--n-text-2)}
@@ -802,9 +817,14 @@
   .punkt.bald{color:var(--n-muted)}
   .nb{font-size:var(--fs-xs);color:var(--n-muted);white-space:nowrap}
   .fuss{margin-top:auto;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--n-flaeche-3);padding-top:10px}
-  .inhalt{flex:1;min-width:0;padding:24px 28px}
+  /* scrollbar-gutter: Der Platz für die Scrollleiste ist immer reserviert –
+     sonst springt der Inhalt beim Seitenwechsel um ihre Breite zur Seite.
+     position:relative: unsichtbare Vorlese-Texte (.nur-vorleser) bleiben im
+     Inhaltsbereich und verlängern nicht heimlich das ganze Fenster.
+     overflow-wrap: Sehr lange Wörter (Titel, Mailadressen) brechen um,
+     statt über den Rand zu ragen. */
+  .inhalt{flex:1;min-width:0;padding:24px 28px;overflow:auto;overscroll-behavior:none;scrollbar-gutter:stable;position:relative;overflow-wrap:break-word}
   .inhalt :global(h1:focus){outline:none}
-  .seite{overflow-y:auto;max-height:100vh;position:sticky;top:0}
   .meldung{position:fixed;right:20px;bottom:20px;z-index:60;max-width:380px;background:var(--n-text);color:#fff;border-radius:var(--radius);padding:10px 14px;font-size:var(--fs-sm);box-shadow:var(--schatten-3);opacity:0;pointer-events:none;transition:opacity .2s}
   .meldung.da{opacity:1}
 </style>
