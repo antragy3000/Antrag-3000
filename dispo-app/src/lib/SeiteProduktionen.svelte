@@ -4,8 +4,9 @@
   // abgeschrieben – so ziehen später alle Termine mit, wenn sie sich ändert.
   // Inhaltshinweise (D2a): gelten für jede Vorstellung, öffentlich.
   //
-  // Das Fenster hat drei Reiter (Paket 4, nach Praxistest „zu chaotisch“):
-  //   Allgemein · Besetzung und Gruppen · Publikum
+  // Das Fenster hat vier Reiter (Paket 4, nach Praxistest „zu chaotisch“;
+  // „Szenen“ seit dem Probeplan, PP2a):
+  //   Allgemein · Besetzung und Gruppen · Szenen · Publikum
   // Besetzung und Gruppen sind EINE Tabelle: oben die Rollen (Bühne), darunter
   // die Aufgaben (Team), je Gruppe eine Spalte zum Anhaken. So sieht man auf
   // einen Blick, wer wo dabei ist. Die Personen-Auswahl ist nach Abteilung
@@ -31,12 +32,13 @@
   const REITER = [
     { k: "allgemein", text: "Allgemein" },
     { k: "besetzung", text: "Besetzung und Gruppen" },
+    { k: "szenen", text: "Szenen" },
     { k: "publikum", text: "Publikum" },
   ];
   let reiter = $state("allgemein");
   // Zu welchem Reiter gehört ein Fehler-Schlüssel aus produktionPruefen?
   const reiterVon = (schluessel) =>
-    /^(besetzung-|gruppe-|gruppen$)/.test(schluessel) ? "besetzung" : /^inhalt-/.test(schluessel) ? "publikum" : "allgemein";
+    /^(besetzung-|gruppe-|gruppen$)/.test(schluessel) ? "besetzung" : /^(szene-|szenen$)/.test(schluessel) ? "szenen" : /^inhalt-/.test(schluessel) ? "publikum" : "allgemein";
   let reiterMitFehler = $derived(new Set(Object.keys(ff).map(reiterVon)));
   async function reiterTaste(e, i) {
     const n = e.key === "ArrowRight" ? (i + 1) % REITER.length : e.key === "ArrowLeft" ? (i + REITER.length - 1) % REITER.length : e.key === "Home" ? 0 : e.key === "End" ? REITER.length - 1 : -1;
@@ -52,8 +54,8 @@
     ff = {};
     reiter = "allgemein";
     entwurf = p
-      ? JSON.parse(JSON.stringify({ ...p, besetzung: p.besetzung.map((z) => ({ ...z, art: b.besetzungArt(z, daten.personen) })), dauer_min: p.dauer_min ?? "", pause_min: p.pause_min ?? "", gruppen: p.gruppen ?? [], inhaltshinweise: p.inhaltshinweise ?? [], ticketlink: p.ticketlink ?? "" }))
-      : { id: b.neueId(), titel: "", dauer_min: "", pause_min: "", besetzung: [], gruppen: [], inhaltshinweise: [], ticketlink: "", archiviert: false };
+      ? JSON.parse(JSON.stringify({ ...p, besetzung: p.besetzung.map((z) => ({ ...z, art: b.besetzungArt(z, daten.personen) })), dauer_min: p.dauer_min ?? "", pause_min: p.pause_min ?? "", gruppen: p.gruppen ?? [], szenen: (p.szenen ?? []).map((z) => ({ ...z, dauer_min: z.dauer_min ?? "" })), inhaltshinweise: p.inhaltshinweise ?? [], ticketlink: p.ticketlink ?? "" }))
+      : { id: b.neueId(), titel: "", dauer_min: "", pause_min: "", besetzung: [], gruppen: [], szenen: [], inhaltshinweise: [], ticketlink: "", archiviert: false };
   }
   // Rolle in einer Gruppe an- oder abhaken.
   function rolleUmschalten(g, rolleId, an) {
@@ -83,6 +85,44 @@
   function rolleEntfernen(i) {
     const [weg] = entwurf.besetzung.splice(i, 1);
     for (const g of entwurf.gruppen) g.rollen = g.rollen.filter((id) => id !== weg.id);
+    for (const z of entwurf.szenen) z.rollen = z.rollen.filter((id) => id !== weg.id);
+  }
+
+  // ---- Szenen (Probeplan, PP2a) -------------------------------------------
+  // Zeilen = Szenen in Stück-Reihenfolge, Spalten = Rollen (Bühne). Aufgaben
+  // (Licht, Ton …) holt man im Probeplan über Abteilung oder Person dazu.
+  let buehnenRollen = $derived(entwurf ? entwurf.besetzung.map((z, i) => ({ z, i })).filter((x) => x.z.art === "rolle") : []);
+  const szenenName = (z, i) => z.name || `Szene ${i + 1}`;
+  let szenenMeldung = $state("");
+  async function szeneNeu() {
+    const id = b.neueId();
+    entwurf.szenen.push({ id, name: "", seiten: "", dauer_min: "", rollen: [] });
+    await tick();
+    document.getElementById(`pr-s-${id}`)?.focus();
+  }
+  async function szeneSchieben(i, um) {
+    const j = i + um;
+    if (j < 0 || j >= entwurf.szenen.length) return;
+    const [z] = entwurf.szenen.splice(i, 1);
+    entwurf.szenen.splice(j, 0, z);
+    szenenMeldung = `„${szenenName(z, j)}“ ist jetzt an Stelle ${j + 1}.`;
+    // Fokus bleibt am selben Knopf der verschobenen Szene.
+    await tick();
+    document.getElementById(`pr-s-${um < 0 ? "hoch" : "runter"}-${z.id}`)?.focus();
+  }
+  function szeneEntfernen(i) {
+    const z = entwurf.szenen[i];
+    // Steht die Szene schon in einem Probeplan, gleich sagen statt erst beim Speichern.
+    const stellen = neu ? [] : b.szeneVerweise(daten, entwurf.id, z.id);
+    if (stellen.length) {
+      szenenMeldung = `„${szenenName(z, i)}“ wird noch gebraucht: ${stellen.join("; ")}. Bitte dort zuerst entfernen.`;
+      return;
+    }
+    entwurf.szenen.splice(i, 1);
+    szenenMeldung = `„${szenenName(z, i)}“ entfernt.`;
+  }
+  function szeneRolle(z, rolleId, an) {
+    z.rollen = an ? [...z.rollen, rolleId] : z.rollen.filter((id) => id !== rolleId);
   }
   const inGruppe = (g) => g.rollen.filter((id) => entwurf.besetzung.some((z) => z.id === id)).length;
 
@@ -258,6 +298,52 @@
         <div class="knoepfe-links">
           <button type="button" class="knopf-2" onclick={gruppeNeu}>+ Gruppe</button>
         </div>
+      {:else if reiter === "szenen"}
+        <p class="leise klein">Szenen brauchst du für den <b>Probeplan</b>: Dort wählst du je Block eine Szene, und Dispo weiß, wer gebraucht wird. Hake die Rollen an, die in der Szene spielen – wer sie spielt, steht in der Besetzung; nach einer Umbesetzung stimmt die Szene weiter. Seiten und Dauer sind freiwillig.</p>
+        {#if !buehnenRollen.length}
+          <p class="leise klein">Noch keine Rollen. Lege sie zuerst im Reiter <button type="button" class="textknopf" onclick={() => (reiter = "besetzung")}>„Besetzung und Gruppen“</button> an – Szenen kannst du schon jetzt eintragen.</p>
+        {/if}
+        {#if entwurf.szenen.length}
+          <div class="matrix-rahmen">
+            <table class="matrix">
+              <caption class="nur-vorleser">Szenen in der Reihenfolge des Stücks: Name, Seiten, Dauer und die Rollen, die in der Szene spielen</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="m-szene">Szene</th>
+                  <th scope="col" class="m-seiten">Seiten</th>
+                  <th scope="col" class="m-dauer">Dauer (Min.)</th>
+                  {#each buehnenRollen as { z, i } (z.id)}
+                    <th scope="col" class="m-rollenkopf">{rollenName(z, i)}<span class="m-wer">{rufname(z.person_id) || "offen"}</span></th>
+                  {/each}
+                  <th scope="col" class="m-ordnen"><span class="nur-vorleser">Reihenfolge und Entfernen</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each entwurf.szenen as sz, si (sz.id)}
+                  <tr>
+                    <td><input id="pr-s-{sz.id}" class="eingabe" bind:value={sz.name} aria-label={`Szene ${si + 1}: Name`} placeholder="z. B. Szene 3 – Am Hafen" autocomplete="off" aria-invalid={!!ff[`szene-${si}`] || !!ff.szenen} /></td>
+                    <td><input class="eingabe" bind:value={sz.seiten} aria-label={`${szenenName(sz, si)}: Seiten (freiwillig)`} autocomplete="off" /></td>
+                    <td><input class="eingabe" bind:value={sz.dauer_min} inputmode="numeric" aria-label={`${szenenName(sz, si)}: Dauer in Minuten (freiwillig)`} autocomplete="off" /></td>
+                    {#each buehnenRollen as { z, i } (z.id)}
+                      <td class="m-haken"><input type="checkbox" checked={sz.rollen.includes(z.id)} onchange={(e) => szeneRolle(sz, z.id, e.currentTarget.checked)} aria-label={`${rollenName(z, i)} in ${szenenName(sz, si)}`} /></td>
+                    {/each}
+                    <td class="m-ordnen-knoepfe">
+                      <button type="button" id="pr-s-hoch-{sz.id}" class="mini-x" aria-label={`${szenenName(sz, si)} nach oben`} disabled={si === 0} onclick={() => szeneSchieben(si, -1)}>▲</button>
+                      <button type="button" id="pr-s-runter-{sz.id}" class="mini-x" aria-label={`${szenenName(sz, si)} nach unten`} disabled={si === entwurf.szenen.length - 1} onclick={() => szeneSchieben(si, 1)}>▼</button>
+                      <button type="button" class="mini-x weg" aria-label={`${szenenName(sz, si)} entfernen`} onclick={() => szeneEntfernen(si)}>✕</button>
+                    </td>
+                  </tr>
+                  {#if ff[`szene-${si}`]}<tr><td colspan={4 + buehnenRollen.length} class="fehlertext">{ff[`szene-${si}`]}</td></tr>{/if}
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {/if}
+        {#if ff.szenen}<p class="fehlertext">{ff.szenen}</p>{/if}
+        <p class="leise klein" role="status" aria-live="polite">{szenenMeldung}</p>
+        <div class="knoepfe-links">
+          <button type="button" class="knopf-2" onclick={szeneNeu}>+ Szene</button>
+        </div>
       {:else}
         <fieldset class="feld">
           <legend>Inhaltshinweise <span class="datenstufe">öffentlich im Spielplan</span></legend>
@@ -305,6 +391,15 @@
   .mini-x{flex:none;width:26px;height:26px;border:1px solid var(--n-muted);border-radius:6px;background:#fff;color:var(--n-text-2);font:inherit;font-size:13px;cursor:pointer}
   .mini-x:hover{background:var(--sig-gefahr-bg);color:var(--sig-gefahr-text)}
   .knoepfe-links{display:flex;gap:8px;flex-wrap:wrap}
+  .m-szene{min-width:180px}
+  .m-seiten{min-width:76px}
+  .m-dauer{min-width:70px}
+  .m-rollenkopf{min-width:56px;text-align:center !important}
+  .m-wer{display:block;font-weight:400;color:var(--n-text-2)}
+  .m-ordnen{width:96px}
+  .m-ordnen-knoepfe{white-space:nowrap}
+  .mini-x:disabled{opacity:.4;cursor:default;background:#fff;color:var(--n-text-2)}
+  .mini-x:not(.weg):hover:not(:disabled){background:var(--marke-beere-tint);color:var(--marke-beere-dunkel)}
   .matrix .abschnitt th,.matrix .abschnitt td{padding-top:14px;border-top:0;font-size:var(--fs-sm);color:var(--n-text);font-weight:700}
   .matrix .abschnitt td.leise{font-weight:400;font-size:var(--fs-xs);color:var(--n-text-2);vertical-align:bottom}
   .matrix tbody + tbody .abschnitt th,.matrix tbody + tbody .abschnitt td{border-top:1px solid var(--n-rand)}
