@@ -1,0 +1,512 @@
+/* ============================================================
+   performing soft – Website
+   Richtung „Tanzboden“: Die Seite ist ein Probebühnen-Boden von
+   oben. Jede App hat ihre Markierung aus Klebeband in ihrer
+   Rollenfarbe (Antrag = Türkis, Papierkram = Violett,
+   Dispo = Beere). Kurze Beschriftungen stehen wie mit Edding auf
+   hellem Gaffa-Band. Dunkelmodus = schwarzer Bühnen-Tanzteppich.
+
+   Eine gemeinsame Datei für alle Seiten. Keine fremden Server:
+   die Schriften liegen in schrift/ (Lizenzen dort).
+   ============================================================ */
+
+/* >>> TOKENS (generiert von: npm run tokens · Quelle: design/tokens.css · NICHT von Hand aendern) */
+:root{
+  /* --- Marke: Tuerkis (Logo) --- */
+  --marke-tuerkis: #14b7a8;         /* helles Logo-Tuerkis: Akzente, Punkt, Logo */
+  --marke-tuerkis-knopf: #0b8175;   /* Knopf-Fuellung (weisse Schrift lesbar, 4.76:1) */
+  --marke-tuerkis-dunkel: #0a7167;  /* Hover */
+  --marke-tuerkis-tief: #075048;    /* gedrueckt/tief */
+  --marke-tuerkis-link: #0b7568;    /* Links auf Weiss (5.6:1) */
+  --marke-tuerkis-tint: #e4f5f2;    /* helle Flaeche: aktive Reiter, Chips */
+
+  /* --- Marke: Navy (Logo-Wortmarke) --- */
+  --marke-navy: #123a5e;            /* Text, Ueberschriften, Tiefton */
+
+  /* --- Rollenfarbe Foerderer: Gold --- */
+  --marke-gold: #f5a623;
+  --marke-gold-dunkel: #d98c0f;
+  --marke-gold-tint: #fff7e9;
+
+  /* --- Rollenfarbe Admin: Blau --- */
+  --marke-blau: #4f6df5;
+  --marke-blau-dunkel: #3d5bf0;
+
+  /* --- Rollenfarbe Papierkram (Buchhaltung): Violett --- */
+  --marke-violett: #7c5cf5;         /* Akzente, Logo-Flaeche */
+  --marke-violett-knopf: #5b3cc4;   /* Knopf-Fuellung (weisse Schrift gut lesbar) */
+  --marke-violett-dunkel: #4a2fa6;  /* Hover, Text auf Violett-Tint */
+  --marke-violett-tint: #f0ecfe;    /* helle Flaeche: aktive Navigation, Chips */
+
+  /* --- Rollenfarbe Dispo 3000 (Disposition): Beere --- */
+  --marke-beere: #a3266f;           /* Akzente, Logo-Flaeche, Knopf (weisse Schrift 6.85:1) */
+  --marke-beere-dunkel: #7d1d55;    /* Hover, Text auf Beere-Tint (8.34:1) */
+  --marke-beere-tint: #fbeaf3;      /* helle Flaeche: aktive Navigation, Chips */
+
+  /* --- Neutrale (kuehl, navy-getoent) --- */
+  --n-weiss: #ffffff;
+  --n-text: #123a5e;                /* = Navy: Haupttext */
+  --n-text-2: #35536b;              /* Fliesstext weicher */
+  --n-muted: #586c78;               /* Meta, Hinweise (4.5:1 auch auf flaeche-3) */
+  --n-leise: #5d717d;               /* leise Nebeninfo (4.5:1 auf weiss/flaeche/flaeche-2) */
+  --n-flaeche: #f6faf9;             /* helle Flaeche */
+  --n-flaeche-2: #eef4f3;           /* App-Hintergrund */
+  --n-flaeche-3: #e1ebe9;           /* Trenn-Flaeche */
+  --n-rand: #d9e4e2;               /* Linien, Karten-Rand */
+  --n-rand-2: #dee8e6;
+
+  /* --- Signalfarben (fuer alle gleich) --- */
+  --sig-gefahr: #ca3521;
+  --sig-gefahr-text: #ae2e24;
+  --sig-gefahr-bg: #ffeceb;
+  --sig-gefahr-rand: #f4b1a8;
+  --sig-erfolg: #22a06b;
+  --sig-erfolg-text: #216e4e;
+  --sig-erfolg-bg: #dcfff1;
+  --sig-warnung: #ffab00;
+  --sig-warnung-text: #7f5f01;
+  --sig-warnung-bg: #fff7d6;
+  --sig-warnung-rand: #f0c36d;
+
+  /* --- Schrift (System-Schriften, keine Web-Fonts) --- */
+  --schrift-sans: system-ui, "Segoe UI", Roboto, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  --schrift-serif: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+  /* Groessen-Skala (rem, Basis 16px) */
+  --fs-xs: 0.78rem;
+  --fs-sm: 0.86rem;
+  --fs-basis: 1rem;
+  --fs-md: 1.12rem;
+  --fs-lg: 1.3rem;
+  --fs-xl: 1.6rem;
+  --fs-2xl: 2rem;
+  --fs-3xl: 2.6rem;
+  /* Gewichte */
+  --fw-normal: 400;
+  --fw-halb: 600;
+  --fw-fett: 700;
+  /* Zeilenhoehe */
+  --lh-eng: 1.15;
+  --lh-normal: 1.55;
+
+  /* --- Form: Radien & Schatten --- */
+  --radius: 8px;
+  --radius-gross: 12px;
+  --schatten-1: 0 1px 2px rgba(18, 58, 94, 0.06);
+  --schatten-2: 0 8px 24px rgba(18, 58, 94, 0.08);
+  --schatten-3: 0 8px 28px rgba(18, 58, 94, 0.18);
+}
+/* <<< TOKENS */
+
+/* --- Schriften (selbst gehostet) --- */
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("schrift/archivo-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Archivo";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("schrift/archivo-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Permanent Marker";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("schrift/permanent-marker-400-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* --- Boden, Band, Tinte (Kontraste nachgerechnet, alle Schrift ≥ 4,5 : 1) --- */
+:root {
+  color-scheme: light dark;
+  --boden: #e6e7e3;            /* grauer Probe-Tanzteppich */
+  --fuge: #d3d5d0;             /* Naht zwischen den Bahnen */
+  --korn: rgba(20, 35, 46, 0.045);
+  --gaffa: #fbfbf8;            /* helles Gewebeband */
+  --gaffa-schatten: rgba(20, 35, 46, 0.22);
+  --faden: rgba(20, 35, 46, 0.045);
+  --faden-2: rgba(20, 35, 46, 0.018);
+  --falte: rgba(20, 35, 46, 0.035);
+  --glanz: rgba(255, 255, 255, 0.7);
+  --tinte: #14232e;            /* 12,9 : 1 auf Boden */
+  --tinte-2: #33444f;          /*  8,1 : 1 */
+  --tinte-leise: #4a5862;      /*  5,9 : 1 */
+  --band-antrag: var(--marke-tuerkis-knopf);
+  --band-papierkram: var(--marke-violett-knopf);
+  --band-dispo: var(--marke-beere);
+  --text-antrag: #075f56;      /*  6,1 : 1 */
+  --text-papierkram: var(--marke-violett-dunkel); /* 7,5 : 1 */
+  --text-dispo: var(--marke-beere-dunkel);        /* 7,8 : 1 */
+  --band-gelb: #f2c230;        /* Markierband für Zonen */
+  --band-weiss: #fbfbf8;       /* weißes Markierband */
+  /* Gewebe des farbigen Klebebands (Fäden längs + quer, Glanz, zwei Knitterfalten) */
+  --tape-textur:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.07) 0 0.6px, transparent 0.6px 1.8px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.07) 0 0.5px, transparent 0.5px 2.2px),
+    linear-gradient(94deg, transparent 22%, rgba(255, 255, 255, 0.12) 26%, transparent 31%, transparent 66%, rgba(0, 0, 0, 0.08) 70%, transparent 75%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.1));
+  --knopf: #14232e;
+  --knopf-text: #ffffff;
+  --knopf-hover: #0b8175;
+  --fokus: #14232e;
+  --auswahl: rgba(11, 129, 117, 0.25);
+
+  --schrift: "Archivo", var(--schrift-sans);
+  --schrift-marker: "Permanent Marker", "Segoe Print", "Bradley Hand", cursive;
+  --bahn: 320px;               /* Breite einer Teppichbahn */
+  --rand: clamp(20px, 5vw, 64px);
+  --breite: 1200px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --boden: #17191b;          /* schwarzer Bühnen-Tanzteppich */
+    --fuge: #23262a;
+    --korn: rgba(255, 255, 255, 0.035);
+    --gaffa: #2a2d30;
+    --gaffa-schatten: rgba(0, 0, 0, 0.5);
+    --faden: rgba(255, 255, 255, 0.045);
+    --faden-2: rgba(0, 0, 0, 0.12);
+    --falte: rgba(255, 255, 255, 0.03);
+    --glanz: rgba(255, 255, 255, 0.06);
+    --tinte: #eceee9;          /* 15,1 : 1 */
+    --tinte-2: #c3c9cc;        /* 10,5 : 1 */
+    --tinte-leise: #a4adb2;    /*  7,7 : 1 */
+    --band-antrag: #2fe0d1;
+    --band-papierkram: #a993ff;
+    --band-dispo: #e2559f;
+    --text-antrag: #2fe0d1;    /* 10,7 : 1 */
+    --text-papierkram: #b3a0ff;/*  7,9 : 1 */
+    --text-dispo: #f283c0;     /*  7,4 : 1 */
+    --band-gelb: #d9a91c;
+    --band-weiss: #d4d7d1;
+    --knopf: #2fe0d1;
+    --knopf-text: #0d1a22;     /* 10,7 : 1 */
+    --knopf-hover: #8ff0e7;
+    --fokus: #eceee9;
+    --auswahl: rgba(47, 224, 209, 0.3);
+  }
+  .spike h3 img { outline: 1px solid rgba(255, 255, 255, 0.22); outline-offset: 0; }
+}
+
+/* --- Grundlage --- */
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--tinte-leise) var(--boden); }
+
+body {
+  margin: 0;
+  font-family: var(--schrift);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--tinte);
+  caret-color: var(--band-antrag);
+  background-color: var(--boden);
+  /* Fugen zwischen den Teppichbahnen + feine Körnung */
+  background-image:
+    linear-gradient(90deg, transparent calc(var(--bahn) - 2px), var(--fuge) calc(var(--bahn) - 2px), var(--fuge) var(--bahn), transparent var(--bahn)),
+    radial-gradient(var(--korn) 1px, transparent 1.3px);
+  background-size: var(--bahn) 100%, 5px 5px;
+  overflow-x: hidden;
+}
+
+::selection { background: var(--auswahl); color: var(--tinte); }
+
+img, svg { display: block; max-width: 100%; }
+
+a { color: inherit; text-decoration-thickness: 1.5px; text-underline-offset: 0.22em; }
+a:hover { text-decoration-thickness: 2.5px; }
+
+:focus-visible {
+  outline: 3px solid var(--fokus);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
+
+.nur-vorlesen {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+.sprung {
+  position: absolute; left: var(--rand); top: -100px; z-index: 10;
+  background: var(--gaffa); color: var(--tinte); padding: 10px 16px; font-weight: 700;
+}
+.sprung:focus { top: 12px; }
+
+.buehne { max-width: var(--breite); margin: 0 auto; padding: 0 var(--rand); }
+
+h1, h2, h3 { line-height: 1.08; text-wrap: balance; margin: 0; }
+p { margin: 0; text-wrap: pretty; }
+
+/* --- Kopf --- */
+.kopf {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 14px 28px; padding-top: 26px; padding-bottom: 26px;
+}
+.marke {
+  display: inline-flex; align-items: center; gap: 10px;
+  font-weight: 800; font-size: 1.25rem; letter-spacing: -0.01em; text-decoration: none;
+}
+.marke img { width: 40px; height: 40px; }
+.kopf nav ul { display: flex; flex-wrap: wrap; gap: 6px 24px; list-style: none; margin: 0; padding: 0; }
+.kopf nav a { font-weight: 600; font-size: 0.98rem; text-decoration-thickness: 1px; }
+.kopf nav a:hover { text-decoration-thickness: 2.5px; }
+.kopf nav a[aria-current="page"] { text-decoration-thickness: 3px; }
+
+/* --- Band (Klebeband-Streifen, nur Schmuck) --- */
+.band {
+  display: block; position: relative; height: 16px;
+}
+/* Das Band selbst liegt in ::before (Risskante), damit .band frei
+   für das Ausrollen bleibt. */
+.band::before {
+  content: ""; position: absolute; inset: 0;
+  background-color: var(--farbe, var(--band-antrag));
+  background-image: var(--tape-textur);
+  border-radius: 1.5px;
+}
+.streifen { filter: drop-shadow(0 1px 1px var(--gaffa-schatten)); }
+
+/* Drei Streifen über der Überschrift – wie das Zeichen von performing soft */
+.streifen { display: grid; gap: 7px; width: min(260px, 60%); margin-bottom: 26px; }
+.streifen .band:nth-child(1) { --farbe: var(--band-antrag); width: 48%; margin-left: 40%; transform: rotate(-2deg); }
+.streifen .band:nth-child(2) { --farbe: var(--band-papierkram); width: 70%; margin-left: 22%; transform: rotate(1.5deg); }
+.streifen .band:nth-child(3) { --farbe: var(--band-dispo); width: 92%; transform: rotate(-1deg); }
+
+/* Der eine Moment: das Band wird ausgerollt */
+@media (prefers-reduced-motion: no-preference) {
+  .streifen .band { animation: ausrollen 900ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .streifen .band:nth-child(2) { animation-delay: 120ms; }
+  .streifen .band:nth-child(3) { animation-delay: 240ms; }
+}
+@keyframes ausrollen {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+/* --- Gaffa-Beschriftung (kurz, Marker-Schrift) --- */
+.gaffa {
+  display: inline-block;
+  color: var(--tinte);
+  font-family: var(--schrift-marker);
+  font-size: 1.05rem;
+  line-height: 1.3;
+  padding: 5px 16px 6px;
+  transform: rotate(-1.5deg);
+}
+/* Gewebe-Band: feine Kett- und Schussfäden, leichter Glanz, an den
+   Enden gerissen. Das Band selbst liegt in ::before (wegen der
+   gerissenen Kante); der Schatten kommt per filter vom Eltern-Element,
+   damit er der Risskante folgt. */
+.gaffa,
+.zone h3 {
+  position: relative;
+  z-index: 0;
+  filter: drop-shadow(0 1px 1.2px var(--gaffa-schatten));
+}
+.gaffa::before,
+.zone h3::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--gaffa);
+  background-image:
+    repeating-linear-gradient(0deg, var(--faden) 0 0.6px, transparent 0.6px 1.8px),
+    repeating-linear-gradient(90deg, var(--faden-2) 0 0.5px, transparent 0.5px 2.2px),
+    linear-gradient(97deg, transparent 18%, var(--falte) 22%, transparent 27%, transparent 61%, var(--falte) 64%, transparent 69%),
+    linear-gradient(180deg, var(--glanz), transparent 45%, var(--faden));
+  clip-path: polygon(
+    3px 0, calc(100% - 4px) 0, 100% 14%, calc(100% - 3px) 30%, calc(100% - 1px) 47%,
+    calc(100% - 4px) 63%, 100% 80%, calc(100% - 2px) 100%, 2px 100%, 0 86%,
+    4px 70%, 1px 52%, 3px 35%, 0 19%);
+}
+
+/* --- Eröffnung --- */
+.eroeffnung {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 48px 72px;
+  align-items: start;
+  padding-top: clamp(24px, 6vh, 72px);
+  padding-bottom: clamp(24px, 4vh, 48px);
+}
+.eroeffnung h1 {
+  font-size: clamp(2.6rem, 6.2vw, 5rem);
+  font-weight: 800;
+  letter-spacing: -0.022em;
+  line-height: 0.98;
+  max-width: 11ch;
+}
+.lead {
+  margin-top: 28px;
+  font-size: clamp(1.1rem, 1.5vw, 1.25rem);
+  line-height: 1.55;
+  color: var(--tinte-2);
+  max-width: 34em;
+}
+.aktion { margin-top: 34px; display: grid; gap: 14px; justify-items: start; }
+.knopf {
+  display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px;
+  background: var(--knopf); color: var(--knopf-text);
+  font-weight: 700; font-size: 1.15rem; text-decoration: none;
+  padding: 16px 26px; border-radius: 6px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.18);
+  transition: background-color 160ms ease-out, transform 160ms ease-out, box-shadow 160ms ease-out;
+}
+.knopf small { font-weight: 500; font-size: 0.88rem; opacity: 0.92; }
+.knopf:hover { background: var(--knopf-hover); transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0, 0, 0, 0.2); }
+.hinweis { font-size: 0.95rem; color: var(--tinte-leise); max-width: 34em; }
+.hinweis a { color: var(--tinte); font-weight: 600; }
+
+/* --- Markierungen (die drei Apps) --- */
+.markierungen { list-style: none; margin: 0; padding: 12px 0 0; display: grid; gap: 40px; }
+.markierungen li:nth-child(2) { margin-left: clamp(0px, 7vw, 96px); }
+.markierungen li:nth-child(3) { margin-left: clamp(0px, 2vw, 24px); }
+
+.spike {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 4px 22px;
+  align-items: start;
+  text-decoration: none;
+  color: var(--tinte);
+}
+.kreuz {
+  grid-row: 1 / span 3;
+  position: relative; width: 92px; height: 92px;
+  filter: drop-shadow(0 1px 1px var(--gaffa-schatten));
+  transition: transform 180ms ease-out, filter 180ms ease-out;
+}
+.kreuz::before,
+.kreuz::after {
+  content: ""; position: absolute; left: 4px; top: 38px; width: 84px; height: 16px;
+  background-color: var(--farbe);
+  background-image: var(--tape-textur);
+  border-radius: 1.5px;
+}
+.kreuz::before { transform: rotate(var(--dreh, 1deg)); }
+.kreuz::after { transform: rotate(calc(var(--dreh, 1deg) + 90deg)); }
+.spike h3 {
+  display: flex; align-items: center; gap: 12px;
+  font-size: 1.6rem; font-weight: 800; letter-spacing: -0.015em; padding-top: 8px;
+}
+.spike h3 img { width: 34px; height: 34px; flex: none; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); }
+.spike h3 span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.18em; text-decoration-color: transparent; transition: text-decoration-color 160ms ease-out; }
+.spike p { color: var(--tinte-2); max-width: 30em; }
+.spike .stand {
+  justify-self: start; margin-top: 8px;
+  font-family: var(--schrift-marker); font-size: 1rem; color: var(--stand);
+}
+.spike:hover .kreuz { transform: translateY(-3px); }
+.spike:hover .kreuz { filter: drop-shadow(0 5px 5px var(--gaffa-schatten)); }
+.spike:hover h3 span { text-decoration-color: currentColor; }
+
+.spike--antrag { --farbe: var(--band-antrag); --stand: var(--text-antrag); --dreh: -1.5deg; }
+.spike--papierkram { --farbe: var(--band-papierkram); --stand: var(--text-papierkram); --dreh: 2deg; }
+.spike--dispo { --farbe: var(--band-dispo); --stand: var(--text-dispo); --dreh: 0.5deg; }
+
+/* --- Abschnitte --- */
+.abschnitt { padding-top: clamp(56px, 9vh, 104px); padding-bottom: clamp(40px, 6vh, 72px); }
+.abschnitt h2 {
+  font-size: clamp(2rem, 4vw, 3.2rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  max-width: 18ch;
+}
+.abschnitt h2 + p { margin-top: 18px; font-size: 1.15rem; color: var(--tinte-2); max-width: 38em; }
+
+/* Abgeklebte Zonen: was wohin geht */
+.zonen {
+  margin-top: 56px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  gap: 52px 40px;
+}
+.zone {
+  position: relative;
+  border: 14px solid var(--zone);
+  border-radius: 3px;
+  padding: 44px 28px 28px;
+  box-shadow: 0 1px 2px var(--gaffa-schatten);
+}
+.zone--geraet { --zone: var(--band-weiss); grid-row: 1 / span 2; align-self: start; }
+.zone--team { --zone: var(--band-gelb); }
+.zone--server { --zone: var(--tinte-leise); border-width: 6px; border-style: dashed; padding-top: 40px; }
+.zone h3 {
+  position: absolute; top: -26px; left: 18px;
+  font-family: var(--schrift-marker); font-weight: 400; font-size: 1.35rem;
+  color: var(--tinte);
+  padding: 5px 18px 7px;
+  transform: rotate(-1.2deg);
+}
+.zone--team h3 { transform: rotate(1deg); }
+.zone p + p, .zone p + ul, .zone ul + p { margin-top: 14px; }
+.zone p { color: var(--tinte-2); }
+.zone ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.zone li { padding-left: 26px; position: relative; color: var(--tinte); }
+.zone li::before {
+  content: ""; position: absolute; left: 0; top: 0.62em; width: 14px; height: 6px; border-radius: 1px;
+  background: var(--zone-punkt, var(--tinte-leise)); transform: rotate(-4deg);
+}
+.zone--geraet li { font-size: 1.1rem; font-weight: 600; }
+.zone .klein { font-size: 0.98rem; color: var(--tinte-leise); }
+
+/* Offen gebaut */
+.offen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px 72px;
+  align-items: end;
+}
+.offen p { margin-top: 18px; font-size: 1.15rem; color: var(--tinte-2); max-width: 34em; }
+.wege { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; justify-items: start; }
+.wege a { font-weight: 700; font-size: 1.15rem; }
+.wege span { display: block; font-size: 0.95rem; color: var(--tinte-leise); }
+
+/* --- Fuß --- */
+.fuss {
+  margin-top: clamp(48px, 8vh, 96px);
+  padding-top: 28px; padding-bottom: 40px;
+  border-top: 2px solid var(--fuge);
+  display: flex; flex-wrap: wrap; gap: 18px 40px; justify-content: space-between; align-items: baseline;
+  font-size: 0.98rem; color: var(--tinte-leise);
+}
+.fuss ul { display: flex; flex-wrap: wrap; gap: 8px 22px; list-style: none; margin: 0; padding: 0; }
+.fuss a { color: var(--tinte); }
+
+/* --- Schmal (Tablet, Handy) --- */
+@media (max-width: 900px) {
+  :root { --bahn: 50vw; }
+  .eroeffnung, .zonen, .offen { grid-template-columns: minmax(0, 1fr); }
+  .zone--geraet { grid-row: auto; }
+  .markierungen li:nth-child(n) { margin-left: 0; }
+}
+@media (max-width: 520px) {
+  .kopf { padding-top: 18px; padding-bottom: 10px; }
+  .kopf nav ul { gap: 4px 18px; }
+  .spike { grid-template-columns: 68px minmax(0, 1fr); gap: 2px 16px; }
+  .kreuz { width: 68px; height: 68px; }
+  .kreuz::before, .kreuz::after { left: 2px; top: 27px; width: 64px; height: 13px; }
+  .spike h3 { font-size: 1.35rem; padding-top: 4px; gap: 10px; }
+  .spike h3 img { width: 28px; height: 28px; border-radius: 7px; }
+  .zone { border-width: 10px; padding: 40px 18px 22px; }
+  .zone--server { border-width: 5px; }
+  .zone h3 { font-size: 1.08rem; left: 12px; }
+}
+
+@media print {
+  body { background: #fff; color: #000; }
+  .streifen, .kreuz::before, .kreuz::after { display: none; }
+}
