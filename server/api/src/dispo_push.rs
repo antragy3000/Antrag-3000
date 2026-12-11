@@ -291,11 +291,13 @@ pub async fn personen_aufraeumen(pool: &SqlitePool, konto_id: i64, plan_id: &str
 /// Arten einer Meldung, in dieser Reihenfolge (das Handy baut den Text, B2).
 pub const ARTEN: [&str; 6] = ["termin_neu", "termin_geaendert", "termin_abgesagt", "vorschlag_neu", "vorschlag_geaendert", "anfrage_neu"];
 /// So lange nach dem ersten Neuen wartet der Server, ob noch mehr kommt.
-#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
 pub const RUHE_S: i64 = 120;
 /// Höchstens eine Meldung je Person in so vielen Sekunden (Plan: 10 Minuten).
-#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
 pub const ABSTAND_S: i64 = 600;
+/// Offenes, das länger liegt (Versand war aus), wird nicht mehr gemeldet.
+pub const LIEGEN_S: i64 = 24 * 60 * 60;
+/// So viele Zeichen des Link-Fingerabdrucks stehen in der Meldung.
+pub const LINK_ZEICHEN: usize = 16;
 
 pub async fn schema_sammeln_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     // arten: Komma-Liste aus ARTEN ("" = nichts offen). erstes_am: wann das
@@ -441,7 +443,6 @@ pub async fn plan_geteilt(pool: &SqlitePool, konto_id: i64, plan_id: &str, alt: 
 }
 
 /// Eine Zustellung beim Push-Dienst ging …
-#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub enum Zustellung {
     /// … durch (oder ist unterwegs).
@@ -453,7 +454,6 @@ pub enum Zustellung {
 }
 
 /// Wohin und womit: eine gespeicherte Push-Adresse samt Handy-Schlüsseln.
-#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
 #[derive(Debug, Clone)]
 pub struct Ziel {
     pub adresse: String,
@@ -463,14 +463,15 @@ pub struct Ziel {
 
 /// Wer Meldungen tatsächlich zustellt. In B1c: verschlüsselt (RFC 8291) beim
 /// Push-Dienst abliefern. In den Tests: eine Attrappe, die nur mitschreibt.
-#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
 pub trait Versand {
     fn senden(&self, ziel: &Ziel, nutzlast: &[u8]) -> impl std::future::Future<Output = Zustellung> + Send;
 }
 
 /// Was im verschlüsselten Inhalt steht: welcher Link (das Handy kann Links
 /// mehrerer Theater kennen) und welche Arten. Mehr nicht.
-#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
+/// `link` = die ersten LINK_ZEICHEN Zeichen des Fingerabdrucks (SHA-256) des
+/// Seiten-Schlüssels: Das Handy rechnet ihn aus seinem Link nach. Die interne
+/// Link-Kennung kennt das Handy nicht (die Seite verrät sie bewusst nicht).
 #[derive(serde::Serialize)]
 struct Nutzlast<'a> {
     v: u8,
@@ -481,9 +482,15 @@ struct Nutzlast<'a> {
 /// Ein Durchlauf (B1c: jede Minute): fällige Meldungen bauen und zustellen.
 /// `jetzt` wie SQLite: "JJJJ-MM-TT HH:MM:SS" (UTC). Gibt zurück, wie viele
 /// Zustellungen geklappt haben.
-#[allow(dead_code)] // B1c schließt den Versand-Durchlauf an.
 pub async fn durchlauf<V: Versand>(pool: &SqlitePool, versand: &V, jetzt: &str) -> Result<usize, sqlx::Error> {
     aufraeumen(pool, jetzt.get(..10).unwrap_or(jetzt)).await?;
+    // Was länger als LIEGEN_S offen ist (z. B. weil der Versand eine Weile aus
+    // war), ist keine Neuigkeit mehr: verwerfen statt alles auf einmal melden.
+    sqlx::query("UPDATE dispo_push_stand SET arten = '', erstes_am = NULL WHERE arten != '' AND erstes_am < datetime(?, ?)")
+        .bind(jetzt)
+        .bind(format!("-{LIEGEN_S} seconds"))
+        .execute(pool)
+        .await?;
     let faellig = sqlx::query_as::<_, (i64, String, String, String)>(
         "SELECT konto_id, plan_id, person_id, arten FROM dispo_push_stand
          WHERE arten != '' AND erstes_am <= datetime(?, ?)
@@ -506,16 +513,18 @@ pub async fn durchlauf<V: Versand>(pool: &SqlitePool, versand: &V, jetzt: &str) 
             .bind(&person_id)
             .execute(pool)
             .await?;
-        let ziele = sqlx::query_as::<_, (String, String, String, String)>(
-            "SELECT link_id, adresse, p256dh, auth FROM dispo_push WHERE konto_id = ? AND plan_id = ? AND person_id = ?",
+        let ziele = sqlx::query_as::<_, (String, String, String, String, String)>(
+            "SELECT p.link_id, p.adresse, p.p256dh, p.auth, l.seite_hash FROM dispo_push p
+             JOIN dispo_link l ON l.konto_id = p.konto_id AND l.link_id = p.link_id
+             WHERE p.konto_id = ? AND p.plan_id = ? AND p.person_id = ? AND l.seite_hash IS NOT NULL",
         )
         .bind(konto_id)
         .bind(&plan_id)
         .bind(&person_id)
         .fetch_all(pool)
         .await?;
-        for (link_id, adresse, p256dh, auth) in ziele {
-            let inhalt = Nutzlast { v: 1, link: &link_id, arten: arten.split(',').filter(|a| ARTEN.contains(a)).collect() };
+        for (link_id, adresse, p256dh, auth, seite_hash) in ziele {
+            let inhalt = Nutzlast { v: 1, link: seite_hash.get(..LINK_ZEICHEN).unwrap_or(""), arten: arten.split(',').filter(|a| ARTEN.contains(a)).collect() };
             let Ok(nutzlast) = serde_json::to_vec(&inhalt) else { continue };
             match versand.senden(&Ziel { adresse: adresse.clone(), p256dh, auth }, &nutzlast).await {
                 Zustellung::Ok => zugestellt += 1,
@@ -532,6 +541,190 @@ pub async fn durchlauf<V: Versand>(pool: &SqlitePool, versand: &V, jetzt: &str) 
         }
     }
     Ok(zugestellt)
+}
+
+// ---- Teil 3 (Push B1c): verschlüsseln und zustellen -----------------------------
+//
+// WIE eine Meldung aufs Handy kommt:
+//   1. Der Server verschlüsselt den kleinen Inhalt ({"v":1,"link":…,"arten":[…]})
+//      mit den zwei öffentlichen Schlüsseln des Handys (RFC 8291). Lesen kann
+//      ihn danach nur dieses Handy – nicht der Push-Dienst.
+//   2. Er weist sich beim Push-Dienst mit SEINEM Schlüssel aus (VAPID, RFC
+//      8292). Das Handy hat beim Einschalten den öffentlichen Teil davon
+//      bekommen und nimmt nur Meldungen an, die damit unterschrieben sind.
+//   3. Er schickt das Ganze per HTTPS an die Push-Adresse (Google, Apple,
+//      Mozilla oder Microsoft); die stellen es dem Handy zu.
+//
+// Der Server-Schlüssel steht in der .env (DISPO_VAPID_SCHLUESSEL, erzeugt mit
+// `server vapid`). Fehlt er, ist das Ganze aus: kein Durchlauf, die Handy-Seite
+// bekommt keinen öffentlichen Schlüssel und bietet das Einschalten nicht an.
+// WICHTIG: Den Schlüssel nie wechseln – sonst nehmen die Handys keine
+// Meldungen mehr an, bis jede Person neu einschaltet.
+
+/// Wer sich beim Push-Dienst ausweist (Pflicht bei Apple): die Adresse des
+/// Dienstes, nie eine private E-Mail. Überschreibbar mit DISPO_VAPID_KONTAKT.
+pub const KONTAKT_STANDARD: &str = "https://sync.antrag3000.de";
+/// So lange darf der Push-Dienst eine Meldung aufheben, wenn das Handy aus ist.
+const AUFHEBEN: std::time::Duration = std::time::Duration::from_secs(12 * 60 * 60);
+/// Längste Wartezeit auf einen Push-Dienst.
+const ZEITLIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+/// Größter Inhalt einer Meldung (Push-Dienste: 4 KB samt Verschlüsselung).
+const NUTZLAST_MAX: usize = 3000;
+/// Alle so viele Sekunden ein Durchlauf.
+const TAKT_S: u64 = 60;
+
+use web_push_native::jwt_simple::algorithms::{ECDSAP256PublicKeyLike as _, ES256KeyPair};
+
+/// Der Schlüssel, mit dem sich der Server beim Push-Dienst ausweist.
+pub struct ServerSchluessel {
+    paar: ES256KeyPair,
+    /// Öffentlicher Teil (base64url, 65 Byte) – den bekommt die Handy-Seite.
+    oeffentlich: String,
+}
+
+fn b64u(b: &[u8]) -> String {
+    use base64::Engine as _;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
+}
+
+/// Aus dem Text in der .env (base64url, 32 Byte). None bei allem anderen.
+pub fn schluessel_lesen(text: &str) -> Option<ServerSchluessel> {
+    let roh = schluessel_ok(text.trim(), 32)?;
+    let paar = ES256KeyPair::from_bytes(&roh).ok()?;
+    let oeffentlich = b64u(&paar.public_key().public_key().to_bytes_uncompressed());
+    Some(ServerSchluessel { paar, oeffentlich })
+}
+
+/// Neuen Schlüssel erzeugen (`server vapid`): (für die .env, öffentlicher Teil).
+pub fn schluessel_erzeugen() -> (String, String) {
+    let paar = ES256KeyPair::generate();
+    let privat = b64u(&paar.to_bytes());
+    let oeffentlich = b64u(&paar.public_key().public_key().to_bytes_uncompressed());
+    (privat, oeffentlich)
+}
+
+static SCHLUESSEL: std::sync::OnceLock<Option<ServerSchluessel>> = std::sync::OnceLock::new();
+
+/// Der Schlüssel aus DISPO_VAPID_SCHLUESSEL (einmal gelesen). None = aus.
+pub fn server_schluessel() -> Option<&'static ServerSchluessel> {
+    SCHLUESSEL
+        .get_or_init(|| std::env::var("DISPO_VAPID_SCHLUESSEL").ok().and_then(|s| schluessel_lesen(&s)))
+        .as_ref()
+}
+
+/// Öffentlicher Teil für die Handy-Seite ("" = Meldungen sind aus).
+pub fn oeffentlicher_schluessel() -> String {
+    server_schluessel().map(|s| s.oeffentlich.clone()).unwrap_or_default()
+}
+
+/// Der echte Versand: verschlüsseln, ausweisen, per HTTPS abliefern.
+pub struct PushVersand {
+    client: reqwest::Client,
+    schluessel: &'static ServerSchluessel,
+    kontakt: String,
+}
+
+impl PushVersand {
+    pub fn neu(schluessel: &'static ServerSchluessel, kontakt: String) -> Result<Self, reqwest::Error> {
+        // Keine Weiterleitungen (die Adresse wurde geprüft – eine Weiterleitung
+        // könnte woandershin führen), nur https, kurze Zeitgrenzen.
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .https_only(true)
+            .connect_timeout(ZEITLIMIT)
+            .timeout(ZEITLIMIT)
+            .build()?;
+        Ok(PushVersand { client, schluessel, kontakt })
+    }
+
+    /// Die fertige (verschlüsselte, unterschriebene) Anfrage.
+    /// Err(Weg): Die gespeicherte Push-Adresse ist unbrauchbar (Adresse oder
+    /// Handy-Schlüssel kaputt) – sie darf weg.
+    /// Err(Fehler): Verschlüsseln/Ausweisen ging auf DIESER Seite schief –
+    /// dann bleibt jede Adresse stehen (sonst löschte ein Server-Fehler alle).
+    pub fn bauen(&self, ziel: &Ziel, nutzlast: &[u8]) -> Result<axum::http::Request<Vec<u8>>, Zustellung> {
+        use web_push_native::{p256::PublicKey, WebPushBuilder};
+        // Noch einmal prüfen, auch wenn es beim Speichern schon geprüft wurde.
+        // Push-Dienste nehmen höchstens 4 KB an; unser Inhalt ist winzig.
+        if nutzlast.len() > NUTZLAST_MAX {
+            return Err(Zustellung::Fehler);
+        }
+        if !adresse_ok(&ziel.adresse) {
+            return Err(Zustellung::Weg);
+        }
+        let uri: axum::http::Uri = ziel.adresse.parse().map_err(|_| Zustellung::Weg)?;
+        let handy = PublicKey::from_sec1_bytes(&schluessel_ok(&ziel.p256dh, 65).ok_or(Zustellung::Weg)?).map_err(|_| Zustellung::Weg)?;
+        let auth: [u8; 16] = schluessel_ok(&ziel.auth, 16).ok_or(Zustellung::Weg)?.try_into().map_err(|_| Zustellung::Weg)?;
+        WebPushBuilder::new(uri, handy, auth)
+            .with_valid_duration(AUFHEBEN)
+            .with_vapid(&self.schluessel.paar, &self.kontakt)
+            .build(nutzlast.to_vec())
+            .map_err(|_| Zustellung::Fehler)
+    }
+}
+
+impl Versand for PushVersand {
+    fn senden(&self, ziel: &Ziel, nutzlast: &[u8]) -> impl std::future::Future<Output = Zustellung> + Send {
+        let anfrage = self.bauen(ziel, nutzlast);
+        let client = self.client.clone();
+        async move {
+            match anfrage {
+                Ok(anfrage) => zustellen(&client, anfrage).await,
+                Err(z) => z,
+            }
+        }
+    }
+}
+
+/// Die fertige Anfrage abschicken und die Antwort des Push-Dienstes deuten:
+/// 2xx angenommen · 404/410 „diese Adresse gibt es nicht mehr“ · alles
+/// andere (auch Weiterleitungen, die nicht befolgt werden) ein Fehler.
+async fn zustellen(client: &reqwest::Client, anfrage: axum::http::Request<Vec<u8>>) -> Zustellung {
+    let (mut teile, inhalt) = anfrage.into_parts();
+    // Die Länge setzt reqwest selbst aus dem Inhalt.
+    teile.headers.remove(axum::http::header::CONTENT_LENGTH);
+    let antwort = client.post(teile.uri.to_string()).headers(teile.headers).body(inhalt).send().await;
+    match antwort.map(|a| a.status().as_u16()) {
+        Ok(200..=299) => Zustellung::Ok,
+        Ok(404 | 410) => Zustellung::Weg,
+        _ => Zustellung::Fehler,
+    }
+}
+
+/// Beim Start (main.rs): jede Minute ein Durchlauf – nur mit Server-Schlüssel.
+pub fn versand_starten(pool: SqlitePool) {
+    let Some(schluessel) = server_schluessel() else {
+        println!("Dispo-Meldungen aufs Handy: aus (DISPO_VAPID_SCHLUESSEL fehlt oder ist ungültig).");
+        return;
+    };
+    let kontakt = std::env::var("DISPO_VAPID_KONTAKT")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| s.starts_with("https://") || s.starts_with("mailto:"))
+        .unwrap_or_else(|| KONTAKT_STANDARD.to_string());
+    let versand = match PushVersand::neu(schluessel, kontakt) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("Dispo-Meldungen aufs Handy: aus ({e}).");
+            return;
+        }
+    };
+    println!("Dispo-Meldungen aufs Handy: an.");
+    tokio::spawn(async move {
+        let mut takt = tokio::time::interval(std::time::Duration::from_secs(TAKT_S));
+        loop {
+            takt.tick().await;
+            let jetzt: Result<String, _> = sqlx::query_scalar("SELECT datetime('now')").fetch_one(&pool).await;
+            let ergebnis = match jetzt {
+                Ok(jetzt) => durchlauf(&pool, &versand, &jetzt).await,
+                Err(e) => Err(e),
+            };
+            // Nur die Art des Fehlers, nie Adressen oder Inhalte.
+            if let Err(e) = ergebnis {
+                eprintln!("Dispo-Meldungen: Durchlauf fehlgeschlagen ({e}).");
+            }
+        }
+    });
 }
 
 #[cfg(test)]
@@ -911,7 +1104,7 @@ mod tests {
         let t1 = zeit(&st, "+3 minutes").await;
         assert_eq!(durchlauf(&st.pool, &v, &t1).await.unwrap(), 2, "beide Geräte");
         let erste = v.liste();
-        assert_eq!(erste[0].1, json!({"v": 1, "link": "wl-1", "arten": ["termin_geaendert"]}), "nur Link und Art");
+        assert_eq!(erste[0].1, json!({"v": 1, "link": &oe::fingerabdruck(LEA)[..LINK_ZEICHEN], "arten": ["termin_geaendert"]}), "nur Link-Kürzel und Art");
         assert!(offen(&st).await[0].1.is_empty());
 
         // Gleich danach Neues: wartet den Abstand (10 Minuten) ab.
@@ -996,5 +1189,163 @@ mod tests {
         sqlx::query("UPDATE dispo_push_stand SET arten = ''").execute(&st.pool).await.unwrap();
         crate::dispo_anfrage::abgleichen(&st.pool, 1, "plan-a", &body, &heute).await.unwrap();
         assert_eq!(offen(&st).await[0].1, "");
+    }
+
+    #[tokio::test]
+    async fn liegen_gebliebenes_wird_nicht_mehr_gemeldet() {
+        let st = bereit().await;
+        senden(&st, LEA, an(ADR_1)).await;
+        merken(&st, "lea", &["termin_neu"]).await;
+        let v = Attrappe::neu(Zustellung::Ok);
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+2 days").await).await.unwrap(), 0, "Versand war zu lange aus");
+        assert!(offen(&st).await[0].1.is_empty());
+    }
+
+    // ---- B1c ----
+
+    #[test]
+    fn server_schluessel_erzeugen_und_lesen() {
+        let (privat, oeffentlich) = schluessel_erzeugen();
+        let s = schluessel_lesen(&privat).unwrap();
+        assert_eq!(s.oeffentlich, oeffentlich);
+        assert!(p256dh_ok(&oeffentlich), "65 Byte, unkomprimiert – so will es pushManager.subscribe");
+        assert!(schluessel_lesen(&format!("  {privat}\n")).is_some(), "Leerzeichen aus der .env stören nicht");
+        assert!(schluessel_lesen("").is_none());
+        assert!(schluessel_lesen(&oeffentlich).is_none(), "öffentlicher Teil ist kein privater Schlüssel");
+        assert!(schluessel_lesen("kein Schlüssel").is_none());
+    }
+
+    /// Ein Handy-Schlüsselpaar wie im Browser (pushManager.subscribe).
+    fn handy() -> (web_push_native::p256::SecretKey, Ziel, [u8; 16]) {
+        use web_push_native::p256::elliptic_curve::{sec1::ToSec1Point as _, Generate as _};
+        let geheim = web_push_native::p256::SecretKey::generate();
+        let p256dh = b64u(geheim.public_key().as_affine().to_sec1_point(false).as_bytes());
+        let auth = [9u8; 16];
+        (geheim, Ziel { adresse: ADR_1.into(), p256dh, auth: b64u(&auth) }, auth)
+    }
+
+    fn versand() -> PushVersand {
+        let (privat, _) = schluessel_erzeugen();
+        let s: &'static ServerSchluessel = Box::leak(Box::new(schluessel_lesen(&privat).unwrap()));
+        PushVersand::neu(s, KONTAKT_STANDARD.into()).unwrap()
+    }
+
+    #[test]
+    fn nur_das_handy_kann_die_meldung_lesen() {
+        let v = versand();
+        let (geheim, ziel, auth) = handy();
+        let nutzlast = br#"{"v":1,"link":"wl-1","arten":["termin_neu"]}"#;
+        let anfrage = v.bauen(&ziel, nutzlast).unwrap();
+        assert_eq!(anfrage.uri().to_string(), ADR_1);
+        assert_eq!(anfrage.method(), "POST");
+        let kopf = |k: &str| anfrage.headers().get(k).and_then(|x| x.to_str().ok()).unwrap_or("").to_string();
+        assert_eq!(kopf("content-encoding"), "aes128gcm");
+        assert_eq!(kopf("ttl"), "43200");
+        assert!(kopf("authorization").starts_with("vapid t="), "Server weist sich aus");
+        assert!(kopf("authorization").contains(&format!("k={}", v.schluessel.oeffentlich)));
+        // Unterwegs nur Zeichensalat …
+        let inhalt = anfrage.body().clone();
+        assert!(!String::from_utf8_lossy(&inhalt).contains("termin_neu"));
+        // … das Handy macht daraus wieder den Inhalt.
+        assert_eq!(web_push_native::decrypt(inhalt.clone(), &geheim, &auth).unwrap(), nutzlast);
+        // Ein anderes Handy kann es nicht.
+        let (fremd, _, _) = handy();
+        assert!(web_push_native::decrypt(inhalt, &fremd, &auth).is_err());
+    }
+
+    #[test]
+    fn unbrauchbare_ziele_werden_nicht_gebaut() {
+        let v = versand();
+        let (_, ziel, _) = handy();
+        let weg = |x: &Ziel| v.bauen(x, b"{}").err();
+        let mut x = ziel.clone();
+        x.adresse = "https://example.org/x".into();
+        assert_eq!(weg(&x), Some(Zustellung::Weg), "fremder Rechner");
+        let mut x = ziel.clone();
+        x.p256dh = AUTH.into();
+        assert_eq!(weg(&x), Some(Zustellung::Weg), "Handy-Schlüssel kaputt");
+        let mut x = ziel.clone();
+        x.p256dh = p256dh(); // 0x04 + 64 x 7: kein Punkt auf der Kurve
+        assert_eq!(weg(&x), Some(Zustellung::Weg));
+        let mut x = ziel.clone();
+        x.auth = "AAAA".into();
+        assert_eq!(weg(&x), Some(Zustellung::Weg));
+        // Zu großer Inhalt: Fehler auf DIESER Seite -> die Adresse bleibt.
+        assert_eq!(v.bauen(&ziel, &vec![b'x'; NUTZLAST_MAX + 1]).err(), Some(Zustellung::Fehler));
+    }
+
+    /// Ein Mini-Push-Dienst auf 127.0.0.1: nimmt EINE Anfrage an, antwortet
+    /// mit `status` (bei 302 mit einer Weiterleitung nach `weiter`) und gibt
+    /// zurück, was angekommen ist.
+    async fn mini_dienst(status: &'static str, weiter: String) -> (String, tokio::task::JoinHandle<Vec<u8>>) {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let adresse = format!("http://{}/push/abc", l.local_addr().unwrap());
+        let h = tokio::spawn(async move {
+            let (mut s, _) = l.accept().await.unwrap();
+            let mut roh = Vec::new();
+            let mut puffer = [0u8; 4096];
+            loop {
+                let n = s.read(&mut puffer).await.unwrap();
+                if n == 0 {
+                    break;
+                }
+                roh.extend_from_slice(&puffer[..n]);
+                if let Some(ende) = roh.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let kopf = String::from_utf8_lossy(&roh[..ende]).to_lowercase();
+                    let laenge = kopf
+                        .lines()
+                        .find_map(|z| z.strip_prefix("content-length:"))
+                        .and_then(|v| v.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    if roh.len() >= ende + 4 + laenge {
+                        break;
+                    }
+                }
+            }
+            let antwort = format!("HTTP/1.1 {status}\r\nLocation: {weiter}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            s.write_all(antwort.as_bytes()).await.unwrap();
+            roh
+        });
+        (adresse, h)
+    }
+
+    #[tokio::test]
+    async fn zustellen_ueber_das_netz() {
+        let v = versand();
+        let (geheim, ziel, auth) = handy();
+        // Wie der echte Client, nur ohne „nur https“ (hier spricht er mit 127.0.0.1).
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(ZEITLIMIT)
+            .build()
+            .unwrap();
+        // Ziel einer Weiterleitung: darf NIE angesprochen werden.
+        let falle = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let weiter = format!("http://{}/anderswo", falle.local_addr().unwrap());
+        for (status, erwartet) in [
+            ("201 Created", Zustellung::Ok),
+            ("410 Gone", Zustellung::Weg),
+            ("404 Not Found", Zustellung::Weg),
+            ("500 Internal Server Error", Zustellung::Fehler),
+            ("429 Too Many Requests", Zustellung::Fehler),
+            ("302 Found", Zustellung::Fehler),
+        ] {
+            let (adresse, dienst) = mini_dienst(status, weiter.clone()).await;
+            let mut anfrage = v.bauen(&ziel, br#"{"v":1}"#).unwrap();
+            *anfrage.uri_mut() = adresse.parse().unwrap();
+            assert_eq!(zustellen(&client, anfrage).await, erwartet, "{status}");
+            let roh = dienst.await.unwrap();
+            let ende = roh.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+            let kopf = String::from_utf8_lossy(&roh[..ende]).to_lowercase();
+            assert!(kopf.starts_with("post /push/abc http/1.1"), "{kopf}");
+            for k in ["authorization: vapid t=", "ttl: 43200", "content-encoding: aes128gcm", "content-type: application/octet-stream"] {
+                assert!(kopf.contains(k), "{k}\n{kopf}");
+            }
+            assert_eq!(kopf.matches("content-length:").count(), 1, "Länge genau einmal");
+            assert_eq!(web_push_native::decrypt(roh[ende + 4..].to_vec(), &geheim, &auth).unwrap(), br#"{"v":1}"#);
+        }
+        let angesprochen = tokio::time::timeout(std::time::Duration::from_millis(300), falle.accept()).await;
+        assert!(angesprochen.is_err(), "Weiterleitung wurde befolgt");
     }
 }

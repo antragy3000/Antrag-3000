@@ -8,7 +8,8 @@ description = "Sync-Dienst (Topf 2) fuer Antrag 3000 – nur unkritische Team-Da
 # axum: kleines, modernes Web-Framework fuer die paar REST-Endpunkte.
 axum = "0.7"
 # tokio: asynchrone Laufzeit, die axum braucht.
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+# "time": Takt für die Meldungen aufs Handy (Dispo Push B1c, jede Minute).
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # sqlx: Datenbankzugriff. Bewusst OHNE Compile-Zeit-Makros (Laufzeit-
@@ -45,8 +46,21 @@ x509-parser = { version = "0.16", features = ["verify"] }
 # Schluessel mit dem ALTEN (ECDSA P-256), der Server prueft das gegen den
 # oeffentlichen Schluessel des alten Ausweises. RustCrypto, keine Eigenbau-Krypto.
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8", "pem"] }
+# web-push-native: Meldungen aufs Handy (Dispo Push B1c) nach den Standards
+# RFC 8291 (Inhalt so verschlüsselt, dass nur das Handy ihn lesen kann) und
+# RFC 8292 (VAPID: der Server weist sich beim Push-Dienst aus). Reines Rust
+# mit den RustCrypto-Bausteinen (wie p256 oben) – keine Eigenbau-Krypto,
+# kein OpenSSL. Baut nur die Anfrage; geschickt wird sie mit reqwest.
+web-push-native = "0.6"
+# reqwest: schickt die fertige Meldung per HTTPS an den Push-Dienst (Google,
+# Apple, Mozilla, Microsoft). Ohne Standard-Funktionen und mit rustls statt
+# OpenSSL – so passt es in das schlanke distroless-Image (kein OpenSSL dort).
+# Nur diese eine Aufgabe: Der Server ruft sonst nirgends nach draußen.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 [dev-dependencies]
+# Nur für den Netz-Test der Meldungen (Mini-Push-Dienst auf 127.0.0.1) – dieselbe tokio, nur ein Zusatz-Teil.
+tokio = { version = "1", features = ["io-util"] }
 
 [profile.release]
 opt-level = "z"

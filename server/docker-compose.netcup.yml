@@ -76,6 +76,11 @@ services:
       - KATALOG_PFAD=/srv/foerderungen.json
       - CERT_HEADER_MODE=caddy
       - ADMIN_TOTP_SECRET=${ADMIN_TOTP_SECRET:-}
+      # Dispo: Meldungen aufs Handy (Push B1c). Schlüssel EINMAL erzeugen mit
+      #   docker compose -f docker-compose.netcup.yml run --rm api vapid
+      # und in .env eintragen. Leer = Meldungen aus. Nie wechseln.
+      - DISPO_VAPID_SCHLUESSEL=${DISPO_VAPID_SCHLUESSEL:-}
+      - DISPO_VAPID_KONTAKT=${DISPO_VAPID_KONTAKT:-}
       # Unbekannte (aber CA-geprüfte) Geräte NICHT mehr automatisch aufnehmen.
       # Im gehosteten Modell kommen neue Geräte nur über Einladung (/api/enroll)
       # bzw. „Team erstellen" (/api/team); bekannte Geräte sind nicht betroffen.

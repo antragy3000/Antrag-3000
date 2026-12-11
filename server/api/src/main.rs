@@ -205,6 +205,20 @@ async fn main() {
         return;
     }
 
+    // Hilfsmodus für die Meldungen aufs Handy (Dispo Push B1c):
+    //   server vapid
+    // Erzeugt den Schlüssel, mit dem sich der Server beim Push-Dienst
+    // ausweist. EINMAL erzeugen und nie wechseln (sonst nehmen die Handys
+    // keine Meldungen mehr an, bis jede Person neu einschaltet).
+    if args.get(1).map(|s| s.as_str()) == Some("vapid") {
+        let (privat, oeffentlich) = dispo_push::schluessel_erzeugen();
+        println!("DISPO_VAPID_SCHLUESSEL={privat}");
+        println!();
+        println!("(Öffentlicher Teil, nur zur Kontrolle: {oeffentlich})");
+        println!("Hinweis: DISPO_VAPID_SCHLUESSEL in server/.env eintragen und die api neu bauen. Geheim halten, nie wechseln.");
+        return;
+    }
+
     // Sammler-Lauf (Etappe 4 Teil 3):
     //   server sammeln <quelle.json>
     // Vergleicht die Kandidaten aus der Quelldatei mit dem aktuellen
@@ -286,6 +300,10 @@ async fn main() {
             None
         }
     };
+
+    // Dispo: Meldungen aufs Handy jede Minute zustellen (Push B1c) – nur mit
+    // DISPO_VAPID_SCHLUESSEL in der .env, sonst aus.
+    dispo_push::versand_starten(pool.clone());
 
     let app = Router::new()
         .route("/api/health", get(health))

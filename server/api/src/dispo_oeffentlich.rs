@@ -216,6 +216,9 @@ pub struct Seite {
     /// Laufende Terminvorschläge an diese Person samt eigener Zu-/Absage
     /// (dispo_vorschlag.rs).
     pub vorschlaege: Vec<crate::dispo_vorschlag::VorschlagOeffentlich>,
+    /// Öffentlicher Schlüssel des Servers für Meldungen aufs Handy (Push
+    /// B1c, base64url). "" = Meldungen sind auf diesem Server aus.
+    pub push_schluessel: String,
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
@@ -330,6 +333,7 @@ pub fn seite_bauen(g: &Gefunden, heute: &str) -> Seite {
         anfragen: Vec::new(),
         berichte: Vec::new(),
         vorschlaege: Vec::new(),
+        push_schluessel: crate::dispo_push::oeffentlicher_schluessel(),
     }
 }
 
@@ -575,7 +579,11 @@ mod tests {
         }
         let v: Value = serde_json::from_str(&text).unwrap();
         let schluessel: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
-        assert_eq!(schluessel, ["anfragen", "berichte", "format", "gueltig_bis", "rufname", "stand", "termine", "theater", "version", "vorschlaege"]);
+        assert_eq!(
+            schluessel,
+            ["anfragen", "berichte", "format", "gueltig_bis", "push_schluessel", "rufname", "stand", "termine", "theater", "version", "vorschlaege"]
+        );
+        assert_eq!(v["push_schluessel"], "", "ohne DISPO_VAPID_SCHLUESSEL: Meldungen aus");
         assert_eq!(v["rufname"], "Lea");
         assert_eq!(v["theater"], "Freie Bühne");
         let ids: Vec<&str> = v["termine"].as_array().unwrap().iter().map(|t| t["id"].as_str().unwrap()).collect();
