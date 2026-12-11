@@ -221,6 +221,9 @@ export function spielstaettePruefen(f) {
   return { fehler, wert };
 }
 
+/** So viele Szenen darf eine Produktion haben. */
+export const MAX_SZENEN = 200;
+
 export function produktionPruefen(f, personen = []) {
   const fehler = {};
   const besetzung = (f.besetzung ?? []).map((b) => ({
@@ -237,6 +240,15 @@ export function produktionPruefen(f, personen = []) {
     name: text(g.name, 60),
     rollen: [...new Set(g.rollen ?? [])].filter((id) => rollenIds.has(id)),
   }));
+  // Szenen (Probeplan, Nutzer 11.12.2026): eigene Liste in Stück-Reihenfolge,
+  // zeigen wie Gruppen auf Rollen. Seiten frei („12–18“), Dauer in Minuten.
+  const szenen = (f.szenen ?? []).map((z) => ({
+    id: z.id,
+    name: text(z.name, 80),
+    seiten: text(z.seiten, 20),
+    dauer_min: ganzzahl(z.dauer_min, 1, 600),
+    rollen: [...new Set(z.rollen ?? [])].filter((id) => rollenIds.has(id)),
+  }));
   const inhalt = pub.inhaltshinweise(f.inhaltshinweise);
   const wert = {
     id: f.id,
@@ -245,6 +257,7 @@ export function produktionPruefen(f, personen = []) {
     pause_min: ganzzahl(f.pause_min, 0, 240),
     besetzung,
     gruppen,
+    szenen,
     inhaltshinweise: inhalt.wert,
     ticketlink: text(f.ticketlink, 300) ? sichereWebUrl(text(f.ticketlink, 300)) ?? "" : "",
     archiviert: !!f.archiviert,
@@ -264,6 +277,13 @@ export function produktionPruefen(f, personen = []) {
   });
   const gNamen = gruppen.map((g) => g.name.toLowerCase()).filter(Boolean);
   if (new Set(gNamen).size !== gNamen.length) fehler.gruppen = "Zwei Gruppen heißen gleich – bitte unterscheidbar benennen.";
+  if (szenen.length > MAX_SZENEN) fehler.szenen = `Höchstens ${MAX_SZENEN} Szenen je Produktion.`;
+  szenen.forEach((z, i) => {
+    if (!z.name) fehler[`szene-${i}`] = `Szene ${i + 1}: Bitte einen Namen eingeben, z. B. „Szene 3 – Am Hafen“ (oder die Szene entfernen).`;
+    else if (Number.isNaN(z.dauer_min)) fehler[`szene-${i}`] = `Szene „${z.name}“: Die Dauer bitte in ganzen Minuten angeben (1 bis 600).`;
+  });
+  const sNamen = szenen.map((z) => z.name.toLowerCase()).filter(Boolean);
+  if (new Set(sNamen).size !== sNamen.length) fehler.szenen = "Zwei Szenen heißen gleich – bitte unterscheidbar benennen.";
   return { fehler, wert };
 }
 
@@ -283,6 +303,7 @@ export function eintragSetzen(daten, liste, eintrag) {
   const alt = daten[liste] ?? [];
   if (liste === "spielstaetten") entfernteRaeumePruefen(daten, alt.find((s) => s.id === eintrag.id), eintrag);
   if (liste === "produktionen") entfernteGruppenPruefen(daten, alt.find((p) => p.id === eintrag.id), eintrag);
+  if (liste === "produktionen") entfernteSzenenPruefen(daten, alt.find((p) => p.id === eintrag.id), eintrag);
   const neu = alt.some((e) => e.id === eintrag.id) ? alt.map((e) => (e.id === eintrag.id ? eintrag : e)) : [...alt, eintrag];
   return { ...daten, [liste]: neu };
 }
@@ -429,6 +450,29 @@ function entfernteGruppenPruefen(daten, alt, neu) {
     if ((neu.gruppen ?? []).some((n) => n.id === g.id)) continue;
     const stellen = gruppeVerweise(daten, alt.id, g.id);
     if (stellen.length) throw new Error(`Gruppe „${g.name}“ wird noch gebraucht: ${stellen.join("; ")}. Bitte dort zuerst entfernen.`);
+  }
+}
+
+/**
+ * Wo steht eine Szene in einem Probeplan? -> ["Probeplan am 12.01.2027", …]
+ * Probepläne liest diese Datei nur roh (probeplan.js baut auf bestand.js auf).
+ */
+export function szeneVerweise(daten, produktionId, szeneId) {
+  const tage = new Set();
+  for (const pp of daten.probeplaene ?? []) {
+    const t = (daten.termine ?? []).find((x) => x.id === pp.termin_id);
+    if (t?.produktion_id !== produktionId) continue;
+    if ((pp.bloecke ?? []).some((b) => (b.szenen ?? []).includes(szeneId))) tage.add(t.datum);
+  }
+  return [...tage].sort().map((d) => `Probeplan am ${datumDeutsch(d)}`);
+}
+
+/** Beim Bearbeiten einer Produktion dürfen Szenen aus Probeplänen nicht verschwinden. */
+function entfernteSzenenPruefen(daten, alt, neu) {
+  for (const z of alt?.szenen ?? []) {
+    if ((neu.szenen ?? []).some((n) => n.id === z.id)) continue;
+    const stellen = szeneVerweise(daten, alt.id, z.id);
+    if (stellen.length) throw new Error(`Szene „${z.name}“ wird noch gebraucht: ${stellen.join("; ")}. Bitte dort zuerst entfernen.`);
   }
 }
 

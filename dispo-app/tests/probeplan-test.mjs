@@ -1,0 +1,327 @@
+// Tests für den Probeplan (src/lib/probeplan.js) und die Szenen an der
+// Produktion (bestand.js). Start: npm test
+import assert from "node:assert/strict";
+import * as pp from "../src/lib/probeplan.js";
+import * as t from "../src/lib/termine.js";
+import * as b from "../src/lib/bestand.js";
+import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
+import { stufe3Paket, stufe2Paket } from "../src/lib/stufen.js";
+
+let n = 0;
+const test = (titel, fn) => {
+  fn();
+  n++;
+  console.log("  ✓ " + titel);
+};
+console.log("probeplan.js");
+
+const P = (id, rufname, extra = {}) => ({ id, rufname, name: "", abteilungen: [], kontakt: { email: "", telefon: "" }, sperrtermine: [], archiviert: false, ...extra });
+
+function beispiel() {
+  const d = neueOrganisation("Freie Bühne", "2026-12-11T10:00:00Z", "0.2.0");
+  d.personen = [P("ana", "Ana"), P("ben", "Ben"), P("cem", "Cem"), P("dora", "Dora"), P("kim", "Kim", { abteilungen: ["Technik"] })];
+  d.produktionen = [
+    {
+      id: "p",
+      titel: "Salz im Wind",
+      besetzung: [
+        { id: "r1", art: "rolle", rolle: "Ina", person_id: "ana" },
+        { id: "r2", art: "rolle", rolle: "Tom", person_id: "ben" },
+        { id: "r3", art: "rolle", rolle: "Wirt", person_id: "cem" },
+        { id: "r4", art: "rolle", rolle: "Bote", person_id: null },
+        { id: "r5", art: "rolle", rolle: "Mara", person_id: "dora" },
+      ],
+      gruppen: [],
+      szenen: [
+        { id: "s3", name: "Szene 3 – Am Hafen", seiten: "12–18", dauer_min: 8, rollen: ["r1", "r2", "r3", "r4"] },
+        { id: "s5", name: "Szene 5 – Kampf", seiten: "", dauer_min: null, rollen: ["r2", "r5"] },
+      ],
+    },
+    { id: "q", titel: "Anderes Stück", besetzung: [], gruppen: [], szenen: [] },
+  ];
+  const T = (id, datum, extra = {}) => ({ ...t.neuerTermin(id, datum, "p"), status: "fest", ...extra });
+  d.termine = [
+    // Probe 10–14 mit Ana, Ben, Cem (nicht Dora).
+    T("pr1", "2027-01-18", { beteiligte: [{ typ: "person", person_id: "ana" }, { typ: "person", person_id: "ben" }, { typ: "person", person_id: "cem" }] }),
+    T("pr2", "2027-01-19", { von: "11:00", bis: "15:00" }),
+    T("ep", "2027-01-21", { art: "endprobe", von: "18:00", bis: "22:00" }),
+    T("v1", "2027-01-22", { art: "vorstellung", von: "19:30", bis: "21:00" }),
+    T("nacht", "2027-01-23", { von: "22:00", bis: "02:00" }),
+    T("andere", "2027-01-20", { produktion_id: "q", beteiligte: [] }),
+  ];
+  return normalisieren(d);
+}
+
+let zaehler = 0;
+const neueId = () => `x${++zaehler}`;
+const termin = (d, id) => d.termine.find((x) => x.id === id);
+const B = (id, von, bis, extra = {}) => ({ id, art: "block", von, bis, szenen: [], inhalt: "", beteiligte: [], hinweis: "", notiz: "", ...extra });
+
+function ablauf(d) {
+  const tr = termin(d, "pr1");
+  return {
+    ...pp.leerProbeplan("plan1", tr),
+    bloecke: [
+      B("b2", "10:30", "12:00", { szenen: ["s3"], inhalt: "Szene 3 stellen", hinweis: "mit Kostüm", notiz: "Licht fragen" }),
+      B("b1", "10:00", "10:30", { inhalt: "Warm-up", beteiligte: [{ typ: "besetzung", produktion_id: "p" }] }),
+      { ...B("b3", "12:00", "12:45"), art: "pause" },
+      B("b4", "12:45", "14:00", { szenen: ["s5"], inhalt: "Kampf" }),
+    ],
+  };
+}
+
+// ---- Szenen an der Produktion ----------------------------------------------------
+
+test("Szenen: geprüft, Rollen nur aus der Besetzung, leere Namen und doppelte Namen sind Fehler", () => {
+  const d = beispiel();
+  const p = d.produktionen[0];
+  const ok = b.produktionPruefen(p, d.personen);
+  assert.deepEqual(ok.fehler, {});
+  assert.deepEqual(ok.wert.szenen[0], { id: "s3", name: "Szene 3 – Am Hafen", seiten: "12–18", dauer_min: 8, rollen: ["r1", "r2", "r3", "r4"] });
+  const kaputt = b.produktionPruefen({ ...p, szenen: [{ id: "a", name: "", rollen: ["gibtsnicht"] }, { id: "b", name: "X", dauer_min: "lang" }, { id: "c", name: "x" }] }, d.personen);
+  assert.match(kaputt.fehler["szene-0"], /Namen/);
+  assert.match(kaputt.fehler["szene-1"], /Dauer/);
+  assert.match(kaputt.fehler.szenen, /gleich/);
+  assert.deepEqual(kaputt.wert.szenen[0].rollen, []);
+});
+
+test("Szenen: alte Daten ohne Szenen bekommen eine leere Liste", () => {
+  const d = neueOrganisation("Alt", "2026-12-11T10:00:00Z", "0.1.0");
+  d.produktionen = [{ id: "p", titel: "Alt", besetzung: [], gruppen: [] }];
+  delete d.probeplaene;
+  const n2 = normalisieren(d);
+  assert.deepEqual(n2.produktionen[0].szenen, []);
+  assert.deepEqual(n2.probeplaene, []);
+});
+
+test("Szenen: eine Szene aus einem Probeplan lässt sich nicht still entfernen", () => {
+  let d = beispiel();
+  d = pp.speichern(d, pp.probeplanPruefen(ablauf(d), d, termin(d, "pr1")).wert, "2026-12-11T10:00:00Z").daten;
+  const ohne = { ...d.produktionen[0], szenen: [d.produktionen[0].szenen[1]] };
+  assert.throws(() => b.eintragSetzen(d, "produktionen", ohne), /Szene „Szene 3 – Am Hafen“ wird noch gebraucht: Probeplan am 18\.01\.2027/);
+  // Szene 5 ist auch gebraucht, Szene 3 bleibt: dann geht es nicht.
+  const nurDrei = { ...d.produktionen[0], szenen: [d.produktionen[0].szenen[0]] };
+  assert.throws(() => b.eintragSetzen(d, "produktionen", nurDrei), /Szene 5/);
+});
+
+// ---- Blöcke und Prüfen ------------------------------------------------------------
+
+test("Prüfen: Blöcke nach Beginn sortiert, Pause ohne Szenen/Beteiligte, unbekannte Szenen weg", () => {
+  const d = beispiel();
+  const tr = termin(d, "pr1");
+  const f = ablauf(d);
+  f.bloecke[0].szenen.push("fremd");
+  f.bloecke[2].szenen = ["s3"];
+  const { fehler, wert } = pp.probeplanPruefen(f, d, tr);
+  assert.deepEqual(fehler, {});
+  assert.deepEqual(wert.bloecke.map((x) => x.id), ["b1", "b2", "b3", "b4"]);
+  assert.deepEqual(wert.bloecke[1].szenen, ["s3"]);
+  assert.deepEqual(wert.bloecke[2].szenen, []);
+  assert.equal(wert.bloecke[2].art, "pause");
+});
+
+test("Prüfen: kaputte Zeit, gleiche Zeit und leerer Block sind Fehler", () => {
+  const d = beispiel();
+  const tr = termin(d, "pr1");
+  const { fehler } = pp.probeplanPruefen({ id: "p", bloecke: [B("a", "10", "11:00", { inhalt: "x" }), B("c", "11:00", "11:00", { inhalt: "x" }), B("e", "11:00", "12:00")] }, d, tr);
+  assert.match(fehler["block-a"], /Uhrzeit/);
+  assert.match(fehler["block-c"], /gleich/);
+  assert.match(fehler["block-e"], /Szene, einen Inhalt/);
+  const viele = Array.from({ length: pp.MAX_BLOECKE + 1 }, (_, i) => B(`v${i}`, "10:00", "10:30", { inhalt: "x" }));
+  assert.match(pp.probeplanPruefen({ id: "p", bloecke: viele }, d, tr).fehler.bloecke, /Höchstens/);
+});
+
+test("Neuer Block: schließt an den letzten an, höchstens bis Probenende", () => {
+  const d = beispiel();
+  const tr = termin(d, "pr1");
+  const leer = pp.leerProbeplan("p", tr);
+  assert.deepEqual([pp.neuerBlock("n", tr, leer).von, pp.neuerBlock("n", tr, leer).bis], ["10:00", "11:00"]);
+  const plan = { ...leer, bloecke: [B("a", "10:00", "13:30", { inhalt: "x" })] };
+  const n2 = pp.neuerBlock("n", tr, plan);
+  assert.deepEqual([n2.von, n2.bis], ["13:30", "14:00"]);
+  assert.deepEqual([pp.neuerBlock("n", tr, plan, "pause").von, pp.neuerBlock("n", tr, plan, "pause").bis], ["13:30", "14:00"]);
+});
+
+test("Über Mitternacht: Block um 00:30 gehört zum Folgetag", () => {
+  const d = beispiel();
+  const tr = termin(d, "nacht");
+  const s = pp.blockSpanne(tr, B("a", "00:30", "01:30"));
+  const probe = t.zeitspanne(tr);
+  assert.ok(s.beginn > probe.beginn && s.ende <= probe.ende);
+  assert.equal(pp.hinweise(d, tr, { bloecke: [B("a", "00:30", "01:30", { inhalt: "x" })] }).filter((h) => h.art === "ausserhalb").length, 0);
+});
+
+// ---- Abruf je Person ----------------------------------------------------------------
+
+test("Abruf: je Person erste bis letzte eigene Blockzeit; Szenen lösen über Rollen auf", () => {
+  const d = beispiel();
+  const tr = termin(d, "pr1");
+  const plan = pp.probeplanPruefen(ablauf(d), d, tr).wert;
+  const a = pp.abruf(d, tr, plan);
+  const kurz = Object.fromEntries(a.personen.map((x) => [x.person.rufname, `${x.von}–${x.bis}`]));
+  assert.deepEqual(kurz, { Ana: "10:00–12:00", Ben: "10:00–14:00", Cem: "10:00–12:00", Dora: "10:00–14:00" });
+  assert.deepEqual(pp.abrufVon(d, tr, plan, "ben").bloecke, ["b1", "b2", "b4"]);
+  assert.equal(pp.abrufVon(d, tr, plan, "kim"), null);
+});
+
+test("Abruf: ohne Block ist alles leer; wer bei der Probe ist, aber in keinem Block, steht unter „ohne“", () => {
+  const d = beispiel();
+  const tr = termin(d, "pr1");
+  assert.deepEqual(pp.abruf(d, tr, { bloecke: [] }), { personen: [], ohne: [] });
+  const plan = { bloecke: [B("x", "10:00", "11:00", { beteiligte: [{ typ: "person", person_id: "ana" }] })] };
+  assert.deepEqual(pp.abruf(d, tr, plan).ohne.map((p) => p.rufname), ["Ben", "Cem"]);
+});
+
+// ---- Hinweise ----------------------------------------------------------------------------
+
+test("Hinweise: außerhalb, doppelt, dazu, offen, ohne", () => {
+  const d = beispiel();
+  const tr = termin(d, "pr1");
+  const plan = {
+    bloecke: [
+      B("a", "09:00", "10:30", { beteiligte: [{ typ: "person", person_id: "ana" }] }),
+      B("c", "10:00", "11:00", { szenen: ["s3"] }),
+    ],
+  };
+  const h = pp.hinweise(d, tr, plan);
+  const arten = (x) => h.filter((y) => y.art === x).map((y) => y.text);
+  assert.equal(arten("ausserhalb").length, 1);
+  assert.match(arten("ausserhalb")[0], /09:00–10:30 liegt außerhalb der Probe \(10:00–14:00\)/);
+  assert.deepEqual(arten("doppelt"), ["Ana steht gleichzeitig in zwei Blöcken (09:00–10:30 und 10:00–11:00)."]);
+  assert.deepEqual(arten("offen"), ["Noch nicht besetzt: Bote („Szene 3 – Am Hafen“)."]);
+  assert.deepEqual(arten("dazu"), []);
+  const mitDora = { bloecke: [B("d", "12:00", "13:00", { szenen: ["s5"] })] };
+  assert.deepEqual(
+    pp.hinweise(d, tr, mitDora).filter((y) => y.art === "dazu").map((y) => y.text),
+    ["Dora ist noch nicht bei der Probe – wird beim Speichern dazugenommen."],
+  );
+  assert.deepEqual(
+    pp.hinweise(d, tr, mitDora).filter((y) => y.art === "ohne").map((y) => y.text),
+    ["Ana ist bei der Probe, aber in keinem Block.", "Cem ist bei der Probe, aber in keinem Block."],
+  );
+});
+
+test("Hinweise: Sperrtermin in der Blockzeit – ohne Grund", () => {
+  const d = beispiel();
+  d.personen = d.personen.map((p) => (p.id === "cem" ? { ...p, sperrtermine: [{ id: "s", von_datum: "2027-01-18", bis_datum: "2027-01-18", ganztags: false, von: "11:00", bis: "12:00", grund: "Arzt, geheim" }] } : p));
+  const tr = termin(d, "pr1");
+  const plan = pp.probeplanPruefen(ablauf(d), d, tr).wert;
+  const h = pp.hinweise(d, tr, plan).filter((x) => x.art === "sperre");
+  assert.deepEqual(h.map((x) => x.text), ["Cem kann nicht während 10:30–12:00 (Sperrtermin)."]);
+  assert.ok(!JSON.stringify(pp.hinweise(d, tr, plan)).includes("Arzt"));
+});
+
+// ---- Speichern ---------------------------------------------------------------------------
+
+test("Speichern: Personen aus Blöcken kommen zur Probe dazu; leerer Plan wird entfernt", () => {
+  let d = beispiel();
+  const tr = termin(d, "pr1");
+  const plan = pp.probeplanPruefen(ablauf(d), d, tr).wert;
+  const r = pp.speichern(d, plan, "2026-12-11T12:00:00Z");
+  assert.deepEqual(r.dazu.map((p) => p.rufname), ["Dora"]);
+  d = r.daten;
+  assert.ok(termin(d, "pr1").beteiligte.some((e) => e.typ === "person" && e.person_id === "dora"));
+  assert.equal(pp.probeplanFinden(d, "pr1").geaendert_am, "2026-12-11T12:00:00Z");
+  assert.equal(pp.fehlendeBeteiligte(d, termin(d, "pr1"), pp.probeplanFinden(d, "pr1")).length, 0);
+  // Zweites Speichern ersetzt, legt nicht doppelt an.
+  d = pp.speichern(d, { ...pp.probeplanFinden(d, "pr1"), bloecke: plan.bloecke.slice(0, 1) }, "2026-12-11T13:00:00Z").daten;
+  assert.equal(d.probeplaene.length, 1);
+  assert.equal(pp.probeplanFinden(d, "pr1").bloecke.length, 1);
+  d = pp.speichern(d, { ...pp.probeplanFinden(d, "pr1"), bloecke: [] }, "2026-12-11T14:00:00Z").daten;
+  assert.equal(d.probeplaene.length, 0);
+  assert.throws(() => pp.speichern(d, { ...plan, termin_id: "gibtsnicht" }, "x"), /gibt es nicht/);
+});
+
+test("Freigeben: einmal gesetzt bleibt das erste Datum; ein freigegebener leerer Plan bleibt", () => {
+  const d = beispiel();
+  const tr = termin(d, "pr1");
+  const plan = pp.freigeben(pp.leerProbeplan("p", tr), "2026-12-11");
+  assert.equal(pp.freigeben(plan, "2026-12-12").freigegeben_am, "2026-12-11");
+  assert.equal(pp.freigabeZurueck(plan).freigegeben_am, null);
+  assert.equal(pp.speichern(d, plan, "jetzt").daten.probeplaene.length, 1);
+});
+
+test("Termin löschen nimmt den Probeplan mit; Serie: Tage mit Probeplan sind „wichtig“", () => {
+  let d = beispiel();
+  d = pp.speichern(d, pp.probeplanPruefen(ablauf(d), d, termin(d, "pr1")).wert, "jetzt").daten;
+  assert.ok(t.hatProbeplan(d, "pr1"));
+  const ohne = t.terminLoeschen(d, "pr1");
+  assert.equal(ohne.probeplaene.length, 0);
+  // Serie mit Probeplan an einem Entwurfs-Tag
+  let s = beispiel();
+  const vorlage = { ...t.neuerTermin("sv", "2027-02-01", "p"), status: "entwurf" };
+  s = t.serieAnlegen(s, vorlage, { wochentage: [1], von_datum: "2027-02-01", bis_datum: "2027-02-15" }, neueId);
+  const tag1 = s.termine.find((x) => x.serie && x.datum === "2027-02-08");
+  s = pp.speichern(s, { ...pp.leerProbeplan("sp", tag1), bloecke: [B("q", "10:00", "11:00", { inhalt: "x" })] }, "jetzt").daten;
+  const r = t.serienPlan(s, tag1.serie.id, { loeschen: true, ab: "2027-02-01" }, neueId);
+  assert.ok(r.wichtig.some((x) => x.id === tag1.id), "Tag mit Probeplan ist wichtig");
+  assert.equal(r.daten.probeplaene.length, 0);
+});
+
+// ---- Verschieben und Übernehmen ---------------------------------------------------------
+
+test("Verschieben: Probe von 10 auf 11 Uhr – Versatz 60, alle Blöcke rücken mit", () => {
+  const d = beispiel();
+  const tr = termin(d, "pr1");
+  const plan = pp.probeplanPruefen(ablauf(d), d, tr).wert;
+  assert.equal(pp.versatz(tr, plan), 0);
+  assert.equal(plan.probe_von, "10:00");
+  const spaeter = { ...tr, von: "11:00", bis: "15:00" };
+  assert.equal(pp.versatz(spaeter, plan), 60);
+  // Ablauf beginnt absichtlich später: kein Versatz, solange die Probe bleibt.
+  assert.equal(pp.versatz(tr, { ...plan, bloecke: plan.bloecke.slice(1) }), 0);
+  // Über Mitternacht: 22:00 -> 23:30 = 90 Minuten, nicht „00:30 ist früher“.
+  assert.equal(pp.versatz({ ...tr, von: "23:30" }, { probe_von: "22:00", bloecke: [B("n", "00:30", "01:00")] }), 90);
+  assert.equal(pp.versatz({ ...tr, von: "00:30" }, { probe_von: "23:30", bloecke: [B("n", "00:30", "01:00")] }), 60);
+  const neu = pp.verschieben(plan, 60);
+  assert.deepEqual(neu.bloecke.map(pp.blockZeit), ["11:00–11:30", "11:30–13:00", "13:00–13:45", "13:45–15:00"]);
+  assert.equal(pp.versatz(tr, { bloecke: [] }), null);
+});
+
+test("Übernehmen: gleiche Produktion behält Szenen, andere nicht; neue Kennungen", () => {
+  const d = beispiel();
+  const quelle = termin(d, "pr1");
+  const plan = pp.probeplanPruefen(ablauf(d), d, quelle).wert;
+  const ziel = termin(d, "pr2"); // 11–15, gleiche Produktion
+  const k = pp.uebernehmen(d, quelle, plan, ziel, neueId);
+  assert.equal(k.termin_id, "pr2");
+  assert.deepEqual(k.bloecke.map(pp.blockZeit), ["11:00–11:30", "11:30–13:00", "13:00–13:45", "13:45–15:00"]);
+  assert.deepEqual(k.bloecke[1].szenen, ["s3"]);
+  assert.ok(k.bloecke.every((x) => !plan.bloecke.some((y) => y.id === x.id)));
+  assert.equal(k.probe_von, "11:00");
+  // Erster Block 30 Minuten nach Probenbeginn: der Abstand bleibt.
+  const spaeterLos = { ...plan, bloecke: plan.bloecke.slice(1) };
+  assert.deepEqual(pp.uebernehmen(d, quelle, spaeterLos, ziel, neueId).bloecke.map(pp.blockZeit)[0], "11:30–13:00");
+  const fremd = pp.uebernehmen(d, quelle, plan, termin(d, "andere"), neueId);
+  assert.deepEqual(fremd.bloecke[1].szenen, []);
+  // Original unverändert (tiefe Kopie)
+  k.bloecke[0].beteiligte.push({ typ: "person", person_id: "kim" });
+  assert.equal(plan.bloecke[0].beteiligte.length, 1);
+});
+
+// ---- Listen -----------------------------------------------------------------------------------
+
+test("Listen: Proben und Endproben einer Woche, optional je Produktion", () => {
+  const d = beispiel();
+  assert.deepEqual(pp.probenIm(d, { von: "2027-01-18", bis: "2027-01-24" }).map((x) => x.id), ["pr1", "pr2", "andere", "ep", "nacht"]);
+  assert.deepEqual(pp.probenIm(d, { von: "2027-01-18", bis: "2027-01-24", produktionId: "p" }).map((x) => x.id), ["pr1", "pr2", "ep", "nacht"]);
+  assert.deepEqual(pp.probenIm(d, { von: "kaputt", bis: "2027-01-24" }), []);
+  assert.ok(!pp.istProbe(termin(d, "v1")));
+  assert.equal(pp.planKurz(null), "noch kein Ablauf");
+  assert.equal(pp.planKurz({ bloecke: [B("a", "10:00", "11:00"), { ...B("b", "11:00", "12:00"), art: "pause" }] }), "1 Block");
+});
+
+// ---- Datenstufe: alles Stufe 1 ------------------------------------------------------------------
+
+test("Stufe 1: Probepläne und Szenen stehen in keinem Paket (Server/Team)", () => {
+  let d = beispiel();
+  d = pp.speichern(d, pp.probeplanPruefen(ablauf(d), d, termin(d, "pr1")).wert, "jetzt").daten;
+  const p3 = JSON.stringify(stufe3Paket(d));
+  const p2 = JSON.stringify(stufe2Paket(d));
+  for (const geheim of ["Szene 3 stellen", "Licht fragen", "mit Kostüm", "Am Hafen", "probeplaene", "szenen"]) {
+    assert.ok(!p3.includes(geheim), `Stufe 3 enthält ${geheim}`);
+    assert.ok(!p2.includes(geheim), `Stufe 2 enthält ${geheim}`);
+  }
+});
+
+console.log(`  ${n} Tests bestanden.`);

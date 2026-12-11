@@ -180,7 +180,7 @@ export function beteiligtSchluessel(e) {
 }
 
 /** Nur Einträge behalten, die es (noch) gibt; Doppelte weg. */
-function beteiligteBereinigen(liste, daten) {
+export function beteiligteBereinigen(liste, daten) {
   const gesehen = new Set();
   const raus = [];
   for (const e of liste ?? []) {
@@ -551,7 +551,7 @@ export function serienPlan(daten, serieId, { vorlage = null, muster = null, ab, 
     }
     if (termine.some((t) => t.serie?.id === neueSerie.id)) serien.push(neueSerie);
   }
-  const wichtig = entfallen.filter((t) => t.status !== "entwurf" || abweichungen(daten, t).length || hatBericht(daten, t.id));
+  const wichtig = entfallen.filter((t) => t.status !== "entwurf" || abweichungen(daten, t).length || hatBericht(daten, t.id) || hatProbeplan(daten, t.id));
   return { daten: berichteAufraeumen({ ...daten, serien, termine }), neu, geaendert, entfallen, wichtig };
 }
 
@@ -568,18 +568,25 @@ export function serienTerminLoeschen(daten, id) {
   return { ...rest, serien };
 }
 
-// ---- Berichte (D2c) ---------------------------------------------------------------
-// Berichte liegen in einer eigenen Liste (siehe berichte.js). Hier nur das
-// Nötigste, damit ein gelöschter Termin seinen Bericht mitnimmt.
+// ---- Berichte (D2c) und Probepläne (PP1) -----------------------------------------
+// Berichte und Probepläne liegen in eigenen Listen (siehe berichte.js,
+// probeplan.js). Hier nur das Nötigste, damit ein gelöschter Termin seinen
+// Bericht und seinen Probeplan mitnimmt.
 
 /** Gibt es einen Proben- oder Abendbericht zu diesem Termin? */
 export const hatBericht = (daten, id) => (daten.berichte ?? []).some((b) => b.termin_id === id);
 
-/** Berichte ohne Termin entfernen. */
+/** Gibt es einen Probeplan (Ablauf in Blöcken) zu diesem Termin? */
+export const hatProbeplan = (daten, id) => (daten.probeplaene ?? []).some((p) => p.termin_id === id);
+
+/** Berichte und Probepläne ohne Termin entfernen. */
 function berichteAufraeumen(daten) {
-  if (!daten.berichte?.length) return daten;
+  if (!daten.berichte?.length && !daten.probeplaene?.length) return daten;
   const ids = new Set((daten.termine ?? []).map((t) => t.id));
-  return { ...daten, berichte: daten.berichte.filter((b) => ids.has(b.termin_id)) };
+  const raus = { ...daten };
+  if (daten.berichte?.length) raus.berichte = daten.berichte.filter((b) => ids.has(b.termin_id));
+  if (daten.probeplaene?.length) raus.probeplaene = daten.probeplaene.filter((p) => ids.has(p.termin_id));
+  return raus;
 }
 
 // ---- Anzeigen -----------------------------------------------------------------------
