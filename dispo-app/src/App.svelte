@@ -434,7 +434,8 @@
   });
   // Sprung zu „Pläne & Versand“, dort gleich mit dem passenden Fenster (H1,
   // verallgemeinert in H2b). Gilt nur für diesen einen Seitenwechsel.
-  // ziel: { art: "dispo", woche: Montag } oder { art: "mappe", gastspielId }.
+  // ziel: { art: "dispo", woche: Montag }, { art: "mappe", gastspielId }
+  // oder { art: "spielplan", auswahl }.
   let versandZiel = $state(null);
   function zuVersand(ziel) {
     versandZiel = ziel;
@@ -753,7 +754,7 @@
         {:else if seite === "produktionen"}
           <SeiteProduktionen {daten} aendern={speichern} zuPersonen={() => gehe("personen")} />
         {:else if seite === "spielplan"}
-          <SeiteSpielplan {daten} heute={tresor.heute()} />
+          <SeiteSpielplan {daten} heute={tresor.heute()} {zuVersand} />
         {:else if seite === "gastspiele"}
           <SeiteGastspiele {daten} aendern={speichern} heute={tresor.heute()} {zuVersand} />
         {:else if seite === "berichte"}

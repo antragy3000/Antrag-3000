@@ -5,14 +5,16 @@
   // gegliedert nach „für wen“ (PS7a). Das ist zugleich die Datenschutz-
   // Grenze: Jede Gruppe darf etwas anderes sehen.
   //
-  // Stand H2b: Tages-/Wochendispo, Probeplan und Gastspiel-Mappe sind hier zu
-  // Hause. Spielplan und die internen Übersichten wohnen noch auf ihren Seiten –
-  // hier steht ein Sprung dorthin. Sie ziehen in H2c/H4 um; erst dann
+  // Stand H2c: Tages-/Wochendispo, Probeplan, Gastspiel-Mappe und Spielplan
+  // sind hier zu Hause. Die internen Übersichten wohnen noch auf ihren Seiten –
+  // hier steht ein Sprung dorthin. Sie ziehen in H4 um; erst dann
   // verschwinden ihre alten Knöpfe (es fehlt nie etwas zwischendurch).
   // „Zuletzt verschickt“ kommt mit dem Vermerk (S4).
   import { onMount, untrack } from "svelte";
   import DispoPdfFenster from "./DispoPdfFenster.svelte";
   import MappeFenster from "./MappeFenster.svelte";
+  import SpielplanFenster from "./SpielplanFenster.svelte";
+  import * as sp from "./spielplan.js";
   import * as g from "./gastspiele.js";
   import * as gp from "./gastspielPdf.js";
   import * as bst from "./bausteine.js";
@@ -23,8 +25,9 @@
 
   // gehe(seite): zu einer anderen Seite springen.
   // ziel: Sprung von einer anderen Seite – das passende Fenster ist gleich
-  // offen. { art: "dispo", woche: Montag } (Wochenplan) oder
-  // { art: "mappe", gastspielId } (Seite Gastspiele).
+  // offen. { art: "dispo", woche: Montag } (Wochenplan),
+  // { art: "mappe", gastspielId } (Seite Gastspiele) oder
+  // { art: "spielplan", auswahl } (Seite Spielplan).
   // ungespeicherterAblauf: Auf der Seite „Probeplan“ wartet noch ein
   // ungespeicherter Ablauf (probeplanMerker) – das Probeplan-Blatt zeigt ihn nicht.
   let { daten, heute, gehe, ziel = null, ungespeicherterAblauf = false } = $props();
@@ -34,6 +37,7 @@
 
   onMount(() => {
     if (ziel?.art === "dispo") dispoOffen = { start: ziel.woche };
+    if (ziel?.art === "spielplan") spielplanOffen = { start: ziel.auswahl };
     if (ziel?.art === "mappe" && gastspiel?.id === ziel.gastspielId) mappeOffen = true;
   });
 
@@ -77,6 +81,23 @@
       mappeFehler = x?.message ?? String(x);
     } finally {
       mappeZeigtAn = false;
+    }
+  }
+
+  // ---- Spielplan (H2c) ----
+  let spielplanOffen = $state(null); // null oder { start: Auswahl | null }
+  let spielplan = $derived(sp.auswahlAuswerten(daten, sp.auswahlVorschlag(daten, heute), heute));
+  let spielplanZeigtAn = $state(false);
+  let spielplanFehler = $state("");
+  async function spielplanAnzeigen() {
+    spielplanFehler = "";
+    spielplanZeigtAn = true;
+    try {
+      await pdfAnzeigen(sp.alsDok(spielplan.modell), spielplan.dateiname);
+    } catch (x) {
+      spielplanFehler = x?.message ?? String(x);
+    } finally {
+      spielplanZeigtAn = false;
     }
   }
 
@@ -176,9 +197,16 @@
       <li>
         <div>
           <h3>Spielplan</h3>
-          <p class="leise-text">Nur Vorstellungen, als PDF, Webseite oder Tabelle. Noch auf der Seite Spielplan; zieht bald hierher, dann auch per Mail an einen Verteiler.</p>
+          <p class="leise-text">Nur feste, öffentliche Vorstellungen – als PDF, Webseite oder Tabelle. Vorschau auf der Seite <button class="textknopf" onclick={() => gehe("spielplan")}>Spielplan</button>.</p>
         </div>
-        <button class="knopf-2" onclick={() => gehe("spielplan")}>Zu „Spielplan“</button>
+        <div class="knoepfe">
+          <button class="knopf-2" onclick={spielplanAnzeigen} disabled={spielplanZeigtAn || !spielplan.modell} aria-describedby="pv-spielplan-h">{spielplanZeigtAn ? "Bitte warten …" : "Spielplan anzeigen"}</button>
+          <button class="knopf" onclick={() => { spielplanFehler = ""; spielplanOffen = { start: null }; }}>Spielplan erstellen …</button>
+        </div>
+        {#if spielplan.modell}
+          <p class="leise-text ganz" id="pv-spielplan-h">„Spielplan anzeigen“ zeigt {spielplan.modell.zeitraum} ({spielplan.modell.vorstellungen.length === 1 ? "1 Vorstellung" : `${spielplan.modell.vorstellungen.length} Vorstellungen`}) als PDF. Anderer Zeitraum: „Spielplan erstellen“.</p>
+        {/if}
+        {#if spielplanFehler}<p class="fehler ganz" role="alert">{spielplanFehler}</p>{/if}
       </li>
     </ul>
   </section>
@@ -223,6 +251,9 @@
   />
 {/if}
 
+{#if spielplanOffen}
+  <SpielplanFenster {daten} {heute} start={spielplanOffen.start} schliessen={() => (spielplanOffen = null)} />
+{/if}
 {#if mappeOffen && gastspiel}
   <MappeFenster {daten} {gastspiel} {heute} schliessen={() => (mappeOffen = false)} gespeichert={(pfad) => { mappeOffen = false; mappeMeldung = `PDF gespeichert: ${pfad}`; }} />
 {/if}

@@ -14,7 +14,7 @@
 //   Adresse, Barrierefreiheit (Spielstätte, Raum, Vorstellung),
 //   Inhaltshinweise, Dauer, Ticketlink und die öffentliche Ansprechperson
 //   der Spielstätte für Fragen zur Barrierefreiheit.
-import { datumDeutsch, dauerText } from "./bestand.js";
+import { datumDeutsch, datumGueltig, dauerText } from "./bestand.js";
 import * as t from "./termine.js";
 import { tagLang } from "./plan.js";
 import * as pub from "./publikum.js";
@@ -97,6 +97,44 @@ export function spielplanModell(daten, { von, bis, ueberschrift, stand, ...optio
     produktionen,
     spielstaetten,
   };
+}
+
+// ---- Auswahl (Seite „Spielplan“ und Fenster auf „Pläne & Versand“, H2c) ----
+/** Nicht archivierte Zeiträume, der früheste zuerst. */
+export const zeitraumListe = (daten) => daten.zeitraeume.filter((z) => !z.archiviert).sort((a, b) => a.von.localeCompare(b.von));
+
+/**
+ * Vorschlag: der Zeitraum, in dem heute liegt, sonst der nächste, sonst
+ * 90 Tage ab heute. wahl = Kennung des Zeitraums oder "frei" (eigene Daten),
+ * ohne = abgewählte Produktionen.
+ */
+export function auswahlVorschlag(daten, heute) {
+  const alle = zeitraumListe(daten);
+  const z = alle.find((x) => x.von <= heute && x.bis >= heute) ?? alle.find((x) => x.von > heute) ?? null;
+  return { wahl: z?.id ?? "frei", von: z?.von ?? heute, bis: z?.bis ?? t.tagPlus(heute, 90), ueberschrift: daten.name, abgesagte: false, ohne: [] };
+}
+
+/**
+ * Aus der Auswahl alles ableiten, was Seite und Fenster brauchen.
+ * -> { gueltig, kandidaten, modell, fehlt, dateiname }
+ *    kandidaten: Produktionen mit öffentlichen Vorstellungen im Zeitraum (zum Abwählen)
+ *    fehlt: was im Zeitraum liegt, aber nicht öffentlich ist (nur Anzahlen)
+ */
+export function auswahlAuswerten(daten, { von, bis, ueberschrift, abgesagte, ohne }, heute) {
+  if (!(datumGueltig(von) && datumGueltig(bis) && von <= bis)) return { gueltig: false, kandidaten: [], modell: null, fehlt: { entwurf: 0, intern: 0 }, dateiname: "" };
+  const ids = new Set(oeffentlicheVorstellungen(daten, von, bis, { abgesagte }).map((x) => x.produktion_id));
+  const kandidaten = daten.produktionen.filter((p) => ids.has(p.id));
+  const produktionen = ohne.length ? kandidaten.filter((p) => !ohne.includes(p.id)).map((p) => p.id) : null;
+  const modell = spielplanModell(daten, { von, bis, ueberschrift: ueberschrift.trim(), stand: heute, produktionen, abgesagte });
+  const im = daten.termine.filter((x) => x.art === "vorstellung" && x.datum >= von && x.datum <= bis);
+  const fehlt = { entwurf: im.filter((x) => x.status === "entwurf").length, intern: im.filter((x) => x.status === "fest" && x.oeffentlich === false).length };
+  return { gueltig: true, kandidaten, modell, fehlt, dateiname: `Spielplan ${von} bis ${bis} ${modell.ueberschrift}` };
+}
+
+/** "2 Vorstellungen sind noch Entwurf; 1 Vorstellung ist als nicht öffentlich markiert" oder "". */
+export function fehltText({ entwurf, intern }) {
+  const zahl = (n) => (n === 1 ? "1 Vorstellung ist" : `${n} Vorstellungen sind`);
+  return [entwurf ? `${zahl(entwurf)} noch Entwurf` : "", intern ? `${zahl(intern)} als nicht öffentlich markiert` : ""].filter(Boolean).join("; ");
 }
 
 const wasText = (v) => [`${v.abgesagt ? "ABGESAGT – " : ""}${v.produktion || "Vorstellung"}`, v.titel].filter(Boolean).join(" · ");

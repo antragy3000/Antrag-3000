@@ -99,6 +99,38 @@ test("Inhalt: Barrierefreiheit, Inhaltshinweise, Dauer, Ticketlink (nur http/htt
   assert.ok(JSON.stringify(sp.alsDok(m)).includes("Mia Öffentlich"));
 });
 
+test("Auswahl: Vorschlag = laufender, sonst nächster Zeitraum, sonst 90 Tage; nie archivierte", () => {
+  const d = beispiel();
+  d.zeitraeume = [];
+  assert.deepEqual(sp.auswahlVorschlag(d, "2027-01-10"), { wahl: "frei", von: "2027-01-10", bis: "2027-04-10", ueberschrift: "Kollektiv Nordlicht", abgesagte: false, ohne: [] });
+  const Z = (id, von, bis, archiviert = false) => ({ id, name: id, von, bis, archiviert });
+  d.zeitraeume = [Z("spaeter", "2027-06-01", "2027-07-01"), Z("naechster", "2027-03-01", "2027-04-01"), Z("jetzt", "2027-01-01", "2027-02-01"), Z("weg", "2027-01-01", "2027-12-31", true)];
+  assert.equal(sp.auswahlVorschlag(d, "2027-01-10").wahl, "jetzt");
+  assert.equal(sp.auswahlVorschlag(d, "2027-02-10").wahl, "naechster");
+  assert.equal(sp.auswahlVorschlag(d, "2027-08-01").wahl, "frei");
+});
+
+test("Auswahl auswerten: Kandidaten, abgewählte Produktion, was fehlt, Dateiname, ungültige Daten", () => {
+  const d = beispiel();
+  const a = { wahl: "frei", von: "2027-01-01", bis: "2027-01-31", ueberschrift: "  ", abgesagte: false, ohne: [] };
+  const e = sp.auswahlAuswerten(d, a, "2027-01-02");
+  assert.deepEqual(e.modell, sp.spielplanModell(d, { von: a.von, bis: a.bis, ueberschrift: "", stand: "2027-01-02" }), "genau das bisherige Modell");
+  assert.deepEqual(e.fehlt, { entwurf: 1, intern: 1 });
+  assert.equal(sp.fehltText(e.fehlt), "1 Vorstellung ist noch Entwurf; 1 Vorstellung ist als nicht öffentlich markiert");
+  assert.equal(sp.fehltText({ entwurf: 2, intern: 0 }), "2 Vorstellungen sind noch Entwurf");
+  assert.equal(sp.fehltText({ entwurf: 0, intern: 0 }), "");
+  assert.equal(e.dateiname, "Spielplan 2027-01-01 bis 2027-01-31 Kollektiv Nordlicht");
+  assert.ok(e.kandidaten.some((p) => p.id === "p"));
+  const ohneP = sp.auswahlAuswerten(d, { ...a, ohne: ["p"] }, "2027-01-02");
+  assert.ok(ohneP.kandidaten.some((p) => p.id === "p"), "bleibt zum Wieder-Anhaken stehen");
+  assert.ok(!ohneP.modell.produktionen.some((p) => p.titel.startsWith("Nachtfahrt")));
+  for (const schlecht of [{ bis: "2026-12-31" }, { von: "" }, { bis: "Quatsch" }]) {
+    const u = sp.auswahlAuswerten(d, { ...a, ...schlecht }, "2027-01-02");
+    assert.equal(u.gueltig, false);
+    assert.equal(u.modell, null);
+  }
+});
+
 test("Webseite: alles maskiert, keine Skripte, Ticketlink sicher eingesetzt", () => {
   const html = sp.alsHtml(sp.spielplanModell(beispiel(), ZEIT));
   assert.ok(!/<script/i.test(html), "kein Skript");
