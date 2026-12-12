@@ -53,7 +53,7 @@ const nachRufname = (a, b) => a.rufname.localeCompare(b.rufname, "de");
 // dass die Probe inzwischen verschoben wurde („Blöcke mitverschieben?“) –
 // und verwechselt das nicht mit einem Ablauf, der absichtlich später beginnt.
 export function leerProbeplan(id, termin) {
-  return { id, termin_id: termin.id, probe_von: termin.von, bloecke: [], freigegeben_am: null, geaendert_am: "" };
+  return { id, termin_id: termin.id, probe_von: termin.von, ganz: [], bloecke: [], freigegeben_am: null, geaendert_am: "" };
 }
 
 /**
@@ -134,6 +134,16 @@ export function blockPersonen(daten, termin, b) {
   return { personen: [...ids].map((id) => personFinden(daten, id)).sort(nachRufname), offen: [...new Set(offen)] };
 }
 
+/**
+ * Wer ist die GANZE Probe da (Nutzer 12.12.2026), z. B. Regie, Regieassistenz,
+ * Inspizienz? Wie bei Blöcken: Person, Gruppe, Abteilung oder ganze Besetzung.
+ * -> { personen: [Person], offen: ["Rolle"] }
+ */
+export function ganzPersonen(daten, plan) {
+  const r = beteiligteAufloesen(daten, plan?.ganz ?? []);
+  return { personen: r.personen.slice().sort(nachRufname), offen: r.offen };
+}
+
 // ---- Prüfen --------------------------------------------------------------------
 
 /**
@@ -170,6 +180,7 @@ export function probeplanPruefen(f, daten, termin) {
     id: f.id,
     termin_id: termin.id,
     probe_von: termin.von,
+    ganz: beteiligteBereinigen(f.ganz ?? [], daten),
     // Erst nach dem Prüfen sortieren: kaputte Zeiten lassen sich nicht einordnen.
     bloecke: ok ? bloecke.slice().sort((a, b) => blockSpanne(termin, a).beginn - blockSpanne(termin, b).beginn || blockSpanne(termin, a).ende - blockSpanne(termin, b).ende) : bloecke,
     freigegeben_am: typeof f.freigegeben_am === "string" && f.freigegeben_am ? f.freigegeben_am : null,
@@ -181,19 +192,23 @@ export function probeplanPruefen(f, daten, termin) {
 // ---- Abruf je Person ---------------------------------------------------------------
 
 /**
- * Wann muss wer da sein? Je Person erste bis letzte eigene Blockzeit.
- * -> { personen: [{ person, von, bis, bloecke: [blockId] }] (nach Beginn, dann Rufname),
- *      ohne: [Person] (bei der Probe, aber in keinem Block) }
- * Ohne Block (nur Pausen oder leer) ist alles leer – dann gilt die ganze Probe.
+ * Wann muss wer da sein? Je Person erste bis letzte eigene Blockzeit; wer
+ * bei „die ganze Probe da“ steht, die ganze Probe (ganz: true).
+ * -> { personen: [{ person, von, bis, bloecke: [blockId], ganz }] (nach Beginn, dann Rufname),
+ *      ohne: [Person] (bei der Probe, aber in keinem Block und nicht „ganz“) }
+ * Ohne Block und ohne „ganz“ ist alles leer – dann gilt die ganze Probe.
  */
 export function abruf(daten, termin, plan) {
   const bl = (plan?.bloecke ?? []).filter((b) => b.art !== "pause" && zeitGueltig(b.von) && zeitGueltig(b.bis));
-  if (!bl.length) return { personen: [], ohne: [] };
+  const ganz = ganzPersonen(daten, plan).personen;
+  if (!bl.length && !ganz.length) return { personen: [], ohne: [] };
   const je = new Map();
+  const t = zeitspanne(termin);
+  for (const p of ganz) je.set(p.id, { person: p, beginn: t.beginn, ende: t.ende, bloecke: [], ganz: true });
   for (const b of bl) {
     const s = blockSpanne(termin, b);
     for (const p of blockPersonen(daten, termin, b).personen) {
-      const x = je.get(p.id) ?? { person: p, beginn: s.beginn, ende: s.ende, bloecke: [] };
+      const x = je.get(p.id) ?? { person: p, beginn: s.beginn, ende: s.ende, bloecke: [], ganz: false };
       x.beginn = Math.min(x.beginn, s.beginn);
       x.ende = Math.max(x.ende, s.ende);
       x.bloecke.push(b.id);
@@ -202,7 +217,7 @@ export function abruf(daten, termin, plan) {
   }
   const personen = [...je.values()]
     .sort((a, b) => a.beginn - b.beginn || nachRufname(a.person, b.person))
-    .map((x) => ({ person: x.person, von: hhmm(x.beginn), bis: hhmm(x.ende), bloecke: x.bloecke }));
+    .map((x) => ({ person: x.person, von: hhmm(x.beginn), bis: hhmm(x.ende), bloecke: x.bloecke, ganz: x.ganz }));
   const ohne = beteiligteAufloesen(daten, termin.beteiligte).personen.filter((p) => !je.has(p.id));
   return { personen, ohne };
 }
@@ -210,10 +225,11 @@ export function abruf(daten, termin, plan) {
 /** Abruf EINER Person (oder null, wenn sie in keinem Block steht). */
 export const abrufVon = (daten, termin, plan, personId) => abruf(daten, termin, plan).personen.find((x) => x.person.id === personId) ?? null;
 
-/** Personen aus Blöcken, die (noch) nicht bei der Probe sind. -> [Person] */
+/** Personen aus Blöcken oder „ganz“, die (noch) nicht bei der Probe sind. -> [Person] */
 export function fehlendeBeteiligte(daten, termin, plan) {
   const dabei = new Set(beteiligteAufloesen(daten, termin.beteiligte).personen.map((p) => p.id));
   const ids = new Set();
+  for (const p of ganzPersonen(daten, plan).personen) if (!dabei.has(p.id)) ids.add(p.id);
   for (const b of plan?.bloecke ?? []) for (const p of blockPersonen(daten, termin, b).personen) if (!dabei.has(p.id)) ids.add(p.id);
   return [...ids].map((id) => personFinden(daten, id)).sort(nachRufname);
 }
@@ -224,11 +240,11 @@ export function fehlendeBeteiligte(daten, termin, plan) {
  * -> [{ art, text, block_id?, person_id? }]
  *   ausserhalb   Block liegt (teils) außerhalb der Probe
  *   doppelt      dieselbe Person steht gleichzeitig in zwei Blöcken
- *   dazu         Person steht in einem Block, ist aber nicht bei der Probe
+ *   dazu         Person steht in einem Block oder bei „ganz“, ist aber nicht bei der Probe
  *                (wird beim Speichern dazugenommen, Nutzer 11.12.2026)
  *   offen        Rolle einer Szene ist noch nicht besetzt
  *   sperre       Person hat in der Blockzeit einen Sperrtermin (ohne Grund!)
- *   ohne         bei der Probe, aber in keinem Block
+ *   ohne         bei der Probe, aber in keinem Block und nicht bei „ganz“
  * Gründe von Sperrterminen erscheinen NIE (besonders geschützt).
  */
 export function hinweise(daten, termin, plan) {
@@ -256,6 +272,7 @@ export function hinweise(daten, termin, plan) {
   for (const p of fehlendeBeteiligte(daten, termin, plan)) raus.push({ art: "dazu", person_id: p.id, text: `${p.rufname} ist noch nicht bei der Probe – wird beim Speichern dazugenommen.` });
   const offen = new Set();
   for (const b of bl) for (const o of leute.get(b.id).offen) offen.add(o);
+  for (const o of ganzPersonen(daten, plan).offen) offen.add(`${o} (ganze Probe)`);
   for (const o of offen) raus.push({ art: "offen", text: `Noch nicht besetzt: ${o}.` });
   for (const [pid, liste] of jePerson) {
     const p = personFinden(daten, pid);
@@ -282,7 +299,7 @@ export function speichern(daten, plan, jetzt) {
   const termin = terminFinden(daten, plan.termin_id);
   if (!termin) throw new Error("Diese Probe gibt es nicht (mehr).");
   const andere = (daten.probeplaene ?? []).filter((p) => p.termin_id !== plan.termin_id);
-  if (!plan.bloecke.length && !plan.freigegeben_am) return { daten: { ...daten, probeplaene: andere }, dazu: [] };
+  if (!plan.bloecke.length && !(plan.ganz ?? []).length && !plan.freigegeben_am) return { daten: { ...daten, probeplaene: andere }, dazu: [] };
   const dazu = fehlendeBeteiligte(daten, termin, plan);
   let neu = { ...daten, probeplaene: [...andere, { ...plan, geaendert_am: jetzt }] };
   if (dazu.length) neu = terminSetzen(neu, { ...termin, beteiligte: [...termin.beteiligte, ...dazu.map((p) => ({ typ: "person", person_id: p.id }))] });
@@ -334,6 +351,7 @@ export function uebernehmen(daten, quelleTermin, quellePlan, zielTermin, neueId)
   return {
     ...leerProbeplan(neueId(), zielTermin),
     ...(probeplanFinden(daten, zielTermin.id) ? { id: probeplanFinden(daten, zielTermin.id).id, freigegeben_am: probeplanFinden(daten, zielTermin.id).freigegeben_am } : {}),
+    ganz: JSON.parse(JSON.stringify(quellePlan.ganz ?? [])),
     bloecke: kopie.bloecke.map((b) => ({ ...JSON.parse(JSON.stringify(b)), id: neueId(), szenen: gleicheProduktion ? [...b.szenen] : [] })),
   };
 }
@@ -355,8 +373,9 @@ export function produktionenZurWahl(daten) {
   return (daten?.produktionen ?? []).filter((p) => !p.archiviert || mitProbe.has(p.id)).slice().sort((a, b) => a.titel.localeCompare(b.titel, "de"));
 }
 
-/** Kurz für die Liste: "4 Blöcke" · "leer" */
+/** Kurz für die Liste: "4 Blöcke" · "ganze Probe festgelegt" · "noch kein Ablauf" */
 export function planKurz(plan) {
   const n = (plan?.bloecke ?? []).filter((b) => b.art !== "pause").length;
-  return n ? `${n} ${n === 1 ? "Block" : "Blöcke"}` : "noch kein Ablauf";
+  if (n) return `${n} ${n === 1 ? "Block" : "Blöcke"}`;
+  return (plan?.ganz ?? []).length ? "nur „ganze Probe“" : "noch kein Ablauf";
 }

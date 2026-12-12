@@ -172,6 +172,39 @@ test("Abruf: ohne Block ist alles leer; wer bei der Probe ist, aber in keinem Bl
   assert.deepEqual(pp.abruf(d, tr, plan).ohne.map((p) => p.rufname), ["Ben", "Cem"]);
 });
 
+test("Die ganze Probe da: voller Abruf, nicht „ohne“, wird dazugenommen, zählt nicht doppelt", () => {
+  const d = beispiel();
+  const tr = termin(d, "pr1");
+  // Kim (Technik) ist nicht bei der Probe; Ana steht zusätzlich in einem Block.
+  const f = { id: "pl", ganz: [{ typ: "abteilung", abteilung: "Technik" }, { typ: "person", person_id: "ana" }], bloecke: [B("x", "11:00", "12:00", { beteiligte: [{ typ: "person", person_id: "ana" }, { typ: "person", person_id: "ben" }] })] };
+  const { fehler, wert } = pp.probeplanPruefen(f, d, tr);
+  assert.deepEqual(fehler, {});
+  assert.deepEqual(wert.ganz, f.ganz);
+  const a = pp.abruf(d, tr, wert);
+  const kurz = Object.fromEntries(a.personen.map((x) => [x.person.rufname, `${x.von}–${x.bis}${x.ganz ? " ganz" : ""}`]));
+  assert.deepEqual(kurz, { Ana: "10:00–14:00 ganz", Kim: "10:00–14:00 ganz", Ben: "11:00–12:00" });
+  assert.deepEqual(a.ohne.map((p) => p.rufname), ["Cem"]);
+  const h = pp.hinweise(d, tr, wert);
+  assert.deepEqual(h.filter((x) => x.art === "dazu").map((x) => x.person_id), ["kim"]);
+  assert.deepEqual(h.filter((x) => x.art === "doppelt"), []);
+  const r = pp.speichern(d, wert, "2027-01-10T10:00:00Z");
+  assert.deepEqual(r.dazu.map((p) => p.rufname), ["Kim"]);
+  assert.ok(termin(r.daten, "pr1").beteiligte.some((e) => e.person_id === "kim"));
+  // Nur „ganz“, keine Blöcke: Plan bleibt gespeichert, Abruf nicht leer.
+  const nurGanz = pp.probeplanPruefen({ id: "pl2", ganz: [{ typ: "person", person_id: "cem" }], bloecke: [] }, d, tr).wert;
+  assert.equal(pp.speichern(d, nurGanz, "x").daten.probeplaene.length, 1);
+  assert.deepEqual(pp.abruf(d, tr, nurGanz).personen.map((x) => x.person.rufname), ["Cem"]);
+  assert.equal(pp.planKurz(nurGanz), "nur „ganze Probe“");
+  // Alte Pläne ohne Feld: kein Fehler, leer.
+  assert.deepEqual(pp.probeplanPruefen({ id: "alt", bloecke: [] }, d, tr).wert.ganz, []);
+  assert.deepEqual(pp.leerProbeplan("n", tr).ganz, []);
+  // Übernehmen kopiert „ganz“ (tief).
+  const ziel = termin(d, "pr2");
+  const k = pp.uebernehmen(d, tr, wert, ziel, neueId);
+  assert.deepEqual(k.ganz, wert.ganz);
+  assert.notEqual(k.ganz, wert.ganz);
+});
+
 // ---- Hinweise ----------------------------------------------------------------------------
 
 test("Hinweise: außerhalb, doppelt, dazu, offen, ohne", () => {

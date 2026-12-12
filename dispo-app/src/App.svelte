@@ -30,6 +30,7 @@
   import SeiteSicherung from "./lib/SeiteSicherung.svelte";
   import SeiteEinstellungen from "./lib/SeiteEinstellungen.svelte";
   import SeiteTermine from "./lib/SeiteTermine.svelte";
+  import SeiteProbeplan from "./lib/SeiteProbeplan.svelte";
   import SeiteWoche from "./lib/SeiteWoche.svelte";
   import SeiteSpielplan from "./lib/SeiteSpielplan.svelte";
   import SeiteBerichte from "./lib/SeiteBerichte.svelte";
@@ -640,7 +641,7 @@
   // Seitenleiste wie im UI-Entwurf. Punkte mit `seite` sind fertig und
   // anklickbar; die übrigen entstehen in späteren Etappen ("bald").
   const GRUPPEN = [
-    { titel: "Planen", punkte: [{ text: "Woche", seite: "woche" }, { text: "Personenplan", seite: "personenplan" }, { text: "Termine", seite: "termine" }, { text: "Versionen", seite: "versionen" }] },
+    { titel: "Planen", punkte: [{ text: "Woche", seite: "woche" }, { text: "Personenplan", seite: "personenplan" }, { text: "Termine", seite: "termine" }, { text: "Probeplan", seite: "probeplan" }, { text: "Versionen", seite: "versionen" }] },
     {
       titel: "Bestand",
       punkte: [
@@ -727,6 +728,8 @@
           <SeiteWoche {daten} aendern={speichern} heute={tresor.heute()} modusStart="personen" />
         {:else if seite === "termine"}
           <SeiteTermine {daten} aendern={speichern} heute={tresor.heute()} />
+        {:else if seite === "probeplan"}
+          <SeiteProbeplan {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "versionen"}
           <SeiteVersionen {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "zeitraeume"}
