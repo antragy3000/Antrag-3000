@@ -510,3 +510,97 @@ p { margin: 0; text-wrap: pretty; }
   body { background: #fff; color: #000; }
   .streifen, .kreuz::before, .kreuz::after { display: none; }
 }
+
+/* ============================================================
+   App-Seiten (antrag.html, papierkram.html, dispo.html)
+   Derselbe Boden; die Farbe der App führt. body bekommt
+   app-antrag / app-papierkram / app-dispo.
+   ============================================================ */
+.app-antrag { --app: var(--band-antrag); --app-text: var(--text-antrag); }
+.app-papierkram { --app: var(--band-papierkram); --app-text: var(--text-papierkram); }
+.app-dispo { --app: var(--band-dispo); --app-text: var(--text-dispo); }
+
+/* Eröffnung einer App: Kreuz + Name, darunter die Aussage */
+.app-eroeffnung {
+  padding-top: clamp(20px, 5vh, 56px);
+  padding-bottom: clamp(32px, 6vh, 64px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 40px 72px;
+  align-items: end;
+}
+.app-name {
+  display: flex; align-items: center; gap: 18px;
+  font-size: clamp(1.5rem, 2.4vw, 2rem); font-weight: 800; letter-spacing: -0.015em;
+}
+.app-name .kreuz { --farbe: var(--app); --dreh: -1deg; width: 76px; height: 76px; flex: none; }
+.app-name .kreuz::before,
+.app-name .kreuz::after { left: 3px; top: 31px; width: 70px; height: 14px; }
+.app-name img { width: 44px; height: 44px; border-radius: 10px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); }
+.app-eroeffnung h1 {
+  margin-top: 22px;
+  font-size: clamp(2.4rem, 5.4vw, 4.4rem);
+  font-weight: 800; letter-spacing: -0.022em; line-height: 1;
+  max-width: 16ch;
+}
+.app-eroeffnung .lead { margin-top: 24px; }
+.app-eroeffnung .stand { font-size: 1.1rem; color: var(--app-text); }
+
+/* Ablauf: Positionen auf einer Bandlinie (die Reihenfolge zählt) */
+.ablauf {
+  list-style: none; margin: 48px 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 40px;
+  position: relative;
+}
+.ablauf::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 23px; height: 14px; border-radius: 1.5px;
+  background-color: var(--app); background-image: var(--tape-textur);
+  filter: drop-shadow(0 1px 1px var(--gaffa-schatten));
+  transform: rotate(-0.4deg);
+}
+.ablauf li { position: relative; padding-top: 72px; }
+.ablauf .nummer { position: absolute; top: 0; left: 0; font-size: 1.5rem; padding: 4px 18px 6px; }
+.ablauf li:nth-child(2) .nummer { transform: rotate(2deg); }
+.ablauf li:nth-child(3) .nummer { transform: rotate(-0.5deg); }
+.ablauf h3, .funktionen h3 { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.01em; }
+.ablauf p, .funktionen p { margin-top: 8px; color: var(--tinte-2); max-width: 32em; }
+
+/* Funktionen: Stichworte mit kurzem Band davor, keine Kästen */
+.funktionen {
+  list-style: none; margin: 44px 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 34px 64px;
+}
+.funktionen li { position: relative; padding-left: 46px; }
+.funktionen li::before {
+  content: ""; position: absolute; left: 0; top: 0.42em; width: 30px; height: 11px; border-radius: 1.5px;
+  background-color: var(--app); background-image: var(--tape-textur);
+  transform: rotate(var(--dreh, -3deg));
+  filter: drop-shadow(0 1px 1px var(--gaffa-schatten));
+}
+.funktionen li:nth-child(even)::before { --dreh: 2deg; }
+.funktionen li:nth-child(3n)::before { --dreh: -1deg; }
+
+/* Laden / Pilot: abgeklebte Zone in der App-Farbe */
+.zone--app { --zone: var(--app); max-width: 820px; margin-top: 56px; }
+.zone--app ol { margin: 0; padding-left: 1.4em; display: grid; gap: 12px; color: var(--tinte); }
+.zone--app ol li { padding-left: 6px; }
+.zone--app ol li::before { content: none; }
+.zone--app .knopf { margin-top: 26px; }
+.zone .tasten { font-weight: 700; color: var(--tinte); }
+
+.zurueck { margin-top: 28px; font-size: 1rem; color: var(--tinte-leise); }
+.zurueck a { color: var(--tinte); font-weight: 600; }
+
+@media (max-width: 900px) {
+  .app-eroeffnung, .funktionen { grid-template-columns: minmax(0, 1fr); }
+  .ablauf { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .ablauf::before { left: 23px; right: auto; top: 0; bottom: 0; width: 14px; height: auto; transform: rotate(0.4deg); }
+  .ablauf li { padding-top: 0; padding-left: 84px; }
+  .ablauf .nummer { top: 2px; }
+}
+@media (max-width: 520px) {
+  .app-name { gap: 12px; }
+  .app-name .kreuz { width: 60px; height: 60px; }
+  .app-name .kreuz::before, .app-name .kreuz::after { left: 2px; top: 24px; width: 56px; height: 12px; }
+  .app-name img { width: 36px; height: 36px; border-radius: 8px; }
+}
