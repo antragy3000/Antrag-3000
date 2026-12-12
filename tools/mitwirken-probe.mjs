@@ -13,11 +13,15 @@
 //   /__verschieben = „Dispo hat den ersten Terminvorschlag verschoben“ (neue Fassung:
 //           alte Antwort wird „früher“, Senden mit alter Fassung gibt 409)
 //   Terminvorschläge: POST /mitwirken/zusage (Modus 410 = Vorschlag beendet)
+//   Meldungen (Push B2): POST /mitwirken/push – merkt an/aus nur im Arbeitsspeicher
+//           und zeigt es in der Konsole (Modus 422 = „Handy nicht unterstützt“).
+//           Der Schlüssel ist ein TEST-Schlüssel, der bei jedem Start neu entsteht;
+//           echte Meldungen verschickt der Probe-Server nicht.
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { join, extname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createHash } from "node:crypto";
+import { createHash, createECDH } from "node:crypto";
 import * as B from "../server/mitwirken/briefkasten.js";
 
 const ORDNER = fileURLToPath(new URL("../server/mitwirken/", import.meta.url));
@@ -53,6 +57,11 @@ const suite = B.suite();
 const testPaar = await suite.kem.deriveKeyPair(Uint8Array.from({ length: 32 }, (_, i) => i + 1).buffer);
 const TEST_OEFFENTLICH = B.zuB64u(await suite.kem.serializePublicKey(testPaar.publicKey));
 const fp = createHash("sha256").update(S).digest("hex");
+// Test-Schlüssel für Meldungen (nur Probe, bei jedem Start neu).
+const probeVapid = createECDH("prime256v1");
+probeVapid.generateKeys();
+DATEN.push_schluessel = probeVapid.getPublicKey().toString("base64url");
+const pushAn = new Set();
 const jetztText = () => new Date().toISOString().slice(0, 19).replace("T", " ");
 
 async function berichtOeffnen(b) {
@@ -113,6 +122,35 @@ createServer((req, res) => {
         console.log("Zusage:", v.id, b.wert || "(zurückgenommen)");
         res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
         res.end(JSON.stringify({ gespeichert_am: v.gespeichert_am }));
+      } catch {
+        res.writeHead(422);
+        res.end();
+      }
+    });
+    return;
+  }
+  if (url.pathname === "/mitwirken/push" && req.method === "POST") {
+    if (modus === "aus") return req.socket.destroy();
+    if (modus === "haengt") return;
+    if (modus === "404" || req.headers["x-dispo-link"] !== S) {
+      res.writeHead(404, { "cache-control": "no-store" });
+      return res.end();
+    }
+    if (modus === "429" || modus === "422") {
+      res.writeHead(Number(modus));
+      return res.end();
+    }
+    let roh = "";
+    req.on("data", (c) => (roh += c));
+    req.on("end", () => {
+      try {
+        const b = JSON.parse(roh);
+        if (typeof b.an !== "boolean" || !/^https:\/\//.test(b.adresse ?? "") || (b.an && (!b.p256dh || !b.auth || /=/.test(b.p256dh + b.auth)))) throw new Error("form");
+        if (b.an) pushAn.add(b.adresse);
+        else pushAn.delete(b.adresse);
+        console.log(`Meldungen ${b.an ? "AN" : "aus"}: ${new URL(b.adresse).host} (${pushAn.size} Adresse(n) gemerkt)`);
+        res.writeHead(204, { "cache-control": "no-store" });
+        res.end();
       } catch {
         res.writeHead(422);
         res.end();

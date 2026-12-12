@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import vm from "node:vm";
+import { createHash } from "node:crypto";
 import * as L from "../../server/mitwirken/logik.js";
 import { TERMIN_ARTEN } from "../src/lib/termine.js";
 import * as wl from "../src/lib/weblinks.js";
@@ -535,8 +536,9 @@ test("Service Worker: Hülle = genau die Dateien im Ordner, sonst nichts (W3 Sch
   assert.deepEqual(sw.HUELLE.filter((d) => d !== "./").sort(), ordner, "HUELLE in sw.js an den Ordner anpassen");
   assert.ok(sw.HUELLE.includes("./"), "die Seite selbst");
   const quelle = readFileSync(new URL("sw.js", MW), "utf8");
-  // Kein Push, keine Hintergrund-Abfragen, keine Nachrichten, kein Speicher mit Persönlichem.
-  for (const verboten of [/addEventListener\(\s*["'](push|sync|periodicsync|message)/, /localStorage|indexedDB/, /importScripts|import\s*\(/])
+  // Keine Hintergrund-Abfragen, keine Nachrichten an ihn, kein Speicher mit Persönlichem.
+  // (Push B2: „push“ und „notificationclick“ sind seit dem Einschalten der Meldungen erlaubt.)
+  for (const verboten of [/addEventListener\(\s*["'](sync|periodicsync|message|pushsubscriptionchange)/, /localStorage|indexedDB/, /importScripts|import\s*\(/])
     assert.ok(!verboten.test(quelle), String(verboten));
   // Seite meldet ihn an, ohne Umweg über den Browser-Zwischenspeicher.
   assert.ok(mwText("seite.js").includes('register("sw.js", { scope: "./", updateViaCache: "none" })'));
@@ -585,6 +587,143 @@ await test("Service Worker: mit Netz neueste Fassung, ohne Netz die gemerkte", a
   sw.lauscher.install({ waitUntil: (p) => (warten = p) });
   await warten;
   assert.equal(new Set(sw.protokoll.gemerkt).size, sw.HUELLE.length);
+});
+
+// ---- Meldungen aufs Handy (Push B2) ------------------------------------------------
+
+const KZ = createHash("sha256").update(S).digest("hex").slice(0, 16);
+
+test("Meldungen: Arten gleich wie im Server und in sw.js", () => {
+  const rust = readFileSync(new URL("../../server/api/src/dispo_push.rs", import.meta.url), "utf8");
+  const arten = rust.match(/pub const ARTEN: \[&str; \d+\] = \[([^\]]*)\]/)[1].split(",").map((x) => x.trim().replace(/"/g, ""));
+  assert.deepEqual(Object.keys(L.MELDUNG_TEXT), arten);
+  const sw = mwText("sw.js");
+  for (const [a, t] of Object.entries(L.MELDUNG_TEXT)) assert.ok(sw.includes(`  ${a}: "${t}",`), a);
+  // Kürzel-Länge wie im Server.
+  assert.equal(Number(rust.match(/pub const LINK_ZEICHEN: usize = (\d+);/)[1]), 16);
+});
+
+await test("Meldungen: Kürzel aus #m= findet den richtigen gemerkten Link", async () => {
+  const hex = async (t) => createHash("sha256").update(t).digest("hex");
+  const links = { [S]: { s: S, k: K, b: null }, [K]: { s: K, k: null, b: null } };
+  assert.equal(L.kuerzelAusFragment(`#m=${KZ}`), KZ);
+  for (const f of ["", "#m=", "#m=ABCDEF0123456789", "#m=0123", `#s=${S}`, "#m=0123456789abcdef0"]) assert.equal(L.kuerzelAusFragment(f), null, f);
+  assert.equal(await L.linkZumKuerzel(links, KZ, hex), links[S]);
+  assert.equal(await L.linkZumKuerzel(links, createHash("sha256").update(K).digest("hex").slice(0, 16), hex), links[K]);
+  assert.equal(await L.linkZumKuerzel(links, "0".repeat(16), hex), null);
+  assert.equal(await L.linkZumKuerzel(links, "kaputt", hex), null);
+  assert.equal(await L.linkZumKuerzel(links, KZ, async () => { throw new Error("kein crypto"); }), null);
+});
+
+test("Meldungen: Server-Schlüssel, Abo-Daten, gemerkter Stand", () => {
+  const schl = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 7)]).toString("base64url");
+  assert.ok(L.pushSchluesselOk(schl));
+  for (const x of ["", undefined, "A".repeat(87), schl + "=", "kein schlüssel", Buffer.alloc(65, 7).toString("base64url")]) assert.ok(!L.pushSchluesselOk(x), String(x));
+  assert.deepEqual([...L.base64urlBytes("AQID_-8")], [1, 2, 3, 255, 239]);
+  assert.ok(L.gleicheBytes(L.base64urlBytes(schl).buffer, L.base64urlBytes(schl)));
+  assert.ok(!L.gleicheBytes(null, L.base64urlBytes(schl)));
+  // „=“ am Ende weg (der Server will base64url ohne Auffüllen).
+  assert.deepEqual(L.aboAus({ endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "BAbc==", auth: "xyz=" } }), { adresse: "https://fcm.googleapis.com/x", p256dh: "BAbc", auth: "xyz" });
+  assert.equal(L.aboAus({ endpoint: "http://x", keys: { p256dh: "a", auth: "b" } }), null);
+  assert.equal(L.aboAus({ endpoint: "https://x" }), null);
+  // Gemerkter Eintrag je Link – kaputtes fällt weg, alte Speicher ohne Feld: aus.
+  const roh = { links: { [S]: { s: S, push: { adresse: "https://fcm.googleapis.com/x", am: "2026-12-12T10:00:00Z" } }, [K]: { s: K, push: { adresse: "javascript:1" } } } };
+  const sp = L.speicherLesen(JSON.stringify(roh));
+  assert.deepEqual(sp.links[S].push, { adresse: "https://fcm.googleapis.com/x", am: "2026-12-12T10:00:00Z" });
+  assert.equal(sp.links[K].push, null);
+  assert.equal(L.speicherLesen(JSON.stringify({ links: { [S]: { s: S } } })).links[S].push, null);
+  // Ein Abo für alle Links: nur beenden, wenn kein anderer Link es braucht.
+  assert.ok(L.pushAnderswoAn(sp.links, K));
+  assert.ok(!L.pushAnderswoAn(sp.links, S));
+  // Einmal am Tag beim Server auffrischen (er kann die Adresse gelöscht haben).
+  const jetzt = new Date("2026-12-12T12:00:00Z");
+  assert.ok(!L.pushAuffrischen("2026-12-12T08:00:00Z", jetzt));
+  assert.ok(L.pushAuffrischen("2026-12-11T11:00:00Z", jetzt));
+  for (const x of ["", undefined, "kaputt", "2027-01-01T00:00:00Z"]) assert.ok(L.pushAuffrischen(x, jetzt), String(x));
+  for (const [erg, ok] of [[{ status: 204 }, true], [{ fehler: true }, false], [{ status: 404 }, false], [{ status: 422 }, false], [{ status: 429 }, false], [{ status: 500 }, false]])
+    assert.equal(L.pushErgebnis(erg, true).ok, ok, JSON.stringify(erg));
+});
+
+/** sw.js mit Attrappen für Meldungen laden. */
+function swMitMeldungen({ fenster = [] } = {}) {
+  const lauscher = {};
+  const protokoll = { gezeigt: [], geoeffnet: [], nachricht: [], vorne: 0 };
+  const kontext = {
+    URL,
+    setTimeout,
+    console,
+    self: {
+      registration: { scope: "https://sync.antrag3000.de/mitwirken/", showNotification: async (titel, opt) => protokoll.gezeigt.push({ titel, ...opt }) },
+      addEventListener: (art, f) => (lauscher[art] = f),
+      clients: {
+        claim: async () => {},
+        matchAll: async () => fenster.map((url) => ({ url, focus: async () => protokoll.vorne++, postMessage: (m) => protokoll.nachricht.push(m) })),
+        openWindow: async (url) => protokoll.geoeffnet.push(url),
+      },
+    },
+    caches: { open: async () => ({}), keys: async () => [] },
+    fetch: async () => ({ ok: true }),
+  };
+  vm.runInNewContext(mwText("sw.js"), kontext);
+  const warten = async (art, e) => {
+    let p;
+    lauscher[art]({ ...e, waitUntil: (x) => (p = x) });
+    await p;
+  };
+  return {
+    protokoll,
+    push: (inhalt) => warten("push", { data: inhalt === undefined ? null : { json: () => (typeof inhalt === "string" ? JSON.parse(inhalt) : inhalt) } }),
+    tippen: (data) => warten("notificationclick", { notification: { data, close: () => {} } }),
+  };
+}
+
+await test("Meldungen: sw.js zeigt nur Arten aus der festen Liste, nie Text aus der Meldung", async () => {
+  const sw = swMitMeldungen();
+  await sw.push({ v: 1, link: KZ, arten: ["termin_neu", "anfrage_neu", "termin_neu"], titel: "Die Möwe", ort: "Haupthaus" });
+  await sw.push({ v: 1, link: "<b>", arten: ["<img>", "vorschlag_geaendert", "toString"] });
+  await sw.push("{kaputt");
+  await sw.push(undefined);
+  await sw.push({ arten: "termin_neu" });
+  const [a, b, c, d, e] = sw.protokoll.gezeigt;
+  assert.equal(a.titel, "Dispo 3000");
+  assert.equal(a.body, "Neuer Termin · Neue Anfrage – zum Ansehen antippen.");
+  assert.equal(JSON.stringify(a.data), JSON.stringify({ link: KZ }));
+  assert.equal(a.tag, `dispo-${KZ}`);
+  assert.equal(b.body, "Terminvorschlag geändert – zum Ansehen antippen.");
+  assert.equal(JSON.stringify(b.data), JSON.stringify({ link: "" }), "kaputtes Kürzel fällt weg");
+  // Immer etwas zeigen – sonst nimmt der Browser die Erlaubnis zurück.
+  for (const x of [c, d, e]) assert.equal(x.body, "Neues von deiner Disposition – zum Ansehen antippen.");
+  assert.equal(sw.protokoll.gezeigt.length, 5);
+  const alles = JSON.stringify(sw.protokoll.gezeigt);
+  for (const nie of ["Möwe", "Haupthaus", "<b>", "<img>"]) assert.ok(!alles.includes(nie), nie);
+});
+
+await test("Meldungen: Antippen öffnet die Seite mit #m= oder holt die offene nach vorn", async () => {
+  const B = "https://sync.antrag3000.de/mitwirken/";
+  let sw = swMitMeldungen();
+  await sw.tippen({ link: KZ });
+  assert.deepEqual(sw.protokoll.geoeffnet, [`${B}#m=${KZ}`]);
+  sw = swMitMeldungen();
+  await sw.tippen({ link: "javascript:alert(1)" });
+  await sw.tippen(null);
+  assert.deepEqual(sw.protokoll.geoeffnet, [B, B], "ohne gültiges Kürzel nur die Seite");
+  sw = swMitMeldungen({ fenster: ["https://anderswo.example/", `${B}#s=${S}`] });
+  await sw.tippen({ link: KZ });
+  assert.equal(sw.protokoll.vorne, 1);
+  assert.equal(JSON.stringify(sw.protokoll.nachricht), JSON.stringify([{ art: "dispo-meldung", link: KZ }]));
+  assert.deepEqual(sw.protokoll.geoeffnet, []);
+});
+
+test("Meldungen: Seite – Erlaubnis zuerst, Link nur im Kopf, Abmelden vor dem Vergessen", () => {
+  const js = mwText("seite.js");
+  assert.ok(/async function pushEin\(s, schluessel\) \{\s*\/\/[^\n]*\n\s*let erlaubnis = Notification\.permission;\s*if \(erlaubnis === "default"\) erlaubnis = await Notification\.requestPermission\(\);/.test(js), "requestPermission als erstes await");
+  assert.ok(js.includes("userVisibleOnly: true"));
+  assert.ok(/fetch\("push", \{[\s\S]*?headers: \{ "X-Dispo-Link": s, "Content-Type": "application\/json" \}[\s\S]*?credentials: "omit"/.test(js));
+  assert.ok(/async function linkVergessen\(s\) \{[\s\S]*?pushSenden\(s, \{ an: false[\s\S]*?delete sp\.links\[s\]/.test(js), "erst abmelden, dann vergessen");
+  assert.ok(js.includes("push: alt?.push ?? null"), "Neuladen behält „an“");
+  const html = mwText("index.html");
+  assert.ok(html.includes('<button id="push-knopf" type="button" class="knopf-2" aria-describedby="push-stand">'));
+  assert.ok(html.includes("<b>Meldungen aufs Handy</b>"), "Datenschutz-Text");
 });
 
 // ---- Terminvorschläge: zu- oder absagen (V3) ---------------------------------------

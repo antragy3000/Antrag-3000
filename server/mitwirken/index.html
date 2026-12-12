@@ -125,6 +125,21 @@
         </p>
       </section>
 
+      <section id="push" class="karte" aria-labelledby="pu-titel" hidden>
+        <h2 id="pu-titel">Meldungen auf dieses Handy</h2>
+        <p>
+          Kommt ein neuer oder geänderter Termin, ein Terminvorschlag oder eine Anfrage, meldet sich das Handy – nur mit der Art (zum
+          Beispiel „Neuer Termin“), ohne Titel, Datum oder Ort. Höchstens etwa alle 10 Minuten eine Meldung.
+        </p>
+        <p id="push-stand" class="stand"></p>
+        <p class="knoepfe"><button id="push-knopf" type="button" class="knopf-2" aria-describedby="push-stand">Meldungen einschalten</button></p>
+        <p id="push-fehlt" class="klein leise" hidden>
+          Dieser Browser bietet hier keine Meldungen an. Auf dem iPhone geht das, wenn überhaupt, nur in der App auf dem Home-Bildschirm
+          (siehe „Als App auf den Startbildschirm“).
+        </p>
+        <p id="push-meldung" class="klein" role="status" aria-live="polite"></p>
+      </section>
+
       <details id="als-app" class="karte als-app" hidden>
         <summary>Als App auf den Startbildschirm</summary>
         <p>
@@ -172,6 +187,14 @@
           dem Termin. Deinen
           Link speichert der Server nicht, nur einen Fingerabdruck davon. Bei falschen Links merkt er sich kurz die Internet-Adresse des Geräts
           (nur im Arbeitsspeicher, gegen Missbrauch).
+        </p>
+        <p>
+          <b>Meldungen aufs Handy</b> (nur wenn du sie einschaltest): Dann speichert der Server zu deinem Link die Push-Adresse dieses
+          Handys beim Meldungsdienst des Herstellers (Google, Apple, Mozilla oder Microsoft) und zwei öffentliche Schlüssel des Handys –
+          nicht deinen Link. Jede Meldung ist verschlüsselt und nennt nur die Art („Neuer Termin“, „Neue Anfrage“ …), nie Titel, Datum,
+          Ort oder Namen. Der Meldungsdienst sieht nur, dass dein Handy eine Meldung vom Server bekommt. Gelöscht wird die Adresse beim
+          Ausschalten, wenn dein Link gesperrt wird oder abläuft, wenn du nicht mehr im Plan stehst, wenn dein Theater den Plan nicht
+          mehr teilt und wenn der Meldungsdienst die Adresse nicht mehr kennt.
         </p>
         <p>
           <b>Abendberichte</b> verschlüsselt das Handy, bevor sie losgehen. Der Server bewahrt nur Zeichensalat auf und sieht lediglich, für

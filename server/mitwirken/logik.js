@@ -672,6 +672,7 @@ export function speicherLesen(text) {
           entwuerfe: entwuerfeLesen(l.entwuerfe),
           berichte: berichteLesen(l.berichte),
           zusagen: zusagenLesen(l.zusagen),
+          push: pushLesen(l.push),
         };
     }
     return { links };
@@ -721,3 +722,108 @@ export const mitManifest = (nav) => !istApple(nav);
 
 /** Läuft die Seite schon als installierte App (eigenes Fenster ohne Adresszeile)? */
 export const alsAppGeoeffnet = (standaloneMedien, navStandalone) => standaloneMedien === true || navStandalone === true;
+
+// ---- Meldungen aufs Handy (Push B2) -------------------------------------------------
+//
+// Schaltet man Meldungen ein, meldet das Handy beim Server seine Push-Adresse
+// (beim Meldungsdienst von Google, Apple, Mozilla oder Microsoft) und zwei
+// öffentliche Schlüssel – für DIESEN Link. Die Meldung selbst nennt nur die
+// ART und ein Kürzel des Links (die ersten 16 Zeichen seines SHA-256-
+// Fingerabdrucks). Der Helfer sw.js zeigt sie an; beim Antippen öffnet er die
+// Seite mit „#m=<Kürzel>“ und die Seite sucht hier den passenden Link heraus.
+// So kommt der Link selbst nie in den Helfer.
+
+/** Texte je Art – gleiche Liste wie ARTEN in server/api/src/dispo_push.rs und in sw.js (Test prüft beides). */
+export const MELDUNG_TEXT = {
+  termin_neu: "Neuer Termin",
+  termin_geaendert: "Termin geändert",
+  termin_abgesagt: "Termin abgesagt",
+  vorschlag_neu: "Neuer Terminvorschlag",
+  vorschlag_geaendert: "Terminvorschlag geändert",
+  anfrage_neu: "Neue Anfrage",
+};
+
+/** Kürzel eines Links in der Meldung: 16 Kleinbuchstaben/Ziffern (hex). */
+export const KUERZEL = /^[0-9a-f]{16}$/;
+
+/** „#m=<Kürzel>“ (Seite aus einer Meldung geöffnet) -> Kürzel, sonst null. */
+export function kuerzelAusFragment(fragment) {
+  const m = new URLSearchParams(String(fragment ?? "").replace(/^#/, "")).get("m");
+  return m && KUERZEL.test(m) ? m : null;
+}
+
+/** Welcher gespeicherte Link gehört zum Kürzel? `hashHex` rechnet SHA-256 als hex (async). */
+export async function linkZumKuerzel(links, kuerzel, hashHex) {
+  if (!KUERZEL.test(kuerzel ?? "")) return null;
+  for (const l of Object.values(links ?? {})) {
+    try {
+      if ((await hashHex(l.s)).slice(0, 16) === kuerzel) return l;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/** base64url (wie der Server ihn liefert) -> Bytes; null, wenn kaputt. */
+export function base64urlBytes(text) {
+  const t = String(text ?? "");
+  if (!t || !/^[A-Za-z0-9_-]+$/.test(t)) return null;
+  try {
+    const roh = atob(t.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((t.length + 3) % 4));
+    return Uint8Array.from(roh, (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+}
+
+/** Öffentlicher Schlüssel des Servers brauchbar? (65 Byte, unkomprimierter Punkt.) "" = Meldungen auf dem Server aus. */
+export function pushSchluesselOk(text) {
+  const b = base64urlBytes(text);
+  return !!b && b.length === 65 && b[0] === 4;
+}
+
+/** Gleicher Schlüssel? (Das Handy merkt sich, für welchen Server-Schlüssel es angemeldet ist.) */
+export function gleicheBytes(a, b) {
+  if (!a || !b) return false;
+  const x = new Uint8Array(a);
+  const y = new Uint8Array(b);
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+}
+
+/** Aus subscription.toJSON() das, was der Server braucht (ohne „=“ am Ende) – oder null. */
+export function aboAus(json) {
+  const ohne = (v) => String(v ?? "").replace(/=+$/, "");
+  const adresse = String(json?.endpoint ?? "");
+  const p256dh = ohne(json?.keys?.p256dh);
+  const auth = ohne(json?.keys?.auth);
+  if (!/^https:\/\//.test(adresse) || !p256dh || !auth) return null;
+  return { adresse, p256dh, auth };
+}
+
+/** Gemerkter Eintrag „Meldungen an“ je Link: { adresse, am } oder null. */
+export function pushLesen(v) {
+  if (!v || typeof v !== "object") return null;
+  const adresse = typeof v.adresse === "string" && /^https:\/\//.test(v.adresse) && v.adresse.length <= 1000 ? v.adresse : null;
+  return adresse ? { adresse, am: typeof v.am === "string" ? v.am : "" } : null;
+}
+
+/** Hat ein ANDERER gespeicherter Link auf diesem Handy Meldungen an? (Dann das Abo nicht beenden – es ist eins für alle.) */
+export const pushAnderswoAn = (links, s) => Object.values(links ?? {}).some((l) => l.s !== s && pushLesen(l.push));
+
+/** Antwort des Servers beim Ein-/Ausschalten -> { ok, text }. */
+export function pushErgebnis(erg, an) {
+  const st = erg?.status;
+  if (st === 204) return { ok: true, text: an ? "Meldungen sind an. Kommt etwas Neues, meldet sich dieses Handy." : "Meldungen sind aus." };
+  if (erg?.fehler) return { ok: false, text: "Keine Verbindung zum Server. Bitte nochmal versuchen." };
+  if (st === 404) return { ok: false, text: "Dieser Link gilt nicht mehr. Bitte frag bei der Disposition nach." };
+  if (st === 422) return { ok: false, text: "Dieses Handy oder dieser Browser wird für Meldungen nicht unterstützt." };
+  if (st === 429) return { ok: false, text: "Zu oft ein- und ausgeschaltet. Bitte später nochmal versuchen." };
+  return { ok: false, text: "Das hat gerade nicht geklappt. Bitte später nochmal versuchen." };
+}
+
+/** Gemerktes „an“ beim Server auffrischen? Wenn nie oder vor mehr als einem Tag zuletzt bestätigt. */
+export function pushAuffrischen(am, jetzt) {
+  const t = Date.parse(am ?? "");
+  return !Number.isFinite(t) || jetzt.getTime() - t > 24 * 60 * 60 * 1000 || t > jetzt.getTime() + 60 * 60 * 1000;
+}

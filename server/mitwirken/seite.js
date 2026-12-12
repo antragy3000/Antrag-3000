@@ -87,6 +87,8 @@ function zeigeNur(...ids) {
   if (!ids.includes("termine")) $("anfragen").hidden = $("berichte").hidden = $("vorschlaege").hidden = true;
   // Installations-Hinweis nur zu den eigenen Terminen und nicht in der schon installierten App.
   $("als-app").hidden = !ids.includes("termine") || alsApp();
+  // Meldungen: zeigt pushZeigen nur bei frischem Stand vom Server (Schalten braucht Netz).
+  if (!ids.includes("termine")) pushVerstecken();
 }
 
 function meldung(text) {
@@ -877,6 +879,188 @@ function berichteZeigen(daten, link, heute) {
   fuellen($("berichte-liste"), ...abende.map((t) => berichtKarte(t, link, heute, server.get(t.id) ?? null)));
 }
 
+// ---- Meldungen aufs Handy (Push B2) -------------------------------------------------
+//
+// Ein Abo (Push-Adresse) gilt für das ganze Handy, gemeldet wird es je Link.
+// Gemerkt wird je Link nur { adresse, am } („an“). Zum Server geht es nur beim
+// Schalten und wenn das Handy die Adresse geändert oder die Erlaubnis entzogen
+// hat – nie bei jedem Öffnen (der Server bremst nach 20 Mal).
+
+let pushLink = null; // { link, schluessel } – die gerade gezeigte Karte
+let pushReg = null; // Anmeldung des Helfers (sw.js), vorab geholt
+let pushBeschaeftigt = false;
+
+function pushVerstecken() {
+  $("push").hidden = true;
+  pushLink = null;
+}
+
+const pushGeht = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+/** Der Helfer (sw.js) – höchstens 5 Sekunden warten. */
+async function swBereit() {
+  if (!("serviceWorker" in navigator)) return null;
+  const uhr = new Promise((fertig) => setTimeout(() => fertig(null), 5000));
+  try {
+    return await Promise.race([navigator.serviceWorker.ready, uhr]);
+  } catch {
+    return null;
+  }
+}
+
+async function pushSenden(s, inhalt) {
+  const abbruch = new AbortController();
+  const uhr = setTimeout(() => abbruch.abort(), WARTEN_MS);
+  try {
+    const r = await fetch("push", {
+      method: "POST",
+      headers: { "X-Dispo-Link": s, "Content-Type": "application/json" },
+      body: JSON.stringify(inhalt),
+      cache: "no-store",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: abbruch.signal,
+    });
+    return { status: r.status };
+  } catch {
+    return { fehler: true };
+  } finally {
+    clearTimeout(uhr);
+  }
+}
+
+function pushMerken(s, eintrag) {
+  const sp = speicherHolen();
+  if (!sp.links[s]) return;
+  sp.links[s].push = eintrag;
+  speicherSchreiben(sp);
+}
+
+function pushStandZeigen(link) {
+  const an = !!speicherHolen().links[link.s]?.push;
+  $("push-stand").textContent = an
+    ? "An: Dieses Handy bekommt Meldungen zu diesem Link."
+    : Notification.permission === "denied"
+      ? "Aus. Meldungen sind für diese Seite im Browser gesperrt – erlauben kannst du sie in den Einstellungen des Browsers für diese Seite."
+      : "Aus.";
+  $("push-knopf").textContent = an ? "Meldungen ausschalten" : "Meldungen einschalten";
+  $("push-knopf").disabled = false;
+}
+
+async function pushZeigen(daten, link) {
+  const schluessel = daten?.push_schluessel;
+  if (!L.pushSchluesselOk(schluessel)) return pushVerstecken(); // Meldungen auf diesem Server aus: Karte bleibt weg
+  $("push").hidden = false;
+  pushLink = { link, schluessel };
+  const geht = pushGeht();
+  $("push-fehlt").hidden = geht;
+  $("push-knopf").hidden = !geht;
+  $("push-stand").hidden = !geht;
+  if (!geht || pushBeschaeftigt) return;
+  pushStandZeigen(link);
+  pushReg = await swBereit();
+  await pushAbgleichen(link);
+  if (pushLink?.link.s === link.s && !pushBeschaeftigt) pushStandZeigen(link);
+}
+
+/** Gemerktes „an“ noch richtig? Sonst (nur dann) beim Server nachziehen. */
+async function pushAbgleichen(link) {
+  const eintrag = speicherHolen().links[link.s]?.push;
+  if (!eintrag || !pushReg) return;
+  const abo = await pushReg.pushManager.getSubscription().catch(() => null);
+  const erlaubt = Notification.permission === "granted";
+  if (erlaubt && abo && abo.endpoint === eintrag.adresse) {
+    // Wie gemerkt. Einmal am Tag beim Server auffrischen: Er kann die Adresse
+    // gelöscht haben (Plan zurückgezogen und neu geteilt, Person kurz nicht im
+    // Plan, viertes Gerät) – dann stünde hier sonst „An“, ohne dass etwas kommt.
+    const daten = L.pushAuffrischen(eintrag.am, new Date()) ? L.aboAus(abo.toJSON()) : null;
+    if (!daten) return;
+    const erg = await pushSenden(link.s, { an: true, ...daten });
+    if (erg.status === 204) pushMerken(link.s, { adresse: daten.adresse, am: new Date().toISOString() });
+    else if (erg.status === 404) pushMerken(link.s, null);
+    return;
+  }
+  if (erlaubt && abo) {
+    // Das Handy hat seine Push-Adresse erneuert: neue melden, alte abmelden.
+    const neu = L.aboAus(abo.toJSON());
+    if (!neu || (await pushSenden(link.s, { an: true, ...neu })).status !== 204) return;
+    pushMerken(link.s, { adresse: neu.adresse, am: new Date().toISOString() });
+    await pushSenden(link.s, { an: false, adresse: eintrag.adresse });
+    return;
+  }
+  // Erlaubnis entzogen oder Abo weg: beim Server abmelden, hier vergessen.
+  const erg = await pushSenden(link.s, { an: false, adresse: eintrag.adresse });
+  if (erg.status === 204 || erg.status === 404) pushMerken(link.s, null);
+}
+
+async function pushEin(s, schluessel) {
+  // Zuerst (noch direkt im Antippen) um Erlaubnis fragen – sonst lehnt das Handy ab.
+  let erlaubnis = Notification.permission;
+  if (erlaubnis === "default") erlaubnis = await Notification.requestPermission();
+  if (erlaubnis !== "granted") return "Nicht eingeschaltet: Das Handy hat Meldungen für diese Seite nicht erlaubt.";
+  const reg = pushReg ?? (await swBereit());
+  if (!reg) return "Meldungen gehen gerade nicht. Bitte die Seite neu laden und nochmal versuchen.";
+  pushReg = reg;
+  const schl = L.base64urlBytes(schluessel);
+  let abo = await reg.pushManager.getSubscription();
+  // Für einen anderen Server-Schlüssel angemeldet: neu anmelden.
+  if (abo && abo.options?.applicationServerKey && !L.gleicheBytes(abo.options.applicationServerKey, schl)) {
+    await abo.unsubscribe().catch(() => {});
+    abo = null;
+  }
+  const neu = !abo;
+  if (!abo) abo = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: schl });
+  const daten = L.aboAus(abo.toJSON());
+  const e = daten ? L.pushErgebnis(await pushSenden(s, { an: true, ...daten }), true) : L.pushErgebnis({ status: 422 }, true);
+  if (e.ok) pushMerken(s, { adresse: daten.adresse, am: new Date().toISOString() });
+  else if (neu && !L.pushAnderswoAn(speicherHolen().links, s)) await abo.unsubscribe().catch(() => {});
+  return e.text;
+}
+
+/** Das Abo des Handys beenden – nur, wenn kein anderer Link es noch braucht. */
+async function aboBeendenWennFrei(s) {
+  if (!pushGeht() || L.pushAnderswoAn(speicherHolen().links, s)) return;
+  const reg = pushReg ?? (await swBereit());
+  const abo = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
+  await abo?.unsubscribe().catch(() => {});
+}
+
+async function pushAus(s) {
+  const eintrag = speicherHolen().links[s]?.push;
+  if (eintrag) {
+    const erg = await pushSenden(s, { an: false, adresse: eintrag.adresse });
+    // 404: Link gilt nicht mehr – dann hat der Server die Adresse schon gelöscht.
+    if (erg.status !== 204 && erg.status !== 404) return L.pushErgebnis(erg, false).text;
+    pushMerken(s, null);
+  }
+  await aboBeendenWennFrei(s);
+  return "Meldungen sind aus.";
+}
+
+$("push-knopf").addEventListener("click", async () => {
+  if (!pushLink || pushBeschaeftigt) return;
+  const { link, schluessel } = pushLink;
+  const an = !!speicherHolen().links[link.s]?.push;
+  pushBeschaeftigt = true;
+  $("push-knopf").disabled = true;
+  $("push-meldung").textContent = an ? "Wird ausgeschaltet …" : "Wird eingeschaltet …";
+  try {
+    $("push-meldung").textContent = await (an ? pushAus(link.s) : pushEin(link.s, schluessel));
+  } catch {
+    $("push-meldung").textContent = "Das hat gerade nicht geklappt. Bitte nochmal versuchen.";
+  } finally {
+    pushBeschaeftigt = false;
+    if (pushLink?.link.s === link.s) pushStandZeigen(link);
+  }
+});
+
+// Meldung angetippt, Seite war schon offen: sw.js sagt, welcher Link (Kürzel).
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker.addEventListener("message", (e) => {
+    const d = e.data;
+    if (d && d.art === "dispo-meldung" && L.KUERZEL.test(d.link ?? "")) location.hash = `m=${d.link}`;
+  });
+
 // ---- Ablauf ---------------------------------------------------------------------
 
 let aktuell = null; // { s, k }
@@ -909,13 +1093,20 @@ function eingebenZeigen(sp) {
 }
 
 /** Einen Link samt Kopie, Entwürfen, Berichten und ungesendeten Zusagen von diesem Gerät löschen (nach Rückfrage). */
-function linkVergessen(s) {
+async function linkVergessen(s) {
   // Auf dem iPhone steckt der Link auch im App-Symbol (Entscheidung 1A) – das kann die Seite nicht selbst löschen.
   const symbol = L.istApple(navigator) ? " Hast du die Seite als App auf dem Home-Bildschirm: bitte auch das Symbol „Dispo“ löschen – es enthält deinen Link." : "";
   if (!confirm(`Link und gespeicherte Termine auf diesem Gerät löschen – auch noch nicht gesendete Antworten und Berichte? Öffnen kannst du die Seite danach nur wieder mit dem Link.${symbol}`)) return;
+  // Meldungen an? Erst beim Server abmelden – danach kann sich das Handy dort nicht mehr ausweisen.
+  const eintrag = speicherHolen().links[s]?.push;
+  if (eintrag) {
+    meldung("Meldungen werden abgemeldet …");
+    await pushSenden(s, { an: false, adresse: eintrag.adresse });
+  }
   const sp = speicherHolen();
   delete sp.links[s];
   speicherSchreiben(sp);
+  await aboBeendenWennFrei(s);
   if (aktuell?.s === s) aktuell = null;
   history.replaceState(null, "", location.pathname);
   $("datenschutz").open = false;
@@ -932,10 +1123,13 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     anfragenZeigen(z.daten, link, heute);
     berichteZeigen(z.daten, link, heute);
     kalenderZeigen(link.k);
+    pushZeigen(z.daten, link).catch(() => {});
     meldung(`Stand: ${L.standText(new Date().toISOString())}. Dein Link gilt bis ${L.datumKurz(z.daten.gueltig_bis)}.`);
   } else if (z.zustand === "kopie" && wirdAktualisiert) {
     // Gespeicherte Kopie sofort zeigen, während im Hintergrund neu geholt wird.
+    // Die Meldungs-Karte desselben Links bleibt dabei stehen (kein Springen).
     zeigeNur("termine");
+    if (pushLink && pushLink.link.s !== link.s) pushVerstecken();
     termineZeigen(z.daten, heute);
     vorschlaegeZeigen(z.daten, link, heute, false);
     anfragenZeigen(z.daten, link, heute);
@@ -944,6 +1138,7 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     meldung(`Stand vom ${L.standText(z.geholt_am)} – wird aktualisiert …`);
   } else if (z.zustand === "kopie") {
     zeigeNur("termine", "warnung", "nochmal-zeile");
+    pushVerstecken(); // ohne Verbindung lässt sich nichts schalten
     termineZeigen(z.daten, heute);
     vorschlaegeZeigen(z.daten, link, heute, false);
     anfragenZeigen(z.daten, link, heute);
@@ -985,6 +1180,12 @@ async function laden() {
 
 async function ladenSchritte() {
   const sp = speicherHolen();
+  // Aus einer Meldung geöffnet (#m=<Kürzel>): den passenden gemerkten Link nehmen.
+  const kuerzel = L.kuerzelAusFragment(location.hash);
+  if (kuerzel) {
+    const l = await L.linkZumKuerzel(sp.links, kuerzel, sha256Hex);
+    history.replaceState(null, "", l ? L.fragmentVon(l) : location.pathname);
+  }
   const link = L.linkWaehlen(location.hash, sp);
   aktuell = link;
   $("vergessen").hidden = !link;
@@ -993,7 +1194,7 @@ async function ladenSchritte() {
   // Link merken (auch Kalender-Schlüssel und Briefkasten) und in der Adresse lassen –
   // so bleibt er beim „Zum Home-Bildschirm“ erhalten.
   const alt = sp.links[link.s];
-  sp.links[link.s] = { s: link.s, k: link.k, b: link.b, kopie: alt?.kopie ?? null, entwuerfe: alt?.entwuerfe ?? {}, berichte: alt?.berichte ?? {}, zusagen: alt?.zusagen ?? {} };
+  sp.links[link.s] = { s: link.s, k: link.k, b: link.b, kopie: alt?.kopie ?? null, entwuerfe: alt?.entwuerfe ?? {}, berichte: alt?.berichte ?? {}, zusagen: alt?.zusagen ?? {}, push: alt?.push ?? null };
   speicherSchreiben(sp);
   const frag = L.fragmentVon(link);
   if (location.hash !== frag) history.replaceState(null, "", frag);

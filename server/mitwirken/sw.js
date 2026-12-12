@@ -14,7 +14,14 @@
 //    in seiner Ablage liegen nur öffentliche Dateien, die jeder abrufen kann.
 //    Ein gesperrter Link ist darum auch in der installierten App gesperrt:
 //    Ob Termine kommen, entscheidet weiter allein der Server.
-//  - Kein Push, keine Hintergrund-Abfragen, keine Statistik.
+//  - Keine Hintergrund-Abfragen, keine Statistik, kein eigener Speicher
+//    mit Persönlichem.
+//
+// Meldungen aufs Handy (Push B2, nur wenn auf der Seite eingeschaltet): Der
+// Browser reicht eine Meldung vom Server an diesen Helfer weiter. Er zeigt
+// nur die ART aus einer festen Liste („Neuer Termin“ …) – nie Text aus der
+// Meldung selbst. Beim Antippen öffnet er die Seite mit „#m=<Kürzel>“; welcher
+// Link dazu gehört, findet die Seite selbst heraus. Den Link kennt er nicht.
 //
 // Mit Netz kommt immer die neueste Fassung vom Server (und wird gemerkt).
 // Nur wenn der Server nicht (rechtzeitig) antwortet, nimmt er die gemerkte.
@@ -96,4 +103,65 @@ async function antworten(adresse) {
   netz.catch(() => {}); // kommt der Server zu spät, ist das kein Fehler
   const spaet = new Promise((fertig) => setTimeout(() => fertig(gemerkt), WARTEN_MS));
   return Promise.race([netz.then((r) => (r.ok ? r : gemerkt)), spaet]).catch(() => gemerkt);
+}
+
+// ---- Meldungen aufs Handy (Push B2) ---------------------------------------------
+//
+// Gleiche Liste wie MELDUNG_TEXT in logik.js und ARTEN im Server (Test prüft das).
+const MELDUNG_TEXT = {
+  termin_neu: "Neuer Termin",
+  termin_geaendert: "Termin geändert",
+  termin_abgesagt: "Termin abgesagt",
+  vorschlag_neu: "Neuer Terminvorschlag",
+  vorschlag_geaendert: "Terminvorschlag geändert",
+  anfrage_neu: "Neue Anfrage",
+};
+const KUERZEL = /^[0-9a-f]{16}$/;
+
+/** Inhalt der Meldung (vom Browser schon entschlüsselt) -> was angezeigt wird. Kaputt oder leer: neutraler Text. */
+function meldungAus(daten) {
+  let d = null;
+  try {
+    d = daten ? daten.json() : null;
+  } catch {
+    d = null;
+  }
+  const arten = [];
+  if (d && Array.isArray(d.arten)) for (const a of d.arten) if (Object.prototype.hasOwnProperty.call(MELDUNG_TEXT, a) && !arten.includes(a)) arten.push(a);
+  const link = d && typeof d.link === "string" && KUERZEL.test(d.link) ? d.link : "";
+  return { text: arten.length ? arten.map((a) => MELDUNG_TEXT[a]).join(" · ") : "Neues von deiner Disposition", link };
+}
+
+self.addEventListener("push", (e) => {
+  // Jede Meldung MUSS etwas zeigen – sonst nimmt der Browser die Erlaubnis zurück.
+  const m = meldungAus(e.data);
+  e.waitUntil(
+    self.registration.showNotification("Dispo 3000", {
+      body: `${m.text} – zum Ansehen antippen.`,
+      icon: adresseVon("symbol-192.png"),
+      tag: `dispo-${m.link || "neu"}`,
+      renotify: true,
+      data: { link: m.link },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const d = e.notification.data;
+  const link = d && typeof d.link === "string" && KUERZEL.test(d.link) ? d.link : "";
+  e.waitUntil(seiteOeffnen(link));
+});
+
+/** Offene Seite nach vorn holen (und ihr sagen, welcher Link) – sonst neu öffnen. */
+async function seiteOeffnen(link) {
+  const b = basis().href;
+  const fenster = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const offen = fenster.find((c) => c.url.startsWith(b));
+  if (offen) {
+    await offen.focus().catch(() => {});
+    if (link) offen.postMessage({ art: "dispo-meldung", link });
+    return;
+  }
+  await self.clients.openWindow(link ? `${b}#m=${link}` : b);
 }
