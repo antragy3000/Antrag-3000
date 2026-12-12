@@ -21,7 +21,9 @@
 // – eine Kopfzeile darf nie eingeschleust werden.
 //
 // Die Dateien landen in %LOCALAPPDATA%\com.antrag3000.dispo\versand\ und
-// werden nach 7 Tagen gelöscht. Sie enthalten Mailadressen (Stufe 2) im
+// werden nach 7 Tagen gelöscht (beim Start und vor jedem neuen Ordner).
+// Derselbe Ordner dient „Anzeigen“ (H2a): ein Blatt ansehen, ohne es zu
+// speichern oder zu verschicken. Sie enthalten Mailadressen (Stufe 2) im
 // Klartext – das Mail-Programm legt den Entwurf ohnehin selbst ab.
 // ============================================================
 
@@ -221,6 +223,14 @@ fn neuer_ordner(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(ziel)
 }
 
+/// Beim Start: alte Ordner (älter als 7 Tage) löschen – auch wenn danach nie
+/// wieder etwas verschickt oder angezeigt wird. Im Hintergrund, damit der
+/// Start nicht wartet.
+pub fn beim_start_aufraeumen(app: &tauri::AppHandle) {
+    let Ok(ordner) = versand_ordner(app) else { return };
+    std::thread::spawn(move || aufraeumen(&ordner, SystemTime::now()));
+}
+
 async fn pdf_zeichnen(dok: String) -> Result<Vec<u8>, String> {
     tauri::async_runtime::spawn_blocking(move || crate::pdf::erzeugen(&dok)).await.map_err(|e| format!("PDF-Erzeugung abgebrochen: {e}"))?
 }
@@ -263,6 +273,20 @@ pub async fn ersatzweg_oeffnen(app: tauri::AppHandle, dok: String, name: String,
     }
     tauri_plugin_opener::reveal_item_in_dir(&pdf_pfad).map_err(|e| format!("Der Ordner ließ sich nicht zeigen ({e})."))?;
     Ok(pdf_pfad.display().to_string())
+}
+
+/// „Anzeigen“ (Nutzer 07.12.2026): das Blatt als PDF zeichnen, in einen
+/// eigenen Unterordner legen (wird nach 7 Tagen gelöscht) und mit dem
+/// Standard-PDF-Programm öffnen. Nichts wird verschickt, und nichts landet
+/// dort, wo der Nutzer sonst seine Dateien speichert.
+#[tauri::command]
+pub async fn pdf_anzeigen(app: tauri::AppHandle, dok: String, name: String) -> Result<(), String> {
+    let pdf = pdf_zeichnen(dok).await?;
+    let ordner = neuer_ordner(&app)?;
+    let pfad = ordner.join(dateiname_mit(&name, "pdf"));
+    std::fs::write(&pfad, &pdf).map_err(|e| format!("PDF nicht speicherbar: {e}"))?;
+    tauri_plugin_opener::open_path(&pfad, None::<&str>).map_err(|e| format!("Kein Programm zum Anzeigen von PDFs gefunden ({e})."))?;
+    Ok(())
 }
 
 /// Welches Programm öffnet Mail-Entwürfe (.eml) und Mail-Links (mailto:)?

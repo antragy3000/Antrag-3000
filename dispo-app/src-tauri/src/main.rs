@@ -79,6 +79,8 @@ fn main() {
         .setup(|app| {
             // Klick auf eine Meldung: Fenster nach vorn, Seite öffnen (Push A2).
             benachrichtigung::klick_einrichten(app.handle());
+            // Alte Dateien aus „Verschicken“ und „Anzeigen“ wegräumen (7 Tage).
+            versand::beim_start_aufraeumen(app.handle());
             Ok(())
         })
         .manage(tresor::TresorZustand::default())
@@ -112,6 +114,7 @@ fn main() {
             versand::mail_entwurf_oeffnen,
             versand::ersatzweg_oeffnen,
             versand::mail_programm,
+            versand::pdf_anzeigen,
             team::team_gruenden,
             team::einladung_waehlen,
             team::einladung_ziel_waehlen,

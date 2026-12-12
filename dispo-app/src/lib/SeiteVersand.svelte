@@ -14,7 +14,9 @@
   import DispoPdfFenster from "./DispoPdfFenster.svelte";
   import * as bst from "./bausteine.js";
   import * as wl from "./weblinks.js";
-  import { wochenStart } from "./plan.js";
+  import { wochenStart, kalenderwoche } from "./plan.js";
+  import * as a from "./ausgabe.js";
+  import { pdfAnzeigen } from "./versandBefehle.js";
 
   // gehe(seite): zu einer anderen Seite springen.
   // dispoWoche: Montag einer Woche – dann öffnet sich das Dispo-Fenster
@@ -27,6 +29,24 @@
   onMount(() => {
     if (dispoWoche) dispoOffen = { start: dispoWoche };
   });
+
+  // „Anzeigen“ direkt von der Seite (H2a, Nutzer 07.12.2026): die
+  // Wochendispo DIESER Woche, wie sie fest steht (ohne Entwürfe) – ohne
+  // Fenster, ohne Speichern. Andere Woche oder Tag: über das Fenster.
+  let zeigtAn = $state(false);
+  let fehler = $state("");
+  async function wocheAnzeigen() {
+    fehler = meldung = "";
+    zeigtAn = true;
+    try {
+      const e = a.wochenDispo(daten, wochenStart(heute), a.OPTIONEN_STANDARD, { stand: heute });
+      await pdfAnzeigen(e.dok, e.name);
+    } catch (x) {
+      fehler = x?.message ?? String(x);
+    } finally {
+      zeigtAn = false;
+    }
+  }
 
   const sichtbar = (seite) => bst.seiteSichtbar(daten, seite);
   let aktiveLinks = $derived(wl.aktiveLinks(daten, heute).length);
@@ -41,6 +61,7 @@
   bestimmt ist. Dispo schickt selbst nichts übers Netz; Mails legt es als Entwurf in dein Mail-Programm, abschicken tust du.
 </p>
 {#if meldung}<p class="erfolg" role="status">{meldung}</p>{/if}
+{#if fehler}<p class="fehler" role="alert">{fehler}</p>{/if}
 
 <section aria-labelledby="pv-mitwirkende">
   <h2 id="pv-mitwirkende">Für Mitwirkende</h2>
@@ -50,7 +71,10 @@
         <h3>Tages- und Wochendispo</h3>
         <p class="leise-text">Zeit, Ort, Rufnamen und Hinweise – keine internen Notizen, keine Kontaktdaten. Per Mail an alle, die auf dem Blatt stehen.</p>
       </div>
-      <button class="knopf" onclick={() => { meldung = ""; dispoOffen = { start: wochenStart(heute) }; }}>Tages- oder Wochendispo erstellen oder verschicken …</button>
+      <div class="knoepfe">
+        <button class="knopf-2" onclick={wocheAnzeigen} disabled={zeigtAn}>{zeigtAn ? "Bitte warten …" : `Wochendispo KW ${kalenderwoche(wochenStart(heute))} anzeigen`}</button>
+        <button class="knopf" onclick={() => { meldung = fehler = ""; dispoOffen = { start: wochenStart(heute) }; }}>Tages- oder Wochendispo erstellen oder verschicken …</button>
+      </div>
     </li>
     {#if sichtbar("links")}
       <li>
@@ -141,7 +165,9 @@
   .liste{list-style:none;margin:0;padding:0;border:1px solid var(--n-rand);border-radius:var(--radius);background:#fff}
   .liste li{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-top:1px solid var(--n-flaeche-3)}
   .liste li:first-child{border-top:0}
-  .liste li > div{flex:1 1 320px}
+  .liste li > div:first-child{flex:1 1 320px}
+  .knoepfe{display:flex;flex-wrap:wrap;gap:8px}
+  .fehler{max-width:720px}
   .leise-text{color:var(--n-text-2);font-size:var(--fs-sm);margin:0;line-height:1.45}
   .schild{font-size:var(--fs-sm);font-weight:600;color:var(--sig-gefahr-text);background:var(--sig-gefahr-bg);border:1px solid var(--sig-gefahr-rand);border-radius:var(--radius);padding:1px 8px}
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:0 0 12px;max-width:720px;overflow-wrap:anywhere}

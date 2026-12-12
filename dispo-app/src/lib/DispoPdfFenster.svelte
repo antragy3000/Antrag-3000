@@ -20,7 +20,7 @@
   import * as p from "./plan.js";
   import * as v from "./versand.js";
   import { pdfSpeichern } from "./tresor.js";
-  import { mailProgramm, mailEntwurfOeffnen, ersatzwegOeffnen } from "./versandBefehle.js";
+  import { mailProgramm, mailEntwurfOeffnen, ersatzwegOeffnen, pdfAnzeigen } from "./versandBefehle.js";
 
   let { daten, heute, start, schliessen, gespeichert } = $props();
 
@@ -51,6 +51,25 @@
   // Mit Entwürfen ein eigener Name – so überschreibt die eine Fassung die
   // andere nicht (Praxistest F3).
   let pdfName = $derived(ergebnis ? (entwuerfe ? `${ergebnis.name} mit Entwürfen` : ergebnis.name) : "");
+
+  // ---- Anzeigen (H2a, Nutzer 07.12.2026): ansehen, ohne zu speichern oder zu verschicken ----
+  let zeigtAn = $state(false);
+  let anzeigeFehler = $state("");
+  async function anzeigen() {
+    anzeigeFehler = "";
+    if (!ergebnis) {
+      anzeigeFehler = "Bitte ein Datum wählen.";
+      return;
+    }
+    zeigtAn = true;
+    try {
+      await pdfAnzeigen(ergebnis.dok, pdfName);
+    } catch (e) {
+      anzeigeFehler = e?.message ?? String(e);
+    } finally {
+      zeigtAn = false;
+    }
+  }
 
   // ---- Wie? ----
   let aktive = $derived((daten.personen ?? []).filter((x) => !x.archiviert).sort((x, y) => (x.rufname ?? "").localeCompare(y.rufname ?? "", "de")));
@@ -293,6 +312,12 @@
         <label><input type="checkbox" bind:checked={entwuerfe} /> Entwürfe (stehen dann als „(Entwurf)“ da)</label>
         <label><input type="checkbox" bind:checked={abgesagte} /> Abgesagte Termine (als „ABGESAGT“)</label>
       </fieldset>
+
+      <div class="zeile">
+        <button type="button" class="knopf-2" onclick={anzeigen} disabled={zeigtAn || !gueltig} aria-describedby="dp-anzeigen-h">{zeigtAn ? "Bitte warten …" : "Anzeigen"}</button>
+        <span class="leise-text klein" id="dp-anzeigen-h">öffnet das Blatt im PDF-Programm – nichts wird gespeichert oder verschickt.</span>
+      </div>
+      {#if anzeigeFehler}<div class="fehler" role="alert">{anzeigeFehler}</div>{/if}
 
       <fieldset class="arten">
         <legend>Und dann?</legend>

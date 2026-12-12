@@ -22,3 +22,10 @@ export const mailEntwurfOeffnen = (dok, name, bcc, betreff, text) =>
  * Liefert den Pfad des PDFs.
  */
 export const ersatzwegOeffnen = (dok, name, mailto = null) => invoke("ersatzweg_oeffnen", { dok: JSON.stringify(dok), name, mailto });
+
+/**
+ * „Anzeigen“ (H2a): das Blatt als PDF zeichnen und mit dem PDF-Programm
+ * öffnen – nichts speichern, nichts verschicken. Die Datei liegt im
+ * Versand-Ordner und wird nach 7 Tagen gelöscht.
+ */
+export const pdfAnzeigen = (dok, name) => invoke("pdf_anzeigen", { dok: JSON.stringify(dok), name });
