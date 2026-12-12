@@ -760,7 +760,7 @@
         {:else if seite === "eingang"}
           <SeiteEingang {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "versand"}
-          <SeiteVersand {daten} heute={tresor.heute()} {gehe} dispoWoche={versandWoche} />
+          <SeiteVersand {daten} heute={tresor.heute()} {gehe} dispoWoche={versandWoche} ungespeicherterAblauf={!!probeplanMerker.holen(aktiv.id)?.entwurf} />
         {:else if seite === "links"}
           <SeiteLinks {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "honorare"}

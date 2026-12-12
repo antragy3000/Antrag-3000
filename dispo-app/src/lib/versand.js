@@ -1,6 +1,7 @@
 // Pläne verschicken (Plan: docs-intern/dispo-plaene-senden-plan.md, S1).
 //
-// Wofür: Tages- und Wochendispo an die richtigen Leute bringen. Dispo
+// Wofür: Tages- und Wochendispo und den Probeplan (PP4) an die richtigen
+// Leute bringen. Dispo
 // schickt dabei SELBST NICHTS übers Netz. Es bereitet nur einen
 // Mail-Entwurf vor (mit dem PDF im Anhang), den das Mail-Programm des
 // Nutzers öffnet. Abschicken tut der Mensch – nachdem er alles gesehen hat.
@@ -25,8 +26,12 @@ import { datumGueltig, datumDeutsch, neueId } from "./bestand.js";
 import { beteiligteAufloesen } from "./termine.js";
 import { wochenStart, wocheTage, kalenderwoche, tagLang, wochenTitel } from "./plan.js";
 import { termineFuer, OPTIONEN_STANDARD } from "./ausgabe.js";
+import { empfaengerIds as probeplanEmpfaenger } from "./probeplanPdf.js";
 
-export const ARTEN = ["tag", "woche"];
+// "probeplan": Probeplan einer Woche (Aushang, PP4). Welche Produktion,
+// steht in optionen.produktion_id (null = alle) – sie gehört zum Blatt wie
+// „mit Entwürfen“.
+export const ARTEN = ["tag", "woche", "probeplan"];
 export const WEGE = ["mail", "pdf", "adressen"];
 
 // Ein Mail-Link (mailto:) darf nicht zu lang werden: Auf dem Rechner des
@@ -40,9 +45,9 @@ export const TEXT_MAX = 5000;
 
 // ---- Zeitraum ---------------------------------------------------------------
 
-/** Tag: genau dieser Tag. Woche: Montag bis Sonntag der Woche des Datums. */
+/** Tag: genau dieser Tag. Woche und Probeplan: Montag bis Sonntag der Woche des Datums. */
 export function zeitraum(art, datum) {
-  if (!ARTEN.includes(art)) throw new Error("Unbekannte Art – nur Tag oder Woche.");
+  if (!ARTEN.includes(art)) throw new Error("Unbekannte Art – nur Tag, Woche oder Probeplan.");
   if (!datumGueltig(datum)) throw new Error("Bitte ein gültiges Datum wählen.");
   if (art === "tag") return { von: datum, bis: datum, schluessel: datum };
   const tage = wocheTage(wochenStart(datum));
@@ -67,6 +72,8 @@ function aktiveIds(daten, ids) {
  */
 export function vorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
   const { von, bis } = zeitraum(art, datum);
+  // Probeplan: die Beteiligten der Proben und alle aus Blöcken / „ganze Probe“.
+  if (art === "probeplan") return aktiveIds(daten, probeplanEmpfaenger(daten, von, bis, optionen.produktion_id ?? null, optionen));
   const ids = new Set();
   for (const t of termineFuer(daten, von, bis, optionen)) {
     for (const p of beteiligteAufloesen(daten, t.beteiligte).personen) ids.add(p.id);
@@ -179,23 +186,43 @@ export function textSauber(s) {
     .trimEnd();
 }
 
-/** "Wochendispo KW 50 (7.–13. Dezember 2026) – Freie Bühne" / "Tagesdispo Montag, 07.12.2026 – Freie Bühne" */
-export function betreffVorschlag(daten, art, datum) {
+const produktionTitel = (daten, optionen) => (optionen?.produktion_id ? (daten.produktionen ?? []).find((p) => p.id === optionen.produktion_id)?.titel ?? "" : "");
+
+/**
+ * "Wochendispo KW 50 (7.–13. Dezember 2026) – Freie Bühne" / "Tagesdispo Montag, 07.12.2026 – Freie Bühne" /
+ * "Probeplan KW 50 (7.–13. Dezember 2026) · Salz im Wind – Freie Bühne"
+ */
+export function betreffVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
   const z = zeitraum(art, datum);
-  const was = art === "tag" ? `Tagesdispo ${tagLang(z.von)}` : `Wochendispo KW ${kalenderwoche(z.von)} (${wochenTitel(z.von)})`;
+  const prod = produktionTitel(daten, optionen);
+  const was =
+    art === "tag"
+      ? `Tagesdispo ${tagLang(z.von)}`
+      : art === "probeplan"
+        ? `Probeplan KW ${kalenderwoche(z.von)} (${wochenTitel(z.von)})${prod ? ` · ${prod}` : ""}`
+        : `Wochendispo KW ${kalenderwoche(z.von)} (${wochenTitel(z.von)})`;
   return betreffSauber(`${was}${daten.name ? ` – ${daten.name}` : ""}`);
 }
 
 /** Text-Vorschlag. Mit Entwürfen ein deutlicher Satz, damit niemand sie für fest hält. */
 export function textVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
   const z = zeitraum(art, datum);
-  const was = art === "tag" ? `die Tagesdispo für ${tagLang(z.von)}` : `die Wochendispo für KW ${kalenderwoche(z.von)} (${wochenTitel(z.von)})`;
+  const prod = produktionTitel(daten, optionen);
+  const was =
+    art === "tag"
+      ? `die Tagesdispo für ${tagLang(z.von)}`
+      : art === "probeplan"
+        ? `der Probeplan für KW ${kalenderwoche(z.von)} (${wochenTitel(z.von)})${prod ? ` – ${prod}` : ""}`
+        : `die Wochendispo für KW ${kalenderwoche(z.von)} (${wochenTitel(z.von)})`;
   return [
     "Hallo zusammen,",
     "",
     `anbei ${was}.`,
-    optionen.entwuerfe ? "Termine mit „(Entwurf)“ sind noch nicht fest." : null,
-    "Änderungen vorbehalten – den aktuellen Stand seht ihr auch über euren Link.",
+    art === "probeplan" ? "Unter „Abruf“ steht, wann wer da sein muss." : null,
+    optionen.entwuerfe ? `${art === "probeplan" ? "Proben" : "Termine"} mit „(Entwurf)“ sind noch nicht fest.` : null,
+    // Den Ablauf zeigt der persönliche Link erst später (PP9) – darum beim
+    // Probeplan kein Verweis darauf.
+    art === "probeplan" ? "Änderungen vorbehalten." : "Änderungen vorbehalten – den aktuellen Stand seht ihr auch über euren Link.",
     "",
     "Viele Grüße",
     daten.name || null,
@@ -396,7 +423,7 @@ export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruc
     id,
     art,
     datum: z.schluessel,
-    optionen: { entwuerfe: !!optionen.entwuerfe, abgesagte: !!optionen.abgesagte },
+    optionen: { entwuerfe: !!optionen.entwuerfe, abgesagte: !!optionen.abgesagte, ...(art === "probeplan" ? { produktion_id: optionen.produktion_id ?? null } : {}) },
     fingerabdruck: fp,
     empfaenger: [...new Set(ids)].filter((x) => typeof x === "string"),
     ohne_adresse: [...new Set(ohne)].filter((x) => typeof x === "string"),
@@ -409,12 +436,15 @@ export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruc
 /** „Ist verschickt“: nur einmal setzen; ein zweiter Klick ändert die Zeit nicht. */
 export const alsVerschickt = (v, jetzt) => (v.verschickt_am ? v : { ...v, verschickt_am: jetzt });
 
-/** Der jüngste Vermerk für dasselbe Blatt (Art + Tag bzw. Wochen-Montag) oder null. */
-export function letzterVermerk(liste, art, datum) {
+/**
+ * Der jüngste Vermerk für dasselbe Blatt (Art + Tag bzw. Wochen-Montag;
+ * beim Probeplan auch dieselbe Produktion, null = alle) oder null.
+ */
+export function letzterVermerk(liste, art, datum, produktionId = null) {
   const { schluessel } = zeitraum(art, datum);
   return (
     (liste ?? [])
-      .filter((v) => v.art === art && v.datum === schluessel)
+      .filter((v) => v.art === art && v.datum === schluessel && (art !== "probeplan" || (v.optionen?.produktion_id ?? null) === produktionId))
       .sort((a, b) => String(b.vorbereitet_am).localeCompare(String(a.vorbereitet_am)))[0] ?? null
   );
 }

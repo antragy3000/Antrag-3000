@@ -13,16 +13,26 @@
   // Anhang nicht (manche Mail-Programme), gibt es den Ersatzweg: Mail-Fenster
   // ohne Anhang + Ordner mit dem markierten PDF.
   //
+  // Seit PP4 auch der Probeplan (Aushang je Woche, eine oder alle
+  // Produktionen; das Blatt baut probeplanPdf.js). Ab „An wen?“ ist alles
+  // für jede Blatt-Art gleich.
+  //
   // Noch NICHT hier (kommt in S4): der Vermerk „vorbereitet / verschickt“.
   import { onMount, tick, untrack } from "svelte";
   import Dialog from "./Dialog.svelte";
   import * as a from "./ausgabe.js";
   import * as p from "./plan.js";
   import * as v from "./versand.js";
+  import * as pp from "./probeplan.js";
+  import * as ppPdf from "./probeplanPdf.js";
   import { pdfSpeichern } from "./tresor.js";
   import { mailProgramm, mailEntwurfOeffnen, ersatzwegOeffnen, pdfAnzeigen } from "./versandBefehle.js";
 
-  let { daten, heute, start, schliessen, gespeichert } = $props();
+  // art: womit das Fenster aufgeht ("woche" | "tag" | "probeplan");
+  // produktionId: beim Probeplan die Produktion (null = alle).
+  // probeplanUngespeichert: Auf der Seite „Probeplan“ liegt ein ungespeicherter
+  // Ablauf – aufs Blatt kommt nur Gespeichertes, darum ein Hinweis.
+  let { daten, heute, start, schliessen, gespeichert, art: anfangsArt = "woche", produktionId: anfangsProduktion = null, probeplanUngespeichert = false } = $props();
 
   // Nur für den gemerkten Mail-Weg dieses Rechners (siehe versand.wegLesen).
   const speicher = (() => {
@@ -36,17 +46,23 @@
   // ---- Was? ----
   // Vorschlag: heute, wenn es in der gezeigten Woche liegt, sonst deren Montag.
   const tage = p.wocheTage(start);
-  let art = $state("woche");
+  let art = $state(untrack(() => anfangsArt));
+  let produktion = $state(untrack(() => anfangsProduktion ?? "")); // "" = alle Produktionen
+  let produktionen = $derived(pp.produktionenZurWahl(daten));
   let datum = $state(tage.includes(heute) ? heute : tage[0]);
   let entwuerfe = $state(false);
   let abgesagte = $state(true);
 
   let gueltig = $derived(/^\d{4}-\d{2}-\d{2}$/.test(datum ?? ""));
-  let optionen = $derived({ entwuerfe, abgesagte });
+  // Beim Probeplan gehört die Produktion zum Blatt (wie „mit Entwürfen“).
+  let optionen = $derived(art === "probeplan" ? { entwuerfe, abgesagte, produktion_id: produktion || null } : { entwuerfe, abgesagte });
   let ergebnis = $derived.by(() => {
     if (!gueltig) return null;
+    if (art === "probeplan") return ppPdf.probeplanBlatt(daten, p.wochenStart(datum), produktion || null, optionen, { stand: heute });
     return art === "tag" ? a.tagesDispo(daten, datum, optionen, { stand: heute }) : a.wochenDispo(daten, p.wochenStart(datum), optionen, { stand: heute });
   });
+  let titel = $derived(art === "probeplan" ? "Probeplan als PDF / verschicken" : "Dispo als PDF / verschicken");
+  const anzahlText = (n) => (art === "probeplan" ? (n === 1 ? "1 Probe" : `${n} Proben`) : n === 1 ? "1 Termin" : `${n} Termine`);
   let woche = $derived(gueltig ? p.wochenStart(datum) : null);
   // Mit Entwürfen ein eigener Name – so überschreibt die eine Fassung die
   // andere nicht (Praxistest F3).
@@ -89,7 +105,7 @@
   let ansage = $state(""); // für Vorleseprogramme
 
   // Das Blatt (nicht jedes Datum: ein anderer Tag derselben Woche ist dieselbe Wochendispo).
-  let blatt = $derived(gueltig ? `${art}|${art === "tag" ? datum : woche}|${entwuerfe}|${abgesagte}` : "");
+  let blatt = $derived(gueltig ? `${art}|${art === "tag" ? datum : woche}|${entwuerfe}|${abgesagte}|${art === "probeplan" ? produktion : ""}` : "");
   let blattVorher = "";
   $effect(() => {
     const b = blatt;
@@ -136,7 +152,7 @@
   // da (sonst ginge z. B. „KW 50“ mit dem Blatt der KW 51 raus).
   let betreff = $state("");
   let text = $state("");
-  let betreffVorlage = $derived(gueltig ? v.betreffVorschlag(daten, art, datum) : "");
+  let betreffVorlage = $derived(gueltig ? v.betreffVorschlag(daten, art, datum, optionen) : "");
   let textVorlage = $derived(gueltig ? v.textVorschlag(daten, art, datum, optionen) : "");
   // Je Feld: null = folgt dem Vorschlag; sonst der Vorschlag beim ersten eigenen Tippen.
   let selbstB = $state(null);
@@ -277,7 +293,7 @@
 </script>
 
 <Dialog
-  titel="Dispo als PDF / verschicken"
+  {titel}
   {knopf}
   breit
   speichern={los}
@@ -291,7 +307,24 @@
         <legend class="nur-vorleser">Blatt</legend>
         <label><input type="radio" name="dp-art" value="woche" bind:group={art} /> Wochendispo (Querformat)</label>
         <label><input type="radio" name="dp-art" value="tag" bind:group={art} /> Tagesdispo (Hochformat)</label>
+        <label><input type="radio" name="dp-art" value="probeplan" bind:group={art} /> Probeplan der Woche – Ablauf der Proben mit Abruf (Querformat)</label>
       </fieldset>
+
+      {#if art === "probeplan"}
+        <div class="feld">
+          <label for="dp-prod">Produktion</label>
+          <select id="dp-prod" bind:value={produktion}>
+            <option value="">Alle Produktionen</option>
+            {#each produktionen as x (x.id)}<option value={x.id}>{x.titel}{x.archiviert ? " (archiviert)" : ""}</option>{/each}
+          </select>
+        </div>
+        {#if probeplanUngespeichert}
+          <p class="hinweis">
+            Auf der Seite „Probeplan“ liegt noch ein ungespeicherter Ablauf. Aufs Blatt kommt nur, was gespeichert ist – soll die Änderung mit,
+            speichere sie dort zuerst.
+          </p>
+        {/if}
+      {/if}
 
       <div class="feld">
         <label for="dp-datum">{art === "tag" ? "Tag" : "Ein Tag aus der Woche"}</label>
@@ -300,9 +333,9 @@
           {#if !gueltig}
             Bitte ein Datum wählen.
           {:else if art === "tag"}
-            {p.tagLang(datum)}: {ergebnis.anzahl === 1 ? "1 Termin" : `${ergebnis.anzahl} Termine`}.
+            {p.tagLang(datum)}: {anzahlText(ergebnis.anzahl)}.
           {:else}
-            KW {p.kalenderwoche(woche)} ({p.wochenTitel(woche)}): {ergebnis.anzahl === 1 ? "1 Termin" : `${ergebnis.anzahl} Termine`}.
+            KW {p.kalenderwoche(woche)} ({p.wochenTitel(woche)}): {anzahlText(ergebnis.anzahl)}.
           {/if}
         </p>
       </div>
@@ -310,7 +343,7 @@
       <fieldset class="arten">
         <legend>Auch zeigen</legend>
         <label><input type="checkbox" bind:checked={entwuerfe} /> Entwürfe (stehen dann als „(Entwurf)“ da)</label>
-        <label><input type="checkbox" bind:checked={abgesagte} /> Abgesagte Termine (als „ABGESAGT“)</label>
+        <label><input type="checkbox" bind:checked={abgesagte} /> Abgesagte {art === "probeplan" ? "Proben" : "Termine"} (als „ABGESAGT“)</label>
       </fieldset>
 
       <div class="zeile">
@@ -405,8 +438,13 @@
     {/if}
 
     <p class="leise-text klein">
-      Aufs Blatt kommen nur Zeit, Art, Produktion, Titel, Ort, die Rufnamen, noch offene Rollen und der Hinweis für Mitwirkende. Interne Notizen,
-      Warnungen, Abwesenheitsgründe und Kontaktdaten bleiben in Dispo.
+      {#if art === "probeplan"}
+        Aufs Blatt kommen nur Zeit, Produktion, Ort, die Blöcke (Szenen, Inhalt, Hinweis), die Rufnamen, noch offene Rollen und der Abruf – so, wie
+        die Abläufe gespeichert sind. Interne Notizen (an der Probe und an Blöcken), Warnungen, Abwesenheitsgründe und Kontaktdaten bleiben in Dispo.
+      {:else}
+        Aufs Blatt kommen nur Zeit, Art, Produktion, Titel, Ort, die Rufnamen, noch offene Rollen und der Hinweis für Mitwirkende. Interne Notizen,
+        Warnungen, Abwesenheitsgründe und Kontaktdaten bleiben in Dispo.
+      {/if}
       {#if wie === "mail"}
         Dispo schickt selbst nichts übers Netz: Es legt die Mail als Entwurf in dein Mail-Programm – abschicken tust du, nachdem du alles gesehen hast.
       {:else}

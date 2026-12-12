@@ -21,9 +21,11 @@
   // gehe(seite): zu einer anderen Seite springen.
   // dispoWoche: Montag einer Woche – dann öffnet sich das Dispo-Fenster
   // gleich für diese Woche (Sprung aus dem Wochenplan).
-  let { daten, heute, gehe, dispoWoche = null } = $props();
+  // ungespeicherterAblauf: Auf der Seite „Probeplan“ wartet noch ein
+  // ungespeicherter Ablauf (probeplanMerker) – das Probeplan-Blatt zeigt ihn nicht.
+  let { daten, heute, gehe, dispoWoche = null, ungespeicherterAblauf = false } = $props();
 
-  let dispoOffen = $state(null); // null oder { start }
+  let dispoOffen = $state(null); // null oder { start, art?, produktionId? }
   let meldung = $state("");
 
   onMount(() => {
@@ -75,6 +77,13 @@
         <button class="knopf-2" onclick={wocheAnzeigen} disabled={zeigtAn}>{zeigtAn ? "Bitte warten …" : `Wochendispo KW ${kalenderwoche(wochenStart(heute))} anzeigen`}</button>
         <button class="knopf" onclick={() => { meldung = fehler = ""; dispoOffen = { start: wochenStart(heute) }; }}>Tages- oder Wochendispo erstellen oder verschicken …</button>
       </div>
+    </li>
+    <li>
+      <div>
+        <h3>Probeplan</h3>
+        <p class="leise-text">Der Ablauf der Proben einer Woche: Blöcke, Szenen und wer wann da sein muss (Abruf). Per Mail an alle, die auf dem Blatt stehen.</p>
+      </div>
+      <button class="knopf-2" onclick={() => { meldung = fehler = ""; dispoOffen = { start: wochenStart(heute), art: "probeplan" }; }}>Probeplan erstellen oder verschicken …</button>
     </li>
     {#if sichtbar("links")}
       <li>
@@ -152,6 +161,9 @@
     {daten}
     {heute}
     start={dispoOffen.start}
+    art={dispoOffen.art ?? "woche"}
+    produktionId={dispoOffen.produktionId ?? null}
+    probeplanUngespeichert={ungespeicherterAblauf}
     schliessen={() => (dispoOffen = null)}
     gespeichert={(pfad, satz) => { dispoOffen = null; meldung = satz ?? `PDF gespeichert: ${pfad}`; }}
   />

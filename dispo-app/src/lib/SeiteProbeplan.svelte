@@ -19,6 +19,7 @@
   import * as pm from "./probeplanMerker.js";
   import TerminFenster from "./TerminFenster.svelte";
   import ProbeplanUebernehmen from "./ProbeplanUebernehmen.svelte";
+  import DispoPdfFenster from "./DispoPdfFenster.svelte";
 
   let { daten, aendern, heute, org = null } = $props();
   // Die Organisation EINMAL festhalten: Beim Wechsel zu einer anderen baut
@@ -59,6 +60,9 @@
   let wechselZiel = $state(null); // {aktion} – wartet auf „Speichern/Verwerfen“
   let offenTermin = $state(null); // Terminfenster
   let uebernehmenOffen = $state(false); // Fenster „Ablauf übernehmen“
+  let pdfOffen = $state(null); // Fenster „Probeplan als PDF / verschicken“ (PP4): { start, produktionId }
+  let pdfMeldung = $state("");
+  let pdfHinweis = $state(false); // „erst speichern“ – verschwindet, sobald gespeichert/verworfen ist
 
   const kopie = (x) => JSON.parse(JSON.stringify(x));
   const gespeichert = (id) => pp.probeplanFinden(daten, id);
@@ -251,6 +255,16 @@
   }
   // Laufend merken, solange die Seite offen ist (nicht erst beim Schließen:
   // Dann zeigen daten schon auf die neue Organisation oder sind weg).
+  // PDF / verschicken (PP4): Das Blatt zeigt die GESPEICHERTEN Abläufe.
+  // Liegt hier noch etwas Ungespeichertes, käme sonst still der alte Stand
+  // aufs Blatt – darum erst speichern oder verwerfen.
+  function pdfOeffnen() {
+    pdfMeldung = "";
+    pdfHinweis = geaendert;
+    if (geaendert) return;
+    pdfOffen = modus === "woche" ? { start, produktionId: produktionId || null } : { start: pl.wochenStart(tag), produktionId: null };
+  }
+
   $effect(() => {
     const z = { modus, start, tag, produktionId, gewaehltId, entwurf: geaendert ? $state.snapshot(entwurf) : null, basis };
     pm.merken(meineOrg, z);
@@ -285,7 +299,14 @@
       {#if tag !== heute}<button type="button" class="textknopf" onclick={() => umschalten(() => (tag = heute))}>heute</button>{/if}
     </div>
   {/if}
+  <span class="platz"></span>
+  <button type="button" class="knopf-2" onclick={pdfOeffnen}>PDF / verschicken …</button>
 </div>
+{#if pdfHinweis && geaendert}
+  <p class="hinweis" role="status">Bitte den Ablauf erst speichern oder verwerfen – aufs Blatt kommen nur gespeicherte Abläufe.</p>
+{:else if pdfMeldung}
+  <p class="erfolg" role="status">{pdfMeldung}</p>
+{/if}
 
 {#if wechselZiel}
   <div class="fehler wechsel" role="alert">
@@ -475,6 +496,18 @@
   <ProbeplanUebernehmen {daten} {termin} ersetzt={!!(entwurf?.bloecke.length || entwurf?.ganz.length)} {uebernommen} schliessen={() => (uebernehmenOffen = false)} />
 {/if}
 
+{#if pdfOffen}
+  <DispoPdfFenster
+    {daten}
+    {heute}
+    start={pdfOffen.start}
+    art="probeplan"
+    produktionId={pdfOffen.produktionId}
+    schliessen={() => (pdfOffen = null)}
+    gespeichert={(pfad, satz) => { pdfOffen = null; pdfMeldung = satz ?? `PDF gespeichert: ${pfad}`; }}
+  />
+{/if}
+
 <style>
   .umschalter{display:inline-flex;border:1px solid var(--n-muted);border-radius:var(--radius);overflow:hidden}
   .umschalter button{border:0;background:#fff;color:var(--n-text-2);font:inherit;font-size:var(--fs-sm);font-weight:600;padding:7px 12px;cursor:pointer}
@@ -530,6 +563,7 @@
   .b-klein{flex:1 1 200px;width:auto;padding:5px 8px;font-size:var(--fs-sm)}
   .knopfzeile{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
   .platz{flex:1}
+  .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:0 0 12px;overflow-wrap:anywhere}
   .meldung{min-height:1.4em;margin:6px 0 0;font-size:var(--fs-sm);color:var(--n-text-2)}
   h3{font-size:var(--fs-sm);margin:14px 0 6px}
   .abruf{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
