@@ -469,7 +469,7 @@ export function vermerkZustand(v, aktuellerFingerabdruck) {
 }
 
 /** "2026-12-08T14:05:00.000Z" -> "08.12.2026, 15:05" (Ortszeit). */
-function zeitText(iso) {
+export function zeitText(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
   const zwei = (n) => String(n).padStart(2, "0");

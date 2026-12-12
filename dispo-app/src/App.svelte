@@ -13,6 +13,7 @@
   import { mitAktuellenLinks } from "./lib/weblinks.js";
   import { mitAktuellenAnfragen } from "./lib/anfragen.js";
   import { mitAktuellenVorschlaegen } from "./lib/vorschlaege.js";
+  import { mitAktuellemVersand } from "./lib/versandListe.js";
   import * as briefkasten from "./lib/briefkasten.js";
   import * as eingang from "./lib/berichtEingang.js";
   import { mitAktuellemTeamstand, rueckgaengigErlaubt, RUECKGAENGIG_GESPERRT } from "./lib/teamabgleich.js";
@@ -383,8 +384,8 @@
       // Der Plan geht zurück; Team-Verbindung (Ausweis), Links für
       // Mitwirkende, Verfügbarkeits-Anfragen, Briefkasten, die Kopplung
       // mit Antrag 3000 (verbindungen), die zuletzt von dort gelesenen
-      // Projekte (antrag_eingang) und die daraus abgeleiteten Förderfristen
-      // bleiben aktuell.
+      // Projekte (antrag_eingang), die daraus abgeleiteten Förderfristen und
+      // „Zuletzt verschickt“ (versand) bleiben aktuell.
       // Nie über ein Einarbeiten vom Team hinweg (teamabgleich.js) – geprüft
       // erst hier, in der Warteschlange: Ein Abgleich kann gerade davor laufen.
       await aendern(
@@ -394,7 +395,7 @@
             gesperrt = true;
             throw new Error(RUECKGAENGIG_GESPERRT);
           }
-          return bn.mitAktuellenBenachrichtigungen(fr.mitAktuellenFristen(ae.mitAktuellemAntragEingang(vb.mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenVorschlaegen(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
+          return mitAktuellemVersand(bn.mitAktuellenBenachrichtigungen(fr.mitAktuellenFristen(ae.mitAktuellemAntragEingang(vb.mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenVorschlaegen(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
         },
         { rueck: true },
       );
@@ -762,7 +763,7 @@
         {:else if seite === "eingang"}
           <SeiteEingang {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "versand"}
-          <SeiteVersand {daten} heute={tresor.heute()} {gehe} ziel={versandZiel} ungespeicherterAblauf={!!probeplanMerker.holen(aktiv.id)?.entwurf} />
+          <SeiteVersand {daten} aendern={speichern} heute={tresor.heute()} {gehe} ziel={versandZiel} ungespeicherterAblauf={!!probeplanMerker.holen(aktiv.id)?.entwurf} />
         {:else if seite === "links"}
           <SeiteLinks {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "honorare"}

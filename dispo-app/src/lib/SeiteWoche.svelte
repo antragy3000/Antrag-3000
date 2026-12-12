@@ -26,6 +26,7 @@
   import * as p from "./plan.js";
   import * as k from "./konflikte.js";
   import * as fr from "./fristen.js";
+  import { wochenStand } from "./versandListe.js";
   import TerminFenster from "./TerminFenster.svelte";
   import Warnungen from "./Warnungen.svelte";
   import Zeitstrahl from "./Zeitstrahl.svelte";
@@ -50,6 +51,20 @@
   let fristenZeigen = $state(true);
   let personenplan = $derived(modus === "personen");
   let anzahl = $derived(personenplan ? p.PERSONENPLAN_TAGE : 7);
+
+  // Ging die Dispo dieser Woche schon raus, und stimmt sie noch? (S4)
+  // Der Vergleich läuft im Hintergrund; `lauf`: nur das jüngste Ergebnis gilt.
+  let versandStand = $state(null);
+  let lauf = 0;
+  $effect(() => {
+    const nr = ++lauf;
+    if (personenplan || version || !zuVersand) return void (versandStand = null);
+    wochenStand(daten, start, heute)
+      .catch(() => null)
+      .then((s) => {
+        if (nr === lauf) versandStand = s;
+      });
+  });
   // Personenplan: „Wer?“ – alle, Besetzung einer Produktion oder eine Abteilung.
   let wer = $state(""); // "" | "p:<produktion_id>" | "a:<abteilung>"
   let werEintrag = $derived(
@@ -242,7 +257,7 @@
     {/if}
     <p class="leise">{p.kwText(start, anzahl)}{zeitraum ? ` · ${zeitraum.name}` : ""}</p>
     <!-- Pläne erstellen und verschicken gibt es nur noch an einem Ort (Nutzer 06.12.: PS6b). -->
-    {#if !personenplan && !version && zuVersand}<p class="sprung">Diese Woche als PDF oder per Mail: <button class="textknopf" onclick={() => zuVersand({ art: "dispo", woche: start })}>Pläne &amp; Versand</button></p>{/if}
+    {#if !personenplan && !version && zuVersand}<p class="sprung">Diese Woche als PDF oder per Mail: <button class="textknopf" onclick={() => zuVersand({ art: "dispo", woche: start })}>Pläne &amp; Versand</button>{#if versandStand}{" "}<span class="versandt" class:geaendert={versandStand.zustand === "geaendert"}>{versandStand.text}</span>{/if}</p>{/if}
   </div>
   <div class="aktionen">
     <!-- Im Personenplan kein „+ Termin“: Dort legt man über „frei“ in der Zeile der Person an (Nutzer 29.11.).
@@ -457,6 +472,7 @@
   .aktionen{display:flex;gap:8px;flex-wrap:wrap}
   .pdf-meldung{margin:-4px 0 10px;font-size:var(--fs-sm);color:var(--n-text-2)}
   .pdf-meldung:empty{display:none}
+  .versandt.geaendert{font-weight:600;color:var(--sig-warnung-text)}
   .sprung{margin:2px 0 0;font-size:var(--fs-sm);color:var(--n-text-2)}
   .kopf{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
   .blaettern{display:flex;gap:6px}

@@ -1,0 +1,119 @@
+// „Zuletzt verschickt“ (Plan: docs-intern/dispo-plaene-senden-plan.md, S4).
+//
+// Dispo merkt sich, welches Blatt wann an wen vorbereitet oder verschickt
+// wurde, und erkennt, ob es sich seitdem geändert hat. Wie EIN Vermerk
+// aussieht, steht in versand.js (vermerk, alsVerschickt, fingerabdruck,
+// vermerkZustand) – hier die LISTE daten.versand.
+//
+// Datenstufe (CLAUDE.md Punkt 4): Stufe 1 – bleibt auf diesem Rechner, im
+// verschlüsselten Tresor. Nie Adressen, Betreff oder Text, nur Kennungen.
+// (Fürs Team erst mit S4b, nach einer eigenen Freigabe des Nutzers.)
+//
+// WARUM der Vermerk nicht mit Strg+Z zurückgeht: Eine abgeschickte Mail
+// lässt sich nicht zurückholen – also darf Rückgängig auch nicht so tun,
+// als wäre sie nie rausgegangen (wie bei Links und Anfragen).
+import { datumGueltig } from "./bestand.js";
+import { tagPlus } from "./termine.js";
+import { wochenStart } from "./plan.js";
+import { tagesDispo, wochenDispo } from "./ausgabe.js";
+import { probeplanBlatt } from "./probeplanPdf.js";
+import * as v from "./versand.js";
+
+// So lange nach dem letzten Tag des Blatts bleibt ein Vermerk stehen. Wer
+// wann welchen Plan bekam, braucht danach niemand mehr.
+export const AUFHEBEN_TAGE = 365;
+
+/** Nur brauchbare Einträge: Ein kaputter darf nie die ganze Seite leeren. */
+const brauchbar = (x) =>
+  !!x && typeof x === "object" && typeof x.id === "string" && v.ARTEN.includes(x.art) && datumGueltig(x.datum) && Array.isArray(x.empfaenger) && typeof x.vorbereitet_am === "string";
+const liste = (daten) => (Array.isArray(daten?.versand) ? daten.versand.filter(brauchbar) : []);
+
+/** Letzter Tag, um den es auf dem Blatt geht. */
+export const letzterTag = (x) => v.zeitraum(x.art, x.datum).bis;
+/** Liegt das Blatt ganz in der Vergangenheit? Dann ist „geändert“ egal. */
+export const vorbei = (x, heute) => letzterTag(x) < heute;
+
+/** Neuen Vermerk eintragen; sehr alte fliegen dabei raus. */
+export function eintragen(daten, vermerk, heute) {
+  const grenze = tagPlus(heute, -AUFHEBEN_TAGE);
+  return { ...daten, versand: [...liste(daten).filter((x) => letzterTag(x) >= grenze), vermerk] };
+}
+
+/** „Ist verschickt“ geklickt. */
+export const verschickt = (daten, id, jetzt) => ({ ...daten, versand: liste(daten).map((x) => (x.id === id ? v.alsVerschickt(x, jetzt) : x)) });
+
+/**
+ * „Doch nicht verschickt“: Vermerk weg. Nur solange er nicht als verschickt
+ * markiert ist – was rausging, soll man nicht verschwinden lassen können.
+ */
+export const verwerfen = (daten, id) => ({ ...daten, versand: liste(daten).filter((x) => x.id !== id || x.verschickt_am) });
+
+/** Für Strg+Z: Der Plan geht zurück, die Vermerke bleiben (siehe Kopf der Datei). */
+export const mitAktuellemVersand = (vorher, jetzt) => ({ ...vorher, versand: jetzt?.versand ?? [] });
+
+/** Dasselbe Blatt = Art + Tag bzw. Woche, beim Probeplan auch die Produktion. */
+const blattKennung = (x) => `${x.art}|${x.datum}|${x.art === "probeplan" ? x.optionen?.produktion_id ?? "" : ""}`;
+
+/**
+ * Je Blatt der jüngste Vermerk, neueste zuerst. `davor` = wann dasselbe
+ * Blatt früher schon verschickt wurde (wichtig, wenn der jüngste Entwurf
+ * noch nicht raus ist), sonst null.
+ * -> [{ vermerk, davor }]
+ */
+export function zuletzt(daten) {
+  const alle = liste(daten).toSorted((a, b) => b.vorbereitet_am.localeCompare(a.vorbereitet_am));
+  const raus = new Map();
+  for (const x of alle) {
+    const k = blattKennung(x);
+    const da = raus.get(k);
+    if (!da) raus.set(k, { vermerk: x, davor: null });
+    else if (!da.davor && !da.vermerk.verschickt_am && x.verschickt_am) da.davor = x.verschickt_am;
+  }
+  return [...raus.values()];
+}
+
+/** Das Blatt, wie es HEUTE aussähe – mit den Häkchen des Vermerks. */
+export function blattHeute(daten, x, heute) {
+  const stand = { stand: heute };
+  if (x.art === "tag") return tagesDispo(daten, x.datum, x.optionen, stand);
+  if (x.art === "woche") return wochenDispo(daten, wochenStart(x.datum), x.optionen, stand);
+  return probeplanBlatt(daten, wochenStart(x.datum), x.optionen?.produktion_id ?? null, x.optionen, stand);
+}
+
+/** "Wochendispo KW 50 (7.–13. Dezember 2026)" – wie im Betreff, ohne den Namen der Gruppe. */
+export function blattTitel(daten, x) {
+  const weg = x.art === "probeplan" && x.optionen?.produktion_id && !(daten.produktionen ?? []).some((p) => p.id === x.optionen.produktion_id);
+  return v.betreffVorschlag({ ...daten, name: "" }, x.art, x.datum, x.optionen) + (weg ? " · gelöschte Produktion" : "") + (x.optionen?.entwuerfe ? " – mit Entwürfen" : "");
+}
+
+/**
+ * Stand eines Vermerks -> { zustand, text } wie versand.vermerkZustand.
+ * „Seitdem geändert“ nur, solange das Blatt nicht vorbei ist.
+ */
+export async function standVon(daten, x, heute) {
+  return v.vermerkZustand(x, vorbei(x, heute) ? null : await v.fingerabdruck(blattHeute(daten, x, heute)));
+}
+
+/** Der jüngste Vermerk der Wochendispo mit Stand (fürs Wochenplan-Kopf), sonst null. */
+export async function wochenStand(daten, montag, heute) {
+  const x = zuletzt(daten).find((e) => e.vermerk.art === "woche" && e.vermerk.datum === montag)?.vermerk;
+  return x ? await standVon(daten, x, heute) : null;
+}
+
+/** Rufnamen der Empfänger, sortiert; wer inzwischen gelöscht ist, wird nur gezählt. */
+export function empfaengerNamen(daten, x) {
+  const namen = x.empfaenger.map((id) => (daten.personen ?? []).find((p) => p.id === id)?.rufname);
+  const da = namen.filter(Boolean).sort((a, b) => a.localeCompare(b, "de"));
+  const weg = namen.length - da.length;
+  return [...da, weg ? (weg === 1 ? "1 gelöschte Person" : `${weg} gelöschte Personen`) : ""].filter(Boolean).join(", ");
+}
+
+/**
+ * „Neu verschicken“: alle vom letzten Mal (auch die ohne Adresse – vielleicht
+ * gibt es inzwischen eine) und dazu, wer jetzt neu auf dem Blatt steht.
+ * Archivierte Personen nie. -> [person_id]
+ */
+export function wiederAn(daten, x) {
+  const gewollt = new Set([...x.empfaenger, ...(x.ohne_adresse ?? []), ...v.vorschlag(daten, x.art, x.datum, x.optionen)]);
+  return (daten.personen ?? []).filter((p) => !p.archiviert && gewollt.has(p.id)).map((p) => p.id);
+}

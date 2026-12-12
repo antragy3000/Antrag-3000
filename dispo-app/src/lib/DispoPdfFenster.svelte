@@ -17,7 +17,10 @@
   // Produktionen; das Blatt baut probeplanPdf.js). Ab „An wen?“ ist alles
   // für jede Blatt-Art gleich.
   //
-  // Noch NICHT hier (kommt in S4): der Vermerk „vorbereitet / verschickt“.
+  // Geht ein Mail-Entwurf auf, entsteht der Vermerk „vorbereitet“ (S4) – mit
+  // dem Fingerabdruck GENAU des Blatts, das in die Mail kam. Gespeichert wird
+  // er auf der Seite „Pläne & Versand“ (gespeichert). „Nur als PDF speichern“
+  // und „Anzeigen“ schreiben keinen: Da ging nichts an jemanden.
   import { onMount, tick, untrack } from "svelte";
   import Dialog from "./Dialog.svelte";
   import * as a from "./ausgabe.js";
@@ -32,7 +35,9 @@
   // produktionId: beim Probeplan die Produktion (null = alle).
   // probeplanUngespeichert: Auf der Seite „Probeplan“ liegt ein ungespeicherter
   // Ablauf – aufs Blatt kommt nur Gespeichertes, darum ein Hinweis.
-  let { daten, heute, start, schliessen, gespeichert, art: anfangsArt = "woche", produktionId: anfangsProduktion = null, probeplanUngespeichert = false } = $props();
+  // vorgabe („Neu verschicken“, S4): { datum, optionen, empfaenger } eines Vermerks, sonst null.
+  // gespeichert(pfad, satz, vermerk): vermerk nur nach einem Mail-Entwurf.
+  let { daten, heute, start, vorgabe = null, schliessen, gespeichert, art: anfangsArt = "woche", produktionId: anfangsProduktion = null, probeplanUngespeichert = false } = $props();
 
   // Nur für den gemerkten Mail-Weg dieses Rechners (siehe versand.wegLesen).
   const speicher = (() => {
@@ -49,9 +54,9 @@
   let art = $state(untrack(() => anfangsArt));
   let produktion = $state(untrack(() => anfangsProduktion ?? "")); // "" = alle Produktionen
   let produktionen = $derived(pp.produktionenZurWahl(daten));
-  let datum = $state(tage.includes(heute) ? heute : tage[0]);
-  let entwuerfe = $state(false);
-  let abgesagte = $state(true);
+  let datum = $state(untrack(() => vorgabe?.datum) ?? (tage.includes(heute) ? heute : tage[0]));
+  let entwuerfe = $state(untrack(() => vorgabe?.optionen?.entwuerfe ?? false));
+  let abgesagte = $state(untrack(() => vorgabe?.optionen?.abgesagte ?? true));
 
   let gueltig = $derived(/^\d{4}-\d{2}-\d{2}$/.test(datum ?? ""));
   // Beim Probeplan gehört die Produktion zum Blatt (wie „mit Entwürfen“).
@@ -113,6 +118,12 @@
     const erstes = !blattVorher;
     blattVorher = b;
     untrack(() => {
+      if (erstes && vorgabe) {
+        gewaehlt = vorgabe.empfaenger;
+        quelle = null;
+        auswahlHinweis = "Angekreuzt sind alle vom letzten Mal und dazu alle, die jetzt auf dem Blatt stehen.";
+        return;
+      }
       const r = v.auswahlNachWechsel(daten, quelle, art, datum, optionen);
       const anders = r.ids.length !== gewaehlt.length || r.ids.some((id) => !gewaehlt.includes(id));
       gewaehlt = r.ids;
@@ -217,9 +228,24 @@
     if (!info) throw new Error("Einen Moment – Dispo schaut noch nach deinem Mail-Programm.");
   }
 
+  // Öffnen und den Vermerk dazu bauen. Blatt und Empfänger werden VORHER
+  // festgehalten: Ein Team-Abgleich könnte sie währenddessen ändern. Beim
+  // Wechsel auf den anderen Weg ersetzt der neue Vermerk den ersten.
+  let vermerk = null;
+  async function oeffnen(auf) {
+    const blattRaus = ergebnis;
+    const { mit, ohne } = empf;
+    const was = { art, datum, optionen };
+    const fingerabdruck = await v.fingerabdruck(blattRaus);
+    pdfPfad = await auf(blattRaus.dok, pdfName, mit);
+    vermerk = v.vermerk({ ...was, fingerabdruck, empfaenger: mit.map((x) => x.id), ohne: ohne.map((x) => x.id), weg: "mail", jetzt: new Date().toISOString() });
+  }
+
   async function ersatzOeffnen(ausNein) {
-    link = v.mailLink(empf.mit, betreff, text);
-    pdfPfad = await ersatzwegOeffnen(ergebnis.dok, pdfName, link.url);
+    await oeffnen((dok, name, mit) => {
+      link = v.mailLink(mit, betreff, text);
+      return ersatzwegOeffnen(dok, name, link.url);
+    });
     nachNein = ausNein;
     await zeigen("ersatz");
   }
@@ -235,7 +261,7 @@
       }
       pruefen();
       if (wegInfo.weg === "entwurf") {
-        pdfPfad = await mailEntwurfOeffnen(ergebnis.dok, pdfName, v.adressen(empf.mit), v.betreffSauber(betreff), v.textSauber(text));
+        await oeffnen((dok, name, mit) => mailEntwurfOeffnen(dok, name, v.adressen(mit), v.betreffSauber(betreff), v.textSauber(text)));
         // Schon einmal mit „ja, PDF ist drin“ bestätigt: nicht jedes Mal fragen.
         await zeigen(gemerktHier === "entwurf" ? "offen" : "nachfrage");
       } else {
@@ -283,8 +309,8 @@
   }
 
   function fertig() {
-    const n = empf.mit.length;
-    gespeichert(pdfPfad, `Mail vorbereitet (${n === 1 ? "1 Empfänger" : `${n} Empfänger`}) – abschicken im Mail-Programm. PDF: ${pdfPfad}`);
+    const n = vermerk.empfaenger.length;
+    gespeichert(pdfPfad, `Mail vorbereitet (${n === 1 ? "1 Empfänger" : `${n} Empfänger`}) – abschicken im Mail-Programm. PDF: ${pdfPfad}`, vermerk);
   }
 
   let knopf = $derived(

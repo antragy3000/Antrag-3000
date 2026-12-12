@@ -135,6 +135,8 @@ function beispiel() {
   d.briefkasten = { privat: "PRIVAT", oeffentlich: "OEFFENTLICH", angelegt_am: "2026-11-30" };
   // Geöffnete Abendberichte vom Handy (W5-4): Stufe 1, bis sie übernommen sind.
   d.berichte_eingang = [{ id: "be1", termin_id: "vor1", person_id: "lea", link_id: "wl-1", fassung: 2, eingegangen_am: "2026-11-30 21:40:00", geholt_am: "2026-11-30T22:00:00.000Z", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:45", zuschauer: 123456, rollstuhl: 2, keine_vorkommnisse: false, vorkommnisse: "Licht", geschrieben_am: "2026-11-30T21:39:00.000Z" }, erledigt: "", erledigt_am: "" }];
+  // „Zuletzt verschickt“ (S4): Stufe 1, bis S4b freigegeben ist.
+  d.versand = [{ id: "vs1", art: "woche", datum: "2027-01-11", optionen: { entwuerfe: false, abgesagte: true }, fingerabdruck: "FINGER", empfaenger: ["lea"], ohne_adresse: ["kim"], weg: "mail", vorbereitet_am: "2027-01-11T08:00:00.000Z", verschickt_am: "2027-01-11T09:00:00.000Z" }];
   d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: "SCHLUESSEL", ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: 3, geteilt_am: "2026-11-29", team_schluessel: { id: "TS-ID", wert: "TS-WERT" }, plan_urheber: true };
   // Kopplung mit Antrag 3000 (D5-3): Schlüssel und Partner – nur auf diesem Computer.
   d.verbindungen = { antrag: { kopplung_id: "ab".repeat(16), schluessel: "cd".repeat(32), status: "gekoppelt", angeboten_am: "2026-12-05", gekoppelt_am: "2026-12-05", partner: { id: "org-a3k", name: "Freie Bühne Nord" } } };
@@ -342,6 +344,11 @@ const STUFE_1 = [
   "berichte_eingang[].inhalt.vorkommnisse",
   "berichte_eingang[].inhalt.einlass",
   "berichte_eingang[].inhalt.geschrieben_am",
+  "versand[].fingerabdruck",
+  "versand[].empfaenger[]",
+  "versand[].ohne_adresse[]",
+  "versand[].vorbereitet_am",
+  "versand[].verschickt_am",
   // Kopplung mit Antrag 3000 (D5-3): der Schlüssel öffnet das Postfach.
   "verbindungen.antrag.schluessel",
   "verbindungen.antrag.angeboten_am",

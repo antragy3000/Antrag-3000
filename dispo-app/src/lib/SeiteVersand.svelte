@@ -9,7 +9,8 @@
   // sind hier zu Hause. Die internen Übersichten wohnen noch auf ihren Seiten –
   // hier steht ein Sprung dorthin. Sie ziehen in H4 um; erst dann
   // verschwinden ihre alten Knöpfe (es fehlt nie etwas zwischendurch).
-  // „Zuletzt verschickt“ kommt mit dem Vermerk (S4).
+  // Darunter „Zuletzt verschickt“ (S4, versandListe.js): was wann an wen ging
+  // und ob es sich seitdem geändert hat. Nur auf diesem Rechner (Stufe 1).
   import { onMount, untrack } from "svelte";
   import DispoPdfFenster from "./DispoPdfFenster.svelte";
   import MappeFenster from "./MappeFenster.svelte";
@@ -21,6 +22,8 @@
   import * as wl from "./weblinks.js";
   import { wochenStart, kalenderwoche } from "./plan.js";
   import * as a from "./ausgabe.js";
+  import * as v from "./versand.js";
+  import * as vl from "./versandListe.js";
   import { pdfAnzeigen } from "./versandBefehle.js";
 
   // gehe(seite): zu einer anderen Seite springen.
@@ -30,9 +33,10 @@
   // { art: "spielplan", auswahl } (Seite Spielplan).
   // ungespeicherterAblauf: Auf der Seite „Probeplan“ wartet noch ein
   // ungespeicherter Ablauf (probeplanMerker) – das Probeplan-Blatt zeigt ihn nicht.
-  let { daten, heute, gehe, ziel = null, ungespeicherterAblauf = false } = $props();
+  // aendern(fn, wie): Daten speichern (App.svelte) – hier nur für die Vermerke.
+  let { daten, aendern, heute, gehe, ziel = null, ungespeicherterAblauf = false } = $props();
 
-  let dispoOffen = $state(null); // null oder { start, art?, produktionId? }
+  let dispoOffen = $state(null); // null oder { start, art?, produktionId?, vorgabe? }
   let meldung = $state("");
 
   onMount(() => {
@@ -57,6 +61,59 @@
     } finally {
       zeigtAn = false;
     }
+  }
+
+  // ---- Zuletzt verschickt (S4) ----
+  // Vermerke stehen nicht im Strg+Z-Verlauf: Eine Mail lässt sich nicht zurückholen.
+  const merken = (fn) => aendern(fn, { verlauf: false });
+  const KURZ = 6;
+  let alleZeigen = $state(false);
+  let vermerke = $derived(vl.zuletzt(daten));
+  let gezeigt = $derived(alleZeigen ? vermerke : vermerke.slice(0, KURZ));
+  let frisch = $state(null); // Kennung des eben vorbereiteten Vermerks („Ist verschickt“ gleich oben)
+  let frischOffen = $derived(vermerke.some((e) => e.vermerk.id === frisch && !e.vermerk.verschickt_am));
+  let versandFehler = $state("");
+
+  // „Seitdem geändert?“ braucht einen Vergleich der Blätter (im Hintergrund).
+  // lauf: Ändern sich die Daten dabei, gilt nur das jüngste Ergebnis.
+  let staende = $state.raw({});
+  let lauf = 0;
+  $effect(() => {
+    const nr = ++lauf;
+    const fragen = gezeigt.map(async ({ vermerk: x }) => [x.id, await vl.standVon(daten, x, heute).catch(() => null)]);
+    Promise.all(fragen).then((r) => {
+      if (nr === lauf) staende = Object.fromEntries(r);
+    });
+  });
+
+  async function vorbereitet(pfad, satz, vermerk) {
+    dispoOffen = null;
+    meldung = satz ?? `PDF gespeichert: ${pfad}`;
+    if (!vermerk) return;
+    try {
+      await merken((d) => vl.eintragen(d, vermerk, heute));
+      frisch = vermerk.id;
+    } catch (e) {
+      fehler = `Die Mail ist vorbereitet, aber Dispo konnte sich das nicht merken. ${e?.message ?? e}`;
+    }
+  }
+  async function vermerkAendern(fn) {
+    versandFehler = "";
+    try {
+      await merken(fn);
+    } catch (e) {
+      versandFehler = e?.message ?? String(e);
+    }
+  }
+  const istVerschickt = (id) => vermerkAendern((d) => vl.verschickt(d, id, new Date().toISOString()));
+  function neuVerschicken(x) {
+    meldung = fehler = versandFehler = "";
+    dispoOffen = {
+      start: wochenStart(x.datum),
+      art: x.art,
+      produktionId: x.optionen?.produktion_id ?? null,
+      vorgabe: { datum: x.datum, optionen: x.optionen, empfaenger: vl.wiederAn(daten, x) },
+    };
   }
 
   // ---- Gastspiel-Mappe (H2b) ----
@@ -113,7 +170,12 @@
   Hier entstehen die Pläne – als PDF zum Aushängen oder per Mail. Sortiert nach <b>für wen</b>: Jede Gruppe bekommt nur, was für sie
   bestimmt ist. Dispo schickt selbst nichts übers Netz; Mails legt es als Entwurf in dein Mail-Programm, abschicken tust du.
 </p>
-{#if meldung}<p class="erfolg" role="status">{meldung}</p>{/if}
+{#if meldung}
+  <div class="erfolg">
+    <p role="status">{meldung}</p>
+    {#if frischOffen}<button class="knopf-2" onclick={async () => { await istVerschickt(frisch); if (!versandFehler) meldung = "Gemerkt: Die Mail ist verschickt."; }}>Ist verschickt</button>{/if}
+  </div>
+{/if}
 {#if fehler}<p class="fehler" role="alert">{fehler}</p>{/if}
 
 <section aria-labelledby="pv-mitwirkende">
@@ -238,6 +300,42 @@
   </section>
 {/if}
 
+{#if vermerke.length}
+  <section aria-labelledby="pv-zuletzt">
+    <h2 id="pv-zuletzt">Zuletzt verschickt</h2>
+    <p class="leise-text unter">Nur auf diesem Computer zu sehen. Dispo weiß nicht, ob eine Mail wirklich rausging – darum klickst du „Ist verschickt“.</p>
+    {#if versandFehler}<p class="fehler" role="alert">{versandFehler}</p>{/if}
+    <ul class="liste">
+      {#each gezeigt as { vermerk: x, davor } (x.id)}
+        {@const geaendert = staende[x.id]?.zustand === "geaendert"}
+        {@const titel = vl.blattTitel(daten, x)}
+        <li>
+          <div>
+            <h3>{titel}{#if geaendert}{" "}<span class="schild warn">seitdem geändert</span>{/if}</h3>
+            <p class="leise-text">{v.vermerkZustand(x, null).text}{#if davor}{" "}Davor verschickt am {v.zeitText(davor)}.{/if}</p>
+            <details class="leise-text">
+              <summary>An wen?</summary>
+              {vl.empfaengerNamen(daten, x)}{#if x.ohne_adresse?.length}. Ohne Mailadresse: {vl.empfaengerNamen(daten, { empfaenger: x.ohne_adresse })}{/if}
+            </details>
+          </div>
+          <div class="knoepfe">
+            {#if !x.verschickt_am}
+              <button class="knopf-2" aria-label="Ist verschickt: {titel}" onclick={() => istVerschickt(x.id)}>Ist verschickt</button>
+              <button class="knopf-2" aria-label="Doch nicht verschickt, Eintrag entfernen: {titel}" onclick={() => vermerkAendern((d) => vl.verwerfen(d, x.id))}>Doch nicht verschickt</button>
+            {/if}
+            {#if !vl.vorbei(x, heute)}
+              <button class={geaendert ? "knopf" : "knopf-2"} aria-label="Neu verschicken: {titel}" onclick={() => neuVerschicken(x)}>Neu verschicken …</button>
+            {/if}
+          </div>
+        </li>
+      {/each}
+    </ul>
+    {#if vermerke.length > KURZ}
+      <button class="textknopf mehr" aria-expanded={alleZeigen} onclick={() => (alleZeigen = !alleZeigen)}>{alleZeigen ? "Weniger zeigen" : `Alle ${vermerke.length} zeigen`}</button>
+    {/if}
+  </section>
+{/if}
+
 {#if dispoOffen}
   <DispoPdfFenster
     {daten}
@@ -246,8 +344,9 @@
     art={dispoOffen.art ?? "woche"}
     produktionId={dispoOffen.produktionId ?? null}
     probeplanUngespeichert={ungespeicherterAblauf}
+    vorgabe={dispoOffen.vorgabe ?? null}
     schliessen={() => (dispoOffen = null)}
-    gespeichert={(pfad, satz) => { dispoOffen = null; meldung = satz ?? `PDF gespeichert: ${pfad}`; }}
+    gespeichert={vorbereitet}
   />
 {/if}
 
@@ -276,4 +375,11 @@
   .leise-text{color:var(--n-text-2);font-size:var(--fs-sm);margin:0;line-height:1.45}
   .schild{font-size:var(--fs-sm);font-weight:600;color:var(--sig-gefahr-text);background:var(--sig-gefahr-bg);border:1px solid var(--sig-gefahr-rand);border-radius:var(--radius);padding:1px 8px}
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:0 0 12px;max-width:720px;overflow-wrap:anywhere}
+  div.erfolg{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+  div.erfolg p{margin:0;flex:1 1 300px}
+  .schild.warn{color:var(--sig-warnung-text);background:var(--sig-warnung-bg);border-color:var(--sig-warnung-rand)}
+  .unter{margin:0 0 8px}
+  details{margin-top:4px}
+  summary{cursor:pointer;width:fit-content}
+  .mehr{margin-top:8px}
 </style>
