@@ -25,12 +25,24 @@
   import * as gs from "./gastspiele.js";
   import * as bst from "./bausteine.js";
   import * as vs from "./vorschlaege.js";
+  import * as pp from "./probeplan.js";
+  import * as pm from "./probeplanMerker.js";
   import { zusagenHolenNoetig } from "./team.js";
   import VorschlagFenster from "./VorschlagFenster.svelte";
   import { heute as heuteVon } from "./tresor.js";
   import { tick } from "svelte";
 
-  let { daten, termin, neu, aendern, schliessen, version = null } = $props();
+  // ablaufLink: Sprung „Ablauf planen →“ zur Seite Probeplan (PP3); die Seite
+  // selbst schaltet ihn ab (man ist ja schon dort).
+  let { daten, termin, neu, aendern, schliessen, version = null, ablaufLink = true } = $props();
+  let ablaufZeigen = $derived(ablaufLink && !neu && !version && pp.istProbe(termin) && pm.sprungMoeglich());
+  function zumAblauf() {
+    // Erst die Probe festhalten: Nach schliessen() gibt es das Fenster (und
+    // damit termin) beim Aufrufer nicht mehr.
+    const probe = termin;
+    schliessen();
+    pm.zuProbe(probe);
+  }
 
   // Zusagen einholen (vorschlaege.js): nur für gespeicherte Entwürfe im
   // gültigen Plan. Es zählt der GESPEICHERTE Termin – was hier gerade
@@ -309,7 +321,8 @@
     if (version) return `Diesen Termin aus der Version „${version}“ entfernen? Der gültige Plan bleibt, wie er ist.`;
     if (!serienModus || !loeschPlan) {
       const bericht = !neu && t.hatBericht(daten, entwurf.id) ? " Der Proben- bzw. Abendbericht dazu wird mit gelöscht." : "";
-      return `Diesen Termin löschen?${bericht} Das lässt sich nicht rückgängig machen.`;
+      const ablauf = !neu && t.hatProbeplan(daten, entwurf.id) ? " Der Ablauf (Probeplan) wird mit gelöscht." : "";
+      return `Diesen Termin löschen?${bericht}${ablauf} Das lässt sich nicht rückgängig machen.`;
     }
     const n = loeschPlan.entfallen.length;
     const w = loeschPlan.wichtig.length ? ` Darunter: ${loeschPlan.wichtig.map(kurz).join(", ")}.` : "";
@@ -335,6 +348,13 @@
   {loeschFrage}
   loeschJa={version ? "Ja, entfernen" : undefined}
 >
+  {#if ablaufZeigen}
+    <p class="hinweis klein ablauf">
+      Ablauf dieser Probe: {pp.planKurz(pp.probeplanFinden(daten, termin.id))} ·
+      <button type="button" class="textknopf" onclick={zumAblauf}>Ablauf planen →</button>
+      <span class="leise">(schließt dieses Fenster ohne zu speichern)</span>
+    </p>
+  {/if}
   {#if version}
     <p class="hinweis klein">Nur in der Version „{version}“ – der gültige Plan ändert sich erst, wenn ihr die Version festlegt.</p>
   {/if}
@@ -661,6 +681,7 @@
 </script>
 
 <style>
+  .ablauf{margin-bottom:12px}
   .spalten{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 22px}
   .drei{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:0 10px}
   .drei.ohne-datum{grid-template-columns:1fr 1fr}

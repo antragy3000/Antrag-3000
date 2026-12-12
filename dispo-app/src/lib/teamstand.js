@@ -317,6 +317,12 @@ export function zusammenfuehren(daten, basis, team, { heute = heuteLokal() } = {
     }
   }
 
+  // Hat das Team eine Probe gelöscht, geht ihr Ablauf (Probeplan, nur auf
+  // diesem Rechner) mit – wie beim Löschen hier (termine.js).
+  if (neu.probeplaene?.length) {
+    const da = new Set((neu.termine ?? []).map((t) => t?.id));
+    neu.probeplaene = neu.probeplaene.filter((p) => da.has(p?.termin_id));
+  }
   neu = normalisieren(raeumeZurueck(eindeutig(neu, hinweise), mein, hinweise));
   return { daten: neu, basis: team, konflikte, hinweise, senden: standText(geteilterStand(neu)) !== standText(team) };
 }

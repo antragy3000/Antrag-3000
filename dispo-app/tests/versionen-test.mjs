@@ -207,7 +207,9 @@ test("Festlegen ohne Konflikt: verschoben, geändert, neu, gelöscht (Serie + Be
   d = v.inVersion("v1", (s) => t.terminSetzen(s, { ...s.termine.find((x) => x.id === "b"), titel: "Szene 4" }))(d);
   d = v.inVersion("v1", (s) => t.terminLoeschen(s, "a"))(d);
   d = v.inVersion("v1", (s) => t.terminSetzen(s, t.neuerTermin("n1", "2027-02-08", "p")))(d);
+  d = { ...d, probeplaene: [{ id: "pl", termin_id: "a", probe_von: "10:00", ganz: [], bloecke: [], freigegeben_am: null, geaendert_am: "" }] };
   const plan = v.festlegenPlan(d, "v1");
+  assert.deepEqual(plan.schritte.map((x) => [x.id, !!x.probeplan]), [["a", true], ["b", false], ["n1", false], ["c", false]], "Ablauf wird beim Löschen genannt");
   assert.deepEqual(plan.schritte.map((x) => [x.id, x.art, x.konflikt, x.lage, x.bericht]), [
     ["a", "loeschen", null, true, true],
     ["b", "aendern", null, false, false],
@@ -223,6 +225,7 @@ test("Festlegen ohne Konflikt: verschoben, geändert, neu, gelöscht (Serie + Be
   assert.equal(e.termine.find((x) => x.id === "b").titel, "Szene 4");
   assert.deepEqual(e.termine.find((x) => x.id === "b").serie, { id: "se", tag: "2027-02-03" }, "bleibt in der Serie");
   assert.deepEqual(e.berichte, [], "Bericht des gelöschten Termins ist weg");
+  assert.deepEqual(e.probeplaene, [], "Ablauf des gelöschten Termins ist weg");
   // Sicherung
   const sich = e.versionen.find((x) => x.name === "Stand vor „B: später“ (29.11.2026)");
   assert.ok(sich && !sich.archiviert && sich.sicherung);

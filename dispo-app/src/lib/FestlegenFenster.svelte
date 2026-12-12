@@ -75,6 +75,7 @@
           <span class="chip art-{s.art}">{was(s)}</span>
           {zeile(s.neu ?? s.alt)}
           {#if s.bericht}<span class="gefahr-text"> – mit Bericht, der Bericht wird mit gelöscht</span>{/if}
+          {#if s.probeplan}<span class="gefahr-text"> – mit Ablauf (Probeplan), der Ablauf wird mit gelöscht</span>{/if}
           {#if s.neu?.status === "entwurf"}<span class="leise"> (Entwurf)</span>{/if}
         </li>
       {/each}

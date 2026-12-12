@@ -8,26 +8,34 @@
   // Die Rechenlogik (Abruf, Hinweise, Prüfen, Speichern) steht in probeplan.js.
   // Gespeichert wird erst mit „Speichern“ – bis dahin ist alles ein Entwurf
   // auf dem Bildschirm. Strg+Z macht ein Speichern rückgängig (wie überall).
+  // Geht man woanders hin, merkt sich probeplanMerker.js Ansicht und
+  // ungespeicherten Ablauf (nur im Arbeitsspeicher, beim Sperren weg).
   import { tick, untrack } from "svelte";
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
   import * as pl from "./plan.js";
   import * as pp from "./probeplan.js";
   import * as vs from "./vorschlaege.js";
+  import * as pm from "./probeplanMerker.js";
   import TerminFenster from "./TerminFenster.svelte";
+  import ProbeplanUebernehmen from "./ProbeplanUebernehmen.svelte";
 
-  let { daten, aendern, heute } = $props();
+  let { daten, aendern, heute, org = null } = $props();
+  // Die Organisation EINMAL festhalten: Beim Wechsel zu einer anderen baut
+  // App.svelte die Seite neu – dieser Merker gehört zu dieser hier.
+  const meineOrg = untrack(() => org);
+  const frueher = pm.holen(meineOrg);
 
   // ---- Ansicht und Auswahl ------------------------------------------------
-  let modus = $state("woche");
-  let start = $state(pl.wochenStart(heute));
-  let tag = $state(heute);
+  let modus = $state(frueher?.modus ?? "woche");
+  let start = $state(frueher?.start ?? pl.wochenStart(heute));
+  let tag = $state(frueher?.tag ?? heute);
   // Vorschlag: die Produktion mit der nächsten Probe ab heute, sonst die erste.
   const startProduktion = () => {
     const naechste = t.sortiert(daten.termine.filter((x) => pp.istProbe(x) && x.datum >= heute && x.produktion_id))[0];
     return naechste?.produktion_id ?? pp.produktionenZurWahl(daten)[0]?.id ?? "";
   };
-  let produktionId = $state(startProduktion());
+  let produktionId = $state(frueher?.produktionId ?? startProduktion());
   let produktionen = $derived(pp.produktionenZurWahl(daten));
   let proben = $derived(
     modus === "woche"
@@ -35,7 +43,7 @@
       : pp.probenIm(daten, { von: tag, bis: tag }),
   );
 
-  let gewaehltId = $state(null);
+  let gewaehltId = $state(frueher?.gewaehltId ?? null);
   let termin = $derived(daten.termine.find((x) => x.id === gewaehltId) ?? null);
   // Steht die gewählte Probe nicht mehr in der Liste (andere Woche …), zeigt
   // die Ansicht die erste Probe der Liste.
@@ -50,6 +58,7 @@
   let meldung = $state("");
   let wechselZiel = $state(null); // {aktion} – wartet auf „Speichern/Verwerfen“
   let offenTermin = $state(null); // Terminfenster
+  let uebernehmenOffen = $state(false); // Fenster „Ablauf übernehmen“
 
   const kopie = (x) => JSON.parse(JSON.stringify(x));
   const gespeichert = (id) => pp.probeplanFinden(daten, id);
@@ -93,6 +102,15 @@
     }
     gewaehltId = id;
     laden(id);
+    meldung = "";
+  }
+  // Eine bestimmte Probe zeigen (Sprung aus dem Terminfenster).
+  function zuTermin(tr) {
+    modus = "woche";
+    produktionId = tr.produktion_id ?? "";
+    start = pl.wochenStart(tr.datum);
+    gewaehltId = tr.id;
+    laden(tr.id);
     meldung = "";
   }
   // Woche/Tag/Produktion wechseln: erst fragen, wenn etwas ungespeichert ist.
@@ -206,6 +224,37 @@
   const zuModus = (m) => umschalten(() => (modus = m));
   const produktionTitel = (id) => daten.produktionen.find((p) => p.id === id)?.titel ?? "ohne Produktion";
   const wer = (x) => t.namenKurz(t.beteiligteAufloesen(daten, x.beteiligte).personen);
+
+  // ---- Übernehmen ---------------------------------------------------------------------
+  function uebernommen(neu, text) {
+    entwurf = { ...neu, ganz: neu.ganz ?? [] };
+    ff = {};
+    meldung = text;
+  }
+
+  // ---- Zurückkommen: Ansicht und ungespeicherten Ablauf wiederherstellen ----------------
+  if (gewaehltId) {
+    if (frueher?.entwurf && frueher.entwurf.termin_id === gewaehltId && daten.termine.some((x) => x.id === gewaehltId)) {
+      entwurf = frueher.entwurf;
+      basis = frueher.basis;
+      meldung = "Dein ungespeicherter Ablauf ist noch da – bitte speichern oder verwerfen.";
+    } else laden(gewaehltId);
+  }
+  {
+    const ziel = frueher?.wunsch ? daten.termine.find((x) => x.id === frueher.wunsch) : null;
+    if (ziel && ziel.id === gewaehltId) {
+      modus = "woche";
+      produktionId = ziel.produktion_id ?? "";
+      start = pl.wochenStart(ziel.datum);
+    } else if (ziel && geaendert) wechselZiel = { aktion: () => zuTermin(ziel) };
+    else if (ziel) zuTermin(ziel);
+  }
+  // Laufend merken, solange die Seite offen ist (nicht erst beim Schließen:
+  // Dann zeigen daten schon auf die neue Organisation oder sind weg).
+  $effect(() => {
+    const z = { modus, start, tag, produktionId, gewaehltId, entwurf: geaendert ? $state.snapshot(entwurf) : null, basis };
+    pm.merken(meineOrg, z);
+  });
 </script>
 
 <div class="seitenkopf">
@@ -319,7 +368,7 @@
         </div>
 
         {#if !entwurf.bloecke.length}
-          <p class="leise-text">Noch kein Ablauf. Teile die Probe in Blöcke: z. B. Warm-up, Szene 3, Pause, Szene 5. {#if !szenenVon().length}Szenen legst du in der Produktion im Reiter „Szenen“ an.{/if}</p>
+          <p class="leise-text">Noch kein Ablauf. Teile die Probe in Blöcke: z. B. Warm-up, Szene 3, Pause, Szene 5 – oder übernimm den Ablauf einer anderen Probe. {#if !szenenVon().length}Szenen legst du in der Produktion im Reiter „Szenen“ an.{/if}</p>
         {/if}
         <ol class="bloecke">
           {#each entwurf.bloecke as blk, i (blk.id)}
@@ -385,6 +434,7 @@
         <div class="knopfzeile">
           <button type="button" class="knopf-2" onclick={() => blockNeu("block")}>+ Block</button>
           <button type="button" class="knopf-2" onclick={() => blockNeu("pause")}>+ Pause</button>
+          <button type="button" class="knopf-2" onclick={() => (uebernehmenOffen = true)}>Ablauf übernehmen …</button>
           <span class="platz"></span>
           {#if gespeichert(termin.id)}<button type="button" class="textknopf" onclick={ablaufLoeschen}>Ablauf löschen</button>{/if}
           {#if geaendert}<button type="button" class="knopf-2" onclick={verwerfen}>Verwerfen</button>{/if}
@@ -419,7 +469,10 @@
 {/if}
 
 {#if offenTermin}
-  <TerminFenster {daten} termin={offenTermin} neu={false} {aendern} schliessen={() => (offenTermin = null)} />
+  <TerminFenster {daten} termin={offenTermin} neu={false} {aendern} schliessen={() => (offenTermin = null)} ablaufLink={false} />
+{/if}
+{#if uebernehmenOffen && termin}
+  <ProbeplanUebernehmen {daten} {termin} ersetzt={!!(entwurf?.bloecke.length || entwurf?.ganz.length)} {uebernommen} schliessen={() => (uebernehmenOffen = false)} />
 {/if}
 
 <style>

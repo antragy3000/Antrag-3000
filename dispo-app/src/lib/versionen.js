@@ -358,7 +358,7 @@ export const gleich = (a, b) => JSON.stringify(kanonisch(a)) === JSON.stringify(
 /**
  * Was passiert beim Festlegen? -> {
  *   schritte: [{ id, art: "neu"|"aendern"|"loeschen", alt, neu, konflikt: null|"geaendert"|"geloescht",
- *               lage: bool (Tag/Zeit/Raum anders), bericht: bool }],
+ *               lage: bool (Tag/Zeit/Raum anders), bericht: bool, probeplan: bool }],
  *   spaeter: Zahl der Plan-Termine im Ausschnitt, die erst nach dem Anlegen kamen,
  *   personen: [Person] (bei alt ODER neu beteiligt) }
  * Bei konflikt "geloescht": Der Plan hat den Termin inzwischen gelöscht; „Version“
@@ -393,7 +393,7 @@ export function festlegenPlan(daten, id) {
     if (inVersion.has(b.id)) continue;
     const p = plan.get(b.id);
     if (!p) continue; // im Plan schon weg
-    schritte.push({ id: b.id, art: "loeschen", alt: p, neu: null, konflikt: gleich(p, b) ? null : "geaendert", lage: true, bericht: (daten.berichte ?? []).some((x) => x.termin_id === b.id) });
+    schritte.push({ id: b.id, art: "loeschen", alt: p, neu: null, konflikt: gleich(p, b) ? null : "geaendert", lage: true, bericht: (daten.berichte ?? []).some((x) => x.termin_id === b.id), probeplan: tm.hatProbeplan(daten, b.id) });
   }
   schritte.sort((a, c) => (a.neu ?? a.alt).datum.localeCompare((c.neu ?? c.alt).datum) || (a.neu ?? a.alt).von.localeCompare((c.neu ?? c.alt).von));
   const spaeter = planImAusschnitt(daten, v.ausschnitt).filter((t) => !basis.has(t.id) && !inVersion.has(t.id)).length;

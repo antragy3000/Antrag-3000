@@ -31,6 +31,7 @@
   import SeiteEinstellungen from "./lib/SeiteEinstellungen.svelte";
   import SeiteTermine from "./lib/SeiteTermine.svelte";
   import SeiteProbeplan from "./lib/SeiteProbeplan.svelte";
+  import * as probeplanMerker from "./lib/probeplanMerker.js";
   import SeiteWoche from "./lib/SeiteWoche.svelte";
   import SeiteSpielplan from "./lib/SeiteSpielplan.svelte";
   import SeiteBerichte from "./lib/SeiteBerichte.svelte";
@@ -145,6 +146,10 @@
     orgFenster = null;
     seite = "uebersicht";
     phase = "sperre";
+    // Erst wenn die Seiten weg sind (eine offene Seite „Probeplan“ merkt sich
+    // laufend ihren Stand), den gemerkten Probeplan-Entwurf vergessen.
+    await tick();
+    probeplanMerker.vergessen();
   }
 
   /**
@@ -421,6 +426,12 @@
     if (hauptbereich) hauptbereich.scrollTop = 0;
     hauptbereich?.querySelector("h1")?.focus();
   }
+  // Sprung „Zum Ablauf“ aus dem Terminfenster (PP3): Seite „Probeplan“ mit dieser Probe.
+  probeplanMerker.sprungSetzen((termin) => {
+    if (!aktiv) return;
+    probeplanMerker.wuenschen(aktiv.id, termin.id);
+    gehe("probeplan");
+  });
   // Sprung aus dem Wochenplan: „Pläne & Versand“ mit dem Dispo-Fenster für
   // diese Woche (H1). Gilt nur für diesen einen Seitenwechsel.
   let versandWoche = $state(null);
@@ -729,7 +740,7 @@
         {:else if seite === "termine"}
           <SeiteTermine {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "probeplan"}
-          <SeiteProbeplan {daten} aendern={speichern} heute={tresor.heute()} />
+          <SeiteProbeplan {daten} aendern={speichern} heute={tresor.heute()} org={aktiv.id} />
         {:else if seite === "versionen"}
           <SeiteVersionen {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "zeitraeume"}

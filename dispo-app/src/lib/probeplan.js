@@ -348,12 +348,31 @@ export function uebernehmen(daten, quelleTermin, quellePlan, zielTermin, neueId)
   const n = zeitGueltig(quelleTermin.von) && zeitGueltig(zielTermin.von) ? abstand(quelleTermin.von, zielTermin.von) : 0;
   const gleicheProduktion = quelleTermin.produktion_id && quelleTermin.produktion_id === zielTermin.produktion_id;
   const kopie = verschieben(quellePlan, n);
+  // Andere Produktion: „ganze Besetzung“ und Gruppen von DORT passen hier
+  // nicht (sonst käme beim Speichern das fremde Ensemble zur Probe).
+  const passend = (liste) => JSON.parse(JSON.stringify(liste ?? [])).filter((e) => gleicheProduktion || !e?.produktion_id || e.produktion_id === zielTermin.produktion_id);
   return {
     ...leerProbeplan(neueId(), zielTermin),
     ...(probeplanFinden(daten, zielTermin.id) ? { id: probeplanFinden(daten, zielTermin.id).id, freigegeben_am: probeplanFinden(daten, zielTermin.id).freigegeben_am } : {}),
-    ganz: JSON.parse(JSON.stringify(quellePlan.ganz ?? [])),
-    bloecke: kopie.bloecke.map((b) => ({ ...JSON.parse(JSON.stringify(b)), id: neueId(), szenen: gleicheProduktion ? [...b.szenen] : [] })),
+    ganz: passend(quellePlan.ganz),
+    bloecke: kopie.bloecke.map((b) => ({ ...JSON.parse(JSON.stringify(b)), id: neueId(), szenen: gleicheProduktion ? [...b.szenen] : [], beteiligte: passend(b.beteiligte) })),
   };
+}
+
+/**
+ * Woher lässt sich ein Ablauf übernehmen? Andere Proben mit gespeichertem
+ * Ablauf (Blöcke oder „ganze Probe“). Erst dieselbe Produktion, dann die
+ * zeitlich nächsten. -> [{ termin, plan }] (höchstens max)
+ */
+export function quellenFuer(daten, termin, max = 40) {
+  const tage = (x) => Math.abs(tagNummer(x.datum) - tagNummer(termin.datum));
+  const gleich = (x) => (x.produktion_id && x.produktion_id === termin.produktion_id ? 0 : 1);
+  return (daten?.probeplaene ?? [])
+    .filter((p) => p.termin_id !== termin.id && ((p.bloecke ?? []).length || (p.ganz ?? []).length))
+    .map((plan) => ({ termin: terminFinden(daten, plan.termin_id), plan }))
+    .filter((q) => q.termin && datumGueltig(q.termin.datum))
+    .sort((x, y) => gleich(x.termin) - gleich(y.termin) || tage(x.termin) - tage(y.termin) || x.termin.datum.localeCompare(y.termin.datum))
+    .slice(0, max);
 }
 
 // ---- Listen für die Ansicht -------------------------------------------------------------

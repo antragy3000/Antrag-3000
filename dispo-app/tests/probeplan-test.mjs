@@ -6,6 +6,8 @@ import * as t from "../src/lib/termine.js";
 import * as b from "../src/lib/bestand.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import { stufe3Paket, stufe2Paket } from "../src/lib/stufen.js";
+import * as ts from "../src/lib/teamstand.js";
+import * as st from "../src/lib/stufen.js";
 
 let n = 0;
 const test = (titel, fn) => {
@@ -203,6 +205,42 @@ test("Die ganze Probe da: voller Abruf, nicht „ohne“, wird dazugenommen, zä
   const k = pp.uebernehmen(d, tr, wert, ziel, neueId);
   assert.deepEqual(k.ganz, wert.ganz);
   assert.notEqual(k.ganz, wert.ganz);
+});
+
+test("Übernehmen: Quellen – erst gleiche Produktion, dann zeitlich nah; ohne leere und ohne die Probe selbst", () => {
+  const d = beispiel();
+  const plan = (id, terminId, extra = {}) => ({ id, termin_id: terminId, probe_von: "10:00", ganz: [], bloecke: [B("b" + id, "10:00", "11:00", { inhalt: "x" })], freigegeben_am: null, geaendert_am: "", ...extra });
+  d.probeplaene = [plan("1", "pr1"), plan("2", "ep"), plan("3", "andere"), plan("4", "pr2", { bloecke: [] }), plan("5", "weg")];
+  const ziel = termin(d, "pr2");
+  assert.deepEqual(pp.quellenFuer(d, ziel).map((q) => q.termin.id), ["pr1", "ep", "andere"]);
+  assert.deepEqual(pp.quellenFuer(d, termin(d, "pr1")).map((q) => q.termin.id), ["ep", "andere"]);
+  assert.equal(pp.quellenFuer(d, ziel, 1).length, 1);
+});
+
+test("Team löscht eine Probe: ihr Ablauf geht mit (kein verwaister Probeplan), andere bleiben", () => {
+  const d = beispiel();
+  const plan = (id, terminId) => ({ id, termin_id: terminId, probe_von: "10:00", ganz: [], bloecke: [B("b" + id, "10:00", "11:00", { inhalt: "y" })], freigegeben_am: null, geaendert_am: "" });
+  d.probeplaene = [plan("1", "pr1"), plan("2", "pr2")];
+  assert.deepEqual(ts.hierGebraucht(d, "termine", "pr1"), [], "Ablauf hält die Probe nicht fest");
+  const paket = (x) => st.ausPaketen(JSON.parse(JSON.stringify(st.stufe3Paket(x))), JSON.parse(JSON.stringify(st.stufe2Paket(x))));
+  const basis = paket(d);
+  const team = paket({ ...d, termine: d.termine.filter((x) => x.id !== "pr1") });
+  const r = ts.zusammenfuehren(d, basis, team, { heute: "2027-01-10" });
+  assert.equal(r.daten.termine.some((x) => x.id === "pr1"), false);
+  assert.deepEqual(r.daten.probeplaene.map((p) => p.termin_id), ["pr2"]);
+});
+
+test("Übernehmen aus anderer Produktion: Besetzung/Gruppen von dort fallen weg, Personen und Abteilungen bleiben", () => {
+  const d = beispiel();
+  const quelle = termin(d, "andere");
+  const plan = { id: "q", termin_id: "andere", probe_von: "10:00", ganz: [{ typ: "besetzung", produktion_id: "q" }, { typ: "person", person_id: "kim" }],
+    bloecke: [B("x", "10:00", "11:00", { inhalt: "y", beteiligte: [{ typ: "gruppe", produktion_id: "q", gruppe_id: "g" }, { typ: "abteilung", abteilung: "Technik" }] })] };
+  const k = pp.uebernehmen(d, quelle, plan, termin(d, "pr1"), neueId);
+  assert.deepEqual(k.ganz, [{ typ: "person", person_id: "kim" }]);
+  assert.deepEqual(k.bloecke[0].beteiligte, [{ typ: "abteilung", abteilung: "Technik" }]);
+  // Gleiche Produktion: alles bleibt.
+  const k2 = pp.uebernehmen(d, termin(d, "pr2"), { ...plan, termin_id: "pr2", ganz: [{ typ: "besetzung", produktion_id: "p" }] }, termin(d, "pr1"), neueId);
+  assert.deepEqual(k2.ganz, [{ typ: "besetzung", produktion_id: "p" }]);
 });
 
 // ---- Hinweise ----------------------------------------------------------------------------
