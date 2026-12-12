@@ -30,7 +30,7 @@
   import Warnungen from "./Warnungen.svelte";
   import Zeitstrahl from "./Zeitstrahl.svelte";
 
-  // zuVersand(montag): Sprung zur Seite „Pläne & Versand“, Dispo-Fenster für diese Woche offen (H1).
+  // zuVersand(ziel): Sprung zur Seite „Pläne & Versand“, Dispo-Fenster für diese Woche offen (H1).
   let { daten, aendern, heute, modusStart = "raeume", version = null, zuVersand = null } = $props();
 
   // svelte-ignore state_referenced_locally
@@ -242,7 +242,7 @@
     {/if}
     <p class="leise">{p.kwText(start, anzahl)}{zeitraum ? ` · ${zeitraum.name}` : ""}</p>
     <!-- Pläne erstellen und verschicken gibt es nur noch an einem Ort (Nutzer 06.12.: PS6b). -->
-    {#if !personenplan && !version && zuVersand}<p class="sprung">Diese Woche als PDF oder per Mail: <button class="textknopf" onclick={() => zuVersand(start)}>Pläne &amp; Versand</button></p>{/if}
+    {#if !personenplan && !version && zuVersand}<p class="sprung">Diese Woche als PDF oder per Mail: <button class="textknopf" onclick={() => zuVersand({ art: "dispo", woche: start })}>Pläne &amp; Versand</button></p>{/if}
   </div>
   <div class="aktionen">
     <!-- Im Personenplan kein „+ Termin“: Dort legt man über „frei“ in der Zeile der Person an (Nutzer 29.11.).

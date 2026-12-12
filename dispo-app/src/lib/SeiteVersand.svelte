@@ -5,13 +5,16 @@
   // gegliedert nach „für wen“ (PS7a). Das ist zugleich die Datenschutz-
   // Grenze: Jede Gruppe darf etwas anderes sehen.
   //
-  // Stand H1: Tages-/Wochendispo ist hier zu Hause (Fenster aus S3). Mappe,
-  // Spielplan und die internen Übersichten wohnen noch auf ihren Seiten –
-  // hier steht ein Sprung dorthin. Sie ziehen in H2/H4 um; erst dann
+  // Stand H2b: Tages-/Wochendispo, Probeplan und Gastspiel-Mappe sind hier zu
+  // Hause. Spielplan und die internen Übersichten wohnen noch auf ihren Seiten –
+  // hier steht ein Sprung dorthin. Sie ziehen in H2c/H4 um; erst dann
   // verschwinden ihre alten Knöpfe (es fehlt nie etwas zwischendurch).
   // „Zuletzt verschickt“ kommt mit dem Vermerk (S4).
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import DispoPdfFenster from "./DispoPdfFenster.svelte";
+  import MappeFenster from "./MappeFenster.svelte";
+  import * as g from "./gastspiele.js";
+  import * as gp from "./gastspielPdf.js";
   import * as bst from "./bausteine.js";
   import * as wl from "./weblinks.js";
   import { wochenStart, kalenderwoche } from "./plan.js";
@@ -19,17 +22,19 @@
   import { pdfAnzeigen } from "./versandBefehle.js";
 
   // gehe(seite): zu einer anderen Seite springen.
-  // dispoWoche: Montag einer Woche – dann öffnet sich das Dispo-Fenster
-  // gleich für diese Woche (Sprung aus dem Wochenplan).
+  // ziel: Sprung von einer anderen Seite – das passende Fenster ist gleich
+  // offen. { art: "dispo", woche: Montag } (Wochenplan) oder
+  // { art: "mappe", gastspielId } (Seite Gastspiele).
   // ungespeicherterAblauf: Auf der Seite „Probeplan“ wartet noch ein
   // ungespeicherter Ablauf (probeplanMerker) – das Probeplan-Blatt zeigt ihn nicht.
-  let { daten, heute, gehe, dispoWoche = null, ungespeicherterAblauf = false } = $props();
+  let { daten, heute, gehe, ziel = null, ungespeicherterAblauf = false } = $props();
 
   let dispoOffen = $state(null); // null oder { start, art?, produktionId? }
   let meldung = $state("");
 
   onMount(() => {
-    if (dispoWoche) dispoOffen = { start: dispoWoche };
+    if (ziel?.art === "dispo") dispoOffen = { start: ziel.woche };
+    if (ziel?.art === "mappe" && gastspiel?.id === ziel.gastspielId) mappeOffen = true;
   });
 
   // „Anzeigen“ direkt von der Seite (H2a, Nutzer 07.12.2026): die
@@ -47,6 +52,31 @@
       fehler = x?.message ?? String(x);
     } finally {
       zeigtAn = false;
+    }
+  }
+
+  // ---- Gastspiel-Mappe (H2b) ----
+  // Vorgewählt: das Gastspiel, von dem man kommt, sonst das laufende oder
+  // nächste. Wird es inzwischen gelöscht, gilt wieder der Vorschlag.
+  const ausSprung = untrack(() => (ziel?.art === "mappe" ? ziel.gastspielId : null));
+  let gastspielWahl = $state(ausSprung);
+  let gastspiele = $derived(g.gastspielAuswahl(daten, ausSprung));
+  let gastspiel = $derived(gastspiele.find((x) => x.id === gastspielWahl) ?? gastspiele.find((x) => x.id === g.gastspielVorschlag(daten, heute)) ?? null);
+  let mappeOffen = $state(false);
+  let mappeZeigtAn = $state(false);
+  let mappeFehler = $state("");
+  let mappeMeldung = $state("");
+  // Wie im Fenster ohne Änderung an den Häkchen: ohne Entwürfe, ohne Telefonnummern.
+  async function mappeAnzeigen() {
+    mappeFehler = mappeMeldung = "";
+    mappeZeigtAn = true;
+    try {
+      const m = gp.mappeModell(daten, gastspiel.id, gp.MAPPE_STANDARD, { stand: heute });
+      await pdfAnzeigen(gp.mappeDok(m), gp.mappeDateiname(m));
+    } catch (x) {
+      mappeFehler = x?.message ?? String(x);
+    } finally {
+      mappeZeigtAn = false;
     }
   }
 
@@ -81,7 +111,7 @@
     <li>
       <div>
         <h3>Probeplan</h3>
-        <p class="leise-text">Der Ablauf der Proben einer Woche: Blöcke, Szenen und wer wann da sein muss (Abruf). Per Mail an alle, die auf dem Blatt stehen.</p>
+        <p class="leise-text">Der Ablauf der Proben einer Woche: Blöcke, Szenen und wer wann da sein muss (Anwesenheitszeiten). Per Mail an alle, die auf dem Blatt stehen.</p>
       </div>
       <button class="knopf-2" onclick={() => { meldung = fehler = ""; dispoOffen = { start: wochenStart(heute), art: "probeplan" }; }}>Probeplan erstellen oder verschicken …</button>
     </li>
@@ -107,9 +137,33 @@
       <li>
         <div>
           <h3>Gastspiel-Mappe</h3>
-          <p class="leise-text">Mit Kontakten, Unterkunft, Anreise und Rider – nur für Gastgeber und Reiseteam. Noch auf der Seite Gastspiele (Gastspiel wählen, dann „Gastspiel-Mappe“); zieht bald hierher, dann auch per Mail.</p>
+          <p class="leise-text">Tagesablauf mit Kontakten, Unterkunft, Anreise und Rider – nur für Gastgeber und Reiseteam.</p>
+          {#if gastspiel}
+            <div class="wahl">
+              <label for="pv-gastspiel">Gastspiel</label>
+              <select id="pv-gastspiel" class="eingabe" bind:value={() => gastspiel.id, (id) => { gastspielWahl = id; mappeFehler = mappeMeldung = ""; }}>
+                {#each gastspiele as x (x.id)}
+                  <option value={x.id}>{x.name} ({g.spanneText(g.gastspielSpanne(daten, x.id))}){x.archiviert ? " – archiviert" : ""}</option>
+                {/each}
+              </select>
+            </div>
+          {:else}
+            <p class="leise-text">Noch kein Gastspiel angelegt.</p>
+          {/if}
         </div>
-        <button class="knopf-2" onclick={() => gehe("gastspiele")}>Zu „Gastspiele“</button>
+        {#if gastspiel}
+          <div class="knoepfe">
+            <button class="knopf-2" onclick={mappeAnzeigen} disabled={mappeZeigtAn} aria-describedby="pv-mappe-h">{mappeZeigtAn ? "Bitte warten …" : "Mappe anzeigen"}</button>
+            <button class="knopf" onclick={() => { mappeFehler = mappeMeldung = ""; mappeOffen = true; }}>Mappe erstellen …</button>
+          </div>
+          <p class="leise-text ganz" id="pv-mappe-h">„Mappe anzeigen“ lässt eine unverschlüsselte Kopie etwa 7 Tage in Dispos eigenem Ordner auf diesem Computer.</p>
+        {:else}
+          <div class="knoepfe">
+            <button class="knopf-2" onclick={() => gehe("gastspiele")}>Zu „Gastspiele“</button>
+          </div>
+        {/if}
+        {#if mappeFehler}<p class="fehler ganz" role="alert">{mappeFehler}</p>{/if}
+        {#if mappeMeldung}<p class="erfolg ganz" role="status">{mappeMeldung}</p>{/if}
       </li>
     </ul>
   </section>
@@ -169,6 +223,10 @@
   />
 {/if}
 
+{#if mappeOffen && gastspiel}
+  <MappeFenster {daten} {gastspiel} {heute} schliessen={() => (mappeOffen = false)} gespeichert={(pfad) => { mappeOffen = false; mappeMeldung = `PDF gespeichert: ${pfad}`; }} />
+{/if}
+
 <style>
   .text{max-width:720px;line-height:1.5;margin:0 0 16px}
   section{margin:0 0 20px;max-width:960px}
@@ -180,6 +238,10 @@
   .liste li > div:first-child{flex:1 1 320px}
   .knoepfe{display:flex;flex-wrap:wrap;gap:8px}
   .fehler{max-width:720px}
+  .wahl{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin-top:8px}
+  .wahl label{font-size:var(--fs-sm);font-weight:600}
+  .wahl .eingabe{width:auto;max-width:100%}
+  .ganz{flex:1 1 100%;margin:0}
   .leise-text{color:var(--n-text-2);font-size:var(--fs-sm);margin:0;line-height:1.45}
   .schild{font-size:var(--fs-sm);font-weight:600;color:var(--sig-gefahr-text);background:var(--sig-gefahr-bg);border:1px solid var(--sig-gefahr-rand);border-radius:var(--radius);padding:1px 8px}
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:0 0 12px;max-width:720px;overflow-wrap:anywhere}

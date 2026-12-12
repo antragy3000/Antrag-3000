@@ -2,7 +2,8 @@
   // Seite "Gastspiele" (Etappe D2d; Vorlage: UI-Entwurf, Bildschirm 10).
   // Links die Gastspiele, rechts das gewählte mit seinem Ablauf (alle
   // zugeordneten Termine) und den Angaben für unterwegs.
-  // Dazu die Gastspiel-Mappe als PDF und offene „Reise knapp“-Warnungen (D2d-2).
+  // Dazu offene „Reise knapp“-Warnungen (D2d-2). Die Gastspiel-Mappe entsteht
+  // seit H2b auf „Pläne & Versand“ – von hier führt ein Sprung dorthin.
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
   import * as g from "./gastspiele.js";
@@ -10,12 +11,12 @@
   import { tagLang } from "./plan.js";
   import GastspielFenster from "./GastspielFenster.svelte";
   import TerminFenster from "./TerminFenster.svelte";
-  import MappeFenster from "./MappeFenster.svelte";
   import GageFenster from "./GageFenster.svelte";
   import * as ga from "./gagen.js";
   import * as bst from "./bausteine.js";
 
-  let { daten, aendern, heute } = $props();
+  // zuVersand(ziel): Sprung zu „Pläne & Versand“, Mappen-Fenster für dieses Gastspiel offen.
+  let { daten, aendern, heute, zuVersand } = $props();
 
   let mitArchiv = $state(false);
   let liste = $derived(
@@ -30,7 +31,6 @@
 
   let fenster = $state(null); // { gastspiel, neu }
   let terminOffen = $state(null); // { termin, neu }
-  let mappeOffen = $state(false);
   let gageOffen = $state(null); // { gage, neu }
   let gage = $derived(aktiv ? ga.gageFuer(daten, aktiv.id) : null);
   let meldung = $state("");
@@ -109,11 +109,11 @@
           </div>
           <div class="knoepfe-kopf">
             <button class="knopf-2" onclick={() => (fenster = { gastspiel: aktiv, neu: false })}>Bearbeiten …</button>
-            <button class="knopf-2" onclick={() => (mappeOffen = true)}>Gastspiel-Mappe (PDF) …</button>
             <button class="knopf" onclick={neuerTermin}>+ Termin</button>
           </div>
         </div>
 
+        <p class="sprung">Gastspiel-Mappe für Gastgeber und Reiseteam: <button class="textknopf" onclick={() => zuVersand({ art: "mappe", gastspielId: aktiv.id })}>Pläne &amp; Versand</button></p>
         <p class="meldung-text" role="status">{meldung}</p>
 
         <h3>Ablauf</h3>
@@ -208,14 +208,12 @@
 {#if gageOffen && aktiv}
   <GageFenster {daten} gastspiel={aktiv} gage={gageOffen.gage} neu={gageOffen.neu} {aendern} schliessen={() => (gageOffen = null)} />
 {/if}
-{#if mappeOffen && aktiv}
-  <MappeFenster {daten} gastspiel={aktiv} {heute} schliessen={() => (mappeOffen = false)} gespeichert={(pfad) => { mappeOffen = false; meldung = `PDF gespeichert: ${pfad}`; }} />
-{/if}
 {#if terminOffen}
   <TerminFenster {daten} termin={terminOffen.termin} neu={terminOffen.neu} {aendern} schliessen={() => (terminOffen = null)} />
 {/if}
 
 <style>
+  .sprung{margin:0 0 4px;font-size:var(--fs-sm);color:var(--n-text-2)}
   .zweiteilig{display:grid;grid-template-columns:260px 1fr;gap:18px;align-items:start}
   @media (max-width:900px){.zweiteilig{grid-template-columns:1fr}}
   .auswahl ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}

@@ -6,6 +6,7 @@
   import Dialog from "./Dialog.svelte";
   import * as gp from "./gastspielPdf.js";
   import { pdfSpeichern } from "./tresor.js";
+  import { pdfAnzeigen } from "./versandBefehle.js";
 
   let { daten, gastspiel, heute, schliessen, gespeichert } = $props();
 
@@ -21,6 +22,26 @@
     const pfad = await pdfSpeichern(gp.mappeDok(modell), gp.mappeDateiname(modell));
     // Abgebrochen: Fenster bleibt offen, nichts passiert.
     if (pfad) gespeichert(pfad);
+  }
+
+  // „Anzeigen“ (H2b, Nutzer 07.12.2026): im PDF-Programm ansehen, ohne zu
+  // speichern. Die Kopie liegt bis zu 7 Tage im Versand-Ordner (versand.rs).
+  let zeigtAn = $state(false);
+  let anzeigeFehler = $state("");
+  async function anzeigen() {
+    anzeigeFehler = "";
+    if (!modell) {
+      anzeigeFehler = "Dieses Gastspiel gibt es nicht (mehr).";
+      return;
+    }
+    zeigtAn = true;
+    try {
+      await pdfAnzeigen(gp.mappeDok(modell), gp.mappeDateiname(modell));
+    } catch (e) {
+      anzeigeFehler = e?.message ?? String(e);
+    } finally {
+      zeigtAn = false;
+    }
   }
 </script>
 
@@ -40,6 +61,15 @@
     <p class="leise-text klein" id="mp-tel-h">Ohne Häkchen stehen vom Team nur die Rufnamen auf der Mappe.</p>
   </fieldset>
 
+  <div class="anzeigen">
+    <button type="button" class="knopf-2" onclick={anzeigen} disabled={zeigtAn} aria-describedby="mp-anz-h">{zeigtAn ? "Bitte warten …" : "Anzeigen"}</button>
+    <span class="leise-text klein" id="mp-anz-h">
+      öffnet die Mappe im PDF-Programm. Dabei bleibt eine Kopie – mit Kontakten und Unterkunft – etwa 7 Tage unverschlüsselt in Dispos eigenem Ordner auf
+      diesem Computer, dann löscht Dispo sie.
+    </span>
+  </div>
+  {#if anzeigeFehler}<div class="fehler" role="alert">{anzeigeFehler}</div>{/if}
+
   <p class="leise-text klein">
     Die Mappe ist für das reisende Team und den Gastgeber. Darum stehen Kontakte, Unterkunft, Anreise, Rider und die Angaben „Vor Ort“ der Spielstätte
     darauf – also auch Felder, die in Dispo „nur für Planende“ sind. Die interne Notiz, Sperrtermine, Berichte, Warnungen und Mailadressen des Teams
@@ -53,4 +83,7 @@
   .arten label{display:flex;align-items:center;gap:8px;font-weight:400}
   .leise-text{color:var(--n-text-2);font-weight:400}
   .klein{font-size:var(--fs-sm);margin:4px 0 0}
+  .anzeigen{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+  .anzeigen button{flex:none}
+  .anzeigen .klein{margin:0}
 </style>

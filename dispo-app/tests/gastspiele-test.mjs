@@ -166,4 +166,19 @@ test("Reise knapp: Anreise endet nach Aufbau-Beginn; Abreise, Abgesagtes, getren
   assert.deepEqual(reise(ohne), []);
 });
 
+test("Vorauswahl für die Mappe: laufend/nächstes vor ungeplant vor vergangen, nie archiviert", () => {
+  const d = neueOrganisation("Haus", "2026-12-01T10:00:00.000Z", "0.2.0");
+  assert.equal(g.gastspielVorschlag(d, "2026-12-12"), null);
+  const G = (id, archiviert = false) => ({ ...g.leerGastspiel(id), name: id, archiviert });
+  const T = (id, datum, gastspiel_id, status = "fest") => ({ ...t.neuerTermin(id, datum, null), status, gastspiel_id });
+  d.gastspiele = [G("alt"), G("leer"), G("bald"), G("spaeter"), G("weg", true)];
+  d.termine = [T("1", "2026-11-01", "alt"), T("2", "2026-12-11", "bald"), T("3", "2026-12-13", "bald"), T("4", "2027-02-01", "spaeter"), T("5", "2026-12-12", "weg")];
+  assert.equal(g.gastspielVorschlag(d, "2026-12-12"), "bald", "läuft gerade");
+  assert.equal(g.gastspielVorschlag(d, "2026-12-13"), "bald", "letzter Tag zählt noch");
+  assert.equal(g.gastspielVorschlag(d, "2026-12-14"), "spaeter");
+  assert.equal(g.gastspielVorschlag(d, "2027-03-01"), "leer", "ohne Termine = noch in Planung");
+  d.gastspiele = d.gastspiele.filter((x) => x.id !== "leer");
+  assert.equal(g.gastspielVorschlag(d, "2027-03-01"), "spaeter", "jüngstes vergangenes");
+});
+
 console.log(`\n${n} Tests bestanden.`);

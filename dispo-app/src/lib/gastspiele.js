@@ -115,6 +115,17 @@ export function spanneText(s) {
   return s.von === s.bis ? datumDeutsch(s.von) : `${datumDeutsch(s.von)} – ${datumDeutsch(s.bis)}`;
 }
 
+/**
+ * Welches Gastspiel ist wohl gemeint (Vorauswahl für die Mappe)? Das laufende
+ * oder das nächste; sonst eins ohne Termine (noch in Planung); sonst das
+ * jüngste vergangene. -> Kennung | null
+ */
+export function gastspielVorschlag(daten, heute) {
+  const alle = gastspielAuswahl(daten).map((g) => ({ g, s: gastspielSpanne(daten, g.id) }));
+  const kommend = alle.filter((x) => x.s && x.s.bis >= heute).sort((a, b) => a.s.von.localeCompare(b.s.von));
+  return (kommend[0] ?? alle[0])?.g.id ?? null;
+}
+
 /** Auswahl fürs Termin-Fenster: nicht archivierte (plus die gerade gewählte), neueste zuerst. */
 export function gastspielAuswahl(daten, aktuell = null) {
   return (daten.gastspiele ?? [])

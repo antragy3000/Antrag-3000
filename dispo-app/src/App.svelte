@@ -432,15 +432,16 @@
     probeplanMerker.wuenschen(aktiv.id, termin.id);
     gehe("probeplan");
   });
-  // Sprung aus dem Wochenplan: „Pläne & Versand“ mit dem Dispo-Fenster für
-  // diese Woche (H1). Gilt nur für diesen einen Seitenwechsel.
-  let versandWoche = $state(null);
-  function zuVersand(montag) {
-    versandWoche = montag;
+  // Sprung zu „Pläne & Versand“, dort gleich mit dem passenden Fenster (H1,
+  // verallgemeinert in H2b). Gilt nur für diesen einen Seitenwechsel.
+  // ziel: { art: "dispo", woche: Montag } oder { art: "mappe", gastspielId }.
+  let versandZiel = $state(null);
+  function zuVersand(ziel) {
+    versandZiel = ziel;
     gehe("versand");
   }
   $effect(() => {
-    if (seite !== "versand") versandWoche = null;
+    if (seite !== "versand") versandZiel = null;
   });
 
   // Ausgeblendete Bereiche (bausteine.js): Ist die offene Seite gerade
@@ -754,13 +755,13 @@
         {:else if seite === "spielplan"}
           <SeiteSpielplan {daten} heute={tresor.heute()} />
         {:else if seite === "gastspiele"}
-          <SeiteGastspiele {daten} aendern={speichern} heute={tresor.heute()} />
+          <SeiteGastspiele {daten} aendern={speichern} heute={tresor.heute()} {zuVersand} />
         {:else if seite === "berichte"}
           <SeiteBerichte {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "eingang"}
           <SeiteEingang {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "versand"}
-          <SeiteVersand {daten} heute={tresor.heute()} {gehe} dispoWoche={versandWoche} ungespeicherterAblauf={!!probeplanMerker.holen(aktiv.id)?.entwurf} />
+          <SeiteVersand {daten} heute={tresor.heute()} {gehe} ziel={versandZiel} ungespeicherterAblauf={!!probeplanMerker.holen(aktiv.id)?.entwurf} />
         {:else if seite === "links"}
           <SeiteLinks {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "honorare"}
