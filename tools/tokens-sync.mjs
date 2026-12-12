@@ -36,9 +36,6 @@ const ziele = [
   "papierkram-app/src/tokens.css",
   "dispo-app/src/tokens.css",
   "website/style.css",
-  "website/impressum.html",
-  "website/datenschutz.html",
-  "website/code-signing.html",
 ];
 
 const START = "/* >>> TOKENS";

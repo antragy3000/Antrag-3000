@@ -604,3 +604,47 @@ p { margin: 0; text-wrap: pretty; }
   .app-name .kreuz::before, .app-name .kreuz::after { left: 2px; top: 24px; width: 56px; height: 12px; }
   .app-name img { width: 36px; height: 36px; border-radius: 8px; }
 }
+
+/* ============================================================
+   Rechtliche Seiten (Impressum, Datenschutz, Code-Signing)
+   Ruhiger Lesetext auf demselben Boden.
+   ============================================================ */
+.rechtstext { padding-top: clamp(16px, 4vh, 48px); padding-bottom: 32px; }
+.rechtstext > * { max-width: 70ch; }
+.rechtstext h1 {
+  font-size: clamp(2.2rem, 4.6vw, 3.6rem); font-weight: 800; letter-spacing: -0.022em;
+  margin-bottom: 20px;
+}
+.rechtstext h2 {
+  font-size: 1.35rem; font-weight: 800; letter-spacing: -0.01em;
+  margin-top: 44px; margin-bottom: 10px;
+}
+.rechtstext p, .rechtstext ul { margin: 0 0 12px; color: var(--tinte); }
+.rechtstext ul { padding-left: 1.3em; display: grid; gap: 6px; }
+.rechtstext .muted { color: var(--tinte-2); }
+.rechtstext em { font-style: normal; font-weight: 700; }
+
+/* Hinweis zum Ausfüllen: gelb abgeklebte Zone */
+.rechtstext .hint {
+  border: 8px solid var(--band-gelb); border-radius: 3px;
+  padding: 18px 22px; margin: 8px 0 28px;
+  color: var(--tinte); box-shadow: 0 1px 2px var(--gaffa-schatten);
+}
+/* Platzhalter: deutlich markiert, gut lesbar */
+.rechtstext .ph {
+  background: var(--gaffa); color: var(--tinte);
+  padding: 1px 6px; border-radius: 2px;
+  outline: 1.5px dashed var(--tinte-leise); outline-offset: -1px;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
+}
+
+.rechtstext code, .rechtstext pre {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 0.92em;
+}
+.rechtstext pre {
+  background: var(--gaffa); color: var(--tinte);
+  padding: 14px 18px; border-radius: 3px; overflow-x: auto;
+  box-shadow: 0 1px 2px var(--gaffa-schatten); margin: 4px 0 14px;
+}
+.rechtstext .attrib { margin-top: 44px; font-size: 0.95rem; color: var(--tinte-leise); }
+.rechtstext .attrib a { color: var(--tinte); }
