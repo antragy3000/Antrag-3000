@@ -464,7 +464,7 @@
         <p class="meldung" role="status" aria-live="polite">{meldung}{#if geaendert && !meldung}Noch nicht gespeichert.{/if}</p>
 
         {#if abruf.personen.length}
-          <h3>Abruf je Person</h3>
+          <h3>Anwesenheitszeiten</h3>
           <ul class="abruf">
             {#each abruf.personen as x (x.person.id)}
               {@const bk = balken(x)}

@@ -218,7 +218,7 @@ export function textVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
     "Hallo zusammen,",
     "",
     `anbei ${was}.`,
-    art === "probeplan" ? "Unter „Abruf“ steht, wann wer da sein muss." : null,
+    art === "probeplan" ? "Unter „Anwesenheitszeiten“ steht, wer wann da sein muss." : null,
     optionen.entwuerfe ? `${art === "probeplan" ? "Proben" : "Termine"} mit „(Entwurf)“ sind noch nicht fest.` : null,
     // Den Ablauf zeigt der persönliche Link erst später (PP9) – darum beim
     // Probeplan kein Verweis darauf.

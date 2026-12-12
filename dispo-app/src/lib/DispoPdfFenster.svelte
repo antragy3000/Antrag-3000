@@ -307,7 +307,7 @@
         <legend class="nur-vorleser">Blatt</legend>
         <label><input type="radio" name="dp-art" value="woche" bind:group={art} /> Wochendispo (Querformat)</label>
         <label><input type="radio" name="dp-art" value="tag" bind:group={art} /> Tagesdispo (Hochformat)</label>
-        <label><input type="radio" name="dp-art" value="probeplan" bind:group={art} /> Probeplan der Woche – Ablauf der Proben mit Abruf (Querformat)</label>
+        <label><input type="radio" name="dp-art" value="probeplan" bind:group={art} /> Probeplan der Woche – Ablauf der Proben mit Anwesenheitszeiten (Querformat)</label>
       </fieldset>
 
       {#if art === "probeplan"}
@@ -439,7 +439,7 @@
 
     <p class="leise-text klein">
       {#if art === "probeplan"}
-        Aufs Blatt kommen nur Zeit, Produktion, Ort, die Blöcke (Szenen, Inhalt, Hinweis), die Rufnamen, noch offene Rollen und der Abruf – so, wie
+        Aufs Blatt kommen nur Zeit, Produktion, Ort, die Blöcke (Szenen, Inhalt, Hinweis), die Rufnamen, noch offene Rollen und die Anwesenheitszeiten – so, wie
         die Abläufe gespeichert sind. Interne Notizen (an der Probe und an Blöcken), Warnungen, Abwesenheitsgründe und Kontaktdaten bleiben in Dispo.
       {:else}
         Aufs Blatt kommen nur Zeit, Art, Produktion, Titel, Ort, die Rufnamen, noch offene Rollen und der Hinweis für Mitwirkende. Interne Notizen,

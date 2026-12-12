@@ -109,49 +109,77 @@ test("Blatt einer Produktion: Titel, nur ihre Proben (keine Vorstellung, kein En
   assert.ok(!texte(e).some((s) => s.includes("Anderes Stück") || s.includes("Vorstellung") || s.includes("Entwurf")));
 });
 
-test("Ablauf: Blöcke nach Zeit, Szenen-Namen, Rufnamen, offene Rolle, Pause, Hinweis – und der Abruf", () => {
-  const z = texte(pdf.probeplanBlatt(beispiel(), MONTAG, "p", undefined, STAND));
-  const i = z.findIndex((s) => s.startsWith("Mo 10:00–14:00"));
-  assert.ok(i >= 0);
-  assert.match(z[i], /Probe · Salz im Wind/);
-  assert.match(z[i], /Probebühne 2/);
-  assert.match(z[i], /ganze Probe: Kim/);
-  assert.match(z[i], /Bitte pünktlich/);
-  assert.equal(z[i + 1], "Mo 10:00–10:30 | Warm-up | Ana, Ben, Cem | ");
-  assert.equal(z[i + 2], "Mo 10:30–12:00 | Szene 3 – Am Hafen\nSzene 3 stellen | Ana, Ben, Cem\nnoch offen: Bote („Szene 3 – Am Hafen“) | mit Kostüm");
-  assert.equal(z[i + 3], "Mo 12:00–12:45 | Pause |  | ");
-  assert.equal(z[i + 4], "Mo 12:45–14:00 | Szene 5 – Kampf\nKampf | Ben, Dora | ");
-  assert.equal(z[i + 5], "Mo Abruf | wann wer da sein muss | 10:00–12:00: Ana, Cem\n10:00–14:00: Ben, Kim\n12:45–14:00: Dora | ");
+// Jede Probe beginnt mit einer Überschrift über die ganze Breite (Tag, Zeit, Ort).
+const ueberschrift = (z, tag) => z.findIndex((s) => s.startsWith(tag));
+
+test("Ablauf: Überschrift mit Hinweis, Blöcke (mit allen, die immer da sind), Anwesenheitszeiten", () => {
+  const e = pdf.probeplanBlatt(beispiel(), MONTAG, "p", undefined, STAND);
+  const z = texte(e);
+  const i = ueberschrift(z, "Montag");
+  // Die Probe ist eine Überschrift, keine Zeile mit „10:00–14:00“ in der Zeit-Spalte.
+  assert.equal(z[i], "Montag, 18.01.2027 · Probe 10:00–14:00 · Probebühne 2 · Halle Nord · Hinweis: Bitte pünktlich");
+  assert.equal(zeilenVon(e)[i].gruppe, true);
+  // Keine eigene Zeile „die ganze Probe da“: Kim steht in jedem Block (Nutzer 12.12.2026).
+  assert.ok(!z.some((s) => s.includes("Die ganze Probe da")));
+  assert.equal(z[i + 1], "10:00–10:30 | Warm-up | Ana, Ben, Cem, Kim | ");
+  assert.equal(z[i + 2], "10:30–12:00 | Szene 3 – Am Hafen\nSzene 3 stellen | Ana, Ben, Cem, Kim\nnoch offen: Bote („Szene 3 – Am Hafen“) | mit Kostüm");
+  assert.equal(z[i + 3], "12:00–12:45 | Pause |  | ");
+  assert.equal(z[i + 4], "12:45–14:00 | Szene 5 – Kampf\nKampf | Ben, Dora, Kim | ");
+  // Ben ist durch seine Blöcke die ganze Zeit da, Kim steht bei „die ganze Probe da“.
+  assert.equal(z[i + 5], " | Anwesenheitszeiten | 10:00–14:00 (ganze Probe): Ben, Kim\n10:00–12:00: Ana, Cem\n12:45–14:00: Dora | ");
 });
 
-test("Probe ohne Ablauf: alle Beteiligten zur ganzen Probe", () => {
+test("Wer bei der Probe, aber in keinem Block ist, steht in jedem Block und ist die ganze Probe da", () => {
+  const d = beispiel();
+  d.termine.find((x) => x.id === "pr1").beteiligte.push({ typ: "person", person_id: "rea" });
+  const z = texte(pdf.probeplanBlatt(d, MONTAG, "p", undefined, STAND));
+  const i = ueberschrift(z, "Montag");
+  assert.equal(z[i + 1], "10:00–10:30 | Warm-up | Ana, Ben, Cem, Kim, Rea | ");
+  assert.equal(z[i + 3], "12:00–12:45 | Pause |  | ", "in der Pause steht niemand");
+  const anw = z.find((s) => s.includes("| Anwesenheitszeiten |"));
+  assert.ok(anw.includes("10:00–14:00 (ganze Probe): Ben, Kim, Rea"));
+  assert.ok(!anw.includes("in keinem Block"));
+});
+
+test("Blöcke, aber niemand eingeteilt: alle in jedem Block, Anwesenheitszeiten = ganze Probe", () => {
+  const d = beispiel();
+  d.probeplaene.push({ id: "pl2", termin_id: "pr2", probe_von: "11:00", ganz: [], freigegeben_am: null, geaendert_am: "x", bloecke: [{ id: "k2", art: "block", von: "12:30", bis: "13:30", szenen: [], inhalt: "kampf2", beteiligte: [], hinweis: "", notiz: "" }] });
+  const z = texte(pdf.probeplanBlatt(d, MONTAG, "p", undefined, STAND));
+  const i = ueberschrift(z, "Dienstag");
+  assert.equal(z[i + 1], "12:30–13:30 | kampf2 | Ana, Ben | ");
+  // Sonst sähe es so aus, als kämen Ana und Ben erst um 12:30.
+  assert.equal(z[i + 2], " | Anwesenheitszeiten | 11:00–15:00 (ganze Probe): Ana, Ben | ");
+});
+
+test("Probe ohne Ablauf: alle Beteiligten die ganze Probe", () => {
   const z = texte(pdf.probeplanBlatt(beispiel(), MONTAG, "p", undefined, STAND));
-  const i = z.findIndex((s) => s.startsWith("Di 11:00–15:00"));
-  assert.match(z[i], /ganze Probe: Ana, Ben/);
-  assert.equal(z[i + 1], " | noch kein Ablauf in Blöcken – alle zur ganzen Probe |  | ");
+  const i = ueberschrift(z, "Dienstag");
+  assert.equal(z[i], "Dienstag, 19.01.2027 · Probe 11:00–15:00 · Probebühne 2 · Halle Nord");
+  assert.equal(z[i + 1], " | Noch kein Ablauf in Blöcken –\nalle die ganze Probe da | Ana, Ben | ");
 });
 
 test("Abgesagte Probe: ABGESAGT, ohne ihren Ablauf; ohne Häkchen gar nicht", () => {
   const z = texte(pdf.probeplanBlatt(beispiel(), MONTAG, "p", undefined, STAND));
-  const i = z.findIndex((s) => s.startsWith("Fr "));
-  assert.match(z[i], /ABGESAGT – Probe/);
-  assert.ok(!z.some((s) => s.includes("fällt aus |")));
-  // Direkt danach kommt der nächste Tag (Gruppenzeile), kein Block.
-  assert.ok(!z[i + 1].includes("|"));
+  const i = ueberschrift(z, "Freitag");
+  assert.match(z[i], /ABGESAGT – Probe 10:00–14:00/);
+  assert.equal(z[i + 1], " | Fällt aus | Cem | ");
+  assert.ok(!z.some((s) => s.includes("fällt aus |")), "Blöcke der abgesagten Probe fehlen");
+  assert.ok(!z[i + 2].includes("|"));
   const ohne = texte(pdf.probeplanBlatt(beispiel(), MONTAG, "p", { entwuerfe: false, abgesagte: false }, STAND));
   assert.ok(!ohne.some((s) => s.includes("ABGESAGT")));
 });
 
 test("Entwürfe nur mit Häkchen, dann als „(Entwurf)“", () => {
   const z = texte(pdf.probeplanBlatt(beispiel(), MONTAG, "p", { entwuerfe: true, abgesagte: true }, STAND));
-  assert.ok(z.some((s) => s.includes("(Entwurf) Probe · Salz im Wind")));
+  assert.ok(z.some((s) => s.includes("(Entwurf) Probe 10:00–14:00")));
 });
 
-test("Über Mitternacht: der Block vor Mitternacht steht zuerst; jede Zeile nennt den Wochentag", () => {
+test("Über Mitternacht: der Block vor Mitternacht steht zuerst", () => {
   const z = texte(pdf.probeplanBlatt(beispiel(), MONTAG, "p", undefined, STAND));
-  const i = z.findIndex((s) => s.startsWith("So 22:00–02:00"));
-  assert.match(z[i + 1], /^So 22:00–23:00 \| Vor Mitternacht/);
-  assert.match(z[i + 2], /^So 00:30–02:00 \| Nach Mitternacht/);
+  const i = ueberschrift(z, "Sonntag");
+  assert.ok(z[i].includes("Probe 22:00–02:00 (+1 Tag)"));
+  assert.ok(z[i + 1].startsWith("22:00–23:00 | Vor Mitternacht"));
+  assert.ok(z[i + 2].startsWith("00:30–02:00 | Nach Mitternacht"));
 });
 
 test("Alle Produktionen: auch die andere, Titel sagt es", () => {
@@ -198,7 +226,8 @@ test("Versand: Betreff und Text nennen Probeplan, Woche und Produktion", () => {
   assert.equal(v.betreffVorschlag(d, "probeplan", "2027-01-20", o), "Probeplan KW 3 (18.–24. Januar 2027) · Salz im Wind – Freie Bühne");
   const text = v.textVorschlag(d, "probeplan", "2027-01-20", o);
   assert.match(text, /anbei der Probeplan für KW 3 \(18\.–24\. Januar 2027\) – Salz im Wind\./);
-  assert.match(text, /Unter „Abruf“ steht, wann wer da sein muss\./);
+  assert.ok(text.includes("Unter „Anwesenheitszeiten“ steht, wer wann da sein muss."));
+  assert.ok(!text.includes("Abruf"));
   // Den Ablauf zeigt der persönliche Link noch nicht (erst PP9) – kein Verweis darauf.
   assert.ok(!/Link/.test(text));
   assert.match(v.textVorschlag(d, "woche", "2027-01-20"), /über euren Link/);

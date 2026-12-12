@@ -40,63 +40,78 @@ export function probenFuer(daten, von, bis, produktionId = null, optionen = OPTI
   return termineFuer(daten, von, bis, optionen).filter((x) => pp.istProbe(x) && (!produktionId || x.produktion_id === produktionId));
 }
 
-// Wochentag vorn in jeder Zeit-Zelle – bricht eine Probe über die Seite um,
-// weiß man auch oben auf Seite 2, welcher Tag gemeint ist (wie mitTag in
-// ausgabe.js). Achtung: Die Zellen-Texte gehen in versand.fingerabdruck ein
-// (Vermerk „seitdem geändert“) – das Format nicht nebenbei ändern.
-const tagKurz = (x) => t.WOCHENTAGE[t.wochentag(x.datum) - 1];
-
 // Offene Rollen der eigenen Produktion ohne den (schon genannten) Titel – wie in ausgabe.js.
 function ohneEigenenTitel(daten, x, offen) {
   const prod = daten.produktionen.find((p) => p.id === x.produktion_id);
   return prod ? offen.map((o) => o.replace(` („${prod.titel}“)`, "")) : offen;
 }
 
-/** Kopfzeile einer Probe (fett): Zeit, Art · Produktion · Titel · Ort, wer die ganze Zeit da ist, Hinweis. */
-function probeZeile(daten, x, plan, mitBloecken) {
-  const prod = daten.produktionen.find((p) => p.id === x.produktion_id);
-  const marke = x.status === "abgesagt" ? "ABGESAGT – " : x.status === "entwurf" ? "(Entwurf) " : "";
-  const ort = t.raumText(daten, x.raum_id);
-  const was = [`${marke}${t.artText(x.art)}${prod ? ` · ${prod.titel}` : ""}`, x.titel, ort].filter(Boolean).join("\n");
-  let wer;
-  if (!mitBloecken) {
-    // Ohne Blöcke (oder abgesagt): alle Beteiligten der Probe, wie in der
-    // Dispo – dazu, wer bei „die ganze Probe da“ steht.
-    const r = t.beteiligteAufloesen(daten, [...(x.beteiligte ?? []), ...(x.status === "abgesagt" ? [] : (plan?.ganz ?? []))]);
-    wer = werText(r.personen, ohneEigenenTitel(daten, x, r.offen));
-    if (x.status !== "abgesagt" && wer) wer = `ganze Probe: ${wer}`;
-  } else {
-    const g = pp.ganzPersonen(daten, plan);
-    wer = g.personen.length || g.offen.length ? `ganze Probe: ${werText(g.personen, g.offen)}` : "";
-  }
-  const zeit = `${tagKurz(x)} ${t.zeitText(x)}`;
-  // Mit Blöcken steht das „Wer“ in den Blöcken – die Kopfzeile bleibt dann ohne Strich.
-  return { zellen: [zeit, was, wer || (mitBloecken ? "" : "–"), x.hinweis || ""], fett: true };
-}
+// Aufbau je Probe (Nutzer 12.12.2026): Die Probe selbst ist eine Überschrift
+// über die ganze Breite (Tag, Zeit, Ort) – nicht eine Tabellenzeile wie die
+// Blöcke, sonst sähe „10:00–16:00“ aus wie ein weiterer Block. In der
+// Zeit-Spalte stehen nur die Zeiten der Blöcke.
+// Achtung: Die Zellen-Texte gehen in versand.fingerabdruck ein (Vermerk
+// „seitdem geändert“) – das Format nicht nebenbei ändern.
 
-/** Eine Zeile je Block – NUR die freigegebenen Felder (nie b.notiz). */
-function blockZeile(daten, x, b) {
-  const zeit = `${tagKurz(x)} ${pp.blockZeit(b)}`;
-  if (b.art === "pause") return { zellen: [zeit, ["Pause", b.inhalt].filter(Boolean).join(" – "), "", b.hinweis || ""] };
-  const szenen = (b.szenen ?? []).map((sid) => pp.szeneName(daten, x.produktion_id, sid)).join(", ");
-  const r = pp.blockPersonen(daten, x, b);
-  return { zellen: [zeit, [szenen, b.inhalt].filter(Boolean).join("\n") || "–", werText(r.personen, ohneEigenenTitel(daten, x, r.offen)) || "–", b.hinweis || ""] };
+/**
+ * Überschrift einer Probe, mit dem Hinweis zur Probe am Ende:
+ * "Montag, 18.01.2027 · Probe 10:00–16:00 · Der Sturm · Probebühne 1 · Haus am Fluss · Hinweis: Bitte pünktlich"
+ */
+function probeUeberschrift(daten, x, mitProduktion) {
+  const prod = mitProduktion ? daten.produktionen.find((p) => p.id === x.produktion_id) : null;
+  const marke = x.status === "abgesagt" ? "ABGESAGT – " : x.status === "entwurf" ? "(Entwurf) " : "";
+  const hinweis = (x.hinweis ?? "").replace(/\s+/g, " ").trim();
+  const teile = [tagLang(x.datum), `${marke}${t.artText(x.art)} ${t.zeitText(x)}`, prod?.titel, x.titel, t.raumText(daten, x.raum_id), hinweis && `Hinweis: ${hinweis}`];
+  return { zellen: [teile.filter(Boolean).join(" · ")], gruppe: true };
 }
 
 /**
- * Abruf als eine Zeile: Personen mit derselben Zeit zusammen.
- * "10:00–14:00: Ana, Ben\n12:45–14:00: Dora\nin keinem Block: Kim"
+ * Wer die ganze Probe da ist: die bei „die ganze Probe da“ (plan.ganz) und
+ * alle Beteiligten, die in keinem Block stehen. Sie stehen in JEDEM Block
+ * mit – eine eigene Zeile „die ganze Probe da“ gibt es nicht (Nutzer 12.12.2026).
+ */
+function immerDa(daten, x, plan) {
+  const g = pp.ganzPersonen(daten, plan);
+  const ohne = pp.abruf(daten, x, plan).ohne.filter((p) => !g.personen.some((q) => q.id === p.id));
+  return { personen: [...g.personen, ...ohne], offen: g.offen };
+}
+
+const nachRufname = (p, q) => p.rufname.localeCompare(q.rufname, "de");
+
+/** Eine Zeile je Block – NUR die freigegebenen Felder (nie b.notiz). Dazu alle, die immer da sind. */
+function blockZeile(daten, x, b, immer) {
+  const zeit = pp.blockZeit(b);
+  if (b.art === "pause") return { zellen: [zeit, ["Pause", b.inhalt].filter(Boolean).join(" – "), "", b.hinweis || ""] };
+  const szenen = (b.szenen ?? []).map((sid) => pp.szeneName(daten, x.produktion_id, sid)).join(", ");
+  const r = pp.blockPersonen(daten, x, b);
+  const personen = [...r.personen, ...immer.personen.filter((p) => !r.personen.some((q) => q.id === p.id))].sort(nachRufname);
+  const offen = [...new Set([...ohneEigenenTitel(daten, x, r.offen), ...immer.offen])];
+  return { zellen: [zeit, [szenen, b.inhalt].filter(Boolean).join("\n") || "–", werText(personen, offen) || "–", b.hinweis || ""] };
+}
+
+/**
+ * Anwesenheitszeiten (im Code „Abruf“) als eine Zeile: Personen mit
+ * derselben Zeit zusammen. Wer bei der Probe ist, aber in keinem Block
+ * steht, ist die ganze Probe da (Nutzer 12.12.2026):
+ * "10:00–14:00 (ganze Probe): Ana, Kim\n10:30–12:00: Ben\n12:45–14:00: Dora"
+ * Niemand da: null.
  */
 function abrufZeile(daten, x, plan) {
   const a = pp.abruf(daten, x, plan);
-  const je = new Map();
+  const ganzeZeit = `${x.von}–${x.bis}`;
+  const je = new Map([[ganzeZeit, []]]); // die ganze Probe zuerst – sie beginnt am frühesten
   for (const z of a.personen) {
     const k = `${z.von}–${z.bis}`;
     je.set(k, [...(je.get(k) ?? []), z.person]);
   }
-  const zeilen = [...je].map(([zeit, leute]) => `${zeit}: ${rufnamen(leute)}`);
-  if (a.ohne.length) zeilen.push(`in keinem Block: ${rufnamen(a.ohne)}`);
-  return { zellen: [`${tagKurz(x)} Abruf`, "wann wer da sein muss", zeilen.join("\n"), ""] };
+  je.get(ganzeZeit).push(...a.ohne);
+  const zeilen = [...je]
+    .filter(([, leute]) => leute.length)
+    .map(([zeit, leute]) => {
+      const namen = rufnamen([...leute].sort(nachRufname));
+      return zeit === ganzeZeit ? `${zeit} (ganze Probe): ${namen}` : `${zeit}: ${namen}`;
+    });
+  return zeilen.length ? { zellen: ["", "Anwesenheitszeiten", zeilen.join("\n"), ""] } : null;
 }
 
 /** Blöcke in zeitlicher Folge (auch über Mitternacht richtig). */
@@ -105,25 +120,37 @@ function bloeckeSortiert(x, plan) {
   return gut.map((b) => ({ b, s: pp.blockSpanne(x, b) })).sort((m, n) => m.s.beginn - n.s.beginn || m.s.ende - n.s.ende).map((m) => m.b);
 }
 
-/** Alle Zeilen einer Probe: Kopf, Blöcke, Abruf. */
-export function probeZeilen(daten, x) {
+/**
+ * Alle Zeilen einer Probe: Überschrift (mit Hinweis zur Probe), Blöcke,
+ * Anwesenheitszeiten. Ohne Blöcke bzw. abgesagt: eine Zeile mit allen
+ * Beteiligten. mitProduktion: Titel der Produktion in der Überschrift (nur
+ * beim Blatt für alle Produktionen nötig).
+ */
+export function probeZeilen(daten, x, mitProduktion = true) {
   const plan = pp.probeplanFinden(daten, x.id);
-  // Abgesagt: nur die Kopfzeile – der Ablauf fällt mit aus.
-  const bloecke = x.status === "abgesagt" ? [] : bloeckeSortiert(x, plan);
-  const mitBloecken = bloecke.some((b) => b.art !== "pause");
-  const zeilen = [probeZeile(daten, x, plan, mitBloecken)];
-  zeilen.push(...bloecke.map((b) => blockZeile(daten, x, b)));
-  if (mitBloecken) zeilen.push(abrufZeile(daten, x, plan));
-  else if (x.status !== "abgesagt") zeilen.push({ zellen: ["", "noch kein Ablauf in Blöcken – alle zur ganzen Probe", "", ""] });
+  const zeilen = [probeUeberschrift(daten, x, mitProduktion)];
+  const alle = () => {
+    const r = t.beteiligteAufloesen(daten, [...(x.beteiligte ?? []), ...(x.status === "abgesagt" ? [] : (plan?.ganz ?? []))]);
+    return werText(r.personen, ohneEigenenTitel(daten, x, r.offen)) || "–";
+  };
+  // Abgesagt: der Ablauf fällt mit aus.
+  if (x.status === "abgesagt") return [...zeilen, { zellen: ["", "Fällt aus", alle(), ""] }];
+  const bloecke = bloeckeSortiert(x, plan);
+  if (!bloecke.some((b) => b.art !== "pause")) zeilen.push({ zellen: ["", "Noch kein Ablauf in Blöcken –\nalle die ganze Probe da", alle(), ""] });
+  const immer = immerDa(daten, x, plan);
+  zeilen.push(...bloecke.map((b) => blockZeile(daten, x, b, immer)));
+  // Anwesenheitszeiten nur, wenn es Blöcke gibt – sonst sagt die Zeile oben alles.
+  const anw = bloecke.some((b) => b.art !== "pause") ? abrufZeile(daten, x, plan) : null;
+  if (anw) zeilen.push(anw);
   return zeilen;
 }
+
 
 const hinweisZeile = ({ entwuerfe, abgesagte }, stand) =>
   [
     `Stand: ${datumDeutsch(stand)}.`,
     entwuerfe ? "Feste Proben und Entwürfe („(Entwurf)“ = noch nicht fest)." : "Nur feste Proben.",
     abgesagte ? "ABGESAGT = fällt aus." : "",
-    "Abruf = wann wer da sein muss.",
     "Änderungen vorbehalten.",
   ]
     .filter(Boolean)
@@ -141,12 +168,8 @@ export function probeplanBlatt(daten, start, produktionId = null, optionen = OPT
   const fuer = prod ? prod.titel : "alle Produktionen";
   const kw = kalenderwoche(start);
   const zeilen = [];
-  for (const d of tage) {
-    const amTag = proben.filter((x) => x.datum === d);
-    if (!amTag.length) continue; // Tage ohne Probe lässt das Blatt weg.
-    zeilen.push({ zellen: [tagLang(d)], gruppe: true });
-    for (const x of amTag) zeilen.push(...probeZeilen(daten, x));
-  }
+  // Tage ohne Probe lässt das Blatt weg; jede Probe hat ihre eigene Überschrift (mit Tag).
+  for (const x of proben) zeilen.push(...probeZeilen(daten, x, !produktionId));
   const kwJahr = t.tagPlus(start, 3).slice(0, 4);
   const bloecke = [
     { art: "ueberschrift", text: `Probeplan KW ${kw} – ${fuer}` },
