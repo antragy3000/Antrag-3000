@@ -435,15 +435,20 @@ pub async fn stufe3_schreiben(
     crate::dispo_vorschlag::personen_aufraeumen(&st.pool, konto_id, &plan_id, &body.inhalt)
         .await
         .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
-    // Push-Adressen ebenso (Push B1a).
+    // Push-Adressen ebenso (Push B1a) – und die von Links, die inzwischen
+    // abgelaufen sind (Labor-Befund P-01: ohne Server-Schlüssel läuft kein
+    // Minutentakt, der das sonst erledigt).
     crate::dispo_push::personen_aufraeumen(&st.pool, konto_id, &plan_id, &body.inhalt)
+        .await
+        .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
+    let heute = crate::dispo_oeffentlich::heute();
+    crate::dispo_push::aufraeumen(&st.pool, &heute)
         .await
         .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
     // Meldungen aufs Handy vormerken (Push B1b): feste Termine alt/neu je
     // Person. Ein Fehler hier lässt das Teilen nie scheitern.
     if let Some((_, alt_json, _)) = &aktuell {
         if let Ok(alt) = serde_json::from_str::<Value>(alt_json) {
-            let heute = crate::dispo_oeffentlich::heute();
             let _ = crate::dispo_push::plan_geteilt(&st.pool, konto_id, &plan_id, &alt, &body.inhalt, &heute).await;
         }
     }
@@ -714,6 +719,35 @@ mod tests {
         sqlx::query("UPDATE dispo_push_stand SET arten = ''").execute(&st.pool).await.unwrap();
         assert!(teilen(mit_termin(&neu, "noch"), Some(1)).await.unwrap().0.konflikt);
         assert_eq!(arten().await, "");
+    }
+
+    /// Labor-Befund P-01: Beim Teilen fällt auch die Push-Adresse eines
+    /// abgelaufenen Links weg – die eines gültigen bleibt.
+    #[tokio::test]
+    async fn teilen_loescht_push_adressen_abgelaufener_links() {
+        let st = zwei_teams().await;
+        let k = kopf(b"team-1");
+        let teilen = |basis: Option<i64>| {
+            st.schreib.lock().unwrap().clear();
+            stufe3_schreiben(State(st.clone()), k.clone(), Path("plan-1".to_string()), schreiben(beispiel(), basis))
+        };
+        assert!(!teilen(None).await.unwrap().0.konflikt);
+        for (link, bis) in [("wl-alt", "2020-01-01"), ("wl-neu", "2099-12-31")] {
+            sqlx::query("INSERT INTO dispo_link (konto_id, link_id, plan_id, person_id, seite_hash, kalender_hash, gueltig_bis) VALUES (1, ?1, 'plan-1', 'lea', ?1 || '-s', ?1 || '-k', ?2)")
+                .bind(link)
+                .bind(bis)
+                .execute(&st.pool)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO dispo_push (konto_id, link_id, plan_id, person_id, adresse, p256dh, auth) VALUES (1, ?, 'plan-1', 'lea', 'https://fcm.googleapis.com/x', 'p', 'a')")
+                .bind(link)
+                .execute(&st.pool)
+                .await
+                .unwrap();
+        }
+        assert!(!teilen(Some(1)).await.unwrap().0.konflikt);
+        let da: Vec<String> = sqlx::query_scalar("SELECT link_id FROM dispo_push").fetch_all(&st.pool).await.unwrap();
+        assert_eq!(da, vec!["wl-neu".to_string()]);
     }
 
     #[tokio::test]

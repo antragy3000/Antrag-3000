@@ -450,7 +450,67 @@ pub enum Zustellung {
     /// … ins Leere: Diese Push-Adresse gibt es nicht mehr (404/410) -> löschen.
     Weg,
     /// … schief (Netz, Dienst gestört) – die Meldung fällt aus, die Adresse bleibt.
-    Fehler,
+    Fehler(Grund),
+}
+
+/// Warum eine Zustellung schiefging – nur fürs Protokoll.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
+pub enum Grund {
+    /// Der Push-Dienst hat abgelehnt: seine HTTP-Nummer (z. B. 403, 429, 500).
+    Http(u16),
+    /// Keine Antwort in der Zeitgrenze.
+    Zeit,
+    /// Push-Dienst nicht erreicht (Netz, Name, Zertifikat).
+    Netz,
+    /// Verschlüsseln/Ausweisen ging auf diesem Server schief.
+    Intern,
+}
+
+/// Was ein Durchlauf zugestellt hat – nur Zahlen.
+#[derive(Debug, Default, PartialEq)]
+pub struct Bericht {
+    /// Vom Push-Dienst angenommen.
+    pub ok: usize,
+    /// Push-Adresse gab es nicht mehr (gelöscht).
+    pub weg: usize,
+    pub fehler: std::collections::BTreeMap<Grund, usize>,
+}
+
+impl Bericht {
+    fn zaehlen(&mut self, z: Zustellung) {
+        match z {
+            Zustellung::Ok => self.ok += 1,
+            Zustellung::Weg => self.weg += 1,
+            Zustellung::Fehler(g) => *self.fehler.entry(g).or_default() += 1,
+        }
+    }
+
+    /// Eine Zeile fürs Server-Protokoll; None, wenn nichts zu verschicken war.
+    /// WARUM: Kommt eine Meldung nicht an, sieht man sonst nicht, ob der
+    /// Server sie verschickt hat und was der Push-Dienst dazu sagt.
+    /// Es stehen NUR Zahlen darin: nie Push-Adresse, Link, Person, Team, Plan
+    /// oder Art – auch nicht der Fehlertext von reqwest (der nennt die Adresse).
+    pub fn zeile(&self) -> Option<String> {
+        if *self == Bericht::default() {
+            return None;
+        }
+        let fehler: usize = self.fehler.values().sum();
+        let mut s = format!("Dispo-Meldungen: {} angenommen, {} Adressen ungültig (gelöscht), {fehler} fehlgeschlagen", self.ok, self.weg);
+        if fehler > 0 {
+            let gruende: Vec<String> = self
+                .fehler
+                .iter()
+                .map(|(g, n)| match g {
+                    Grund::Http(nr) => format!("HTTP {nr}: {n}"),
+                    Grund::Zeit => format!("keine Antwort: {n}"),
+                    Grund::Netz => format!("nicht erreicht: {n}"),
+                    Grund::Intern => format!("Fehler im Server: {n}"),
+                })
+                .collect();
+            s += &format!(" ({})", gruende.join(", "));
+        }
+        Some(s + ".")
+    }
 }
 
 /// Wohin und womit: eine gespeicherte Push-Adresse samt Handy-Schlüsseln.
@@ -481,8 +541,8 @@ struct Nutzlast<'a> {
 
 /// Ein Durchlauf (B1c: jede Minute): fällige Meldungen bauen und zustellen.
 /// `jetzt` wie SQLite: "JJJJ-MM-TT HH:MM:SS" (UTC). Gibt zurück, wie viele
-/// Zustellungen geklappt haben.
-pub async fn durchlauf<V: Versand>(pool: &SqlitePool, versand: &V, jetzt: &str) -> Result<usize, sqlx::Error> {
+/// Zustellungen geklappt haben und wie viele nicht.
+pub async fn durchlauf<V: Versand>(pool: &SqlitePool, versand: &V, jetzt: &str) -> Result<Bericht, sqlx::Error> {
     aufraeumen(pool, jetzt.get(..10).unwrap_or(jetzt)).await?;
     // Was länger als LIEGEN_S offen ist (z. B. weil der Versand eine Weile aus
     // war), ist keine Neuigkeit mehr: verwerfen statt alles auf einmal melden.
@@ -502,7 +562,7 @@ pub async fn durchlauf<V: Versand>(pool: &SqlitePool, versand: &V, jetzt: &str) 
     .bind(format!("-{ABSTAND_S} seconds"))
     .fetch_all(pool)
     .await?;
-    let mut zugestellt = 0;
+    let mut bericht = Bericht::default();
     for (konto_id, plan_id, person_id, arten) in faellig {
         // Erst als gemeldet eintragen: Was während des Zustellens neu
         // dazukommt, wartet dann richtig auf die nächste Meldung.
@@ -526,21 +586,19 @@ pub async fn durchlauf<V: Versand>(pool: &SqlitePool, versand: &V, jetzt: &str) 
         for (link_id, adresse, p256dh, auth, seite_hash) in ziele {
             let inhalt = Nutzlast { v: 1, link: seite_hash.get(..LINK_ZEICHEN).unwrap_or(""), arten: arten.split(',').filter(|a| ARTEN.contains(a)).collect() };
             let Ok(nutzlast) = serde_json::to_vec(&inhalt) else { continue };
-            match versand.senden(&Ziel { adresse: adresse.clone(), p256dh, auth }, &nutzlast).await {
-                Zustellung::Ok => zugestellt += 1,
-                Zustellung::Weg => {
-                    sqlx::query("DELETE FROM dispo_push WHERE konto_id = ? AND link_id = ? AND adresse = ?")
-                        .bind(konto_id)
-                        .bind(&link_id)
-                        .bind(&adresse)
-                        .execute(pool)
-                        .await?;
-                }
-                Zustellung::Fehler => {}
+            let z = versand.senden(&Ziel { adresse: adresse.clone(), p256dh, auth }, &nutzlast).await;
+            bericht.zaehlen(z);
+            if z == Zustellung::Weg {
+                sqlx::query("DELETE FROM dispo_push WHERE konto_id = ? AND link_id = ? AND adresse = ?")
+                    .bind(konto_id)
+                    .bind(&link_id)
+                    .bind(&adresse)
+                    .execute(pool)
+                    .await?;
             }
         }
     }
-    Ok(zugestellt)
+    Ok(bericht)
 }
 
 // ---- Teil 3 (Push B1c): verschlüsseln und zustellen -----------------------------
@@ -647,7 +705,7 @@ impl PushVersand {
         // Noch einmal prüfen, auch wenn es beim Speichern schon geprüft wurde.
         // Push-Dienste nehmen höchstens 4 KB an; unser Inhalt ist winzig.
         if nutzlast.len() > NUTZLAST_MAX {
-            return Err(Zustellung::Fehler);
+            return Err(Zustellung::Fehler(Grund::Intern));
         }
         if !adresse_ok(&ziel.adresse) {
             return Err(Zustellung::Weg);
@@ -659,7 +717,7 @@ impl PushVersand {
             .with_valid_duration(AUFHEBEN)
             .with_vapid(&self.schluessel.paar, &self.kontakt)
             .build(nutzlast.to_vec())
-            .map_err(|_| Zustellung::Fehler)
+            .map_err(|_| Zustellung::Fehler(Grund::Intern))
     }
 }
 
@@ -687,7 +745,9 @@ async fn zustellen(client: &reqwest::Client, anfrage: axum::http::Request<Vec<u8
     match antwort.map(|a| a.status().as_u16()) {
         Ok(200..=299) => Zustellung::Ok,
         Ok(404 | 410) => Zustellung::Weg,
-        _ => Zustellung::Fehler,
+        Ok(nr) => Zustellung::Fehler(Grund::Http(nr)),
+        Err(e) if e.is_timeout() => Zustellung::Fehler(Grund::Zeit),
+        Err(_) => Zustellung::Fehler(Grund::Netz),
     }
 }
 
@@ -719,9 +779,14 @@ pub fn versand_starten(pool: SqlitePool) {
                 Ok(jetzt) => durchlauf(&pool, &versand, &jetzt).await,
                 Err(e) => Err(e),
             };
-            // Nur die Art des Fehlers, nie Adressen oder Inhalte.
-            if let Err(e) = ergebnis {
-                eprintln!("Dispo-Meldungen: Durchlauf fehlgeschlagen ({e}).");
+            // Nur Zahlen bzw. die Art des Fehlers, nie Adressen oder Inhalte.
+            match ergebnis {
+                Ok(bericht) => {
+                    if let Some(zeile) = bericht.zeile() {
+                        println!("{zeile}");
+                    }
+                }
+                Err(e) => eprintln!("Dispo-Meldungen: Durchlauf fehlgeschlagen ({e})."),
             }
         }
     });
@@ -1100,9 +1165,9 @@ mod tests {
         merken(&st, "lea", &["termin_geaendert"]).await;
         let v = Attrappe::neu(Zustellung::Ok);
 
-        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+60 seconds").await).await.unwrap(), 0, "noch in der Ruhezeit");
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+60 seconds").await).await.unwrap().ok, 0, "noch in der Ruhezeit");
         let t1 = zeit(&st, "+3 minutes").await;
-        assert_eq!(durchlauf(&st.pool, &v, &t1).await.unwrap(), 2, "beide Geräte");
+        assert_eq!(durchlauf(&st.pool, &v, &t1).await.unwrap().ok, 2, "beide Geräte");
         let erste = v.liste();
         assert_eq!(erste[0].1, json!({"v": 1, "link": &oe::fingerabdruck(LEA)[..LINK_ZEICHEN], "arten": ["termin_geaendert"]}), "nur Link-Kürzel und Art");
         assert!(offen(&st).await[0].1.is_empty());
@@ -1110,10 +1175,10 @@ mod tests {
         // Gleich danach Neues: wartet den Abstand (10 Minuten) ab.
         merken(&st, "lea", &["anfrage_neu"]).await;
         merken(&st, "lea", &["termin_neu"]).await;
-        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+6 minutes").await).await.unwrap(), 0, "zu kurz nach der letzten");
-        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+14 minutes").await).await.unwrap(), 2);
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+6 minutes").await).await.unwrap().ok, 0, "zu kurz nach der letzten");
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+14 minutes").await).await.unwrap().ok, 2);
         assert_eq!(v.liste()[2].1["arten"], json!(["termin_neu", "anfrage_neu"]), "eine Meldung für beides");
-        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+30 minutes").await).await.unwrap(), 0, "nichts mehr offen");
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+30 minutes").await).await.unwrap().ok, 0, "nichts mehr offen");
     }
 
     #[tokio::test]
@@ -1122,13 +1187,15 @@ mod tests {
         senden(&st, LEA, an(ADR_1)).await;
         merken(&st, "lea", &["termin_neu"]).await;
         let v = Attrappe::neu(Zustellung::Weg);
-        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+3 minutes").await).await.unwrap(), 0);
+        let b = durchlauf(&st.pool, &v, &zeit(&st, "+3 minutes").await).await.unwrap();
+        assert_eq!((b.ok, b.weg, b.fehler.len()), (0, 1, 0));
         assert!(zeilen(&st).await.is_empty(), "Push-Dienst kennt die Adresse nicht mehr");
         // Fehler (Netz): Adresse bleibt.
         senden(&st, LEA, an(ADR_1)).await;
         merken(&st, "lea", &["termin_neu"]).await;
-        let v = Attrappe::neu(Zustellung::Fehler);
-        durchlauf(&st.pool, &v, &zeit(&st, "+20 minutes").await).await.unwrap();
+        let v = Attrappe::neu(Zustellung::Fehler(Grund::Netz));
+        let b = durchlauf(&st.pool, &v, &zeit(&st, "+20 minutes").await).await.unwrap();
+        assert_eq!((b.ok, b.weg, b.fehler), (0, 0, [(Grund::Netz, 1)].into()));
         assert_eq!(zeilen(&st).await.len(), 1);
     }
 
@@ -1197,8 +1264,31 @@ mod tests {
         senden(&st, LEA, an(ADR_1)).await;
         merken(&st, "lea", &["termin_neu"]).await;
         let v = Attrappe::neu(Zustellung::Ok);
-        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+2 days").await).await.unwrap(), 0, "Versand war zu lange aus");
+        assert_eq!(durchlauf(&st.pool, &v, &zeit(&st, "+2 days").await).await.unwrap().ok, 0, "Versand war zu lange aus");
         assert!(offen(&st).await[0].1.is_empty());
+    }
+
+    #[test]
+    fn protokollzeile_nur_zahlen() {
+        assert_eq!(Bericht::default().zeile(), None, "nichts zu verschicken: keine Zeile");
+        let mut b = Bericht::default();
+        b.zaehlen(Zustellung::Ok);
+        assert_eq!(b.zeile().unwrap(), "Dispo-Meldungen: 1 angenommen, 0 Adressen ungültig (gelöscht), 0 fehlgeschlagen.");
+        for z in [
+            Zustellung::Ok,
+            Zustellung::Weg,
+            Zustellung::Fehler(Grund::Netz),
+            Zustellung::Fehler(Grund::Http(403)),
+            Zustellung::Fehler(Grund::Http(403)),
+            Zustellung::Fehler(Grund::Zeit),
+            Zustellung::Fehler(Grund::Intern),
+        ] {
+            b.zaehlen(z);
+        }
+        assert_eq!(
+            b.zeile().unwrap(),
+            "Dispo-Meldungen: 2 angenommen, 1 Adressen ungültig (gelöscht), 5 fehlgeschlagen (HTTP 403: 2, keine Antwort: 1, nicht erreicht: 1, Fehler im Server: 1)."
+        );
     }
 
     // ---- B1c ----
@@ -1271,7 +1361,7 @@ mod tests {
         x.auth = "AAAA".into();
         assert_eq!(weg(&x), Some(Zustellung::Weg));
         // Zu großer Inhalt: Fehler auf DIESER Seite -> die Adresse bleibt.
-        assert_eq!(v.bauen(&ziel, &vec![b'x'; NUTZLAST_MAX + 1]).err(), Some(Zustellung::Fehler));
+        assert_eq!(v.bauen(&ziel, &vec![b'x'; NUTZLAST_MAX + 1]).err(), Some(Zustellung::Fehler(Grund::Intern)));
     }
 
     /// Ein Mini-Push-Dienst auf 127.0.0.1: nimmt EINE Anfrage an, antwortet
@@ -1327,9 +1417,9 @@ mod tests {
             ("201 Created", Zustellung::Ok),
             ("410 Gone", Zustellung::Weg),
             ("404 Not Found", Zustellung::Weg),
-            ("500 Internal Server Error", Zustellung::Fehler),
-            ("429 Too Many Requests", Zustellung::Fehler),
-            ("302 Found", Zustellung::Fehler),
+            ("500 Internal Server Error", Zustellung::Fehler(Grund::Http(500))),
+            ("429 Too Many Requests", Zustellung::Fehler(Grund::Http(429))),
+            ("302 Found", Zustellung::Fehler(Grund::Http(302))),
         ] {
             let (adresse, dienst) = mini_dienst(status, weiter.clone()).await;
             let mut anfrage = v.bauen(&ziel, br#"{"v":1}"#).unwrap();
