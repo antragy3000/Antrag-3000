@@ -13,7 +13,7 @@
 // Zellen selbst unverändert nur die am Tag BEGINNENDEN Termine enthalten –
 // für Warnungen, Honorare und PDF gehört ein Termin weiter zum Starttag).
 import { datumDeutsch, sichtbar } from "./bestand.js";
-import { tagNummer, tagPlus, wochentag, sortiert, raumFinden, beteiligteAufloesen, sperrenAm, ueberNacht, zeitGueltig, zeitspanne, WOCHENTAGE } from "./termine.js";
+import { tagNummer, tagPlus, wochentag, sortiert, raumFinden, beteiligteAufloesen, sperrenAm, sperrenTag, ueberNacht, zeitGueltig, zeitspanne, WOCHENTAGE } from "./termine.js";
 
 // Zeilen der Woche. „Personen“ hat seine eigene Seite (Personenplan, Paket 3c).
 export const MODI = [
@@ -106,12 +106,19 @@ export function raster(daten, start, modus, { entwuerfe = true, abgesagte = fals
     const ids = new Set(daten.produktionen.map((p) => p.id));
     zeilen.push({ schluessel: "", titel: "Ohne Produktion", untertitel: "", passt: (t) => !ids.has(t.produktion_id) });
   } else {
+    const gesperrt = new Map();
+    for (const s of daten.raumsperren ?? []) gesperrt.set(s.raum_id, [...(gesperrt.get(s.raum_id) ?? []), s]);
     for (const s of sichtbar(daten.spielstaetten, true)) {
       for (const r of s.raeume) {
         const aktiv = !r.archiviert && !s.archiviert;
         if (!aktiv && !termine.some((t) => t.raum_id === r.id)) continue;
         const plaetze = Number.isInteger(r.kapazitaet) ? ` · ${r.kapazitaet} Plätze` : "";
-        zeilen.push({ schluessel: r.id, titel: r.name, untertitel: r.name === s.name ? plaetze.replace(" · ", "") : `${s.name}${plaetze}`, passt: (t) => t.raum_id === r.id });
+        zeilen.push({ schluessel: r.id, titel: r.name, untertitel: r.name === s.name ? plaetze.replace(" · ", "") : `${s.name}${plaetze}`, passt: (t) => t.raum_id === r.id,
+          // Raumsperren je Tag (RL2), dieselbe Form wie Sperrtermine im Personenplan –
+          // dazu die Gründe (nur für Planende; der Wochenplan ist nur für sie).
+          sperren: tage.map((d) => sperrenTag(gesperrt.get(r.id), d).map((x) => x.text)),
+          gruende: tage.map((d) => [...new Set(sperrenTag(gesperrt.get(r.id), d).map((x) => x.sperre.grund).filter(Boolean))]),
+        });
       }
     }
     zeilen.push({ schluessel: "", titel: "Ohne Raum", untertitel: "z. B. unterwegs", passt: (t) => !raumFinden(daten, t.raum_id) });

@@ -55,10 +55,12 @@ export function raumGruppen(daten, aktuell = null) {
 }
 
 /**
- * Welche Räume sind zur Zeit dieses Termins belegt? Gleiche Regel wie die
- * Warnung „Raum doppelt belegt“ (konflikte.js): Entwürfe zählen, Abgesagtes
- * nicht, direkt hintereinander ist frei.
- * -> Map(raumId -> "belegt 09:00–13:00") oder null, solange Datum/Zeit fehlen.
+ * Welche Räume sind zur Zeit dieses Termins belegt oder gesperrt? Gleiche
+ * Regel wie die Warnungen „Raum doppelt belegt“ und „Raum gesperrt“
+ * (konflikte.js): Entwürfe zählen, Abgesagtes nicht, direkt hintereinander
+ * ist frei.
+ * -> Map(raumId -> "gesperrt bis 22.01., belegt 09:00–13:00") oder null,
+ *    solange Datum/Zeit fehlen.
  */
 export function raumBelegung(daten, termin) {
   const gueltig = (x) => b.datumGueltig(x?.datum) && t.zeitGueltig(x.von) && t.zeitGueltig(x.bis);
@@ -76,7 +78,78 @@ export function raumBelegung(daten, termin) {
       .sort((p, q) => p.beginn - q.beginn)
       .map(({ x }) => t.zeitText(x) + (x.status === "entwurf" ? " (Entwurf)" : ""))
       .join(", ");
-  return new Map([...je].map(([id, l]) => [id, text(l)]));
+  const raus = new Map();
+  for (const s of daten.raumsperren ?? []) {
+    if (!t.sperreGueltig(s) || raus.has(s.raum_id)) continue;
+    const z = t.sperrSpanne(s);
+    if (z.beginn < ende && beginn < z.ende) raus.set(s.raum_id, sperreKurz(s, termin.datum));
+  }
+  for (const [id, l] of je) raus.set(id, [raus.get(id), text(l)].filter(Boolean).join(", "));
+  return raus;
+}
+
+// ---- Raumsperren (RL2): Räume, die zeitweise nicht nutzbar sind ----
+// Eigene Liste daten.raumsperren [{id, raum_id, von_datum, bis_datum,
+// ganztags, von, bis, grund}]. WARUM nicht am Raum selbst: Die Räume sind für
+// den Server lesbar (Stufe 3), Sperren und ihr Grund nicht (Stufe 2) – in
+// getrennten Listen kann nichts davon versehentlich mitgehen.
+
+const tagKurz = (d, mitJahr) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${mitJahr ? d.slice(0, 4) : ""}`;
+
+/** Für die Raum-Auswahl: "gesperrt", "gesperrt bis 22.01.", "gesperrt ab 14:00" */
+function sperreKurz(s, datum) {
+  if (s.ganztags !== false) return s.bis_datum > datum ? `gesperrt bis ${tagKurz(s.bis_datum)}` : "gesperrt";
+  const am = t.sperrenTag([s], datum)[0]; // fehlt, wenn sie erst nach Mitternacht beginnt
+  return am && am.text !== "ganztägig" ? `gesperrt ${am.text}` : "gesperrt";
+}
+
+/** Für Listen: "18.–22.01.2027" · "28.12.2026–03.01.2027" · "18.01.2027, 14:00–18:00" */
+export function sperreZeit(s) {
+  const [a, e] = [s.von_datum, s.bis_datum];
+  if (s.ganztags === false) return a === e ? `${tagKurz(a, true)}, ${s.von}–${s.bis}` : `${tagKurz(a, true)}, ${s.von} bis ${tagKurz(e, true)}, ${s.bis}`;
+  if (a === e) return tagKurz(a, true);
+  if (a.slice(0, 7) === e.slice(0, 7)) return `${a.slice(8, 10)}.–${tagKurz(e, true)}`;
+  return `${tagKurz(a, a.slice(0, 4) !== e.slice(0, 4))}–${tagKurz(e, true)}`;
+}
+
+/** Alle Sperren eines Raums, die früheste zuerst. */
+export const sperrenVon = (daten, raumId) =>
+  (daten.raumsperren ?? []).filter((s) => s.raum_id === raumId).sort((x, y) => x.von_datum.localeCompare(y.von_datum) || (x.von ?? "").localeCompare(y.von ?? ""));
+
+/** Kurzhinweis für die Seite: laufende und kommende Sperren. -> "gesperrt 18.–22.01.2027 und 1 weitere" | "" */
+export function sperrHinweis(daten, raumId, heute) {
+  const l = sperrenVon(daten, raumId).filter((s) => t.sperreGueltig(s) && s.bis_datum >= heute);
+  return l.length ? `gesperrt ${sperreZeit(l[0])}${l.length > 1 ? ` und ${l.length - 1} weitere` : ""}` : "";
+}
+
+/** Neue, leere Zeile im Formular. */
+export const leereSperre = (raumId) => ({ id: b.neueId(), raum_id: raumId, von_datum: "", bis_datum: "", ganztags: true, von: "", bis: "", grund: "" });
+
+/** Formularzeilen prüfen -> {fehler: {"sperre-0": Satz}, wert: [Sperre]} */
+export function sperrenPruefen(zeilen) {
+  const fehler = {};
+  const wert = b.sperrenPruefen(zeilen, fehler, "Sperre").map((s, i) => ({ id: s.id, raum_id: zeilen[i].raum_id, von_datum: s.von_datum, bis_datum: s.bis_datum, ganztags: s.ganztags, von: s.von, bis: s.bis, grund: s.grund }));
+  return { fehler, wert };
+}
+
+/**
+ * Sperren dieser Räume durch die geprüften Zeilen ersetzen.
+ * vorher = die Kennungen, die beim Öffnen des Fensters im Formular standen.
+ * WARUM: Hat das Team inzwischen eine Sperre ergänzt, stand sie nicht im
+ * Formular – sie darf beim Speichern nicht verschwinden.
+ */
+export function sperrenSetzen(daten, vorher, wert) {
+  const raeume = new Set((daten.spielstaetten ?? []).flatMap((s) => (s.raeume ?? []).map((r) => r.id)));
+  const neu = new Map(wert.filter((s) => raeume.has(s.raum_id)).map((s) => [s.id, s]));
+  const weg = new Set(vorher);
+  const liste = [];
+  for (const s of daten.raumsperren ?? []) {
+    if (neu.has(s.id)) {
+      liste.push(neu.get(s.id));
+      neu.delete(s.id);
+    } else if (!weg.has(s.id)) liste.push(s);
+  }
+  return { ...daten, raumsperren: [...liste, ...neu.values()] };
 }
 
 // ---- Bearbeiten (Fenster „Proberaum“ / „Besprechungsraum“) ----

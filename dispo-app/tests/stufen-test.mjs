@@ -109,6 +109,8 @@ function beispiel() {
     },
   ];
   d.honorare = [{ id: "h", person_id: "lea", produktion_id: "p", posten: [{ id: "x", einheit: "pauschal", satz_cent: 987654, menge: null }], vertrag: { status: "unterschrieben", am: "2027-01-01" }, von: "", bis: "", notiz: "intern", geaendert_am: "", abrechnung: { id: "ab", am: "2027-01-12", betrag_cent: 654321, von: "2027-01-01", bis: "2027-01-10", zweck: "Pauschale", projekt_id: "PROJ-GEHEIM", projekt_name: "Projekt" } }];
+  // Raumsperren (RL2): ganz Stufe 2.
+  d.raumsperren = [{ id: "rs1", raum_id: "r1", von_datum: "2027-01-18", bis_datum: "2027-01-22", ganztags: false, von: "09:00", bis: "18:00", grund: "Boden" }];
   d.gagen = [{ id: "ga", gastspiel_id: "gx", betrag_cent: 876543, reisekosten: { art: "pauschal", betrag_cent: 765432 }, vertrag: { status: "keiner", am: "" }, notiz: "intern", geaendert_am: "" }];
   d.berichte = [
     { id: "bp", termin_id: "fest1", art: "probe", von: "10:00", bis: "14:00", geprobt: "Szene 4", abwesend: [{ person_id: "lea", wie: "fehlte" }], punkte: [{ id: "pk", text: "Requisite", erledigt: false }], geaendert_am: "2027-01-12" },
@@ -248,6 +250,12 @@ const ERWARTET_2 = [
   "personen[].sperrtermine[].quelle",
   "personen[].sperrtermine[].von",
   "personen[].sperrtermine[].von_datum",
+  // Raumsperren (RL2) – CLAUDE.md „Raumbuchung“, Nutzer 13.12.2026.
+  "raumsperren[].bis",
+  "raumsperren[].bis_datum",
+  "raumsperren[].grund",
+  "raumsperren[].von",
+  "raumsperren[].von_datum",
   // Serien, Zeiträume (und Regeln, nur Zahlen) seit D3b – Nutzer 04.12.2026.
   "serien[].ausnahmen[]",
   "serien[].muster.bis_datum",
@@ -435,7 +443,7 @@ test("Geldbeträge und Honorare, Gagen, Quittungen fehlen ganz; Regeln nur bekan
   // 123456 = Zuschauer eines Abendberichts, der noch im Eingang liegt (Stufe 1).
   for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432", "123456", "654321"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
   assert.deepEqual(Object.keys(st.stufe3Paket(b)).sort(), ["format", "name", "personen", "produktionen", "spielstaetten", "termine", "version"]);
-  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["berichte", "format", "gastspiele", "personen", "regeln", "serien", "spielstaetten", "termin_serien", "termine", "version", "versionen", "zeitraeume"]);
+  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["berichte", "format", "gastspiele", "personen", "raumsperren", "regeln", "serien", "spielstaetten", "termin_serien", "termine", "version", "versionen", "zeitraeume"]);
   // Regeln (D3b): nur die bekannten Grenzwerte – ein unbekannter Schlüssel nicht.
   assert.ok(!s2.includes("max_tag_std") && !s3.includes("regeln"));
   // Zuschauerzahl des Abends: team-verschlüsselt, nicht für den Server lesbar.

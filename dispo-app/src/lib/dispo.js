@@ -25,7 +25,7 @@ export const FORMAT = "dispo-organisation";
 // "gastspiele", D2e die Listen "honorare" und "gagen", D2f die Liste "versionen" – alle ebenfalls ohne). Ältere Daten
 // werden beim Öffnen ergänzt.
 export const FORMAT_VERSION = 3;
-const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare", "gagen", "versionen", "weblinks", "anfragen", "berichte_eingang", "vorschlaege", "probeplaene", "versand", "personengruppen"];
+const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare", "gagen", "versionen", "weblinks", "anfragen", "berichte_eingang", "vorschlaege", "probeplaene", "versand", "personengruppen", "raumsperren"];
 export const NAME_MAX = 80;
 
 /** Name bereinigen: Leerraum zusammenfassen, Laenge begrenzen. */
@@ -65,6 +65,7 @@ export function neueOrganisation(name, jetzt, appVersion) {
     probeplaene: [], // Ablauf von Proben in Blöcken (PP1, probeplan.js) – Stufe 1
     versand: [], // „Zuletzt verschickt“ (S4, versandListe.js) – Stufe 1
     personengruppen: [], // eigene Gruppen fürs Verschicken (H3a, personengruppen.js) – Stufe 1
+    raumsperren: [], // Räume, die zeitweise nicht nutzbar sind (RL2, raeume.js) – Stufe 2
     foerderfristen: [], // Fristen aus Antrag 3000 (D5-6a, fristen.js) – abgeleitet
   };
 }
@@ -102,6 +103,7 @@ export function normalisieren(daten) {
       vor_ort: s.vor_ort && typeof s.vor_ort === "object" ? s.vor_ort : leerVorOrt(), // ab D2d
     }),
   );
+  neu.raumsperren = neu.raumsperren.filter((s) => s && typeof s === "object" && ["id", "raum_id", "von_datum", "bis_datum"].every((f) => typeof s[f] === "string")); // ab RL2
   neu.produktionen = neu.produktionen.map((p) => ({
     ...p,
     besetzung: (Array.isArray(p.besetzung) ? p.besetzung : []).map((z) => ({ ...z, art: besetzungArt(z, neu.personen) })), // art ab Paket 4

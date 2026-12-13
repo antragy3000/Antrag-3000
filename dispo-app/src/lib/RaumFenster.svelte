@@ -8,6 +8,7 @@
   import * as t from "./termine.js";
   import * as pub from "./publikum.js";
   import Dialog from "./Dialog.svelte";
+  import Raumsperren from "./Raumsperren.svelte";
 
   let { daten, aendern, raumId = null, art = "probe", schliessen } = $props();
 
@@ -17,6 +18,10 @@
   // svelte-ignore state_referenced_locally
   let f = $state(ra.raumFormular(daten, raumId, art));
   let ff = $state({});
+  // Sperren dieses Raums (RL2) – gespeichert zusammen mit dem Raum.
+  // svelte-ignore state_referenced_locally
+  const sperrenVorher = neu ? [] : ra.sperrenVon(daten, raumId);
+  let sperren = $state(JSON.parse(JSON.stringify(sperrenVorher)));
 
   // svelte-ignore state_referenced_locally
   const alt = raumId ? t.raumFinden(daten, raumId) : null;
@@ -32,13 +37,14 @@
 
   async function speichern() {
     const form = $state.snapshot(f);
-    ff = ra.raumSpeichern(daten, form).fehler;
+    const sp = ra.sperrenPruefen($state.snapshot(sperren));
+    ff = { ...ra.raumSpeichern(daten, form).fehler, ...sp.fehler };
     if (Object.keys(ff).length) throw new Error("Bitte die markierten Angaben prüfen.");
     await aendern((d) => {
       // Noch einmal mit dem neuesten Stand: Der Team-Abgleich kann inzwischen etwas geändert haben.
       const e = ra.raumSpeichern(d, form);
       if (!e.daten) throw new Error(Object.values(e.fehler)[0]);
-      return e.daten;
+      return ra.sperrenSetzen(e.daten, sperrenVorher.map((s) => s.id), sp.wert);
     });
     schliessen();
   }
@@ -96,6 +102,7 @@
       {/each}
     </div>
   </fieldset>
+  <Raumsperren bind:sperren bind:ff raeume={[{ id: f.id, text: f.name }]} />
 </Dialog>
 
 <style>

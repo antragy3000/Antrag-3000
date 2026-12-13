@@ -399,14 +399,25 @@ const SERIE_2 = {
   ausnahmen: true,
 };
 const ZEITRAUM_2 = { id: true, name: true, art: true, von: true, bis: true, archiviert: true };
+// Raumsperren (RL2): ganz Stufe 2, freigegeben vom Nutzer am 13.12.2026
+// (CLAUDE.md Punkt 4, „Raumbuchung“). Ohne den Grund und nur für Räume, die am
+// Handy buchbar sind, kommt später ein Teil in Stufe 3 dazu (Schritt R1).
+const RAUMSPERRE_2 = { id: true, raum_id: true, von_datum: true, bis_datum: true, ganztags: true, von: true, bis: true, grund: true };
 const REGELN_2 = { ruhezeit_h: true, langer_tag_h: true, tage_am_stueck: true, reise_puffer_min: true };
+
+/**
+ * Welche Version ein Stufe-2-Paket trägt – wie stufe3Version die kleinste,
+ * die alles darin versteht. Raumsperren brauchen 2: Eine ältere Dispo würde
+ * sie sonst beim nächsten Senden für alle löschen.
+ */
+const stufe2Version = (daten) => ((daten?.raumsperren ?? []).length ? 2 : 1);
 
 /** Stufe-2-Paket: wird NUR verschlüsselt verschickt (Team-Schlüssel, D3b). */
 export function stufe2Paket(daten) {
   const termine = (daten?.termine ?? []).filter(Boolean);
   return {
     format: STUFE2_FORMAT,
-    version: 1, // seit D3b unverändert
+    version: stufe2Version(daten),
     regeln: waehlen(daten?.regeln, REGELN_2) ?? {},
     zeitraeume: alle(daten?.zeitraeume, ZEITRAUM_2),
     personen: alle(daten?.personen, PERSON_2),
@@ -423,6 +434,7 @@ export function stufe2Paket(daten) {
     ),
     serien: alle(daten?.serien, SERIE_2),
     versionen: alle(daten?.versionen, VERSION_2),
+    raumsperren: alle(daten?.raumsperren, RAUMSPERRE_2),
     berichte: alle(
       (daten?.berichte ?? []).filter((b) => b?.art === "abend"),
       ABENDBERICHT_2,
@@ -467,7 +479,14 @@ export const GETEILT = {
   gastspiele: GASTSPIEL_2,
   versionen: VERSION_2,
   berichte: ABENDBERICHT_2,
+  raumsperren: RAUMSPERRE_2,
 };
+/**
+ * Listen, die erst nach D3b-4 dazukamen. In einem älteren Paket oder einem
+ * früher gemerkten gemeinsamen Stand FEHLEN sie – das heißt „nicht angegeben“,
+ * nicht „alles gelöscht“ (teamstand.js). Eine leere Liste heißt dagegen leer.
+ */
+export const NEUE_LISTEN = ["raumsperren"];
 /**
  * Gemeinsame Angaben der Organisation selbst: nur die Arbeitszeit-Regeln.
  * Der NAME bleibt je Computer (D3b-4): Beim Beitreten wählt man ihn selbst –
@@ -496,6 +515,7 @@ export function geteilterStand(daten) {
  * Aus den beiden Paketen (so, wie sie vom Server kommen) den gemeinsamen
  * Stand bauen. Auch hier gilt die Positivliste: Was ein anderer Rechner
  * zusätzlich schickt, fällt weg.
+ * -> { org, listen, ohne?: [neue Listen, die im Paket gar nicht stehen] }
  */
 export function ausPaketen(p3, p2) {
   if (p3?.format !== STUFE3_FORMAT || p2?.format !== STUFE2_FORMAT) throw new Error("Unbekanntes Paket-Format.");
@@ -526,9 +546,11 @@ export function ausPaketen(p3, p2) {
     serien: sammeln([p2.serien, SERIE_2]),
     gastspiele: sammeln([p2.gastspiele, GASTSPIEL_2]),
     versionen: sammeln([p2.versionen, VERSION_2]),
+    raumsperren: sammeln([p2.raumsperren, RAUMSPERRE_2]),
     berichte: sammeln([(Array.isArray(p2.berichte) ? p2.berichte : []).filter((b) => b?.art === "abend"), ABENDBERICHT_2]),
   };
   const listen = {};
   for (const [liste, schema] of Object.entries(GETEILT)) listen[liste] = alle(roh[liste], schema);
-  return { org: orgTeil({ regeln: p2.regeln }), listen };
+  const ohne = NEUE_LISTEN.filter((l) => !Array.isArray(p2[l]));
+  return { org: orgTeil({ regeln: p2.regeln }), listen, ...(ohne.length ? { ohne } : {}) };
 }

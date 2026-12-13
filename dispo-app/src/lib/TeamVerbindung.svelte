@@ -315,7 +315,7 @@
       <li>für die Links für Mitwirkende – sofort bei jeder Änderung auf der Seite „Links für Mitwirkende“, solange Dispo verbunden ist: je Link nur Person, „gültig bis“ und ein Fingerabdruck, nie der Link selbst</li>
       <li>für Verfügbarkeits-Anfragen (Team › Eingang) – ebenfalls sofort: Zeitraum, Frist, wer gefragt ist und die Ansprechperson. Die Antworten der Mitwirkenden (je Tag „kann“, „kann nicht“ oder „vielleicht“, ohne Begründung) liegen dort, bis du die Anfrage beendest</li>
     </ul>
-    <p><b>Nur verschlossen, für die Planungsrechner deines Teams:</b> volle Namen, Kontaktdaten und Sperrtermine der Personen, Entwürfe, Serien, Zeiträume, Arbeitszeit-Regeln, Versionen, Gastspiel-Angaben und Abendberichte. Sie werden auf diesem Computer mit dem Team-Schlüssel verschlossen; der Server bewahrt nur Zeichensalat auf und kann sie nicht lesen.</p>
+    <p><b>Nur verschlossen, für die Planungsrechner deines Teams:</b> volle Namen, Kontaktdaten und Sperrtermine der Personen, Raumsperren mit ihrem Grund, Entwürfe, Serien, Zeiträume, Arbeitszeit-Regeln, Versionen, Gastspiel-Angaben und Abendberichte. Sie werden auf diesem Computer mit dem Team-Schlüssel verschlossen; der Server bewahrt nur Zeichensalat auf und kann sie nicht lesen.</p>
     <p><b>Auf diesem Computer bleiben:</b> interne Notizen, Honorare, Gagen, Quittungen, Probenberichte und der Geräte-Ausweis.</p>
   </details>
 

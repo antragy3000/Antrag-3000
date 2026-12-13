@@ -145,7 +145,8 @@ export function zeitraumPruefen(f) {
 // Person aus „vielleicht“ still ein hartes „kann nicht“.
 const zeitOk = (s) => typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 export const QUELLE_ANFRAGE = "anfrage:";
-function sperrenPruefen(liste, fehler) {
+/** was: Zeilenname in Fehlertexten („Sperrtermin“ bei Personen, „Sperre“ bei Räumen). */
+export function sperrenPruefen(liste, fehler, was = "Sperrtermin") {
   return (Array.isArray(liste) ? liste : []).map((s, i) => {
     const ganztags = s?.ganztags !== false;
     const quelle = typeof s?.quelle === "string" && s.quelle.startsWith(QUELLE_ANFRAGE) ? s.quelle.slice(0, 80) : "";
@@ -160,7 +161,7 @@ function sperrenPruefen(liste, fehler) {
       // Nur bei übernommenen Sperren – eigene Sperren bleiben wie bisher.
       ...(quelle ? { quelle, weich: s.weich === true } : {}),
     };
-    const nr = `Sperrtermin ${i + 1}`;
+    const nr = `${was} ${i + 1}`;
     if (!datumGueltig(w.von_datum)) fehler[`sperre-${i}`] = `${nr}: Bitte den ersten Tag wählen.`;
     else if (!datumGueltig(w.bis_datum) || w.bis_datum < w.von_datum) fehler[`sperre-${i}`] = `${nr}: Der letzte Tag liegt vor dem ersten.`;
     else if (!ganztags && (!zeitOk(w.von) || !zeitOk(w.bis))) fehler[`sperre-${i}`] = `${nr}: Bitte beide Uhrzeiten eingeben – oder „ganztägig“ wählen.`;
@@ -335,6 +336,17 @@ function listePruefen(liste) {
   if (!LISTEN.includes(liste)) throw new Error(`Unbekannte Liste: ${liste}`);
 }
 
+/**
+ * Raumsperren (RL2) ohne Raum entfernen. WARUM sie mitgehen, statt das Löschen
+ * zu verhindern: Eine Sperre sagt nur etwas über den Raum selbst – ohne ihn
+ * ist sie sinnlos (anders als ein Termin, der dann ohne Ort dastünde).
+ */
+export function raumsperrenAufraeumen(daten) {
+  const raeume = new Set((daten.spielstaetten ?? []).flatMap((s) => (s.raeume ?? []).map((r) => r.id)));
+  const alle = daten.raumsperren ?? [];
+  return alle.every((s) => raeume.has(s.raum_id)) ? daten : { ...daten, raumsperren: alle.filter((s) => raeume.has(s.raum_id)) };
+}
+
 /** Neuen Eintrag hinzufügen oder vorhandenen (gleiche id) ersetzen. */
 export function eintragSetzen(daten, liste, eintrag) {
   listePruefen(liste);
@@ -344,7 +356,8 @@ export function eintragSetzen(daten, liste, eintrag) {
   if (liste === "produktionen") entfernteGruppenPruefen(daten, alt.find((p) => p.id === eintrag.id), eintrag);
   if (liste === "produktionen") entfernteSzenenPruefen(daten, alt.find((p) => p.id === eintrag.id), eintrag);
   const neu = alt.some((e) => e.id === eintrag.id) ? alt.map((e) => (e.id === eintrag.id ? eintrag : e)) : [...alt, eintrag];
-  return { ...daten, [liste]: neu };
+  const raus = { ...daten, [liste]: neu };
+  return liste === "spielstaetten" ? raumsperrenAufraeumen(raus) : raus;
 }
 
 /** Aus- oder wieder einblenden. */
@@ -470,6 +483,7 @@ export function loeschen(daten, liste, id, heute = heuteLokal()) {
   if (liste === "personen" && daten.weblinks?.length) {
     neu.weblinks = daten.weblinks.map((l) => (l.person_id === id && !l.gesperrt_am ? linkGrabstein(l, heute) : l));
   }
+  if (liste === "spielstaetten") return raumsperrenAufraeumen(neu);
   return neu;
 }
 

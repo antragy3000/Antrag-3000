@@ -13,6 +13,8 @@
   import * as ra from "./raeume.js";
   import Dialog from "./Dialog.svelte";
   import RaumFenster from "./RaumFenster.svelte";
+  import Raumsperren from "./Raumsperren.svelte";
+  import { heute } from "./tresor.js";
 
   let { daten, aendern } = $props();
 
@@ -20,6 +22,9 @@
   let entwurf = $state(null);
   let neu = $state(false);
   let ff = $state({});
+  // Sperren der Räume dieses Hauses (RL2), gespeichert zusammen mit dem Haus.
+  let sperren = $state([]);
+  let sperrenVorher = [];
 
   // Raum-Fenster: null oder {id: Kennung | null (= neu), art}
   let raumOffen = $state(null);
@@ -40,6 +45,8 @@
     entwurf = s
       ? JSON.parse(JSON.stringify({ ...s, raeume: s.raeume.map(alsFeld), barrierefrei: { ...pub.leerSpielstaette(), ...s.barrierefrei }, vor_ort: { ...b.leerVorOrt(), ...s.vor_ort } }))
       : { id: b.neueId(), name: "", adresse: "", raeume: [neuerRaum()], barrierefrei: pub.leerSpielstaette(), vor_ort: b.leerVorOrt(), archiviert: false };
+    sperrenVorher = s ? s.raeume.flatMap((r) => ra.sperrenVon(daten, r.id)) : [];
+    sperren = JSON.parse(JSON.stringify(sperrenVorher));
   }
   const zu = () => (entwurf = null);
 
@@ -61,7 +68,11 @@
   function raumWeg(i) {
     const r = entwurf.raeume[i];
     if (gebraucht(r).length) r.archiviert = true;
-    else entwurf.raeume.splice(i, 1);
+    else {
+      entwurf.raeume.splice(i, 1);
+      sperren = sperren.filter((s) => s.raum_id !== r.id); // ohne Raum keine Sperre
+      ff = {};
+    }
   }
   // Rollstuhl- und Begleitplätze sind Angaben fürs Publikum. Stehen bei einem
   // anderen Raum schon welche, bleiben die Felder sichtbar (nichts geht still verloren).
@@ -69,9 +80,11 @@
 
   async function speichern() {
     const { fehler, wert } = b.spielstaettePruefen(entwurf);
-    ff = fehler;
-    if (Object.keys(fehler).length) throw new Error("Bitte die markierten Angaben prüfen.");
-    await aendern((d) => b.eintragSetzen(d, "spielstaetten", wert));
+    const sp = ra.sperrenPruefen($state.snapshot(sperren));
+    ff = { ...fehler, ...sp.fehler };
+    if (Object.keys(ff).length) throw new Error("Bitte die markierten Angaben prüfen.");
+    const vorher = sperrenVorher.map((s) => s.id);
+    await aendern((d) => ra.sperrenSetzen(b.eintragSetzen(d, "spielstaetten", wert), vorher, sp.wert));
     zu();
   }
 </script>
@@ -103,6 +116,7 @@
             <td>
               {#each buehnen(s) as r (r.id)}
                 <span class="chip">{r.name}{r.kapazitaet != null ? ` (${r.kapazitaet}${r.rollstuhl ? `, davon ${r.rollstuhl} Rollstuhl` : ""})` : ""}{r.archiviert ? " – archiviert" : ""}</span>
+                {#if ra.sperrHinweis(daten, r.id, heute())}<span class="chip gesperrt">{r.name} {ra.sperrHinweis(daten, r.id, heute())}</span>{/if}
               {:else}<span class="leise">keine</span>{/each}
             </td>
             <td class="klein-text">
@@ -137,7 +151,7 @@
           <tbody>
             {#each raeume as x (x.raum.id)}
               <tr class:archiviert={x.archiviert}>
-                <td><button class="textknopf" onclick={() => (raumOffen = { id: x.raum.id, art: a.art })}>{x.raum.name}</button>{#if x.archiviert} <span class="chip">archiviert</span>{/if}</td>
+                <td><button class="textknopf" onclick={() => (raumOffen = { id: x.raum.id, art: a.art })}>{x.raum.name}</button>{#if x.archiviert} <span class="chip">archiviert</span>{/if}{#if ra.sperrHinweis(daten, x.raum.id, heute())} <span class="chip gesperrt">{ra.sperrHinweis(daten, x.raum.id, heute())}</span>{/if}</td>
                 <td>{#if x.wo}{x.wo}{:else}<span class="leise">eigener Ort, ohne Adresse</span>{/if}</td>
                 <td>{#if x.raum.kapazitaet != null}{x.raum.kapazitaet} {x.raum.kapazitaet === 1 ? "Person" : "Personen"}{:else}<span class="leise">keine Angabe</span>{/if}</td>
                 <td>{#if pub.raumMerkmaleText(x.raum)}{pub.raumMerkmaleText(x.raum)}{:else}<span class="leise">keine Angaben</span>{/if}</td>
@@ -215,6 +229,8 @@
       <button type="button" class="knopf-2" onclick={raumDazu}>+ Raum</button>
       <p class="leise klein">Rollstuhl- und Begleitplätze gibt es bei Bühnen und Sälen; sie sind in der Platzzahl schon enthalten. Verschiedene Bestuhlungen je Raum kommen mit der pretix-Anbindung.</p>
     </fieldset>
+
+    <Raumsperren bind:sperren bind:ff raeume={entwurf.raeume.map((r, i) => ({ id: r.id, text: raumName(r, i) }))} />
 
     <fieldset class="feld bf">
       <legend>Barrierefreiheit <span class="datenstufe">öffentlich im Spielplan</span></legend>
@@ -304,6 +320,7 @@
   /* Gleiche Spalten in allen drei Abschnitten – so lesen sie sich wie eine Liste. */
   .fest{table-layout:fixed;min-width:620px}
   .fest td{overflow-wrap:anywhere}
+  .gesperrt{background:var(--sig-warnung-bg);color:var(--sig-warnung-text)}
   .strich{text-align:center;padding-top:9px;color:var(--n-muted)}
   .weg input,.weg select{color:var(--n-muted)}
   .archivzeile{margin:-2px 0 4px}

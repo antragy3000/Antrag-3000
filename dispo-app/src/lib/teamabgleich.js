@@ -23,6 +23,7 @@
 // Abgleich eigene Änderungen fürs Team und umgekehrt.
 import { zusammenfuehren, teamFassungNehmen, LEER, gleich } from "./teamstand.js";
 import { geteilterStand } from "./stufen.js";
+import { raumText, sperrText } from "./termine.js";
 
 /** Einfache Hinweise höchstens so viele (ältere fallen weg). */
 export const MAX_HINWEISE = 300;
@@ -65,6 +66,8 @@ export function bezeichnung(liste, e, daten) {
       const t = finde(daten, "termine", e.termin_id);
       return `Abendbericht${t ? ` zu ${bezeichnung("termine", t)}` : ""}`;
     }
+    case "raumsperren":
+      return `Sperre ${raumText(daten ?? {}, e.raum_id) || "eines Raums"} ${sperrText(e)}`;
     default:
       return e.name || e.titel || "Eintrag";
   }
@@ -245,6 +248,10 @@ const FELD_NAME = {
   langer_tag_h: "Langer Tag (Std.)",
   tage_am_stueck: "Tage am Stück",
   reise_puffer_min: "Reise-Puffer (Min.)",
+  von_datum: "Erster Tag",
+  bis_datum: "Letzter Tag",
+  ganztags: "Ganztägig",
+  grund: "Grund",
 };
 
 function wertText(feld, v, daten) {
@@ -252,7 +259,7 @@ function wertText(feld, v, daten) {
   if (typeof v === "boolean") return v ? "ja" : "nein";
   if (feld === "raum_id") return (daten?.spielstaetten ?? []).flatMap((s) => s.raeume ?? []).find((r) => r.id === v)?.name ?? "anderer Raum";
   if (feld === "produktion_id") return (daten?.produktionen ?? []).find((p) => p.id === v)?.titel ?? "andere Produktion";
-  if (feld === "datum") return datum(v) || String(v);
+  if (feld === "datum" || feld === "von_datum" || feld === "bis_datum") return datum(v) || String(v);
   if (typeof v === "string" || typeof v === "number") return String(v);
   return null; // Listen/Gruppen: nur „anders“
 }

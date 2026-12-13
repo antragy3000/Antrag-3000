@@ -25,9 +25,9 @@
 // (Termine: abgesagt). Das geht beim nächsten Senden ans Team zurück. WARUM:
 // Die anderen Rechner sehen diese Angaben nicht und konnten nicht wissen,
 // dass sie verloren gingen.
-import { GETEILT, ORG_GETEILT, geteilt, geteilterStand } from "./stufen.js";
+import { GETEILT, NEUE_LISTEN, ORG_GETEILT, geteilt, geteilterStand } from "./stufen.js";
 import { neueOrganisation, normalisieren } from "./dispo.js";
-import { linkGrabstein } from "./bestand.js";
+import { linkGrabstein, raumsperrenAufraeumen } from "./bestand.js";
 
 /** Ausgangsstand einer neuen, leeren Organisation (Beitreten, D3b-2). */
 export const LEER = Object.freeze({ org: Object.freeze({}), listen: Object.freeze({}) });
@@ -121,7 +121,7 @@ function beideGeaendert(liste, b, m, t) {
 const ARCHIVIERBAR = new Set(["zeitraeume", "personen", "spielstaetten", "produktionen", "gastspiele", "versionen"]);
 // Wer verweist auf wen? Gelöscht wird in dieser Reihenfolge – zuerst, was
 // auf andere zeigt (Berichte auf Termine, Termine auf Personen …).
-const LOESCH_REIHENFOLGE = ["berichte", "versionen", "termine", "serien", "gastspiele", "produktionen", "spielstaetten", "personen", "zeitraeume"];
+const LOESCH_REIHENFOLGE = ["raumsperren", "berichte", "versionen", "termine", "serien", "gastspiele", "produktionen", "spielstaetten", "personen", "zeitraeume"];
 
 /** Zeigt der gemeinsame Stand noch auf diesen Eintrag? -> lesbare Gründe */
 function nochVerwendet(daten, liste, id) {
@@ -213,6 +213,16 @@ function vollstaendig(stand) {
 }
 
 /**
+ * Ein früher gemerkter gemeinsamer Stand kennt neuere Listen noch nicht: Dort
+ * stand damals nichts Gemeinsames, also leer. Ohne das müsste sich jedes Team
+ * nach einer Aktualisierung neu verbinden.
+ */
+function neueListenErgaenzen(stand) {
+  if (!stand?.listen || NEUE_LISTEN.every((l) => l in stand.listen)) return stand;
+  return { ...stand, listen: { ...Object.fromEntries(NEUE_LISTEN.map((l) => [l, []])), ...stand.listen } };
+}
+
+/**
  * Änderungen vom Team einarbeiten.
  *   daten = eigener Stand (alles, auch Stufe 1)
  *   basis = zuletzt gemeinsamer Stand (geteilterStand-Form; LEER bei einer
@@ -231,6 +241,7 @@ function vollstaendig(stand) {
  * nächsten Senden steht die andere Fassung nirgends mehr.
  */
 export function zusammenfuehren(daten, basis, team, { heute = heuteLokal() } = {}) {
+  if (basis !== LEER) basis = neueListenErgaenzen(basis);
   if (basis !== LEER && !vollstaendig(basis)) throw new Error("Es fehlt der gemeinsame Ausgangsstand – bitte zuerst neu mit dem Team verbinden.");
   if (!vollstaendig(team)) throw new Error("Der Team-Stand ist unvollständig – nichts übernommen.");
   const mein = geteilterStand(daten);
@@ -253,7 +264,9 @@ export function zusammenfuehren(daten, basis, team, { heute = heuteLokal() } = {
   for (const [liste, schema] of Object.entries(GETEILT)) {
     const B = nachId(basis.listen?.[liste]);
     const M = nachId(mein.listen[liste]);
-    const T = nachId(team.listen[liste]);
+    // Steht eine neue Liste nicht im Paket, hat das Team dazu nichts gesagt:
+    // wie unverändert behandeln (nie als gelöscht).
+    const T = team.ohne?.includes(liste) ? B : nachId(team.listen[liste]);
     const eintraege = Array.isArray(neu[liste]) ? [...neu[liste]] : [];
     const stelle = (id) => eintraege.findIndex((e) => geteilt(liste, e) && e.id === id);
     const setzen = (id, t) => {
@@ -323,8 +336,9 @@ export function zusammenfuehren(daten, basis, team, { heute = heuteLokal() } = {
     const da = new Set((neu.termine ?? []).map((t) => t?.id));
     neu.probeplaene = neu.probeplaene.filter((p) => da.has(p?.termin_id));
   }
-  neu = normalisieren(raeumeZurueck(eindeutig(neu, hinweise), mein, hinweise));
-  return { daten: neu, basis: team, konflikte, hinweise, senden: standText(geteilterStand(neu)) !== standText(team) };
+  // Erst Räume zurückholen, dann Sperren ohne Raum entfernen (bestand.js).
+  neu = normalisieren(raumsperrenAufraeumen(raeumeZurueck(eindeutig(neu, hinweise), mein, hinweise)));
+  return { daten: neu, basis: team.ohne ? { org: team.org, listen: team.listen } : team, konflikte, hinweise, senden: standText(geteilterStand(neu)) !== standText(team) };
 }
 
 /**

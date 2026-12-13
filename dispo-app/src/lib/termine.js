@@ -101,10 +101,13 @@ export function sperrText(s) {
 }
 
 /** Sperren einer Person an einem Tag -> [{ sperre, text: "ganztägig" | "ab 14:00" | "bis 12:00" | "14:00–18:00" }] */
-export function sperrenAm(person, datum) {
+export const sperrenAm = (person, datum) => sperrenTag(person?.sperrtermine, datum);
+
+/** Wie sperrenAm, für eine beliebige Liste von Sperren (Personen oder Räume). */
+export function sperrenTag(sperren, datum) {
   const tag = tagNummer(datum) * 1440;
   const liste = [];
-  for (const s of person?.sperrtermine ?? []) {
+  for (const s of sperren ?? []) {
     if (!sperreGueltig(s)) continue;
     const { beginn, ende } = sperrSpanne(s);
     if (ende <= tag || beginn >= tag + 1440) continue;

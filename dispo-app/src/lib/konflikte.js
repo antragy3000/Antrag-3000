@@ -17,6 +17,8 @@
 // Regeln (Werte aus dem Konzept, Vorschläge – keine Rechtsberatung):
 // - Doppelbelegung Person: eine Person in zwei Terminen gleichzeitig.
 // - Raum doppelt belegt: zwei Termine gleichzeitig im selben Raum.
+// - Raum gesperrt (RL2): Termin fällt in eine Sperre seines Raums (Reparatur,
+//   Bühnenbild steht …).
 // - Ruhezeit: weniger als 11 Std. zwischen dem Ende eines Tages und dem
 //   Beginn des nächsten. Gemeint ist die Pause ZWISCHEN den Tagen – eine
 //   Mittagspause zwischen zwei Proben am selben Tag zählt nicht.
@@ -49,6 +51,7 @@ export const ARTEN = {
   absage: "Hat abgesagt",
   person: "Doppelbelegung",
   raum: "Raum doppelt belegt",
+  raumsperre: "Raum gesperrt",
   ruhe: "Ruhezeit zu kurz",
   lang: "Langer Tag",
   frei: "Kein freier Tag",
@@ -170,6 +173,25 @@ export function konflikte(daten) {
         wert: min,
       });
     });
+  }
+
+  for (const s of daten.raumsperren ?? []) {
+    if (!t.sperreGueltig(s)) continue;
+    const sp = t.sperrSpanne(s);
+    for (const e of jeRaum.get(s.raum_id) ?? []) {
+      const min = Math.min(e.ende, sp.ende) - Math.max(e.beginn, sp.beginn);
+      if (min <= 0) continue;
+      liste.push({
+        schluessel: `raumsperre|${s.id}|${e.t.id}`,
+        art: "raumsperre",
+        text: `${t.raumText(daten, s.raum_id) || "Ein Raum"} ist ${t.sperrText(s)} gesperrt${s.grund ? ` (${s.grund})` : ""}, aber für „${titel(e.t)}“ am ${t.tagText(e.t.datum)} (${t.zeitText(e.t)}) eingeplant.`,
+        datum: e.t.datum,
+        termine: [e.t.id],
+        personen: [],
+        raum_id: s.raum_id,
+        wert: min,
+      });
+    }
   }
 
   // ---- Personen ----
