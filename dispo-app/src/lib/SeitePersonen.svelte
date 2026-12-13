@@ -6,6 +6,7 @@
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
   import Dialog from "./Dialog.svelte";
+  import Personengruppen from "./Personengruppen.svelte";
 
   let { daten, aendern } = $props();
 
@@ -69,6 +70,7 @@
     <button class="knopf" onclick={() => oeffnen(null)}>Erste Person anlegen</button>
   </div>
 {:else}
+  <Personengruppen {daten} {aendern} />
   <div class="tabelle-rahmen">
     <table class="tabelle">
       <thead><tr><th scope="col">Rufname</th><th scope="col">Name</th><th scope="col">Bereich</th><th scope="col">Kontakt</th></tr></thead>

@@ -26,6 +26,7 @@
   import * as a from "./ausgabe.js";
   import * as p from "./plan.js";
   import * as v from "./versand.js";
+  import { alleGruppen, ueberVerteiler } from "./personengruppen.js";
   import * as pp from "./probeplan.js";
   import * as ppPdf from "./probeplanPdf.js";
   import { pdfSpeichern } from "./tresor.js";
@@ -35,7 +36,7 @@
   // produktionId: beim Probeplan die Produktion (null = alle).
   // probeplanUngespeichert: Auf der Seite „Probeplan“ liegt ein ungespeicherter
   // Ablauf – aufs Blatt kommt nur Gespeichertes, darum ein Hinweis.
-  // vorgabe („Neu verschicken“, S4): { datum, optionen, empfaenger } eines Vermerks, sonst null.
+  // vorgabe („Neu verschicken“, S4): { datum, optionen, empfaenger, gruppen } eines Vermerks, sonst null.
   // gespeichert(pfad, satz, vermerk): vermerk nur nach einem Mail-Entwurf.
   let { daten, heute, start, vorgabe = null, schliessen, gespeichert, art: anfangsArt = "woche", produktionId: anfangsProduktion = null, probeplanUngespeichert = false } = $props();
 
@@ -98,14 +99,17 @@
     const { mit, ohne } = v.empfaenger(daten, aktive.map((x) => x.id));
     return new Map([...mit.map((e) => [e.id, { email: e.email }]), ...ohne.map((e) => [e.id, { grund: e.grund }])]);
   });
+  // Gruppen mit Verteileradresse stehen als eigene Zeile über den Personen.
+  let verteilerGruppen = $derived(alleGruppen(daten).filter(ueberVerteiler));
   // Hat niemand eine brauchbare Adresse, ist „nur speichern“ vorgewählt.
-  let wie = $state(untrack(() => ([...adressInfo.values()].some((x) => x.email) ? "mail" : "pdf")));
+  let wie = $state(untrack(() => ([...adressInfo.values()].some((x) => x.email) || verteilerGruppen.length ? "mail" : "pdf")));
 
   // ---- An wen? ----
   let schnellListe = $derived(v.schnellwahlListe(daten));
   let schnell = $state("vorschlag");
   let quelle = $state({ art: "vorschlag" }); // null = Häkchen von Hand gesetzt
   let gewaehlt = $state([]);
+  let gruppen = $state([]); // angekreuzte Gruppen mit Verteileradresse
   let auswahlHinweis = $state("");
   let ansage = $state(""); // für Vorleseprogramme
 
@@ -120,13 +124,17 @@
     untrack(() => {
       if (erstes && vorgabe) {
         gewaehlt = vorgabe.empfaenger;
+        gruppen = vorgabe.gruppen ?? [];
         quelle = null;
         auswahlHinweis = "Angekreuzt sind alle vom letzten Mal und dazu alle, die jetzt auf dem Blatt stehen.";
         return;
       }
       const r = v.auswahlNachWechsel(daten, quelle, art, datum, optionen);
-      const anders = r.ids.length !== gewaehlt.length || r.ids.some((id) => !gewaehlt.includes(id));
+      const rGruppen = v.gruppenFuer(daten, r.quelle);
+      const ungleich = (x, y) => x.length !== y.length || x.some((id) => !y.includes(id));
+      const anders = ungleich(r.ids, gewaehlt) || ungleich(rGruppen, gruppen);
       gewaehlt = r.ids;
+      gruppen = rGruppen;
       quelle = r.quelle;
       if (r.quelle?.art === "vorschlag") schnell = "vorschlag";
       auswahlHinweis = !erstes && anders ? r.hinweis : "";
@@ -139,20 +147,40 @@
     quelle = null;
     auswahlHinweis = "";
   }
+  function gruppeUmschalten(id, an) {
+    gruppen = an ? [...gruppen, id] : gruppen.filter((x) => x !== id);
+    quelle = null;
+    auswahlHinweis = "";
+  }
   function schnellwahlUebernehmen() {
     const e = schnellListe.find((x) => x.schluessel === schnell);
     if (!e || !gueltig) return;
     quelle = e.quelle;
     gewaehlt = v.auswahlFuer(daten, e.quelle, art, datum, optionen);
+    gruppen = v.gruppenFuer(daten, e.quelle);
     auswahlHinweis = "";
-    ansage = `${e.text}: ${gewaehlt.length === 1 ? "1 Person" : `${gewaehlt.length} Personen`} ausgewählt.`;
+    ansage = `${e.text}: ${v.empfaengerZahl({ empfaenger: gewaehlt, gruppen })} ausgewählt.`;
+  }
+  // „Alle auf dem Blatt und die Leitung“: ergänzen statt ersetzen.
+  function schnellwahlDazu() {
+    const e = schnellListe.find((x) => x.schluessel === schnell);
+    if (!e || !gueltig) return;
+    const neue = v.auswahlFuer(daten, e.quelle, art, datum, optionen).filter((id) => !gewaehlt.includes(id));
+    const neueGruppen = v.gruppenFuer(daten, e.quelle).filter((id) => !gruppen.includes(id));
+    quelle = v.quelleDazu(quelle, e.quelle);
+    gewaehlt = [...gewaehlt, ...neue];
+    gruppen = [...gruppen, ...neueGruppen];
+    auswahlHinweis = "";
+    ansage = `${e.text}: ${v.empfaengerZahl({ empfaenger: neue, gruppen: neueGruppen })} dazu angekreuzt, zusammen ${v.empfaengerZahl({ empfaenger: gewaehlt, gruppen })}.`;
   }
 
-  let empf = $derived(v.empfaenger(daten, gewaehlt));
+  let empf = $derived(v.empfaengerMitGruppen(daten, gewaehlt, gruppen));
   let zusammenfassung = $derived.by(() => {
     const n = gewaehlt.length;
-    if (!n) return "Niemand ausgewählt.";
-    const teile = [`${n === 1 ? "1 Person" : `${n} Personen`} ausgewählt`, `${empf.mit.length === 1 ? "1 bekommt" : `${empf.mit.length} bekommen`} die Mail`];
+    if (!n && !empf.verteiler.length) return "Niemand ausgewählt.";
+    const teile = [];
+    if (empf.verteiler.length) teile.push(`Verteiler: ${empf.verteiler.map((x) => x.name).join(", ")}`);
+    if (n) teile.push(`${n === 1 ? "1 Person" : `${n} Personen`} ausgewählt`, `${empf.mit.length === 1 ? "1 bekommt" : `${empf.mit.length} bekommen`} die Mail${empf.verteiler.length ? " direkt" : ""}`);
     if (empf.ohne.length) teile.push(`ohne Mailadresse: ${empf.ohne.map((x) => x.rufname).join(", ")} – über Web-Link oder Aushang`);
     return teile.join(" · ") + ".";
   });
@@ -223,7 +251,7 @@
 
   function pruefen() {
     if (!ergebnis) throw new Error("Bitte ein Datum wählen.");
-    if (!empf.mit.length) throw new Error("Niemand in der Auswahl hat eine brauchbare Mailadresse. Bitte Empfänger wählen – oder „Nur als PDF speichern“.");
+    if (!empf.mit.length && !empf.verteiler.length) throw new Error("Niemand in der Auswahl hat eine brauchbare Mailadresse. Bitte Empfänger wählen – oder „Nur als PDF speichern“.");
     if (!v.betreffSauber(betreff)) throw new Error("Bitte einen Betreff eingeben.");
     if (!info) throw new Error("Einen Moment – Dispo schaut noch nach deinem Mail-Programm.");
   }
@@ -234,11 +262,11 @@
   let vermerk = null;
   async function oeffnen(auf) {
     const blattRaus = ergebnis;
-    const { mit, ohne } = empf;
+    const { mit, ohne, verteiler } = empf;
     const was = { art, datum, optionen };
     const fingerabdruck = await v.fingerabdruck(blattRaus);
-    pdfPfad = await auf(blattRaus.dok, pdfName, mit);
-    vermerk = v.vermerk({ ...was, fingerabdruck, empfaenger: mit.map((x) => x.id), ohne: ohne.map((x) => x.id), weg: "mail", jetzt: new Date().toISOString() });
+    pdfPfad = await auf(blattRaus.dok, pdfName, [...verteiler, ...mit]);
+    vermerk = v.vermerk({ ...was, fingerabdruck, empfaenger: mit.map((x) => x.id), ohne: ohne.map((x) => x.id), gruppen: verteiler.map((x) => x.id), weg: "mail", jetzt: new Date().toISOString() });
   }
 
   async function ersatzOeffnen(ausNein) {
@@ -309,8 +337,7 @@
   }
 
   function fertig() {
-    const n = vermerk.empfaenger.length;
-    gespeichert(pdfPfad, `Mail vorbereitet (${n === 1 ? "1 Empfänger" : `${n} Empfänger`}) – abschicken im Mail-Programm. PDF: ${pdfPfad}`, vermerk);
+    gespeichert(pdfPfad, `Mail vorbereitet (an ${v.empfaengerZahl(vermerk)}) – abschicken im Mail-Programm. PDF: ${pdfPfad}`, vermerk);
   }
 
   let knopf = $derived(
@@ -390,26 +417,36 @@
         <h3>An wen?</h3>
         <div class="schnell">
           <div class="feld">
-            <label for="dp-schnell">Schnellwahl (ersetzt die Häkchen)</label>
+            <label for="dp-schnell">Schnellwahl</label>
             <select id="dp-schnell" bind:value={schnell}>
               {#each schnellListe as e (e.schluessel)}<option value={e.schluessel}>{e.text}</option>{/each}
             </select>
           </div>
-          <button type="button" class="knopf-2" onclick={schnellwahlUebernehmen}>Übernehmen</button>
+          <button type="button" class="knopf-2" onclick={schnellwahlUebernehmen}>Nur diese ankreuzen</button>
+          <button type="button" class="knopf-2" onclick={schnellwahlDazu} disabled={schnell === "niemand"}>Dazu ankreuzen</button>
         </div>
         {#if auswahlHinweis}<p class="hinweis">{auswahlHinweis}</p>{/if}
 
         <fieldset class="leute" aria-describedby="dp-summe">
           <legend class="nur-vorleser">Empfänger</legend>
-          {#if aktive.length}
+          {#if aktive.length || verteilerGruppen.length}
             <ul>
+              {#each verteilerGruppen as x (x.id)}
+                <li>
+                  <label>
+                    <input type="checkbox" checked={gruppen.includes(x.id)} onchange={(e) => gruppeUmschalten(x.id, e.currentTarget.checked)} />
+                    <span><b>Gruppe {x.name}</b></span>
+                    <span class="adresse leise-text">{x.verteiler} (Verteiler)</span>
+                  </label>
+                </li>
+              {/each}
               {#each aktive as x (x.id)}
                 {@const ai = adressInfo.get(x.id)}
                 <li>
                   <label>
                     <input type="checkbox" checked={gewaehlt.includes(x.id)} onchange={(e) => umschalten(x.id, e.currentTarget.checked)} />
                     <span>{x.rufname}{x.name ? ` (${x.name})` : ""}</span>
-                    <span class="adresse leise-text">{ai?.email ?? `${ai?.grund ?? "keine Mailadresse"} – bekommt den Plan über Web-Link oder Aushang`}</span>
+                    <span class="adresse leise-text">{empf.ueber.has(x.id) ? `bekommt den Plan über den Verteiler „${empf.ueber.get(x.id)}“` : ai?.email ?? `${ai?.grund ?? "keine Mailadresse"} – bekommt den Plan über Web-Link oder Aushang`}</span>
                   </label>
                 </li>
               {/each}
@@ -510,7 +547,7 @@
       <p class="hinweis">Der Text war für den Mail-Link zu lang und ist gekürzt. Kopier ihn und ersetze ihn im Mail-Fenster.</p>
     {/if}
     <div class="zeile">
-      <button type="button" class={link && !link.mitAdressen ? "knopf" : "knopf-2"} onclick={() => kopieren("Adressen", v.adressenText(empf.mit))}>Adressen kopieren</button>
+      <button type="button" class={link && !link.mitAdressen ? "knopf" : "knopf-2"} onclick={() => kopieren("Adressen", v.adressenText([...empf.verteiler, ...empf.mit]))}>Adressen kopieren</button>
       {#if link?.textGekuerzt}<button type="button" class="knopf-2" onclick={() => kopieren("Text", v.textSauber(text))}>Text kopieren</button>{/if}
     </div>
     {#if kopierFeld}

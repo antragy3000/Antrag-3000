@@ -425,7 +425,7 @@ export function stufe2Paket(daten) {
 // honorare, gagen, quittungen, Probenberichte, berichte_eingang
 // (Abendberichte vom Handy, geöffnet), briefkasten, weblinks-Schlüssel,
 // anfragen, vorschlaege (die Liste selbst – nur vorschlagMeldung geht raus),
-// versand („zuletzt verschickt“, bis S4b),
+// versand („zuletzt verschickt“) und personengruppen (beide bis S4b),
 // termin.notiz, serie.vorlage.notiz, gastspiel.notiz, sowie
 // format/version/angelegt_am/app_version der Organisation.
 

@@ -18,6 +18,7 @@ import { wochenStart } from "./plan.js";
 import { tagesDispo, wochenDispo } from "./ausgabe.js";
 import { probeplanBlatt } from "./probeplanPdf.js";
 import * as v from "./versand.js";
+import { alleGruppen, mitglieder, ueberVerteiler } from "./personengruppen.js";
 
 // So lange nach dem letzten Tag des Blatts bleibt ein Vermerk stehen. Wer
 // wann welchen Plan bekam, braucht danach niemand mehr.
@@ -100,12 +101,16 @@ export async function wochenStand(daten, montag, heute) {
   return x ? await standVon(daten, x, heute) : null;
 }
 
-/** Rufnamen der Empfänger, sortiert; wer inzwischen gelöscht ist, wird nur gezählt. */
+/** Rufnamen der Empfänger, sortiert (Verteiler-Gruppen vorn); wer inzwischen gelöscht ist, wird nur gezählt. */
 export function empfaengerNamen(daten, x) {
   const namen = x.empfaenger.map((id) => (daten.personen ?? []).find((p) => p.id === id)?.rufname);
   const da = namen.filter(Boolean).sort((a, b) => a.localeCompare(b, "de"));
   const weg = namen.length - da.length;
-  return [...da, weg ? (weg === 1 ? "1 gelöschte Person" : `${weg} gelöschte Personen`) : ""].filter(Boolean).join(", ");
+  const gruppen = (x.gruppen ?? []).map((id) => {
+    const g = alleGruppen(daten).find((e) => e.id === id);
+    return g ? `Verteiler „${g.name}“` : "Verteiler einer gelöschten Gruppe";
+  });
+  return [...gruppen, ...da, weg ? (weg === 1 ? "1 gelöschte Person" : `${weg} gelöschte Personen`) : ""].filter(Boolean).join(", ");
 }
 
 /**
@@ -114,6 +119,11 @@ export function empfaengerNamen(daten, x) {
  * Archivierte Personen nie. -> [person_id]
  */
 export function wiederAn(daten, x) {
-  const gewollt = new Set([...x.empfaenger, ...(x.ohne_adresse ?? []), ...v.vorschlag(daten, x.art, x.datum, x.optionen)]);
+  // Gruppe läuft inzwischen nicht mehr über den Verteiler: ihre Leute einzeln.
+  const einzeln = alleGruppen(daten).filter((g) => x.gruppen?.includes(g.id) && !ueberVerteiler(g)).flatMap((g) => mitglieder(daten, g).map((p) => p.id));
+  const gewollt = new Set([...einzeln, ...x.empfaenger, ...(x.ohne_adresse ?? []), ...v.vorschlag(daten, x.art, x.datum, x.optionen)]);
   return (daten.personen ?? []).filter((p) => !p.archiviert && gewollt.has(p.id)).map((p) => p.id);
 }
+
+/** „Neu verschicken“: die Gruppen, die auch heute über ihren Verteiler laufen. -> [gruppe_id] */
+export const wiederGruppen = (daten, x) => alleGruppen(daten).filter((g) => x.gruppen?.includes(g.id) && ueberVerteiler(g)).map((g) => g.id);

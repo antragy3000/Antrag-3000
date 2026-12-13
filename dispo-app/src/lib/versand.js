@@ -27,6 +27,8 @@ import { beteiligteAufloesen } from "./termine.js";
 import { wochenStart, wocheTage, kalenderwoche, tagLang, wochenTitel } from "./plan.js";
 import { termineFuer, OPTIONEN_STANDARD } from "./ausgabe.js";
 import { empfaengerIds as probeplanEmpfaenger } from "./probeplanPdf.js";
+import { alleGruppen, mitglieder, ueberVerteiler } from "./personengruppen.js";
+import { mailOk } from "./mailadresse.js";
 
 // "probeplan": Probeplan einer Woche (Aushang, PP4). Welche Produktion,
 // steht in optionen.produktion_id (null = alle) – sie gehört zum Blatt wie
@@ -84,7 +86,7 @@ export function vorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
   return aktiveIds(daten, ids);
 }
 
-/** Was die Schnellwahl anbietet: nur Abteilungen und Produktionen, in denen jemand Aktives ist. */
+/** Was die Schnellwahl anbietet: nur Gruppen, Abteilungen und Produktionen, in denen jemand Aktives ist. */
 export function schnellwahlOptionen(daten) {
   const leute = aktiv(daten);
   const abteilungen = [...new Set(leute.flatMap((p) => p.abteilungen ?? []))].sort((a, b) => a.localeCompare(b, "de"));
@@ -92,7 +94,8 @@ export function schnellwahlOptionen(daten) {
     .filter((p) => !p.archiviert && produktionPersonen(daten, p.id).length)
     .map((p) => ({ id: p.id, titel: p.titel }))
     .sort((a, b) => (a.titel ?? "").localeCompare(b.titel ?? "", "de"));
-  return { abteilungen, produktionen };
+  const gruppen = alleGruppen(daten).filter((g) => ueberVerteiler(g) || mitglieder(daten, g).length).map((g) => ({ id: g.id, name: g.name }));
+  return { gruppen, abteilungen, produktionen };
 }
 
 const produktionPersonen = (daten, id) => aktiveIds(daten, beteiligteAufloesen(daten, [{ typ: "besetzung", produktion_id: id }]).personen.map((p) => p.id));
@@ -100,11 +103,18 @@ const produktionPersonen = (daten, id) => aktiveIds(daten, beteiligteAufloesen(d
 /**
  * Schnellwahl -> [person_id].
  *   { art: "haus" }                       alle aktiven Personen („Ganzes Haus“)
+ *   { art: "gruppe", wert: <id> }         eigene Personengruppe (Seite „Personen“)
  *   { art: "abteilung", wert: "Technik" } alle aktiven dieser Abteilung
  *   { art: "produktion", wert: <id> }     die Besetzung (Rollen + Aufgaben)
  */
 export function schnellwahl(daten, { art, wert } = {}) {
   if (art === "haus") return aktiveIds(daten, aktiv(daten).map((p) => p.id));
+  if (art === "gruppe") {
+    // Gruppe inzwischen gelöscht (z. B. Strg+Z): niemand, kein Fehler. Läuft sie
+    // über eine Verteileradresse, wird die Gruppe angekreuzt (gruppenFuer), nicht ihre Leute.
+    const g = alleGruppen(daten).find((x) => x.id === wert);
+    return !g || ueberVerteiler(g) ? [] : mitglieder(daten, g).map((p) => p.id);
+  }
   if (art === "abteilung") return aktiveIds(daten, aktiv(daten).filter((p) => (p.abteilungen ?? []).includes(wert)).map((p) => p.id));
   if (art === "produktion") return produktionPersonen(daten, wert);
   throw new Error("Unbekannte Schnellwahl.");
@@ -112,20 +122,7 @@ export function schnellwahl(daten, { art, wert } = {}) {
 
 // ---- Mailadressen ------------------------------------------------------------
 
-/**
- * Brauchbare Mailadresse? Strenger als die Prüfung im Personen-Formular:
- * Hier geht die Adresse in den Kopf einer Mail. Darum keine Leer- oder
- * Steuerzeichen und keins der Zeichen , ; < > " ( ) [ ] \ – mit denen man
- * sonst eine zweite Adresse oder eine ganze Kopfzeile einschleusen könnte.
- */
-// Nur einfache Zeichen (ASCII): Adressen mit Umlauten bräuchten eine
-// Sonder-Kodierung, die nicht jedes Mail-Programm kann – wie in versand.rs.
-export function mailOk(s) {
-  if (typeof s !== "string" || s.length > 254) return false;
-  if (/[^\x21-\x7e]/.test(s)) return false;
-  if (/[\s,;<>"()[\]\\\u0000-\u001f\u007f]/.test(s)) return false;
-  return /^[^@]+@[^@]+\.[^@.]+$/.test(s) && !s.startsWith(".") && !s.includes("..");
-}
+export { mailOk };
 
 /**
  * Aus einer Auswahl die Empfänger mit brauchbarer Adresse und die ohne.
@@ -143,6 +140,18 @@ export function empfaenger(daten, ids) {
     else mit.push({ id, rufname: p.rufname, email });
   }
   return { mit, ohne };
+}
+
+/**
+ * Empfänger samt Gruppen mit Verteileradresse. Wer zu einer angekreuzten
+ * Verteiler-Gruppe gehört, bekommt den Plan darüber – nicht noch einmal an
+ * die eigene Adresse.
+ * -> { verteiler: [{id, name, email}], mit, ohne (wie oben), ueber: Map(person_id -> Gruppenname) }
+ */
+export function empfaengerMitGruppen(daten, ids, gruppenIds = []) {
+  const gruppen = alleGruppen(daten).filter((g) => gruppenIds.includes(g.id) && ueberVerteiler(g));
+  const ueber = new Map(gruppen.flatMap((g) => mitglieder(daten, g).map((p) => [p.id, g.name])));
+  return { verteiler: gruppen.map((g) => ({ id: g.id, name: g.name, email: g.verteiler })), ueber, ...empfaenger(daten, ids.filter((id) => !ueber.has(id))) };
 }
 
 /**
@@ -316,14 +325,16 @@ export const gemerkterWeg = (gemerkt, info) => (gemerkt && gemerkt.eml === Strin
 // ---- Auswahl im Fenster ----------------------------------------------------------
 
 /**
- * Was die Schnellwahl im Fenster anbietet. Jede Wahl ERSETZT die Häkchen
- * (danach kann man einzeln an- oder abhaken).
+ * Was die Schnellwahl im Fenster anbietet. „Nur diese ankreuzen“ ersetzt die
+ * Häkchen, „Dazu ankreuzen“ ergänzt sie (quelleDazu); danach kann man
+ * einzeln an- oder abhaken.
  * -> [{ schluessel, text, quelle }]
  */
 export function schnellwahlListe(daten) {
-  const { abteilungen, produktionen } = schnellwahlOptionen(daten);
+  const { gruppen, abteilungen, produktionen } = schnellwahlOptionen(daten);
   return [
     { schluessel: "vorschlag", text: "Alle, die auf diesem Blatt stehen (Vorschlag)", quelle: { art: "vorschlag" } },
+    ...gruppen.map((g) => ({ schluessel: `gruppe:${g.id}`, text: `Gruppe: ${g.name}`, quelle: { art: "gruppe", wert: g.id } })),
     { schluessel: "haus", text: "Ganzes Haus (alle aktiven Personen)", quelle: { art: "haus" } },
     ...abteilungen.map((a) => ({ schluessel: `abteilung:${a}`, text: `Abteilung: ${a}`, quelle: { art: "abteilung", wert: a } })),
     ...produktionen.map((p) => ({ schluessel: `produktion:${p.id}`, text: `Produktion: ${p.titel}`, quelle: { art: "produktion", wert: p.id } })),
@@ -331,10 +342,29 @@ export function schnellwahlListe(daten) {
   ];
 }
 
+/** Dieselbe Schnellwahl, aber die Gruppen mit Verteileradresse darin -> [gruppe_id] */
+export function gruppenFuer(daten, quelle) {
+  if (quelle?.art === "mehrere") return [...new Set(quelle.teile.flatMap((q) => gruppenFuer(daten, q)))];
+  if (quelle?.art !== "gruppe") return [];
+  return alleGruppen(daten).filter((g) => g.id === quelle.wert && ueberVerteiler(g)).map((g) => g.id);
+}
+
+/**
+ * „Dazu ankreuzen“: Die Auswahl merkt sich alle Teile – wechselt das Blatt,
+ * gilt „Vorschlag + Leitung“ weiter. Von Hand gesetzte Häkchen (null) bleiben
+ * Handarbeit.
+ */
+export function quelleDazu(quelle, dazu) {
+  if (!quelle) return null;
+  const teile = quelle.art === "mehrere" ? quelle.teile : quelle.art === "niemand" ? [] : [quelle];
+  return { art: "mehrere", teile: [...teile, dazu] };
+}
+
 /** Die Kennungen zu einer Schnellwahl (`quelle` wie in schnellwahlListe). */
 export function auswahlFuer(daten, quelle, art, datum, optionen = OPTIONEN_STANDARD) {
   if (!quelle || quelle.art === "vorschlag") return vorschlag(daten, art, datum, optionen);
   if (quelle.art === "niemand") return [];
+  if (quelle.art === "mehrere") return aktiveIds(daten, quelle.teile.flatMap((q) => auswahlFuer(daten, q, art, datum, optionen)));
   return schnellwahl(daten, quelle);
 }
 
@@ -415,7 +445,7 @@ export async function fingerabdruck(ergebnis) {
  * `verschickt_am` bleibt leer, bis der Mensch „ist verschickt“ klickt: Dispo
  * kann nicht wissen, ob die Mail im Mail-Programm wirklich rausging.
  */
-export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruck: fp, empfaenger: ids, ohne = [], weg, jetzt, id = neueId() }) {
+export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruck: fp, empfaenger: ids, ohne = [], gruppen = [], weg, jetzt, id = neueId() }) {
   const z = zeitraum(art, datum);
   if (!WEGE.includes(weg)) throw new Error("Unbekannter Weg.");
   if (!/^[0-9a-f]{64}$/.test(fp ?? "")) throw new Error("Fingerabdruck fehlt.");
@@ -427,6 +457,7 @@ export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruc
     fingerabdruck: fp,
     empfaenger: [...new Set(ids)].filter((x) => typeof x === "string"),
     ohne_adresse: [...new Set(ohne)].filter((x) => typeof x === "string"),
+    gruppen: [...new Set(gruppen)].filter((x) => typeof x === "string"), // über ihre Verteileradresse (nur Kennungen)
     weg,
     vorbereitet_am: jetzt,
     verschickt_am: null,
@@ -462,7 +493,7 @@ export function letzterVermerk(liste, art, datum, produktionId = null) {
 export function vermerkZustand(v, aktuellerFingerabdruck) {
   if (!v) return { zustand: "nie", text: "Noch nicht verschickt." };
   const wann = (iso) => zeitText(iso);
-  const an = `an ${v.empfaenger.length === 1 ? "1 Person" : `${v.empfaenger.length} Personen`}`;
+  const an = `an ${empfaengerZahl(v)}`;
   const basis = v.verschickt_am ? `Verschickt am ${wann(v.verschickt_am)} ${an}` : `Mail vorbereitet am ${wann(v.vorbereitet_am)} ${an} – noch nicht als verschickt markiert`;
   if (aktuellerFingerabdruck && aktuellerFingerabdruck !== v.fingerabdruck) return { zustand: "geaendert", text: `${basis}. Seitdem geändert.` };
   return { zustand: v.verschickt_am ? "verschickt" : "vorbereitet", text: `${basis}.` };
@@ -475,4 +506,12 @@ export function zeitText(iso) {
   const zwei = (n) => String(n).padStart(2, "0");
   const tag = `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
   return `${datumDeutsch(tag)}, ${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
+}
+
+/** "2 Personen und 1 Verteiler" */
+export function empfaengerZahl(v) {
+  const p = v.empfaenger.length;
+  const g = v.gruppen?.length ?? 0;
+  const teile = [p || !g ? (p === 1 ? "1 Person" : `${p} Personen`) : "", g ? `${g} Verteiler` : ""];
+  return teile.filter(Boolean).join(" und ");
 }

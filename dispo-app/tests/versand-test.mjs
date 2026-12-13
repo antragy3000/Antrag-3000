@@ -184,7 +184,7 @@ test("Vermerk: nie Adressen, Betreff oder Text (Wächter); verschickt nur einmal
   const s = JSON.stringify(m);
   assert.ok(!s.includes("@"), "Adresse im Vermerk");
   assert.ok(!s.includes(GEHEIM) && !s.includes("Wochendispo") && !s.includes("Hallo"), "Betreff/Text/Geheimes im Vermerk");
-  assert.deepEqual(Object.keys(m).sort(), ["art", "datum", "empfaenger", "fingerabdruck", "id", "ohne_adresse", "optionen", "verschickt_am", "vorbereitet_am", "weg"]);
+  assert.deepEqual(Object.keys(m).sort(), ["art", "datum", "empfaenger", "fingerabdruck", "gruppen", "id", "ohne_adresse", "optionen", "verschickt_am", "vorbereitet_am", "weg"]);
   const x = v.alsVerschickt(m, "2027-01-11T10:00:00.000Z");
   assert.equal(v.alsVerschickt(x, "2027-01-12T10:00:00.000Z").verschickt_am, "2027-01-11T10:00:00.000Z");
   assert.throws(() => v.vermerk({ art: "woche", datum: "2027-01-13", fingerabdruck: fp, empfaenger: [], weg: "fax", jetzt: JETZT }));

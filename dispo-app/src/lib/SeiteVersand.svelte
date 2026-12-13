@@ -112,7 +112,7 @@
       start: wochenStart(x.datum),
       art: x.art,
       produktionId: x.optionen?.produktion_id ?? null,
-      vorgabe: { datum: x.datum, optionen: x.optionen, empfaenger: vl.wiederAn(daten, x) },
+      vorgabe: { datum: x.datum, optionen: x.optionen, empfaenger: vl.wiederAn(daten, x), gruppen: vl.wiederGruppen(daten, x) },
     };
   }
 
