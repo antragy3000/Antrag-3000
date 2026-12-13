@@ -47,7 +47,8 @@ use crate::{abo_gate_ok, dispo_geraet, tempo_ok, AppState};
 /// Die Positivliste (aus Dispo erzeugt, siehe stufen.js: STUFE3_SCHEMA).
 const SCHEMA_TEXT: &str = include_str!("dispo_stufe3_schema.json");
 pub const FORMAT: &str = "dispo-stufe3";
-pub const PAKET_VERSION: i64 = 1;
+/// Neueste Paket-Version. 2 = Räume mit Art (13.12.2026); Pakete ohne Art bleiben 1.
+pub const PAKET_VERSION: i64 = 2;
 /// Größe eines Pakets höchstens (eine volle Spielzeit braucht weit weniger).
 pub const PAKET_MAX_BYTES: usize = 2_000_000;
 /// Längster erlaubter Text in einem Feld (Zeichen).
@@ -155,7 +156,7 @@ pub fn paket_pruefen(paket: &Value) -> Result<(), String> {
     if obj.get("format").and_then(Value::as_str) != Some(FORMAT) {
         return Err("Falsches Format (erwartet dispo-stufe3).".into());
     }
-    if obj.get("version").and_then(Value::as_i64) != Some(PAKET_VERSION) {
+    if !obj.get("version").and_then(Value::as_i64).is_some_and(|v| (1..=PAKET_VERSION).contains(&v)) {
         return Err("Unbekannte Paket-Version.".into());
     }
     objekt_pruefen(paket, schema(), "")?;
@@ -610,9 +611,12 @@ mod tests {
         p["format"] = "dispo-organisation".into();
         assert!(paket_pruefen(&p).is_err());
 
-        let mut p = beispiel();
-        p["version"] = 2.into();
-        assert!(paket_pruefen(&p).is_err());
+        // Ältere Pakete (Version 1, ohne Raum-Art) gehen weiter.
+        for (version, gut) in [(0, false), (1, true), (2, true), (3, false)] {
+            let mut p = beispiel();
+            p["version"] = version.into();
+            assert_eq!(paket_pruefen(&p).is_ok(), gut, "Version {version}");
+        }
 
         // Objekt, wo ein einfacher Wert stehen muss (Versteck für Geheimes).
         let mut p = beispiel();

@@ -108,7 +108,8 @@ const SPIELSTAETTE_3 = {
   name: true,
   adresse: true,
   archiviert: true,
-  raeume: [{ id: true, name: true, kapazitaet: true, rollstuhl: true, begleitung: true, merkmale: true, archiviert: true }],
+  // art: Bühne, Proberaum oder Besprechungsraum (freigegeben vom Nutzer am 13.12.2026).
+  raeume: [{ id: true, name: true, art: true, kapazitaet: true, rollstuhl: true, begleitung: true, merkmale: true, archiviert: true }],
   barrierefrei: { merkmale: true, anfahrt: true, kontakt: { name: true, telefon: true, email: true } },
 };
 
@@ -142,7 +143,15 @@ export const STUFE3_SCHEMA = {
 
 export const STUFE3_FORMAT = "dispo-stufe3";
 export const STUFE2_FORMAT = "dispo-stufe2";
-export const PAKET_VERSION = 1;
+export const PAKET_VERSION = 2;
+
+/**
+ * Welche Version ein Stufe-3-Paket trägt: die kleinste, die alles darin
+ * versteht. Erst wenn ein Raum eine Art hat, ist es 2 – eine ältere Dispo im
+ * Team nimmt so ein Paket nicht an (sie würde die Art sonst beim nächsten
+ * Senden für alle löschen) und bittet um die Aktualisierung.
+ */
+const stufe3Version = (daten) => ((daten?.spielstaetten ?? []).some((s) => Array.isArray(s?.raeume) && s.raeume.some((r) => r && Object.hasOwn(r, "art"))) ? 2 : 1);
 
 /**
  * Stufe-3-Paket: alles, was der Server lesen darf. Termine NUR aus dem
@@ -152,7 +161,7 @@ export const PAKET_VERSION = 1;
 export function stufe3Paket(daten) {
   return {
     format: STUFE3_FORMAT,
-    version: PAKET_VERSION,
+    version: stufe3Version(daten),
     name: typeof daten?.name === "string" ? daten.name : "",
     personen: alle(daten?.personen, PERSON_3),
     spielstaetten: alle(daten?.spielstaetten, SPIELSTAETTE_3),
@@ -397,7 +406,7 @@ export function stufe2Paket(daten) {
   const termine = (daten?.termine ?? []).filter(Boolean);
   return {
     format: STUFE2_FORMAT,
-    version: PAKET_VERSION,
+    version: 1, // seit D3b unverändert
     regeln: waehlen(daten?.regeln, REGELN_2) ?? {},
     zeitraeume: alle(daten?.zeitraeume, ZEITRAUM_2),
     personen: alle(daten?.personen, PERSON_2),

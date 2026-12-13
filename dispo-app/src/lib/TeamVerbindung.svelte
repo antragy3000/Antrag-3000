@@ -311,7 +311,7 @@
       <li>die <b>festen Termine des gültigen Plans</b>: Titel, Datum, Zeit, Ort, Hinweis und wer dabei ist (Abteilungen und Personen-Kennungen)</li>
       <li>Rufnamen und Abteilungen der Personen</li>
       <li>Produktionen mit Rollen, Gruppen, Inhaltshinweisen und Kartenlink</li>
-      <li>Spielstätten und Räume mit Adresse und Barrierefreiheit, samt Ansprechperson dafür</li>
+      <li>Spielstätten und Räume mit Art, Adresse und Barrierefreiheit, samt Ansprechperson dafür</li>
       <li>für die Links für Mitwirkende – sofort bei jeder Änderung auf der Seite „Links für Mitwirkende“, solange Dispo verbunden ist: je Link nur Person, „gültig bis“ und ein Fingerabdruck, nie der Link selbst</li>
       <li>für Verfügbarkeits-Anfragen (Team › Eingang) – ebenfalls sofort: Zeitraum, Frist, wer gefragt ist und die Ansprechperson. Die Antworten der Mitwirkenden (je Tag „kann“, „kann nicht“ oder „vielleicht“, ohne Begründung) liegen dort, bis du die Anfrage beendest</li>
     </ul>

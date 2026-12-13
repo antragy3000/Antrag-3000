@@ -59,7 +59,7 @@
   let zeigeVorstellungen = $derived(bst.sichtbar(daten, "vorstellungen"));
   let schritte = $derived([
     { seite: "zeitraeume", text: "Einen Zeitraum anlegen (Spielzeit oder Projekt)", zahl: aktiv(daten.zeitraeume), einheit: ["Zeitraum", "Zeiträume"] },
-    { seite: "spielstaetten", text: "Spielstätten mit ihren Räumen eintragen", zahl: aktiv(daten.spielstaetten), einheit: ["Spielstätte", "Spielstätten"] },
+    { seite: "spielstaetten", text: "Spielstätten, Probe- und Besprechungsräume eintragen", zahl: aktiv(daten.spielstaetten), einheit: ["Ort", "Orte"] },
     { seite: "personen", text: "Personen eintragen, die mitwirken", zahl: aktiv(daten.personen), einheit: ["Person", "Personen"] },
     { seite: "produktionen", text: "Eine Produktion mit Besetzung anlegen", zahl: aktiv(daten.produktionen), einheit: ["Produktion", "Produktionen"] },
     { seite: "termine", text: "Termine planen: Proben, Vorstellungen, Aufbau …", zahl: daten.termine.length, einheit: ["Termin", "Termine"] },

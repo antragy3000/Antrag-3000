@@ -1,6 +1,8 @@
 <script>
-  // Seite "Spielstätten": die Bibliothek aller Orte mit ihren Räumen,
-  // über Zeiträume hinweg wiederverwendet.
+  // Seite "Spielstätten & Räume": die Bibliothek aller Orte mit ihren Räumen,
+  // über Zeiträume hinweg wiederverwendet. Drei Abschnitte (RL1, 13.12.2026):
+  // Spielstätten (Häuser mit Bühnen und Sälen), Proberäume, Besprechungsräume.
+  // Jeder Raum steht genau einmal; im Haus-Fenster stehen alle Räume des Hauses.
   // Barrierefreiheit (D2a): was das ganze Haus bietet, Anfahrt,
   // Ansprechperson; je Raum: stufenlos, Höranlage, Rollstuhl- und
   // Begleitplätze (nicht jeder Saal eines Hauses ist stufenlos erreichbar). Alles davon ist
@@ -8,7 +10,9 @@
   import * as b from "./bestand.js";
   import * as pub from "./publikum.js";
   import * as bst from "./bausteine.js";
+  import * as ra from "./raeume.js";
   import Dialog from "./Dialog.svelte";
+  import RaumFenster from "./RaumFenster.svelte";
 
   let { daten, aendern } = $props();
 
@@ -17,20 +21,29 @@
   let neu = $state(false);
   let ff = $state({});
 
-  let liste = $derived(b.sichtbar(daten.spielstaetten, mitArchiv));
-  let archivZahl = $derived(daten.spielstaetten.filter((s) => s.archiviert).length);
+  // Raum-Fenster: null oder {id: Kennung | null (= neu), art}
+  let raumOffen = $state(null);
+
+  let liste = $derived(ra.haeuser(daten, mitArchiv));
+  let archivZahl = $derived(ra.archivZahl(daten));
+  // Bühnen und Säle stehen beim Haus, alle anderen Arten in eigenen Abschnitten.
+  const ABSCHNITTE = [
+    { art: "probe", knopf: "+ Proberaum", text: "Räume zum Proben, in einem eurer Häuser oder an einem eigenen Ort.", leer: "Noch keine Proberäume eingetragen." },
+    { art: "besprechung", knopf: "+ Besprechungsraum", text: "Sitzungszimmer, Büros und andere Räume für Treffen.", leer: "Noch keine Besprechungsräume eingetragen." },
+  ].map((a) => ({ ...a, titel: b.RAUM_ARTEN.find((x) => x.k === a.art).mehrzahl }));
+  const buehnen = (s) => s.raeume.filter((r) => b.raumArt(r) === "buehne" && (mitArchiv || !r.archiviert));
 
   function oeffnen(s) {
     neu = !s;
     ff = {};
-    const alsFeld = (r) => ({ ...r, kapazitaet: r.kapazitaet ?? "", rollstuhl: r.rollstuhl ?? "", begleitung: r.begleitung ?? "", merkmale: r.merkmale ?? [] });
+    const alsFeld = (r) => ({ ...r, kapazitaet: r.kapazitaet ?? "", rollstuhl: r.rollstuhl ?? "", begleitung: r.begleitung ?? "", merkmale: r.merkmale ?? [], art: b.raumArt(r) });
     entwurf = s
       ? JSON.parse(JSON.stringify({ ...s, raeume: s.raeume.map(alsFeld), barrierefrei: { ...pub.leerSpielstaette(), ...s.barrierefrei }, vor_ort: { ...b.leerVorOrt(), ...s.vor_ort } }))
       : { id: b.neueId(), name: "", adresse: "", raeume: [neuerRaum()], barrierefrei: pub.leerSpielstaette(), vor_ort: b.leerVorOrt(), archiviert: false };
   }
   const zu = () => (entwurf = null);
 
-  const neuerRaum = () => ({ id: b.neueId(), name: "", kapazitaet: "", rollstuhl: "", begleitung: "", merkmale: [] });
+  const neuerRaum = () => ({ id: b.neueId(), name: "", art: "buehne", kapazitaet: "", rollstuhl: "", begleitung: "", merkmale: [] });
   function raumDazu() {
     entwurf.raeume.push(neuerRaum());
   }
@@ -42,9 +55,17 @@
     r.merkmale = an ? [...r.merkmale, k] : r.merkmale.filter((x) => x !== k);
   }
   const raumName = (r, i) => r.name.trim() || `Raum ${i + 1}`;
+  // Ein Raum, an dem noch Termine hängen, lässt sich nur archivieren – das
+  // macht der ✕-Knopf dann von selbst und sagt es in der Zeile.
+  const gebraucht = (r) => b.raumVerweise(daten, r.id);
   function raumWeg(i) {
-    entwurf.raeume.splice(i, 1);
+    const r = entwurf.raeume[i];
+    if (gebraucht(r).length) r.archiviert = true;
+    else entwurf.raeume.splice(i, 1);
   }
+  // Rollstuhl- und Begleitplätze sind Angaben fürs Publikum. Stehen bei einem
+  // anderen Raum schon welche, bleiben die Felder sichtbar (nichts geht still verloren).
+  const mitPublikum = (r) => r.art === "buehne" || !!r.rollstuhl || !!r.begleitung;
 
   async function speichern() {
     const { fehler, wert } = b.spielstaettePruefen(entwurf);
@@ -56,40 +77,81 @@
 </script>
 
 <div class="seitenkopf">
-  <h1 tabindex="-1">Spielstätten</h1>
+  <h1 tabindex="-1">Spielstätten & Räume</h1>
   {#if archivZahl}<label class="archiv-schalter"><input type="checkbox" bind:checked={mitArchiv} /> Archivierte zeigen ({archivZahl})</label>{/if}
-  <button class="knopf" onclick={() => oeffnen(null)}>+ Spielstätte</button>
 </div>
 
-{#if !liste.length}
-  <div class="leer">
-    <p>Hier stehen alle Orte, an denen ihr probt und spielt – mit ihren Räumen, z. B. „Studio 1“ und „Probebühne“.</p>
-    <button class="knopf" onclick={() => oeffnen(null)}>Erste Spielstätte anlegen</button>
+<section aria-labelledby="sr-haus">
+<div class="abkopf">
+  <div>
+    <h2 id="sr-haus">Spielstätten</h2>
+    <p class="leise klein">Häuser, in denen ihr spielt, mit ihren Bühnen und Sälen.</p>
   </div>
+  <button class="knopf-2" onclick={() => oeffnen(null)}>+ Spielstätte</button>
+</div>
+{#if !liste.length}
+  <div class="leer"><p class="ohne">Noch keine Spielstätten eingetragen.</p></div>
 {:else}
   <div class="tabelle-rahmen">
-    <table class="tabelle">
-      <thead><tr><th scope="col">Name</th><th scope="col">Adresse</th><th scope="col">Räume (Plätze)</th><th scope="col">Barrierefreiheit</th></tr></thead>
+    <table class="tabelle fest">
+      <thead><tr><th scope="col">Name</th><th scope="col">Adresse</th><th scope="col">Bühnen und Säle (Plätze)</th><th scope="col">Barrierefreiheit</th></tr></thead>
       <tbody>
         {#each liste as s (s.id)}
           <tr class:archiviert={s.archiviert}>
             <td><button class="textknopf" onclick={() => oeffnen(s)}>{s.name}</button>{#if s.archiviert} <span class="chip">archiviert</span>{/if}</td>
             <td class="adresse">{s.adresse}</td>
             <td>
-              {#each s.raeume.filter((r) => !r.archiviert) as r (r.id)}
-                <span class="chip">{r.name}{r.kapazitaet != null ? ` (${r.kapazitaet}${r.rollstuhl ? `, davon ${r.rollstuhl} Rollstuhl` : ""})` : ""}</span>
-              {:else}<span class="leise">–</span>{/each}
+              {#each buehnen(s) as r (r.id)}
+                <span class="chip">{r.name}{r.kapazitaet != null ? ` (${r.kapazitaet}${r.rollstuhl ? `, davon ${r.rollstuhl} Rollstuhl` : ""})` : ""}{r.archiviert ? " – archiviert" : ""}</span>
+              {:else}<span class="leise">keine</span>{/each}
             </td>
             <td class="klein-text">
               {pub.merkmaleText(s.barrierefrei)}
-              {#each s.raeume.filter((r) => !r.archiviert && pub.raumMerkmaleText(r)) as r (r.id)}<br />{r.name}: {pub.raumMerkmaleText(r)}{/each}
-              {#if !pub.merkmaleText(s.barrierefrei) && !s.raeume.some((r) => !r.archiviert && pub.raumMerkmaleText(r))}–{/if}
+              {#each buehnen(s).filter((r) => pub.raumMerkmaleText(r)) as r, i (r.id)}{#if i || pub.merkmaleText(s.barrierefrei)}<br />{/if}{r.name}: {pub.raumMerkmaleText(r)}{/each}
+              {#if !pub.merkmaleText(s.barrierefrei) && !buehnen(s).some((r) => pub.raumMerkmaleText(r))}<span class="leise">keine Angaben</span>{/if}
             </td>
           </tr>
         {/each}
       </tbody>
     </table>
   </div>
+{/if}
+</section>
+
+{#each ABSCHNITTE as a (a.art)}
+  {@const raeume = ra.raeumeDerArt(daten, a.art, mitArchiv)}
+  <section aria-labelledby={`sr-${a.art}`}>
+    <div class="abkopf">
+      <div>
+        <h2 id={`sr-${a.art}`}>{a.titel}</h2>
+        <p class="leise klein">{a.text}</p>
+      </div>
+      <button class="knopf-2" onclick={() => (raumOffen = { id: null, art: a.art })}>{a.knopf}</button>
+    </div>
+    {#if !raeume.length}
+      <div class="leer"><p class="ohne">{a.leer}</p></div>
+    {:else}
+      <div class="tabelle-rahmen">
+        <table class="tabelle fest">
+          <thead><tr><th scope="col">Name</th><th scope="col">Wo</th><th scope="col">Platz für</th><th scope="col">Barrierefreiheit</th></tr></thead>
+          <tbody>
+            {#each raeume as x (x.raum.id)}
+              <tr class:archiviert={x.archiviert}>
+                <td><button class="textknopf" onclick={() => (raumOffen = { id: x.raum.id, art: a.art })}>{x.raum.name}</button>{#if x.archiviert} <span class="chip">archiviert</span>{/if}</td>
+                <td>{#if x.wo}{x.wo}{:else}<span class="leise">eigener Ort, ohne Adresse</span>{/if}</td>
+                <td>{#if x.raum.kapazitaet != null}{x.raum.kapazitaet} {x.raum.kapazitaet === 1 ? "Person" : "Personen"}{:else}<span class="leise">keine Angabe</span>{/if}</td>
+                <td>{#if pub.raumMerkmaleText(x.raum)}{pub.raumMerkmaleText(x.raum)}{:else}<span class="leise">keine Angaben</span>{/if}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
+  </section>
+{/each}
+
+{#if raumOffen}
+  <RaumFenster {daten} {aendern} raumId={raumOffen.id} art={raumOffen.art} schliessen={() => (raumOffen = null)} />
 {/if}
 
 {#if entwurf}
@@ -114,24 +176,44 @@
     </div>
     <fieldset class="feld">
       <legend>Räume</legend>
-      <div class="unterzeile raum kopfzeile" aria-hidden="true"><span>Name</span><span>Plätze</span><span>Rollstuhl</span><span>Begleitung</span><span></span></div>
+      <div class="unterzeile raum kopfzeile" aria-hidden="true"><span>Name</span><span>Art</span><span>Plätze</span><span>Rollstuhl</span><span>Begleitung</span><span></span></div>
       <div class="unterliste">
         {#each entwurf.raeume as r, i (r.id)}
-          <div class="unterzeile raum">
+          <div class="unterzeile raum" class:weg={r.archiviert}>
             <div>
               <input class="eingabe" bind:value={r.name} aria-label={`Raum ${i + 1}: Name`} placeholder="Name des Raums" autocomplete="off" aria-invalid={!!ff[`raum-${i}`]} />
             </div>
+            <div>
+              <select class="eingabe" bind:value={r.art} aria-label={`Raum ${i + 1}: Art`}>
+                {#each b.RAUM_ARTEN as a (a.k)}<option value={a.k}>{a.text}</option>{/each}
+              </select>
+            </div>
             <div><input class="eingabe" bind:value={r.kapazitaet} inputmode="numeric" aria-label={`Raum ${i + 1}: Plätze insgesamt`} placeholder="Plätze" /></div>
-            <div><input class="eingabe" bind:value={r.rollstuhl} inputmode="numeric" aria-label={`Raum ${i + 1}: davon Rollstuhlplätze`} placeholder="0" /></div>
-            <div><input class="eingabe" bind:value={r.begleitung} inputmode="numeric" aria-label={`Raum ${i + 1}: davon Begleitplätze`} placeholder="0" /></div>
-            <button type="button" class="symbolknopf" aria-label={`Raum ${i + 1}${r.name ? ` „${r.name}“` : ""} entfernen`} onclick={() => raumWeg(i)}>✕</button>
+            {#if mitPublikum(r)}
+              <div><input class="eingabe" bind:value={r.rollstuhl} inputmode="numeric" aria-label={`Raum ${i + 1}: davon Rollstuhlplätze`} placeholder="0" /></div>
+              <div><input class="eingabe" bind:value={r.begleitung} inputmode="numeric" aria-label={`Raum ${i + 1}: davon Begleitplätze`} placeholder="0" /></div>
+            {:else}
+              <span class="strich" aria-hidden="true">–</span>
+              <span class="strich" aria-hidden="true">–</span>
+            {/if}
+            {#if r.archiviert}
+              <span></span>
+            {:else}
+              <button type="button" class="symbolknopf" aria-label={`Raum ${i + 1}${r.name ? ` „${r.name}“` : ""} ${gebraucht(r).length ? "archivieren" : "entfernen"}`} title={gebraucht(r).length ? "Archivieren" : "Entfernen"} onclick={() => raumWeg(i)}>✕</button>
+            {/if}
           </div>
+          {#if r.archiviert}
+            <p class="leise klein archivzeile" role="status">
+              „{raumName(r, i)}“ ist archiviert{gebraucht(r).length ? ` (wird noch gebraucht: ${gebraucht(r).join("; ")})` : ""}.
+              <button type="button" class="textknopf" onclick={() => (r.archiviert = false)}>Zurückholen</button>
+            </p>
+          {/if}
           {#if ff[`raum-${i}`]}<p class="fehlertext">{ff[`raum-${i}`]}</p>{/if}
         {/each}
       </div>
       {#if ff.raeume}<p class="fehlertext">{ff.raeume}</p>{/if}
       <button type="button" class="knopf-2" onclick={raumDazu}>+ Raum</button>
-      <p class="leise klein">Rollstuhl- und Begleitplätze sind in der Platzzahl schon enthalten. Verschiedene Bestuhlungen je Raum kommen mit der pretix-Anbindung.</p>
+      <p class="leise klein">Rollstuhl- und Begleitplätze gibt es bei Bühnen und Sälen; sie sind in der Platzzahl schon enthalten. Verschiedene Bestuhlungen je Raum kommen mit der pretix-Anbindung.</p>
     </fieldset>
 
     <fieldset class="feld bf">
@@ -213,9 +295,21 @@
 {/if}
 
 <style>
-  .raum{grid-template-columns:1fr 90px 90px 90px 38px}
+  .abkopf{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end;margin:0 0 8px}
+  .abkopf > div{flex:1 1 260px}
+  .abkopf h2{margin:0;font-size:var(--fs-md)}
+  .abkopf p{margin:0}
+  section{margin-bottom:28px}
+  .ohne{margin:0}
+  /* Gleiche Spalten in allen drei Abschnitten – so lesen sie sich wie eine Liste. */
+  .fest{table-layout:fixed;min-width:620px}
+  .fest td{overflow-wrap:anywhere}
+  .strich{text-align:center;padding-top:9px;color:var(--n-muted)}
+  .weg input,.weg select{color:var(--n-muted)}
+  .archivzeile{margin:-2px 0 4px}
+  .raum{grid-template-columns:minmax(0,1.2fr) minmax(0,1.1fr) 78px 78px 78px 38px}
   .kopfzeile{font-size:var(--fs-xs);color:var(--n-text-2);margin-bottom:4px}
-  @media (max-width:640px){.raum{grid-template-columns:1fr 1fr 1fr 38px}.raum > div:first-child{grid-column:1/-1}.kopfzeile{display:none}}
+  @media (max-width:640px){.raum{grid-template-columns:1fr 1fr 1fr 38px}.raum > div:nth-child(-n+2){grid-column:1/-1}.kopfzeile,.strich{display:none}}
   .spalte{flex-direction:column;margin-bottom:12px}
   .raum-bf-liste{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
   .raum-bf{display:grid;grid-template-columns:minmax(120px,1fr) auto auto;gap:4px 16px;align-items:center}

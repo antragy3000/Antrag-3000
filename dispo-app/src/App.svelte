@@ -666,7 +666,7 @@
       punkte: [
         { text: "Zeiträume", seite: "zeitraeume" },
         { text: "Produktionen", seite: "produktionen" },
-        { text: "Spielstätten", seite: "spielstaetten" },
+        { text: "Spielstätten & Räume", seite: "spielstaetten" },
         { text: "Personen", seite: "personen" },
         { text: "Gastspiele", seite: "gastspiele" },
       ],

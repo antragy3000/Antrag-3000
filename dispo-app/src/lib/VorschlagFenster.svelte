@@ -87,7 +87,7 @@
       <h3 id="vs-vorschau">Das sehen die Gefragten auf ihrer Handy-Seite</h3>
       <p class="zeile1">{t.artText(termin.art)}{#if termin.titel}{": "}{termin.titel}{/if}{#if produktion}{" · "}{produktion.titel}{/if}</p>
       <p>{t.tagText(termin.datum)}{#if zeit}{", "}{zeit}{/if}</p>
-      {#if ort}<p>{ort.spielstaette.name}{#if ort.raum.name}{" · "}{ort.raum.name}{/if}</p>{/if}
+      {#if ort}<p>{ort.spielstaette.name}{#if ort.raum.name && ort.raum.name !== ort.spielstaette.name}{" · "}{ort.raum.name}{/if}</p>{/if}
       {#if termin.hinweis}<p class="leise">Hinweis: {termin.hinweis}</p>{/if}
       <p class="leise klein">Dazu die Frage „Kommst du?“ mit „Ich komme“ / „Ich kann nicht“. Die interne Notiz und die übrigen Beteiligten sieht dort niemand.</p>
     </section>

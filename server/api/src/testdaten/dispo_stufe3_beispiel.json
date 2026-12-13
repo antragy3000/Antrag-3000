@@ -1,6 +1,6 @@
 {
  "format": "dispo-stufe3",
- "version": 1,
+ "version": 2,
  "name": "Freie Bühne",
  "personen": [
   {
@@ -22,6 +22,7 @@
     {
      "id": "r1",
      "name": "Saal",
+     "art": "buehne",
      "kapazitaet": 120,
      "rollstuhl": 4,
      "begleitung": 4,

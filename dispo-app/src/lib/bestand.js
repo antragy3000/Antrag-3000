@@ -193,11 +193,50 @@ export function personPruefen(f) {
  */
 export const leerVorOrt = () => ({ name: "", telefon: "", email: "", technik: "", laden: "" });
 
+// ---- Raum-Arten (RL1, 13.12.2026) ----
+// Jeder Raum gehört zu einer Spielstätte; die Art sagt, wofür er da ist.
+// WARUM am Raum und nicht am Haus: Ein Theater hat oft alles unter einem
+// Dach – Bühne, Probebühne und Sitzungszimmer.
+export const RAUM_ARTEN = [
+  { k: "buehne", text: "Bühne oder Saal", mehrzahl: "Bühnen und Säle" },
+  { k: "probe", text: "Proberaum", mehrzahl: "Proberäume" },
+  { k: "besprechung", text: "Besprechungsraum", mehrzahl: "Besprechungsräume" },
+];
+
+/**
+ * Die Art eines Raums. Räume aus älteren Daten haben noch keine: Dann gilt
+ * ein Vorschlag nach dem Namen, bis jemand den Raum speichert.
+ * WARUM nicht beim Öffnen fest eintragen: Dann sähe es für den Team-Abgleich
+ * aus, als hätte dieser Computer jeden Raum geändert – und eine Wahl, die
+ * jemand anderes im Team getroffen hat, käme als Konflikt zurück.
+ */
+export function raumArt(r) {
+  if (RAUM_ARTEN.some((a) => a.k === r?.art)) return r.art;
+  if (r?.rollstuhl || r?.begleitung) return "buehne"; // Plätze fürs Publikum
+  const name = String(r?.name ?? "");
+  if (/prob/i.test(name)) return "probe";
+  if (/besprech|sitzung|konferenz|büro/i.test(name)) return "besprechung";
+  return "buehne";
+}
+
+/**
+ * Ein Probe- oder Besprechungsraum an einem eigenen Ort: gespeichert als
+ * Spielstätte mit genau diesem einen Raum, beide mit demselben Namen. So
+ * braucht es für Adresse, Termine und Handy-Seite keinen zweiten Weg.
+ * Stehen dort schon Anfahrt, Ansprechperson oder „Vor Ort“, gilt der Ort als
+ * Haus: Das kurze Raum-Fenster hat dafür keine Felder, die Angaben wären
+ * sonst nicht mehr zu erreichen.
+ */
+export const istEigenerOrt = (s) =>
+  s?.raeume?.length === 1 && s.raeume[0].name === s.name && raumArt(s.raeume[0]) !== "buehne" && !hatInhalt(s.barrierefrei) && !hatInhalt(s.vor_ort);
+const hatInhalt = (o) => (Array.isArray(o) ? o.length > 0 : o && typeof o === "object" ? Object.values(o).some(hatInhalt) : !!o);
+
 export function spielstaettePruefen(f) {
   const fehler = {};
   const raeume = (f.raeume ?? []).map((r) => ({
     id: r.id,
     name: text(r.name),
+    art: raumArt(r),
     kapazitaet: ganzzahl(r.kapazitaet, 0, 100000),
     rollstuhl: ganzzahl(r.rollstuhl, 0, 10000),
     begleitung: ganzzahl(r.begleitung, 0, 10000),

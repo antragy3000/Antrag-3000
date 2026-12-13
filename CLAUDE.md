@@ -59,6 +59,20 @@ nutzbare internationale Förderungen).
    dass das Gerät eine Meldung vom Server bekommt. Die Adresse wird gelöscht
    beim Ausschalten, Link sperren/ablaufen, Person aus dem Plan, Plan
    zurückziehen und wenn der Push-Dienst sie nicht mehr kennt.
+   Ergänzung „Raumbuchung“ (vom Nutzer freigegeben am 13.12.2026):
+   Mitwirkende können über ihren Web-Link Räume buchen, die die Disposition
+   als buchbar freigegeben hat. Stufe 3 (Klartext auf dem Server) sind je Raum
+   die Art (Bühne/Saal, Proberaum, Besprechungsraum) und das Häkchen
+   „buchbar“; je Buchung: Kennung, Raum, Datum, Uhrzeit, Person (nur
+   Kennungen), Anlass aus fester Liste, Zeitpunkt, Zustand; je laufender oder
+   kommender Raumsperre eines buchbaren Raums: Kennung, Raum und Zeitraum. Der
+   Grund einer Raumsperre und die Sperren aller übrigen Räume sind Stufe 2.
+   Andere Mitwirkende mit gültigem Link sehen bei einer Buchung Raum, Uhrzeit
+   und den Rufnamen, nie den Anlass; bei festen Terminen, laufenden
+   Terminvorschlägen und Sperren in diesen Räumen nur „belegt“ mit Uhrzeit.
+   Vor dem Buchen steht auf der Seite, dass andere den Rufnamen sehen. Die
+   eigene Buchung steht im Kalender-Abo der Person (ohne Anlass). Entwürfe
+   bleiben Stufe 2. Kein Freitext vom Handy.
 
 ## Technik-Stack
 - Desktop: Tauri 2.x. Frontend: HTML/CSS/JS (React oder Svelte, einfach halten).

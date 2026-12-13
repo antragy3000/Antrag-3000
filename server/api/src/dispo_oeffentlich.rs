@@ -313,10 +313,10 @@ pub(crate) fn produktion_titel(paket: &Value, id: Option<&str>) -> String {
 pub(crate) fn ort_von(paket: &Value, raum_id: Option<&str>) -> Option<Ort> {
     let raum_id = raum_id?;
     liste(&paket["spielstaetten"]).iter().find_map(|s| {
-        liste(&s["raeume"]).iter().find(|r| r["id"].as_str() == Some(raum_id)).map(|r| Ort {
-            spielstaette: text(&s["name"]),
-            raum: text(&r["name"]),
-            adresse: text(&s["adresse"]),
+        liste(&s["raeume"]).iter().find(|r| r["id"].as_str() == Some(raum_id)).map(|r| {
+            let (spielstaette, raum) = (text(&s["name"]), text(&r["name"]));
+            // Proberaum an einem eigenen Ort: Raum und Ort heißen gleich – nur einmal nennen.
+            Ort { raum: if raum == spielstaette { String::new() } else { raum }, spielstaette, adresse: text(&s["adresse"]) }
         })
     })
 }
@@ -563,6 +563,17 @@ mod tests {
         assert!(!schluessel_ok("AAAA"));
         assert!(!schluessel_ok("AAAAAAAAAAAAAAAAAAAAA/"));
         assert!(!schluessel_ok("AAAAAAAAAAAAAAAAAAAAAÄ"));
+    }
+
+    /// Ein Proberaum an einem eigenen Ort heißt wie sein Ort – der Name steht
+    /// auf Handy-Seite und im Kalender nur einmal.
+    #[test]
+    fn eigener_ort_nennt_den_namen_einmal() {
+        let mut p = paket();
+        p["spielstaetten"][0]["name"] = "Proberaum Süd".into();
+        p["spielstaetten"][0]["raeume"][0]["name"] = "Proberaum Süd".into();
+        let o = ort_von(&p, Some("r1")).unwrap();
+        assert_eq!((o.spielstaette.as_str(), o.raum.as_str(), o.adresse.as_str()), ("Proberaum Süd", "", "Theaterplatz 1"));
     }
 
     #[tokio::test]

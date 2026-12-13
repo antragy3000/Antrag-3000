@@ -160,7 +160,7 @@
               {#if ort.adresse}<p class="zeilen">{ort.adresse}</p>{/if}
               {#if ort.vor_ort?.laden}<p class="zeilen"><b>Laden und Parken:</b> {ort.vor_ort.laden}</p>{/if}
               {#if ort.vor_ort?.technik}<p class="zeilen"><b>Technik:</b> {ort.vor_ort.technik}</p>{/if}
-              <p class="leise klein">Aus der Spielstätte „{ort.name}“ (Bestand → Spielstätten).</p>
+              <p class="leise klein">Aus der Spielstätte „{ort.name}“ (Bestand → Spielstätten & Räume).</p>
             {:else}
               <p>Spielstätte noch offen.</p>
             {/if}

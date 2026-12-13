@@ -28,7 +28,7 @@ test("Spielstätte: Merkmale in fester Reihenfolge, Unbekanntes fällt weg; Haus
   // „stufenlos“ gehört an den Raum, „WC“ ans Haus – am falschen Ort fällt es weg.
   assert.deepEqual(wert.barrierefrei.merkmale, ["wc"]);
   assert.equal(wert.barrierefrei.anfahrt, "U3 Nordstraße (Aufzug)\nParkplatz");
-  assert.deepEqual(wert.raeume[0], { id: "r1", name: "Studiobühne", kapazitaet: 120, rollstuhl: 4, begleitung: 4, merkmale: ["stufenlos", "hoeranlage"], archiviert: false });
+  assert.deepEqual(wert.raeume[0], { id: "r1", name: "Studiobühne", art: "buehne", kapazitaet: 120, rollstuhl: 4, begleitung: 4, merkmale: ["stufenlos", "hoeranlage"], archiviert: false });
   assert.deepEqual(b.spielstaettePruefen(wert).wert, wert);
   assert.equal(pub.merkmaleText(wert.barrierefrei), "barrierefreies WC");
   assert.equal(pub.raumMerkmaleText(wert.raeume[0]), "stufenlos, Höranlage");

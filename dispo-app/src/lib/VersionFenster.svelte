@@ -128,7 +128,7 @@
           <div class="haken-liste" role="group" aria-labelledby="ve-raum-k">
             {#each raeume as gr (gr.id)}
               {#each gr.raeume as r (r.id)}
-                <label><input type="checkbox" checked={entwurf.ausschnitt.raeume.includes(r.id)} onchange={(e) => umschalten("raeume", r.id, e.currentTarget.checked)} /> {gr.name} – {r.name}</label>
+                <label><input type="checkbox" checked={entwurf.ausschnitt.raeume.includes(r.id)} onchange={(e) => umschalten("raeume", r.id, e.currentTarget.checked)} /> {gr.name === r.name ? r.name : `${gr.name} – ${r.name}`}</label>
               {/each}
             {/each}
           </div>

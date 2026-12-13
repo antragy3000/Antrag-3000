@@ -48,7 +48,7 @@
 
   <fieldset class="feld">
     <legend>Diese Bereiche zeigen{eigene ? " (eigene Auswahl)" : ""}</legend>
-    <p class="leise klein">Immer da: Übersicht, Woche, Personenplan, Termine, Produktionen, Spielstätten, Personen, Sicherung.</p>
+    <p class="leise klein">Immer da: Übersicht, Woche, Personenplan, Termine, Produktionen, Spielstätten & Räume, Personen, Sicherung.</p>
     <div class="liste">
       {#each bst.BAUSTEINE as b (b.id)}
         {@const bleibt = !auswahl[b.id] && bst.eintraege(daten, b.id) > 0}

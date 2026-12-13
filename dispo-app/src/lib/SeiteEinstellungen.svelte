@@ -199,7 +199,7 @@
 <section class="karte" aria-labelledby="ei-bs">
   <h3 id="ei-bs">Was Dispo zeigt</h3>
   <p class="text">Bereiche, die du nicht brauchst, blendest du hier aus – dann bleibt das Menü übersichtlich. Es wird nichts gelöscht, und die Warnungen rechnen weiter wie bisher. Ein Bereich, in dem schon etwas steht, bleibt immer sichtbar.</p>
-  <p class="text leise klein">Immer da: Übersicht, Woche, Personenplan, Termine, Produktionen, Spielstätten, Personen, Sicherung.</p>
+  <p class="text leise klein">Immer da: Übersicht, Woche, Personenplan, Termine, Produktionen, Spielstätten & Räume, Personen, Sicherung.</p>
   {#if fragebogen}<p class="text"><button class="knopf-2" onclick={fragebogen}>Mit einer Vorlage neu einstellen …</button></p>{/if}
   <fieldset class="bausteine">
     <legend class="nur-vorleser">Diese Bereiche anzeigen</legend>

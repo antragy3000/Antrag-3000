@@ -139,7 +139,9 @@ export function raumFinden(daten, raumId) {
 /** "Probebühne 2 · Halle Nord" */
 export function raumText(daten, raumId) {
   const f = raumFinden(daten, raumId);
-  return f ? `${f.raum.name} · ${f.spielstaette.name}` : "";
+  if (!f) return "";
+  // Eigener Ort (bestand.istEigenerOrt): Raum und Ort heißen gleich – nur einmal nennen.
+  return f.raum.name === f.spielstaette.name ? f.raum.name : `${f.raum.name} · ${f.spielstaette.name}`;
 }
 
 /**

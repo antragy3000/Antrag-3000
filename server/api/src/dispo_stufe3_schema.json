@@ -20,6 +20,7 @@
         {
           "id": true,
           "name": true,
+          "art": true,
           "kapazitaet": true,
           "rollstuhl": true,
           "begleitung": true,

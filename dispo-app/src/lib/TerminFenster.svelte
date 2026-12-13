@@ -21,6 +21,7 @@
   import * as b from "./bestand.js";
   import * as t from "./termine.js";
   import * as k from "./konflikte.js";
+  import * as ra from "./raeume.js";
   import * as pub from "./publikum.js";
   import * as gs from "./gastspiele.js";
   import * as bst from "./bausteine.js";
@@ -80,7 +81,10 @@
   let endetBeimSpeichern = $derived(!!zusageAnfrage && entwurf.status !== "entwurf");
 
   let produktionen = $derived(b.sichtbar(daten.produktionen.filter((p) => !p.archiviert || p.id === entwurf.produktion_id), true, "titel"));
-  let raeume = $derived(t.raumAuswahl(daten, entwurf.raum_id));
+  let raeume = $derived(ra.raumGruppen(daten, entwurf.raum_id));
+  // „frei“/„belegt“ neben jedem Raum – nur bei einem einzelnen Termin: Eine
+  // Serie hat viele Tage, dort sagt die Warnung oben, wie viele sich stoßen.
+  let belegt = $derived(serienModus ? null : ra.raumBelegung(daten, entwurf));
   // Gastspiele (D2d): erst der Haken „Gastspiel?“, dann die Auswahl
   // (Nutzer 29.11.: die meisten Termine sind keine Gastspiele). Haken weg =
   // gehört zu keinem Gastspiel.
@@ -520,13 +524,13 @@
         <label for="te-raum">Raum</label>
         <select id="te-raum" bind:value={entwurf.raum_id}>
           <option value={null}>– kein Raum –</option>
-          {#each raeume as s (s.id)}
-            <optgroup label={s.name}>
-              {#each s.raeume as r (r.id)}<option value={r.id}>{r.name} · {s.name}{r.archiviert || s.archiviert ? " (archiviert)" : ""}</option>{/each}
+          {#each raeume as g (g.k)}
+            <optgroup label={g.text}>
+              {#each g.raeume as r (r.id)}<option value={r.id}>{r.text}{belegt ? ` – ${belegt.get(r.id) ?? "frei"}` : ""}</option>{/each}
             </optgroup>
           {/each}
         </select>
-        {#if !raeume.length}<p class="leise klein">Noch keine Räume angelegt (Seite Spielstätten).</p>{/if}
+        {#if !raeume.length}<p class="leise klein">Noch keine Räume angelegt (Seite Spielstätten & Räume).</p>{/if}
       </div>
       {#if entwurf.art === "vorstellung"}
         <div class="feld">
@@ -648,7 +652,7 @@
         </div>
       {/if}
       <div class="bf-info">
-        <p><b>Von der Spielstätte:</b> {vomHaus || (ort ? "keine Angaben (Seite Spielstätten)" : "erst einen Raum wählen")}</p>
+        <p><b>Von der Spielstätte:</b> {vomHaus || (ort ? "keine Angaben (Seite Spielstätten & Räume)" : "erst einen Raum wählen")}</p>
         <p><b>Inhaltshinweise der Produktion:</b> {inhalt.length ? inhalt.join(" · ") : entwurf.produktion_id ? "keine (Seite Produktionen)" : "erst eine Produktion wählen"}</p>
       </div>
     </fieldset>

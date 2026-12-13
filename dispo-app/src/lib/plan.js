@@ -111,7 +111,7 @@ export function raster(daten, start, modus, { entwuerfe = true, abgesagte = fals
         const aktiv = !r.archiviert && !s.archiviert;
         if (!aktiv && !termine.some((t) => t.raum_id === r.id)) continue;
         const plaetze = Number.isInteger(r.kapazitaet) ? ` · ${r.kapazitaet} Plätze` : "";
-        zeilen.push({ schluessel: r.id, titel: r.name, untertitel: `${s.name}${plaetze}`, passt: (t) => t.raum_id === r.id });
+        zeilen.push({ schluessel: r.id, titel: r.name, untertitel: r.name === s.name ? plaetze.replace(" · ", "") : `${s.name}${plaetze}`, passt: (t) => t.raum_id === r.id });
       }
     }
     zeilen.push({ schluessel: "", titel: "Ohne Raum", untertitel: "z. B. unterwegs", passt: (t) => !raumFinden(daten, t.raum_id) });

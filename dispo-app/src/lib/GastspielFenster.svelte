@@ -13,7 +13,7 @@
   );
   let ff = $state({});
   const produktionen = b.sichtbar(daten.produktionen.filter((p) => !p.archiviert || p.id === gastspiel.produktion_id), true, "titel");
-  const orte = b.sichtbar(daten.spielstaetten.filter((s) => !s.archiviert || s.id === gastspiel.spielstaette_id), true);
+  const orte = b.sichtbar(daten.spielstaetten.filter((s) => s.id === gastspiel.spielstaette_id || (!s.archiviert && !b.istEigenerOrt(s))), true);
 
   async function speichern() {
     const { fehler, wert } = g.gastspielPruefen($state.snapshot(entwurf), daten);
@@ -53,7 +53,7 @@
         <option value={null}>– noch offen –</option>
         {#each orte as s (s.id)}<option value={s.id}>{s.name}{s.archiviert ? " (archiviert)" : ""}</option>{/each}
       </select>
-      <p class="leise klein" id="gs-ort-h">Fehlt der Ort? Erst unter Bestand → Spielstätten anlegen. Dort steht auch „Vor Ort“ (Technik, Laden, Ansprechperson).</p>
+      <p class="leise klein" id="gs-ort-h">Fehlt der Ort? Erst unter Bestand → Spielstätten & Räume anlegen. Dort steht auch „Vor Ort“ (Technik, Laden, Ansprechperson).</p>
     </div>
   </div>
 
