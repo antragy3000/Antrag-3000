@@ -5,11 +5,12 @@
   import { untrack } from "svelte";
   import { kategorienFuer, kategorie } from "./kategorien.js";
   import { RICHTUNGEN, UST_SCHLUESSEL, ustSchluesselFuer, entwurfPruefen } from "./journal.js";
-  import { centLesen, eingabeText, heute } from "./geld.js";
+  import { centLesen, eingabeText, euro, heute } from "./geld.js";
   import { gemeldetAm, meldungTitel, steuerDatum, zaehltInMeldung, zahlungSteuerDatum } from "./ust.js";
   import { rechnungZuBuchung } from "./zahlungen.js";
   import { einnahmePruefen } from "./ku.js";
   import { SPHAEREN, mitSphaeren, sphaereVorschlag, vorschlagHinweis } from "./sphaeren.js";
+  import { PAUSCHALEN, NEUE_PERSON, mitPauschalen, pauschaleMoeglich, pauschaleStand, personenSortiert, personName } from "./personen.js";
 
   // bankzeile: Buchung zu einer Kontobewegung (Bank-Seite). Dann stehen
   // Betrag und Konto fest – die Buchung muss das Konto genau so bewegen
@@ -35,6 +36,9 @@
       gegenkonto: s.gegenkonto ?? "",
       ust_schluessel: s.ust_schluessel ?? (regel ? "19" : "ku"),
       sphaere: s.sphaere ?? "",
+      pauschale: s.pauschale ?? "",
+      person: s.person ?? "",
+      person_neu: "",
     };
   }
   let e = $state(untrack(anfang));
@@ -49,7 +53,7 @@
   let mehrOffen = $state(untrack(() => Boolean(start?.belegdatum) || String(start?.ust_schluessel ?? "").startsWith("13b")));
 
   let kategorien = $derived(kategorienFuer(e.richtung, bh.rechtsform));
-  let katHilfe = $derived(kategorie(e.kategorie)?.hilfe ?? "");
+  let katHilfe = $derived((kategorie(e.kategorie)?.hilfe ?? "") + (pauschaleMoeglich(bh, e) ? " Auch Übungsleiter- und Ehrenamtspauschalen – die wählst du darunter." : ""));
   // Passt die Kategorie nicht mehr zur Richtung, wird sie geleert.
   $effect(() => {
     if (e.kategorie && !kategorien.some((k) => k.id === e.kategorie)) e.kategorie = "";
@@ -90,6 +94,16 @@
     !e.sphaere ? "Wofür ist das Geld im Verein? Im Zweifel Steuerberatung fragen."
       : !bereichVonHand && vorschlagHinweis(e.kategorie) ? "Vorschlag nach der Kategorie. " + vorschlagHinweis(e.kategorie)
         : SPHAEREN[e.sphaere]?.hilfe ?? "");
+  // Übungsleiter-/Ehrenamtspauschale (P10b): nur bei „Honorare an andere“
+  // eines gemeinnützigen Vereins. Die Person wird beim Buchen angelegt, wenn
+  // sie neu ist (journal.js) – darum braucht das Formular kein eigenes Speichern.
+  let pauschaleDa = $derived(pauschaleMoeglich(bh, e));
+  let personen = $derived(personenSortiert(bh));
+  let pauschalJahr = $derived(Number(String(e.zahlungsdatum).slice(0, 4)) || null);
+  let stand = $derived(pauschaleDa && PAUSCHALEN[e.pauschale] && e.person && pauschalJahr
+    ? pauschaleStand(bh, { person: e.person, art: e.pauschale, jahr: pauschalJahr, betrag_cent: centLesen(e.betrag) ?? 0, ohneLfdnr: start?.lfdnr ?? null })
+    : null);
+  let wer = $derived(e.person === NEUE_PERSON ? (e.person_neu.trim() || "die neue Person") : personName(bh, e.person));
   let mitSteuer = $derived(e.ust_schluessel === "19" || e.ust_schluessel === "7");
 
   // Fällt die Buchung (oder die korrigierte alte Buchung) in einen Zeitraum,
@@ -135,6 +149,7 @@
       gegenkonto: e.gegenkonto,
       ust_schluessel: regel || e.richtung === "ausgabe" ? e.ust_schluessel : "ku",
       ...(mitBereich && e.richtung !== "umbuchung" ? { sphaere: e.sphaere } : {}),
+      ...(pauschaleDa && e.pauschale ? { pauschale: e.pauschale, person: e.person, ...(e.person === NEUE_PERSON ? { person_neu: e.person_neu } : {}) } : {}),
       // Korrektur einer Bank-Buchung bleibt "bank"; sonst von Hand.
       herkunft: bk ? "bank" : (start?.herkunft ?? "hand"),
     };
@@ -176,7 +191,8 @@
       await absenden(entwurf, weiter);
       if (weiter) {
         // Für die nächste Buchung bleiben Richtung, Datum und Konto stehen.
-        e = { ...e, betrag: "", text: "", belegdatum: "" };
+        // Die Person wechselt meist – die Art der Pauschale bleibt stehen.
+        e = { ...e, betrag: "", text: "", belegdatum: "", person: "", person_neu: "" };
         bereichVonHand = false; // die nächste Kategorie bekommt wieder einen Vorschlag
         weiterFokus = true;
       }
@@ -238,6 +254,29 @@
         {#if fehler.sphaere}<em>{fehler.sphaere}</em>{:else if bereichHilfe}<small class="hilfe">{bereichHilfe}</small>{/if}</div>
     {/if}
 
+    {#if pauschaleDa}
+      <div class="feld" class:falsch={fehler.pauschale}><label for="b-pauschale">Steuerfreie Pauschale?</label>
+        <select id="b-pauschale" bind:value={e.pauschale}>
+          <option value="">nein – normales Honorar</option>
+          {#each Object.entries(PAUSCHALEN) as [id, x]}<option value={id}>{x.titel} ({x.paragraf})</option>{/each}
+        </select>
+        {#if fehler.pauschale}<em>{fehler.pauschale}</em>{:else}<small class="hilfe">{PAUSCHALEN[e.pauschale]?.hilfe ?? "Bekommt die Person das Geld als Übungsleiter- oder Ehrenamtspauschale? Dann zählt Papierkram je Person und Jahr mit."}</small>{/if}</div>
+      {#if e.pauschale}
+        <div class="feld" class:falsch={fehler.person}><label for="b-person">Person</label>
+          <select id="b-person" bind:value={e.person}>
+            <option value="" disabled>bitte wählen</option>
+            {#each personen as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+            <option value={NEUE_PERSON}>+ neue Person …</option>
+          </select>
+          {#if e.person === NEUE_PERSON}
+            <input class="neu-person" bind:value={e.person_neu} aria-label="Name der neuen Person" placeholder="Vor- und Nachname" autocomplete="off" />
+          {/if}
+          {#if fehler.person}<em>{fehler.person}</em>
+          {:else if stand && stand.grenze_cent !== null}<small class="hilfe">{pauschalJahr} {e.person === NEUE_PERSON ? "" : `bisher ${euro(stand.bisher_cent)}, `}mit dieser Buchung {euro(stand.mit_cent)} von {euro(stand.schwelle_cent)}{stand.erklaerung && stand.schwelle_cent < stand.grenze_cent ? " (laut Erklärung)" : ""}.</small>
+          {:else if stand}<small class="hilfe">Die Grenze für {pauschalJahr} hat Papierkram noch nicht geprüft.</small>{/if}</div>
+      {/if}
+    {/if}
+
     {#if regel}
       <div class="feld" class:falsch={fehler.ust_schluessel}><label for="b-ust">Umsatzsteuer im Betrag</label>
         <select id="b-ust" bind:value={e.ust_schluessel}>
@@ -269,6 +308,16 @@
     <div class="grenze" class:hart={grenze.art === "grenze"} role="note">⚠ <b>Kleinunternehmer-Grenze:</b> {grenze.text}
       {#if grenze.art === "grenze"} Buchen kannst du trotzdem – sprich am besten mit dem Finanzamt oder einer Steuerberatung und stell danach in den Einstellungen auf „mit Umsatzsteuer“ um.{/if}</div>
   {/if}
+  {#if stand?.ueber}
+    <div class="grenze" role="note">⚠ <b>Über der Pauschale:</b> Mit dieser Buchung bekommt {wer} {pauschalJahr} {euro(stand.mit_cent)} als {PAUSCHALEN[e.pauschale].titel} – mehr als {euro(stand.schwelle_cent)}{stand.erklaerung && stand.schwelle_cent < (stand.grenze_cent ?? Infinity) ? " laut Erklärung" : ""}. Der Teil darüber ist nicht steuerfrei.
+      Buchen kannst du trotzdem – kläre bitte mit einer Steuerberatung, wie der Rest versteuert wird (z. B. als Minijob oder Honorar).</div>
+  {/if}
+  {#if stand && !stand.erklaerung}
+    <div class="gemeldet" role="note">Für {pauschalJahr} ist noch keine <b>Erklärung</b> von {wer} eingetragen, dass sie die {PAUSCHALEN[e.pauschale].titel} nicht schon woanders nutzt. Lass sie dir schriftlich geben (Pflicht, wenn die Person beim Verein angestellt ist) und trag sie auf der Seite „Personen“ ein.</div>
+  {/if}
+  {#if pauschaleDa && e.pauschale && e.sphaere === "wgb"}
+    <div class="grenze" role="note">⚠ Für Arbeit im <b>wirtschaftlichen Geschäftsbetrieb</b> (z. B. Getränkeverkauf) gibt es die Pauschale in der Regel nicht – sie setzt voraus, dass die Arbeit den gemeinnützigen Zweck fördert{e.pauschale === "uebungsleiter" ? " (R 3.26 Abs. 5 LStR)" : ""}. Prüf bitte den Bereich oder buche ein normales Honorar; im Zweifel Steuerberatung fragen.</div>
+  {/if}
   {#if gemeldet}
     <div class="gemeldet" role="note">⚠ <b>{meldungTitel(gemeldet)} ist schon ans Finanzamt gemeldet.</b>
       Du kannst trotzdem buchen – danach zeigt dir Papierkram, dass du diesen Zeitraum neu melden musst (berichtigte Meldung).</div>
@@ -296,6 +345,7 @@
   details{margin-bottom:12px}
   summary{cursor:pointer;color:var(--marke-violett-dunkel);font-size:var(--fs-sm);margin-bottom:8px}
   .knoepfe-links{display:flex;gap:8px;flex-wrap:wrap}
+  .neu-person{margin-top:6px}
   .grenze{background:var(--sig-warnung-bg);border:1px solid var(--sig-warnung-rand);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:12px}
   .grenze.hart{background:var(--sig-gefahr-bg);border-color:var(--sig-gefahr-rand);color:var(--sig-gefahr-text)}
   .gemeldet{background:var(--sig-warnung-bg);border:1px solid var(--sig-warnung-rand);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:12px}

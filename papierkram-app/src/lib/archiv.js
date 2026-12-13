@@ -30,6 +30,7 @@
 import { RICHTUNGEN, UST_SCHLUESSEL, kettePruefen } from "./journal.js";
 import { KATEGORIEN, kategorieTitel } from "./kategorien.js";
 import { SPHAEREN, mitSphaeren } from "./sphaeren.js";
+import { PAUSCHALEN, PERSON_WAS, mitPauschalen, personName, pauschalenJahr, pauschalenJahre } from "./personen.js";
 import { kontoName, RECHTSFORMEN, UST_ARTEN, FELDNAMEN, KONTO_ARTEN } from "./buchhaltung.js";
 import { protokollFeldName } from "./jahresangaben.js";
 import { ANLAGE_WAS } from "./anlagen.js";
@@ -158,6 +159,8 @@ export function tabellen(bh) {
         S("Kategorie_ID", "text"),
         S("Kategorie", "text"),
         S("Bereich", "text", "Nur bei gemeinnützigen Vereinen: ideeller Bereich, Vermögensverwaltung, Zweckbetrieb oder wirtschaftlicher Geschäftsbetrieb"),
+        S("Pauschale", "text", "Nur bei gemeinnützigen Vereinen: Übungsleiter- oder Ehrenamtspauschale (§ 3 Nr. 26/26a EStG)"),
+        S("Person", "text", "Wer die Pauschale bekommen hat, siehe personen.csv"),
         S("Konto", "text"),
         S("Gegenkonto", "text", "Nur bei Umbuchungen: wohin das Geld ging"),
         S("Text", "text"),
@@ -173,6 +176,7 @@ export function tabellen(bh) {
         b.ust_schluessel ? UST_SCHLUESSEL[b.ust_schluessel] ?? b.ust_schluessel : "",
         b.kategorie ?? "", b.kategorie ? kategorieTitel(b.kategorie) : "",
         b.sphaere ? SPHAEREN[b.sphaere]?.titel ?? b.sphaere : "",
+        b.pauschale ? PAUSCHALEN[b.pauschale]?.titel ?? b.pauschale : "", b.person ? personName(bh, b.person) : "",
         kontoName(bh, b.konto), b.gegenkonto ? kontoName(bh, b.gegenkonto) : "",
         b.text, b.storno_von, b.korrektur_von, b.herkunft,
         [...(karte[b.lfdnr] ?? [])].map((id) => nummern[id]).sort().join(" "),
@@ -233,6 +237,7 @@ export function tabellen(bh) {
       zeilen: (bh.rechnung_abschluesse ?? []).map((a) => [a.wann, a.datum ?? String(a.wann ?? "").slice(0, 10), a.nummer,
         a.was === "wieder_offen" ? "wieder offen" : "Rest erledigt", REST_GRUENDE[a.grund] ?? a.grund ?? "", a.cent, a.notiz ?? "", a.app_version]),
     },
+    ...personenTabellen(bh, nummern),
     {
       datei: "kategorien.csv", name: "Kategorien",
       beschreibung: "Die Kategorien, nach denen gebucht wird.",
@@ -263,10 +268,41 @@ export function tabellen(bh) {
       datei: "protokoll.csv", name: "Protokoll",
       beschreibung: "Änderungen an Stammdaten, Konten und Einstellungen, mit Programmversion.",
       spalten: [S("Wann"), S("Was"), S("Feld"), S("Alt"), S("Neu"), S("App_Version")],
-      zeilen: (bh.protokoll ?? []).map((p) => [p.wann, WAS[p.was] ?? ANLAGE_WAS[p.was] ?? RECHNUNG_WAS[p.was] ?? p.was, p.feld === "konten" ? "Konten" : p.feld === "anlagen" ? "Anlagenverzeichnis" : p.feld === "rechnungen" ? "Rechnungen" : FELDNAMEN[p.feld] ?? protokollFeldName(p) ?? p.feld ?? "", wert(p.alt), wert(p.neu), p.app_version]),
+      zeilen: (bh.protokoll ?? []).map((p) => [p.wann, WAS[p.was] ?? PERSON_WAS[p.was] ?? ANLAGE_WAS[p.was] ?? RECHNUNG_WAS[p.was] ?? p.was, p.feld === "konten" ? "Konten" : p.feld === "anlagen" ? "Anlagenverzeichnis" : p.feld === "rechnungen" ? "Rechnungen" : FELDNAMEN[p.feld] ?? protokollFeldName(p) ?? p.feld ?? "", wert(p.alt), wert(p.neu), p.app_version]),
     },
   ];
 }
+/**
+ * Personen und Pauschalen (P10b) – nur, wenn es sie gibt (gemeinnütziger
+ * Verein oder schon Personen angelegt). Eine Zeile je Person, Jahr und
+ * Pauschale, mit dem eingetragenen Stand der Erklärung.
+ */
+function personenTabellen(bh, nummern) {
+  if (!mitPauschalen(bh) && !(bh.personen ?? []).length) return [];
+  const zeilen = [];
+  for (const jahr of [...pauschalenJahre(bh)].reverse())
+    for (const z of pauschalenJahr(bh, jahr))
+      zeilen.push([jahr, z.person, z.name, PAUSCHALEN[z.art]?.titel ?? z.art, z.summe_cent, z.grenze_cent ?? "",
+        z.erklaerung ? "ja" : "nein", z.erklaerung?.rahmen_cent ?? "", z.erklaerung?.beleg ? nummern[z.erklaerung.beleg] ?? "" : ""]);
+  return [
+    {
+      datei: "personen.csv", name: "Personen",
+      beschreibung: "Personen, die eine Übungsleiter- oder Ehrenamtspauschale bekommen. Die ID steht in den Buchungen.",
+      schluessel: 1,
+      spalten: [S("ID"), S("Name"), S("Angelegt_am", "text", "Zeitpunkt (UTC)")],
+      zeilen: (bh.personen ?? []).map((p) => [p.id, p.name, p.angelegt_am]),
+    },
+    {
+      datei: "pauschalen.csv", name: "Pauschalen",
+      beschreibung: "Übungsleiter- und Ehrenamtspauschalen je Person und Jahr (nach Tag der Zahlung), mit der Erklärung der Person, dass sie die Pauschale nicht schon woanders nutzt.",
+      spalten: [S("Jahr", "nummer"), S("Person_ID"), S("Person"), S("Pauschale"), S("Gezahlt", "betrag", "Summe im Jahr, Stornos abgezogen"),
+        S("Hoechstbetrag", "betrag", "steuerfrei je Person und Jahr (§ 3 Nr. 26/26a EStG)"), S("Erklaerung", "text", "ja = Erklärung eingetragen"),
+        S("Betrag_laut_Erklaerung", "betrag", "so viel darf der Verein laut Erklärung nutzen"), S("Beleg", "text", "Belegnummer der Erklärung, siehe belege.csv")],
+      zeilen,
+    },
+  ];
+}
+
 const WAS = { angelegt: "angelegt", geaendert: "geändert", konto_angelegt: "Konto angelegt", konto_umbenannt: "Konto umbenannt", aus_archiv: "aus Archiv eingelesen", bankimport: "Kontoauszug importiert", bank_verknuepft: "Kontobewegung verknüpft", bank_geloest: "Verknüpfung gelöst", anfangsbestand: "Anfangsbestand", uebergabe: "Übergabe aus Antrag 3000 übernommen", uebergabe_verknuepft: "Übergebenen Beleg verknüpft", uebergabe_hinweis: "Hinweis aus Antrag 3000 gesehen", kopplung_angeboten: "Kopplung mit Antrag 3000 angeboten", kopplung_bestaetigt: "Mit Antrag 3000 gekoppelt", kopplung_geloest: "Kopplung mit Antrag 3000 gelöst" };
 const wert = (v) => (v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
@@ -424,6 +460,11 @@ export function liesmich(bh, { jetzt, appVersion, anzahlBelege, ordner }) {
     "                          für die Anlage EÜR (das laufende Jahr ist vorläufig)",
     "  daten/buchungen.csv     alle Buchungen (mit Excel oder LibreOffice öffnen)",
     ...(mitSphaeren(bh) ? ["                          Spalte „Bereich“: Sphäre des gemeinnützigen Vereins"] : []),
+    ...(mitPauschalen(bh) || (bh.personen ?? []).length ? [
+      "  daten/personen.csv      Personen mit Übungsleiter- oder Ehrenamtspauschale",
+      "  daten/pauschalen.csv    Pauschalen je Person und Jahr, mit Erklärung (Belege der",
+      "                          Erklärungen gehören zu keiner Buchung)",
+    ] : []),
     "  daten/belege.csv        Liste der Belege: welche Datei zu welcher Buchung",
     "  daten/zuordnungen.csv   wann ein Beleg einer Buchung zugeordnet wurde",
     "  daten/ust_meldungen.csv welche Umsatzsteuer-Zahlen ans Finanzamt gemeldet wurden",

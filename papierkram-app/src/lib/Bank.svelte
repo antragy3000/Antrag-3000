@@ -123,7 +123,7 @@
 
   async function buchenFertig(z, entwurf) {
     const jetzt = new Date().toISOString();
-    const neu = await aendern((alt) => zeileBuchen(alt, z.id, entwurf, jetzt));
+    const neu = await aendern((alt) => zeileBuchen(alt, z.id, entwurf, jetzt, { appVersion }));
     offenId = null; offenRechnung = null;
     meldung = `Gebucht als Nr. ${neu.journal.length}.`;
   }

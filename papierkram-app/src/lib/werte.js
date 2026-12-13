@@ -30,13 +30,17 @@ export const KLEINUNTERNEHMER = {
  *   Jahr, fallen Körperschaft- und Gewerbesteuer an (§ 64 Abs. 3 AO).
  * - mittelverwendung_cent: Bis zu diesen jährlichen Einnahmen muss der
  *   Verein seine Mittel nicht zeitnah verwenden (§ 55 Abs. 1 Nr. 5 Satz 4 AO).
- * Vor 2026 galten andere Grenzen (45.000 €) – dafür rechnet Papierkram nicht.
+ * - uebungsleiter_cent / ehrenamt_cent: steuerfreie Pauschale je Person und
+ *   Jahr (§ 3 Nr. 26 bzw. Nr. 26a EStG, P10b, gelesen 11.12.2026).
+ * Vor 2026 galten andere Grenzen (45.000 €; 3.000 €; 840 €) – dafür rechnet Papierkram nicht.
  */
 export const VEREIN = {
   ab: 2026,
   wgb_grenze_cent: 5_000_000, // 50.000 €
   mittelverwendung_cent: 10_000_000, // 100.000 €
-  quelle: "§ 64 Abs. 3 AO, § 55 Abs. 1 Nr. 5 Satz 4 AO",
+  uebungsleiter_cent: 330_000, // 3.300 €
+  ehrenamt_cent: 96_000, // 960 €
+  quelle: "§ 64 Abs. 3 AO, § 55 Abs. 1 Nr. 5 Satz 4 AO, § 3 Nr. 26 und 26a EStG",
   geprueft_bis: 2026,
 };
 
@@ -337,9 +341,9 @@ export const JAHRESWERTE = [
   },
   {
     id: "verein",
-    titel: "Gemeinnützige Vereine: Grenze wirtschaftlicher Geschäftsbetrieb (§ 64 Abs. 3 AO) und zeitnahe Mittelverwendung (§ 55 Abs. 1 Nr. 5 AO)",
+    titel: "Gemeinnützige Vereine: Grenze wirtschaftlicher Geschäftsbetrieb (§ 64 Abs. 3 AO), zeitnahe Mittelverwendung (§ 55 Abs. 1 Nr. 5 AO), Übungsleiter- und Ehrenamtspauschale (§ 3 Nr. 26/26a EStG)",
     erscheint: "nur bei Gesetzesänderung – meist im Jahressteuergesetz (Dezember)",
-    quelle: "gesetze-im-internet.de/ao_1977/__64.html und __55.html; was als Einnahme zählt: AEAO zu § 64 Abs. 3 (ao.bundesfinanzministerium.de)",
+    quelle: "gesetze-im-internet.de/ao_1977/__64.html und __55.html, estg/__3.html (Nr. 26, 26a); was als Einnahme zählt: AEAO zu § 64 Abs. 3 (ao.bundesfinanzministerium.de)",
     wo: "werte.js → VEREIN: Werte prüfen, dann geprueft_bis hochzählen; Ausnahmen in sphaeren.js (GRENZE_OHNE)",
     geprueft: (j) => VEREIN.geprueft_bis >= j,
     faellig: (j) => `${j}-01-01`,

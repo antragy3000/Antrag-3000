@@ -125,6 +125,8 @@ export function normalisieren(daten) {
   d.adressbuch ??= []; // seit P9a: Empfänger:innen für Rechnungen
   d.rechnung_abschluesse ??= []; // seit P9b: „Rest erledigt“-Markierungen (nur anhängen)
   d.rechnung_einstellungen = { start: {}, ...(d.rechnung_einstellungen ?? {}) };
+  d.personen ??= []; // seit P10b: Personen (Übungsleiter-/Ehrenamtspauschale), nie gelöscht
+  d.pauschal_erklaerungen ??= []; // seit P10b: Erklärungen je Person, Jahr und Pauschale (personen.js)
   d.journal = journal ? [...journal] : [];
   return d;
 }

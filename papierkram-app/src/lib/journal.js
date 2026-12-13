@@ -25,6 +25,7 @@
 
 import { kategorie } from "./kategorien.js";
 import { SPHAEREN, mitSphaeren } from "./sphaeren.js";
+import { NEUE_PERSON, pauschalePruefen, personNeuEinloesen } from "./personen.js";
 
 export const SCHEMA = 1;
 export const START_HASH = "0".repeat(64);
@@ -106,6 +107,8 @@ export function entwurfPruefen(e, bh) {
     if (!ustSchluesselFuer(bh, e.richtung).includes(e.ust_schluessel)) f.ust_schluessel = "Bitte wähle die Umsatzsteuer.";
     // Gemeinnütziger Verein (P10a): jede Einnahme und Ausgabe gehört zu einem Bereich.
     if (mitSphaeren(bh) && !SPHAEREN[e.sphaere]) f.sphaere = "Bitte wähle den Bereich.";
+    // Übungsleiter-/Ehrenamtspauschale (P10b): nur mit Person.
+    Object.assign(f, pauschalePruefen(e, bh));
   }
   return f;
 }
@@ -114,11 +117,16 @@ export function entwurfPruefen(e, bh) {
  * Baut aus einem geprüften Entwurf den festen Inhalt einer Buchung (ohne Nummer/Hash).
  * Den Bereich (`sphaere`) gibt es nur bei gemeinnützigen Vereinen – sonst fehlt
  * das Feld ganz, damit Buchungen aller anderen genau so aussehen wie vor P10a.
+ * Ebenso `pauschale` und `person` (P10b): nur, wenn gesetzt.
  */
 function inhaltAus(e, bh) {
   const umbuchung = e.richtung === "umbuchung";
+  // Sicherung: der Platzhalter „+ neue Person“ darf nie versiegelt werden.
+  if (e.person === NEUE_PERSON) throw new Error("Die neue Person wurde nicht angelegt.");
   return {
     ...(!umbuchung && mitSphaeren(bh) ? { sphaere: e.sphaere } : {}),
+    ...(!umbuchung && e.pauschale ? { pauschale: e.pauschale } : {}),
+    ...(!umbuchung && e.person ? { person: e.person } : {}),
     schema: SCHEMA,
     richtung: e.richtung,
     betrag_cent: e.betrag_cent,
@@ -153,11 +161,16 @@ function fehlerWerfen(f) {
   throw e;
 }
 
-/** Neue Buchung. Gibt eine neue Buchhaltung zurück; die alte bleibt unverändert. */
-export async function buchen(bh, entwurf, jetzt) {
+/**
+ * Neue Buchung. Gibt eine neue Buchhaltung zurück; die alte bleibt unverändert.
+ * appVersion: nur fürs Protokoll, falls dabei eine neue Person entsteht (P10b).
+ */
+export async function buchen(bh, entwurf, jetzt, appVersion) {
   const f = entwurfPruefen(entwurf, bh);
   if (Object.keys(f).length) fehlerWerfen(f);
-  return { ...bh, journal: await anhaengen(bh.journal ?? [], [inhaltAus(entwurf, bh)], jetzt) };
+  // „+ neue Person“ (P10b): erst jetzt anlegen – nur, wenn die Buchung klappt.
+  const { bh: mitPerson, e } = personNeuEinloesen(bh, entwurf, jetzt, appVersion);
+  return { ...mitPerson, journal: await anhaengen(mitPerson.journal ?? [], [inhaltAus(e, mitPerson)], jetzt) };
 }
 
 /**
@@ -207,15 +220,16 @@ export async function stornieren(bh, lfdnr, jetzt) {
 }
 
 /** Korrigieren = Storno der alten + neue, richtige Buchung – in EINEM Schritt (eine Speicherung). */
-export async function korrigieren(bh, lfdnr, entwurf, jetzt) {
+export async function korrigieren(bh, lfdnr, entwurf, jetzt, appVersion) {
   if (istRueckzahlung((bh.journal ?? [])[lfdnr - 1]))
     throw new Error("Eine Rückzahlung lässt sich nicht korrigieren. Storniere sie und buche sie neu (Seite „Rechnungen“ oder „Bank“).");
   const f = entwurfPruefen(entwurf, bh);
   if (Object.keys(f).length) fehlerWerfen(f);
   const journal = bh.journal ?? [];
   const storno = stornoInhalt(journal, lfdnr);
-  const neu = { ...inhaltAus(entwurf, bh), korrektur_von: lfdnr };
-  return { ...bh, journal: await anhaengen(journal, [storno, neu], jetzt) };
+  const { bh: mitPerson, e } = personNeuEinloesen(bh, entwurf, jetzt, appVersion);
+  const neu = { ...inhaltAus(e, mitPerson), korrektur_von: lfdnr };
+  return { ...mitPerson, journal: await anhaengen(journal, [storno, neu], jetzt) };
 }
 
 /**

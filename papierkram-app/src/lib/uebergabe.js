@@ -436,7 +436,7 @@ export async function belegBuchen(bh, belegId, projektId, entwurf, jetzt, appVer
   const d = normalisieren(bh);
   const e = eintragHolen(d, belegId, projektId);
   if (belegZustand(d, e).status !== "offen") throw new Error("Dieser Beleg ist schon gebucht.");
-  const x = await buchen(d, { ...entwurf, herkunft: "uebergabe" }, jetzt);
+  const x = await buchen(d, { ...entwurf, herkunft: "uebergabe" }, jetzt, appVersion);
   return vermerken(x, eintragHolen(x, belegId, projektId), x.journal.length, "gebucht", jetzt, appVersion);
 }
 

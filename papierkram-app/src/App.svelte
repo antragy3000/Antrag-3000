@@ -12,6 +12,7 @@
   import Projekte from "./lib/Projekte.svelte";
   import Umsatzsteuer from "./lib/Umsatzsteuer.svelte";
   import Euer from "./lib/Euer.svelte";
+  import Personen from "./lib/Personen.svelte";
   import Rechnungen from "./lib/Rechnungen.svelte";
   import { fertigVorbereiten, fertigEintragen, stornoVorbereiten, stornoEintragen, pdfFehlerText } from "./lib/rechnungen.js";
   import { ueberfaellige } from "./lib/zahlungen.js";
@@ -29,6 +30,7 @@
   import { aufgaben as ustAufgabenBerechnen } from "./lib/ust.js";
   import { waechter, hat13b } from "./lib/ku.js";
   import { mitSphaeren, sphaerenJahr } from "./lib/sphaeren.js";
+  import { mitPauschalen, pauschalAufgaben } from "./lib/personen.js";
 
   // Ablauf: laden -> einrichten (noch keine Buchhaltung) | sperre -> offen
   let phase = $state("laden");
@@ -91,6 +93,8 @@
     const g = verein.grenzen;
     if (g && verein.wgb_einnahmen_cent > g.wgb_cent)
       a.push({ text: `Die Einnahmen des wirtschaftlichen Geschäftsbetriebs liegen ${jahr} über ${eu(g.wgb_cent)} (§ 64 Abs. 3 AO). Dann fallen auf seinen Gewinn Körperschaft- und Gewerbesteuer an – sprich bitte mit einer Steuerberatung.`, seite: "euer", knopf: "Bereiche" });
+    // Übungsleiter-/Ehrenamtspauschale (P10b): über der Grenze, Erklärung fehlt.
+    for (const text of pauschalAufgaben(aktiv.daten, jahr)) a.push({ text, seite: "personen", knopf: "Personen" });
     if (g && verein.einnahmen_cent > g.mittel_cent)
       a.push({ text: `Der Verein hat ${jahr} mehr als ${eu(g.mittel_cent)} eingenommen. Dann muss er sein Geld zeitnah verwenden – spätestens in den zwei Jahren nach dem Eingang (§ 55 Abs. 1 Nr. 5 AO). Das rechnet Papierkram nicht nach – bitte mit einer Steuerberatung klären.`, seite: "euer", knopf: "Bereiche" });
     return a;
@@ -420,6 +424,7 @@
     // Kleinunternehmer:innen nur, wenn sie Leistungen aus dem Ausland (§ 13b) gebucht haben.
     ...(aktiv && (aktiv.daten.ust?.art === "regel" || hat13b(aktiv.daten)) ? [{ id: "ust", titel: "Umsatzsteuer", da: true }] : []),
     { id: "euer", titel: "EÜR", da: true },
+    ...(aktiv && mitPauschalen(aktiv.daten) ? [{ id: "personen", titel: "Personen", da: true }] : []),
     { titel: "Auswertungen" }, { titel: "KSK" }, { id: "archiv", titel: "Archiv", da: true },
   ]);
 </script>
@@ -535,6 +540,11 @@
           zuEinstellungen={() => (seite = "einstellungen")} />{/key}
       {:else if seite === "euer"}
         {#key aktiv.id}<Euer bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)}
+          zuBuchungen={() => (seite = "buchungen")} />{/key}
+      {:else if seite === "personen"}
+        {#key aktiv.id}<Personen bh={aktiv.daten} {appVersion} aendern={(fn) => aendern(aktiv.id, fn)}
+          belegeAblegen={(dateien) => belegeAblegen(aktiv.id, dateien)}
+          belegLesen={(b) => tresor.belegLesen(aktiv.id, b.id, aktiv.daten.beleg_schluessel)}
           zuBuchungen={() => (seite = "buchungen")} />{/key}
       {:else if seite === "archiv"}
         {#key aktiv.id}<Archiv bh={aktiv.daten} {appVersion} einlesen={() => (dialog = "einlesen")}

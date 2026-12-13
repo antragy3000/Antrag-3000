@@ -610,7 +610,7 @@ export function vorschlaege(bh, z, k = karten(bh), belegt = verbundene(bh, z.kon
     const st = zustand(k, x);
     if (st.status !== "gebucht" && st.status !== "verknuepft") continue;
     const b = k.journal[st.nr - 1];
-    vorlage = { nr: b.lfdnr, datum: x.datum, richtung: b.richtung, kategorie: b.kategorie, ust_schluessel: b.ust_schluessel, sphaere: b.sphaere ?? "", gegen: b.richtung === "umbuchung" ? (b.konto === z.konto ? b.gegenkonto : b.konto) : null };
+    vorlage = { nr: b.lfdnr, datum: x.datum, richtung: b.richtung, kategorie: b.kategorie, ust_schluessel: b.ust_schluessel, sphaere: b.sphaere ?? "", pauschale: b.pauschale ?? "", person: b.person ?? "", gegen: b.richtung === "umbuchung" ? (b.konto === z.konto ? b.gegenkonto : b.konto) : null };
     break;
   }
   return { schonGebucht: schonGebucht.slice(0, 3), vorlage };
@@ -631,6 +631,8 @@ export function entwurfAus(z, vorlage = null) {
     e.kategorie = vorlage.kategorie ?? "";
     if (vorlage.ust_schluessel) e.ust_schluessel = vorlage.ust_schluessel;
     if (vorlage.sphaere) e.sphaere = vorlage.sphaere; // Bereich wie letztes Mal (P10a)
+    // Pauschale an dieselbe Person wie letztes Mal (P10b) – z. B. monatliche Übungsleiter-Zahlung.
+    if (vorlage.pauschale && vorlage.person) { e.pauschale = vorlage.pauschale; e.person = vorlage.person; }
   }
   return e;
 }
@@ -658,13 +660,13 @@ export function passtNicht(bh, z, entwurf) {
  * Zeile buchen: neue Buchung (herkunft "bank") + Verbindung.
  * rueckzahlung: Einnahme mit Minus-Betrag (P9c-2, nur über zahlungen.js zeileAlsRueckzahlung).
  */
-export async function zeileBuchen(bh, zeilenId, entwurf, jetzt, { rueckzahlung = false } = {}) {
+export async function zeileBuchen(bh, zeilenId, entwurf, jetzt, { rueckzahlung = false, appVersion } = {}) {
   const d = normalisieren(bh);
   const z = zeileHolen(d, zeilenId);
   if (zustand(karten(d), z).status !== "offen") throw new Error("Diese Kontobewegung ist schon gebucht.");
   const grund = passtNicht(d, z, entwurf);
   if (grund) throw new Error(grund);
-  const x = await (rueckzahlung ? rueckzahlungBuchen : buchen)(d, { ...entwurf, herkunft: "bank" }, jetzt);
+  const x = await (rueckzahlung ? rueckzahlungBuchen : buchen)(d, { ...entwurf, herkunft: "bank" }, jetzt, appVersion);
   x.bankimporte = x.bankimporte.map((y) => (y.id === zeilenId ? { ...y, lfdnr: x.journal.length, weg: "gebucht" } : y));
   return x;
 }

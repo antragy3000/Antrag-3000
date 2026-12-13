@@ -240,7 +240,7 @@ export async function zahlungBuchen(bh, rechnungId, entwurf, heute, jetzt, appVe
   const r = finden(d, rechnungId);
   const grund = zahlungPasstNicht(d, r, entwurf, heute);
   if (grund) throw new Error(grund);
-  const x = await buchen(d, { ...entwurf, herkunft: "rechnung" }, jetzt);
+  const x = await buchen(d, { ...entwurf, herkunft: "rechnung" }, jetzt, appVersion);
   return zuordnen(x, [r.beleg_id], x.journal.length, jetzt, appVersion);
 }
 

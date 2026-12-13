@@ -8,6 +8,7 @@
   import BuchungFormular from "./BuchungFormular.svelte";
   import { kategorieTitel } from "./kategorien.js";
   import { sphaereTitel, mitSphaeren } from "./sphaeren.js";
+  import { PAUSCHALEN, personName } from "./personen.js";
   import { kontoName } from "./buchhaltung.js";
   import { buchen, korrigieren, stornieren, stornoKarte, korrekturKarte, summen, jahre, UST_SCHLUESSEL, RICHTUNGEN, istRueckzahlung } from "./journal.js";
   import { euro, datumDE, heute } from "./geld.js";
@@ -100,7 +101,7 @@
     // Speichervorgang. Scheitert das Ablegen, wird gar nicht gebucht.
     const metas = wartend.length ? await belegeAblegen(wartend) : [];
     const neu = await aendern(async (alt) => {
-      let x = await buchen(alt, entwurf, jetzt);
+      let x = await buchen(alt, entwurf, jetzt, appVersion);
       if (metas.length) {
         x = belegeEintragen(x, metas, jetzt, appVersion);
         x = zuordnen(x, metas.map((m) => m.id), x.journal.length, jetzt, appVersion);
@@ -118,7 +119,7 @@
     const alt = gewaehlt;
     // Die Belege der alten Buchung gehören auch zur korrigierten.
     const neu = await aendern(async (bhAlt) => {
-      const x = await korrigieren(bhAlt, alt, entwurf, jetzt);
+      const x = await korrigieren(bhAlt, alt, entwurf, jetzt, appVersion);
       return belegeMitnehmen(x, alt, x.journal.length, jetzt, appVersion);
     });
     const nr = neu.journal.length;
@@ -253,6 +254,7 @@
           {:else}
             <dt>Kategorie</dt><dd>{kategorieTitel(auswahl.kategorie)}</dd>
             {#if auswahl.sphaere || mitSphaeren(bh)}<dt>Bereich</dt><dd>{sphaereTitel(auswahl.sphaere)}</dd>{/if}
+            {#if auswahl.pauschale}<dt>Pauschale</dt><dd>{PAUSCHALEN[auswahl.pauschale]?.titel ?? auswahl.pauschale} – {personName(bh, auswahl.person)}</dd>{/if}
             <dt>Umsatzsteuer</dt><dd>{UST_SCHLUESSEL[auswahl.ust_schluessel] ?? auswahl.ust_schluessel}</dd>
             <dt>Konto</dt><dd>{kontoName(bh, auswahl.konto)}</dd>
           {/if}

@@ -10,6 +10,7 @@
   } from "./buchhaltung.js";
   import RechtsformWahl from "./RechtsformWahl.svelte";
   import { protokollFeldName, jahresangabeLesbar } from "./jahresangaben.js";
+  import { PERSON_WAS } from "./personen.js";
   import { ANLAGE_WAS } from "./anlagen.js";
   import { RECHNUNG_WAS } from "./rechnungen.js";
   import { centLesen, eingabeText, euro, heute } from "./geld.js";
@@ -248,6 +249,7 @@
               {:else if p.was === "konto_umbenannt"}<td>Konto umbenannt</td><td>{p.alt}</td><td>{p.neu}</td>
               {:else if BANK_WAS[p.was]}<td>{BANK_WAS[p.was]}</td><td>{p.alt ?? "–"}</td><td>{p.neu ?? "–"}</td>
               {:else if ANLAGE_WAS[p.was]}<td>{ANLAGE_WAS[p.was]}</td><td>{p.alt ?? "–"}</td><td>{p.neu ?? "–"}</td>
+              {:else if PERSON_WAS[p.was]}<td>{PERSON_WAS[p.was]}</td><td>{p.alt ?? "–"}</td><td>{p.neu ?? "–"}</td>
               {:else if RECHNUNG_WAS[p.was]}<td>{RECHNUNG_WAS[p.was]}</td><td>{p.alt ?? "–"}</td><td>{p.neu ?? "–"}</td>
               {:else if protokollFeldName(p)}<td>{protokollFeldName(p)}</td><td>{jahresangabeLesbar(p.feld, p.alt)}</td><td>{jahresangabeLesbar(p.feld, p.neu)}</td>
               {:else}<td>{FELDNAMEN[p.feld] ?? p.feld}</td><td>{lesbar(p.feld, p.alt)}</td><td>{lesbar(p.feld, p.neu)}</td>{/if}
