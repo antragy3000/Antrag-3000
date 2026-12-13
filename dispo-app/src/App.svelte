@@ -546,10 +546,15 @@
 
   // Einem Team beitreten (D3b): immer eine NEUE Organisation – mit dem
   // Team-Zugang aus der Einladung, sonst leer. Der Plan kommt später vom Team.
+  // beitrittAnlegen nutzt auch der Sperrbildschirm: So geht es auf einem neuen
+  // Computer, ohne vorher eine eigene (leere) Planung anzulegen.
+  function beitrittAnlegen(name, passwort, versiegelt, info) {
+    const leer = neueOrganisation(name, new Date().toISOString(), version);
+    return tresor.erstellenAus(passwort, beigetreteneOrganisation(leer, versiegelt, info, tresor.heute()));
+  }
   async function teamBeitreten(name, passwort, merken, versiegelt, info) {
     await warteschlange;
-    const leer = neueOrganisation(name, new Date().toISOString(), version);
-    await nachAnlegen(await tresor.erstellenAus(passwort, beigetreteneOrganisation(leer, versiegelt, info, tresor.heute())), merken);
+    await nachAnlegen(await beitrittAnlegen(name, passwort, versiegelt, info), merken);
   }
 
   // Einladung wählen: verschlossene (.dispoeinladung) -> Fenster „Beitreten“.
@@ -683,7 +688,7 @@
 {:else if phase !== "offen"}
   <!-- Neu aufbauen, wenn sich die Organisationen ändern (z. B. nach Neu aufsetzen). -->
   {#key alleIds.join()}
-    <Sperrbildschirm eintraege={sperrEintraege} vorwahl={zuletztLesen()} {angemeldet} vergessen={() => (neuAufsetzenOffen = true)} />
+    <Sperrbildschirm eintraege={sperrEintraege} vorwahl={zuletztLesen()} {angemeldet} {beitrittAnlegen} vergessen={() => (neuAufsetzenOffen = true)} />
   {/key}
   {#if neuAufsetzenOffen}
     <NeuAufsetzen fertig={nachNeuAufsetzen} abbrechen={() => (neuAufsetzenOffen = false)} anzahl={alleIds.length} />
@@ -782,7 +787,7 @@
             beitreten={(pfad) => (orgFenster = { beitreten: pfad })}
             fragebogen={() => (orgFenster = "anpassen")}
             antragFehler={antragFehler[orgId] ?? ""}
-            teilen={{ status: teilStatus[orgId] ?? null, jetzt: () => automatik.teilen(orgId), anhalten: () => automatik.anhalten(orgId) }}
+            teilen={{ status: teilStatus[orgId] ?? null, jetzt: () => automatik.teilen(orgId), suchen: () => automatik.suchen(orgId), anhalten: () => automatik.anhalten(orgId) }}
           />
         {:else}
           <SeiteUebersicht {daten} aendern={speichern} heute={tresor.heute()} {gehe} fragebogen={() => (orgFenster = "anpassen")} />

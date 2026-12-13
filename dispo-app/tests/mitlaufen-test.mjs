@@ -290,7 +290,7 @@ await test("Konflikt: NIE überschreiben – neu holen, einarbeiten (auch Gelös
   assert.ok(ta.teamstandVon(a.orgs.A).hinweise.length > 0, "Karte „Änderungen vom Team“ hat etwas");
 });
 
-await test("Dauernd Konflikt: höchstens RUNDEN_MAX Versuche, dann später wieder – auch „Jetzt senden“ überschreibt nicht", async () => {
+await test("Dauernd Konflikt: höchstens RUNDEN_MAX Versuche, dann später wieder – auch „Senden und holen“ überschreibt nicht", async () => {
   let a;
   a = await aufbauAktuell({}, () => {
     a.srv.stand = serverAus(beispiel(), a.srv.stand.version + 1); // jemand war wieder schneller
@@ -425,7 +425,7 @@ await test("Erstes „Plan teilen“ von Hand schaltet das Mitlaufen ein", async
   assert.deepEqual(a.uhr.offen(), [WARTEN_MS]);
 });
 
-await test("„Jetzt senden“ wartet eine laufende Sendung ab und schaltet den Wecker aus", async () => {
+await test("„Senden und holen“ wartet eine laufende Sendung ab und schaltet den Wecker aus", async () => {
   let freigeben;
   const tor = new Promise((r) => (freigeben = r));
   const a = await aufbauAktuell({}, async (args, nr) => {
@@ -595,6 +595,37 @@ await test("Beigetreten + zurückgezogen: Hinweis, weiter nachfragen, neu geteil
   assert.ok(a.orgs.A.team.geteilt_am);
   assert.equal(a.status.A.art, "aktuell");
   assert.equal(a.teilenAufrufe().length, 0, "der beigetretene Rechner hat nie selbst gesendet");
+});
+
+await test("„Nach Plan suchen“: nichts da -> kein_plan und Hinweis bleibt; wieder geteilt -> sofort da, nie selbst angelegt", async () => {
+  const a = aufbau(beigetreten());
+  a.srv.stand = null;
+  assert.equal((await a.m.suchen("A")).art, "kein_plan", "noch nie geteilt");
+  assert.equal(a.orgs.A.team.geteilt_am ?? null, null);
+  a.srv.stand = serverAus(beispiel(), 3);
+  assert.equal((await a.m.suchen("A")).art, "aktuell");
+  await ruhe();
+  assert.ok(a.orgs.A.team.geteilt_am, "erster Plan übernommen");
+  a.srv.stand = null; // der Gründer-Rechner zieht zurück
+  a.m.abfragen("A");
+  await ruhe();
+  assert.equal((await a.m.suchen("A")).art, "kein_plan");
+  assert.equal(a.status.A.art, "zurueckgezogen", "Hinweis bleibt");
+  a.srv.stand = serverAus(termin(beispiel(), "a", { titel: "Neu geteilt" }), 5);
+  assert.equal((await a.m.suchen("A")).art, "aktuell");
+  await ruhe();
+  assert.equal(a.orgs.A.termine.find((t) => t.id === "a").titel, "Neu geteilt");
+  assert.equal(a.status.A.art, "aktuell");
+  assert.equal(a.teilenAufrufe().length, 0, "Suchen legt nie einen Plan an");
+});
+
+await test("„Nach Plan suchen“: offline kommt der Fehler beim Knopf an; festgehalten passiert nichts", async () => {
+  const a = aufbau(beigetreten(), undefined, { holen: async () => { throw new Error("offline"); } });
+  await assert.rejects(a.m.suchen("A"), /offline/);
+  assert.deepEqual(a.uhr.offen(), [], "ohne geteilten Plan kein Wecker");
+  const frei = await a.m.anhalten("A");
+  assert.equal(await a.m.suchen("A"), null);
+  frei();
 });
 
 await test("Festgehalten: der Takt holt nichts", async () => {
@@ -782,12 +813,12 @@ await test("Anzeige: Uhrzeit, Datum und Sätze", () => {
   assert.equal(statusText({ art: "aktuell" }, { ...team, gesendet_um: undefined }, HEUTE), "Plan zuletzt geteilt am 30.11.2026.");
   assert.match(statusText({ art: "wartet" }, team, HEUTE), /in wenigen Sekunden/);
   assert.match(statusText({ art: "konflikt" }, team, HEUTE), /versucht es von selbst wieder/);
-  assert.doesNotMatch(statusText({ art: "konflikt" }, team, HEUTE), /Jetzt senden/, "„Jetzt senden“ überschreibt nicht mehr");
+  assert.doesNotMatch(statusText({ art: "konflikt" }, team, HEUTE), /Senden und holen/, "„Senden und holen“ überschreibt nicht mehr");
   assert.equal(statusText({ art: "wartet" }, { ...team, geteilt_am: null }, HEUTE), "", "nicht geteilt: kein Satz");
   // Zustände vom Holen stehen auch ohne laufendes Senden da.
   assert.match(statusText({ art: "zurueckgezogen" }, { ...team, geteilt_am: null }, HEUTE), /zurückgezogen/);
   assert.match(statusText({ art: "alter_stand" }, { ausweis_pem: AUSWEIS }, HEUTE), /muss ihn einmal neu senden/);
-  assert.match(statusText({ art: "alter_stand" }, team, HEUTE), /Jetzt senden/);
+  assert.match(statusText({ art: "alter_stand" }, team, HEUTE), /Senden und holen/);
   assert.match(statusText({ art: "nicht_zu_oeffnen", text: "Anderer Schlüssel." }, team, HEUTE), /Anderer Schlüssel\. Bis das geklärt ist/);
   assert.equal(statusText({ art: "zurueckgezogen" }, null, HEUTE), "");
 });

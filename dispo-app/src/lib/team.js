@@ -145,7 +145,7 @@ export function mitAktuellemTeam(vorher, jetzt) {
  * Konflikt (ein anderer Rechner hat inzwischen gesendet): NIE überschreiben,
  * sondern { konflikt: true } liefern – abgleichen() holt dann neu. WARUM:
  * Sonst würde ein zweiter Rechner (oder eine alte Sicherung) still den ganzen
- * Plan der anderen ersetzen. (Bis D3b-4 überschrieb „Jetzt senden“.)
+ * Plan der anderen ersetzen. (Bis D3b-4 überschrieb der Knopf, damals „Jetzt senden“.)
  *
  * Das gelieferte team trägt zusätzlich `geteilt_stand` (Fingerabdruck genau
  * des gesendeten Texts) und `gesendet_um` (Zeitpunkt) – daran erkennt
@@ -300,7 +300,7 @@ export function zurueckgezogenMerken(daten) {
  * lesen() -> aktuelle Daten; speichern(fn) -> Daten danach (fn darf async sein,
  * läuft auf dem dann aktuellen Stand – nie auf einer alten Kopie).
  * Optionen:
- *   teilen: true = „Plan teilen“/„Jetzt senden“ von Hand. Nur damit legt der
+ *   teilen: true = „Plan teilen“/„Senden und holen“ von Hand. Nur damit legt der
  *           Gründer-Rechner einen Plan neu an, wo noch keiner ist.
  *   nurHolen: true = nur holen und einarbeiten, nichts senden.
  * -> { art, daten?, team?, neu, konflikte, grund? }

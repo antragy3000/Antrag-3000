@@ -28,7 +28,7 @@
   import { stufe3Paket } from "./stufen.js";
   import { statusText } from "./mitlaufen.js";
 
-  // automatik (aus App.svelte): { status, jetzt(), anhalten() } – das
+  // automatik (aus App.svelte): { status, jetzt(), suchen(), anhalten() } – das
   // automatische Senden dieser Organisation (mitlaufen.js).
   // beitreten(pfad) (aus App.svelte): verschlossene Einladung -> Fenster
   // „Einem Team beitreten“, das eine NEUE Organisation anlegt (D3b).
@@ -43,6 +43,7 @@
   let einladung = $state(null);
   let arbeitet = $state(false);
   let meldung = $state("");
+  let hinweis = $state(""); // weder geklappt noch Fehler: „gerade kein Plan da“
   let fehler = $state("");
   let ff = $state({});
   let trotzdem = $state(false); // beim Trennen: offene Sperre bewusst aufgeben
@@ -72,7 +73,7 @@
     );
 
   function oeffnen(art) {
-    meldung = fehler = "";
+    meldung = hinweis = fehler = "";
     ff = {};
     teamName = art === "gruenden" ? daten.name : "";
     geraetName = "";
@@ -100,7 +101,7 @@
 
   // Erst die Datei wählen, dann nach dem Gerätenamen fragen.
   async function einladungOeffnen() {
-    meldung = fehler = "";
+    meldung = hinweis = fehler = "";
     try {
       const pfad = await invoke("einladung_waehlen");
       if (!pfad) return;
@@ -165,8 +166,30 @@
     }
   }
 
+  // Beigetretener Computer ohne Plan (noch keiner da oder zurückgezogen):
+  // von Hand nachsehen, statt bis zu zwei Minuten auf den Takt zu warten.
+  let suchenMoeglich = $derived(!!automatik?.suchen && !!team && !team.geteilt_am && !tm.gruender(team) && tm.schluesselOk(team.team_schluessel));
+  async function suchen() {
+    meldung = hinweis = fehler = "";
+    arbeitet = true;
+    try {
+      const erg = await automatik.suchen();
+      if (erg?.art === "kein_plan" || erg?.art === "zurueckgezogen") {
+        hinweis = "Gerade liegt kein Plan auf dem Server. Der Computer, der das Team gegründet hat, muss ihn erst teilen. Dispo sucht auch von selbst weiter, etwa alle zwei Minuten.";
+        return;
+      }
+      const grund = abgleichFehler(erg);
+      if (grund) throw new Error(grund);
+      meldung = "Plan gefunden und übernommen. Ab jetzt hält Dispo ihn automatisch aktuell.";
+    } catch (e) {
+      fehler = e?.message ?? String(e);
+    } finally {
+      arbeitet = false;
+    }
+  }
+
   async function teilen() {
-    meldung = fehler = "";
+    meldung = hinweis = fehler = "";
     arbeitet = true;
     try {
       const anzahl = stufe3Paket(daten).termine.length;
@@ -303,6 +326,7 @@
     </div>
   {:else if !tm.sendenErlaubt(team)}
     <div class="zeile">
+      {@render suchKnopf()}
       <button class="knopf-2" onclick={() => oeffnen("trennen")} disabled={arbeitet}>Verbindung trennen …</button>
     </div>
   {:else}
@@ -315,7 +339,8 @@
       </p>
     {/if}
     <div class="zeile">
-      {#if team.geteilt_am || tm.gruender(team)}<button class="knopf" onclick={teilen} disabled={arbeitet}>{arbeitet ? "Bitte warten …" : team.geteilt_am ? "Jetzt senden" : "Plan teilen"}</button>{/if}
+      {#if team.geteilt_am || tm.gruender(team)}<button class="knopf" onclick={teilen} disabled={arbeitet}>{arbeitet ? "Bitte warten …" : team.geteilt_am ? "Senden und holen" : "Plan teilen"}</button>{/if}
+      {@render suchKnopf()}
       {#if team.eigentuemer}<button class="knopf-2" onclick={() => oeffnen("einladen")} disabled={arbeitet}>Gerät einladen …</button>{/if}
       {#if team.geteilt_am && tm.gruender(team)}<button class="knopf-2" onclick={() => oeffnen("zurueckziehen")} disabled={arbeitet}>Plan zurückziehen …</button>{/if}
       <button class="knopf-2" onclick={() => oeffnen("trennen")} disabled={arbeitet}>Verbindung trennen …</button>
@@ -324,6 +349,7 @@
 
   <div role="status">
     {#if meldung}<p class="erfolg">{meldung}</p>{/if}
+    {#if hinweis}<p class="hinweis nachsehen">{hinweis}</p>{/if}
   </div>
   {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
 </section>
@@ -346,7 +372,7 @@
   </Dialog>
 {:else if fenster === "einladen"}
   <Dialog titel="Gerät einladen" speichern={einladen} {schliessen} knopf="Einladung speichern …">
-    <p class="text">Dispo speichert eine Einladungs-Datei und zeigt dir danach einen Code. Auf dem neuen Gerät: Organisation hinzufügen › „Einladung öffnen“, dann den Code eingeben. Dispo legt dort eine neue Organisation an, die mit diesem Team plant. Einladen kann nur das Gerät, das das Team gegründet hat.</p>
+    <p class="text">Dispo speichert eine Einladungs-Datei und zeigt dir danach einen Code. Auf dem neuen Gerät: gleich auf dem Startbildschirm „Einladung öffnen …“ (oder, wenn dort schon eine Planung offen ist, Organisation hinzufügen › „Einladung öffnen …“), dann den Code eingeben. Dispo legt dort eine neue Organisation an, die mit diesem Team plant. Einladen kann nur das Gerät, das das Team gegründet hat.</p>
     {@render geraetFeld("Name des neuen Geräts")}
   </Dialog>
 {:else if fenster === "code"}
@@ -377,6 +403,10 @@
   </Dialog>
 {/if}
 
+{#snippet suchKnopf()}
+  {#if suchenMoeglich}<button class="knopf" onclick={suchen} disabled={arbeitet}>{arbeitet ? "Sucht …" : "Nach Plan suchen"}</button>{/if}
+{/snippet}
+
 {#snippet geraetFeld(beschriftung)}
   <div class="feld">
     <label for="tv-geraet">{beschriftung}</label>
@@ -397,6 +427,7 @@
   .was p{margin:6px 0}
   .was ul{margin:4px 0;padding-left:20px}
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:12px 0 0;max-width:680px;overflow-wrap:anywhere}
+  .nachsehen{margin:12px 0 0;max-width:680px}
   .fehler{margin-top:12px;max-width:680px}
   .warnung{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border:1px solid var(--sig-warnung-rand);border-radius:var(--radius);padding:10px 12px;margin:0 0 10px;line-height:1.5}
   .haken{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;line-height:1.4}

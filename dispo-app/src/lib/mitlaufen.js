@@ -19,7 +19,7 @@
 //    Teams holen und einarbeiten, dann senden. Hat ein anderer Rechner
 //    dazwischen gesendet (Konflikt), wird neu geholt – höchstens
 //    team.RUNDEN_MAX-mal, dann später wieder (wie offline). Überschrieben
-//    wird NIE, auch nicht mit „Jetzt senden“.
+//    wird NIE, auch nicht mit „Senden und holen“.
 //  - Holen ohne eigene Änderung: abfragen(id), alle ABFRAGEN_MS von außen
 //    (App.svelte) und beim Öffnen. Es fragt nur die Nummer des Server-Stands
 //    ab (klein); den ganzen Stand (bis 4 MB) holt es nur, wenn er neuer ist.
@@ -179,8 +179,8 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
 
   /**
    * Ein Abgleich (team.abgleichen) in der Warteschlange dieser Organisation.
-   * art: "auto" (Wecker nach einer Änderung), "hand" („Plan teilen“/„Jetzt
-   * senden“), "holen" (abfragen hat einen neueren Stand gesehen).
+   * art: "auto" (Wecker nach einer Änderung), "hand" („Plan teilen“/„Senden
+   * und holen“), "holen" (abfragen hat einen neueren Stand gesehen).
    */
   function starten(id, art = "auto") {
     const e = eintrag(id);
@@ -224,7 +224,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
           case "alter_stand":
           case "nicht_zu_oeffnen":
             // Nicht von selbst weiter senden – erst, wenn auf dem Server ein
-            // neuer Stand liegt (abfragen) oder jemand „Jetzt senden“ drückt.
+            // neuer Stand liegt (abfragen) oder jemand „Senden und holen“ drückt.
             weckerAus(id);
             e.pausiert = true;
             e.fehlVersion = r.version ?? null; // dieselbe Nummer nicht immer wieder ganz holen
@@ -279,7 +279,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
   }
 
   /**
-   * „Plan teilen“ / „Jetzt senden“ von Hand: sofort (wartet eine laufende
+   * „Plan teilen“ / „Senden und holen“ von Hand: sofort (wartet eine laufende
    * Sendung ab). Holt vorher den Stand des Teams und arbeitet ihn ein – es
    * wird nichts überschrieben. -> Ergebnis von team.abgleichen (mit daten)
    */
@@ -290,6 +290,21 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     e.pausiert = false;
     e.fehlversuche = 0;
     return starten(id, "hand");
+  }
+
+  /**
+   * „Nach Plan suchen“ von Hand (beigetretener Computer ohne Plan): sofort
+   * holen, statt auf den nächsten Takt zu warten. WARUM nicht teilen(): Dieser
+   * Computer darf einen zurückgezogenen Plan nicht selbst wieder anlegen – er
+   * schaut nur nach. -> Ergebnis von team.abgleichen; „kein_plan“ = nichts da
+   */
+  async function suchen(id) {
+    const e = eintrag(id);
+    weckerAus(id);
+    while (e.laeuft) await e.laeuft.catch(() => {});
+    e.pausiert = false;
+    e.fehlVersion = null;
+    return starten(id, "holen");
   }
 
   /**
@@ -417,7 +432,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     je.clear();
   }
 
-  return { pruefen, teilen, abfragen, anhalten, alleAnhalten, leerlauf };
+  return { pruefen, teilen, suchen, abfragen, anhalten, alleAnhalten, leerlauf };
 }
 
 /** Uhrzeit (und Datum, wenn nicht heute) für die Anzeige. */
@@ -438,7 +453,7 @@ export function statusText(status, team, heute) {
       return "Der Plan wurde zurückgezogen und liegt nicht mehr auf dem Server. Dieser Computer sendet nichts mehr – teilt der Computer, der das Team gegründet hat, ihn wieder, holt Dispo ihn von selbst.";
     case "alter_stand":
       return tm.gruender(team)
-        ? "Auf dem Server liegt noch ein Plan aus einer älteren Dispo-Version. „Jetzt senden“ ersetzt ihn durch den Stand dieses Computers."
+        ? "Auf dem Server liegt noch ein Plan aus einer älteren Dispo-Version. „Senden und holen“ ersetzt ihn durch den Stand dieses Computers."
         : "Auf dem Server liegt noch ein Plan aus einer älteren Dispo-Version. Der Computer, der das Team gegründet hat, muss ihn einmal neu senden – bis dahin sendet dieser Computer nichts.";
     case "nicht_zu_oeffnen":
       return `Angehalten: ${status.text || "Der Stand des Teams lässt sich nicht öffnen."} Bis das geklärt ist, sendet dieser Computer nichts.`;

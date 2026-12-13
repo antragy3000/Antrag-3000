@@ -11,13 +11,19 @@
   //   selbst bleibt verschlüsselt.
   // - Namen gesperrter Organisationen kommen vom Namensschild (sperrname.js),
   //   die Daten selbst bleiben verschlüsselt, bis das Passwort stimmt.
+  // - "Einladung öffnen": auf einem neuen Computer direkt einem Team beitreten,
+  //   ohne vorher eine eigene Planung anzulegen.
   import { onMount } from "svelte";
+  import { invoke } from "@tauri-apps/api/core";
   import * as tresor from "./tresor.js";
   import { orgNamePruefen, NAME_UNBEKANNT } from "./organisationen.js";
   import { version } from "../../package.json";
   import SicherungEinlesen from "./SicherungEinlesen.svelte";
+  import TeamBeitreten from "./TeamBeitreten.svelte";
 
-  let { eintraege, vorwahl = null, angemeldet, vergessen } = $props();
+  // beitrittAnlegen(name, passwort, versiegelt, info) (aus App.svelte): legt die
+  // Organisation mit dem Team-Zugang an -> { id, daten }
+  let { eintraege, vorwahl = null, angemeldet, vergessen, beitrittAnlegen } = $props();
 
   const NEU = "__neu";
   let erste = $derived(eintraege.length === 0);
@@ -113,6 +119,28 @@
     });
   }
 
+  // Einladung von einem Team (.dispoeinladung): Das Fenster „Einem Team
+  // beitreten“ fragt Code, Name und Passwort.
+  let einladungPfad = $state(null);
+  async function einladungOeffnen() {
+    fehler = "";
+    try {
+      const pfad = await invoke("einladung_waehlen");
+      if (!pfad) return;
+      if (!(await invoke("einladung_ist_versiegelt", { pfad }))) {
+        throw new Error("Das ist eine ältere Einladung ohne Code. Öffne zuerst eine Planung und dann dort Einstellungen › Team › „Einladung öffnen“.");
+      }
+      einladungPfad = pfad;
+    } catch (e) {
+      fehler = e?.message ?? String(e);
+    }
+  }
+  async function beitreten(orgName, passwort, merkenNeu, versiegelt, info) {
+    const o = await beitrittAnlegen(orgName, passwort, versiegelt, info);
+    if (merkenNeu) await tresor.merkenAnlegen([o.id]).catch(() => {}); // Komfort, kein harter Fehler
+    await angemeldet([o], o.id);
+  }
+
   // Sicherung einlesen (z. B. neuer Computer). Hier nur "dazu", nie ersetzen.
   let einlesenPfad = $state(null);
   async function einlesen() {
@@ -202,6 +230,10 @@
       <p class="unten"><button type="button" class="textknopf" onclick={() => { wahl = eintraege[0].id; gewechselt(); }}>Zurück zu „{eintraege[0].name}“</button></p>
     {/if}
     <p class="unten">
+      {#if erste}Du hast eine Einladung von einem Team?{/if}
+      <button type="button" class="textknopf" onclick={einladungOeffnen}>Einladung öffnen …</button>
+    </p>
+    <p class="unten">
       {#if erste}Du hast schon eine Sicherung, z. B. vom alten Computer?{/if}
       <button type="button" class="textknopf" onclick={einlesen}>Sicherung einlesen …</button>
     </p>
@@ -214,6 +246,9 @@
     fertig={(neu) => angemeldet([neu], neu.id)}
     schliessen={() => (einlesenPfad = null)}
   />
+{/if}
+{#if einladungPfad}
+  <TeamBeitreten pfad={einladungPfad} {merkenMoeglich} liste={eintraege} {beitreten} schliessen={() => (einladungPfad = null)} />
 {/if}
 
 <style>

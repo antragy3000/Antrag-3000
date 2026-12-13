@@ -16,7 +16,9 @@
   import { orgNamePruefen } from "./organisationen.js";
   import { STANDARD } from "./team.js";
 
-  let { pfad, liste, aktivName, pruefen, beitreten, schliessen, merkenMoeglich = false } = $props();
+  // aktivName/pruefen: die gerade offene Organisation. Ohne sie (auf dem
+  // Sperrbildschirm ist nichts offen) gibt es nur „ein eigenes Passwort“.
+  let { pfad, liste, aktivName = "", pruefen = null, beitreten, schliessen, merkenMoeglich = false } = $props();
 
   let versiegelt = $state(null); // nach Schritt 1
   // Antwort des Servers nach dem Einlösen. WARUM aufheben: Scheitert danach
@@ -27,7 +29,8 @@
   let code = $state("");
   let name = $state("");
   let geraetName = $state("");
-  let art = $state("gleich");
+  const startArt = () => (aktivName ? "gleich" : "eigen");
+  let art = $state(startArt());
   let pw = $state("");
   let pw2 = $state("");
   let merken = $state(false);
@@ -86,7 +89,7 @@
   </Dialog>
 {:else}
   <Dialog titel="Einem Team beitreten" knopf="Beitreten" speichern={annehmen} {schliessen}>
-    <p class="text">Die Einladung ist in Ordnung{versiegelt.einladung.ablauf ? ` (gültig bis ${datum(versiegelt.einladung.ablauf)})` : ""}. Dispo legt dafür eine <b>neue Organisation</b> an – deine anderen Planungen bleiben, wie sie sind.</p>
+    <p class="text">Die Einladung ist in Ordnung{versiegelt.einladung.ablauf ? ` (gültig bis ${datum(versiegelt.einladung.ablauf)})` : ""}. Dispo legt dafür eine <b>neue Organisation</b> an{liste.length ? " – deine anderen Planungen bleiben, wie sie sind" : ""}.</p>
     <p class="text klein">Team-Server: <b>{versiegelt.einladung.sync_adresse}</b>{versiegelt.einladung.sync_adresse !== STANDARD.adresse ? " – nicht der übliche Server. Nur beitreten, wenn du diesem Server vertraust." : ""}</p>
     <div class="feld">
       <label for="tb-name">Name der neuen Organisation</label>
@@ -98,6 +101,7 @@
       <input id="tb-geraet" bind:value={geraetName} autocomplete="off" aria-invalid={!!ff.geraet} aria-describedby={ff.geraet ? "tb-geraet-f" : undefined} />
       {#if ff.geraet}<p class="fehlertext" id="tb-geraet-f">{ff.geraet}</p>{/if}
     </div>
+    {#if aktivName}
     <fieldset class="feld">
       <legend>Passwort der neuen Organisation</legend>
       <div class="haken-liste">
@@ -105,6 +109,9 @@
         <label><input type="radio" name="tb-art" value="eigen" bind:group={art} onchange={() => (ff = {})} /> Ein eigenes – sie bleibt gesperrt, bis du ihr Passwort eingibst</label>
       </div>
     </fieldset>
+    {:else}
+      <p class="hinweis klein">Der Plan wird auf diesem Computer mit deinem Passwort verschlüsselt. <b>Vergisst du es, kann es niemand wiederherstellen</b> – auch wir nicht.{liste.length ? " Nimmst du dasselbe wie bei einer anderen Organisation, öffnen sich beide künftig zusammen." : ""}</p>
+    {/if}
     {#if art === "gleich"}
       <div class="feld">
         <label for="tb-pw">Passwort von „{aktivName}“ zur Kontrolle</label>
