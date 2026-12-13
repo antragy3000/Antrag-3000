@@ -29,13 +29,56 @@ export const MAPPE_STANDARD = { entwuerfe: false, abgesagte: true, telefon: fals
 
 const leerZuNull = (o) => (Object.values(o).some(Boolean) ? o : null);
 
+const aufDemBlatt = (x, { entwuerfe, abgesagte }) => x.status === "fest" || (entwuerfe && x.status === "entwurf") || (abgesagte && x.status === "abgesagt");
+
+/** "14.01.2027 – 16.01.2027" – die stattfindenden Termine auf dem Blatt; "" = keine. */
+export function mappeZeitraum(daten, gastspielId, optionen = MAPPE_STANDARD) {
+  const o = { ...MAPPE_STANDARD, ...optionen };
+  const findet = g.gastspielTermine(daten, gastspielId, { abgesagte: false }).filter((x) => aufDemBlatt(x, o));
+  return findet.length ? g.spanneText({ von: findet[0].datum, bis: findet.at(-1).datum }) : "";
+}
+
+/**
+ * Das reisende Team -> [person_id]: alle aus den Terminen auf dem Blatt, die
+ * stattfinden, samt Abendspielleitung (steht namentlich im Tagesablauf).
+ * Daraus entsteht der Empfänger-Vorschlag für die Mail (versand.js).
+ */
+export function reiseteamIds(daten, gastspielId, optionen = MAPPE_STANDARD) {
+  const o = { ...MAPPE_STANDARD, ...optionen };
+  const ids = new Set();
+  for (const x of g.gastspielTermine(daten, gastspielId).filter((x) => x.status !== "abgesagt" && aufDemBlatt(x, o))) {
+    for (const p of t.beteiligteAufloesen(daten, x.beteiligte).personen) ids.add(p.id);
+    if (x.art === "vorstellung" && x.abendspielleitung_id) ids.add(x.abendspielleitung_id);
+  }
+  return [...ids];
+}
+
+/**
+ * Was an der Mappe „seitdem geändert“ ausmacht (Fingerabdruck, versand.js):
+ * der ganze Inhalt, auch Anreise, Unterkunft und Rider – nicht „Stand“, der
+ * Name der Organisation oder die Gestaltung. Fester Vertrag, sobald Vermerke
+ * gespeichert sind: nicht nebenbei ändern (sonst neue Kennung in versand.js).
+ */
+export const mappeInhalt = (m) => [
+  m.name,
+  m.produktion,
+  m.spielort && [m.spielort.name, m.spielort.adresse, m.spielort.laden, m.spielort.technik],
+  m.vorOrt && [m.vorOrt.name, m.vorOrt.telefon, m.vorOrt.email],
+  m.gastgeber && [m.gastgeber.name, m.gastgeber.rolle, m.gastgeber.telefon, m.gastgeber.email],
+  m.unterkunft && [m.unterkunft.name, m.unterkunft.adresse, m.unterkunft.telefon, m.unterkunft.hinweise],
+  m.anreise,
+  m.rider,
+  m.tage.map((d) => [d.datum, d.zeilen.map((z) => z.zellen)]),
+  m.team.map((p) => [p.rufname, p.telefon ?? null]),
+];
+
 /** Gastspiel -> Modell (oder null, wenn es das Gastspiel nicht gibt). */
 export function mappeModell(daten, gastspielId, optionen = MAPPE_STANDARD, { stand }) {
   const gs = (daten.gastspiele ?? []).find((x) => x.id === gastspielId);
   if (!gs) return null;
   const { entwuerfe, abgesagte, telefon } = { ...MAPPE_STANDARD, ...optionen };
   const alle = g.gastspielTermine(daten, gs.id);
-  const termine = alle.filter((x) => x.status === "fest" || (entwuerfe && x.status === "entwurf") || (abgesagte && x.status === "abgesagt"));
+  const termine = alle.filter((x) => aufDemBlatt(x, { entwuerfe, abgesagte }));
   const findet = termine.filter((x) => x.status !== "abgesagt");
 
   // Tagesablauf: je Tag die Zeilen der Dispo (gleiche Positiv-Liste).
@@ -56,12 +99,11 @@ export function mappeModell(daten, gastspielId, optionen = MAPPE_STANDARD, { sta
   const vo = ort?.vor_ort ?? {};
   const k = gs.kontakt ?? {};
   const u = gs.unterkunft ?? {};
-  const spanne = findet.length ? { von: findet[0].datum, bis: findet.at(-1).datum } : null;
   return {
     organisation: daten.name,
     name: gs.name,
     produktion: (daten.produktionen ?? []).find((p) => p.id === gs.produktion_id)?.titel ?? "",
-    zeitraum: spanne ? g.spanneText(spanne) : "",
+    zeitraum: mappeZeitraum(daten, gs.id, { entwuerfe, abgesagte }),
     stand: datumDeutsch(stand),
     spielort: ort ? { name: ort.name, adresse: ort.adresse ?? "", laden: vo.laden ?? "", technik: vo.technik ?? "" } : null,
     vorOrt: leerZuNull({ name: vo.name ?? "", telefon: vo.telefon ?? "", email: vo.email ?? "" }),

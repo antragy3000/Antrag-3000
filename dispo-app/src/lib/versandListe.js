@@ -17,6 +17,8 @@ import { tagPlus } from "./termine.js";
 import { wochenStart } from "./plan.js";
 import { tagesDispo, wochenDispo } from "./ausgabe.js";
 import { probeplanBlatt } from "./probeplanPdf.js";
+import { mappeModell } from "./gastspielPdf.js";
+import { gastspielSpanne } from "./gastspiele.js";
 import * as v from "./versand.js";
 import { alleGruppen, mitglieder, ueberVerteiler } from "./personengruppen.js";
 
@@ -29,15 +31,26 @@ const brauchbar = (x) =>
   !!x && typeof x === "object" && typeof x.id === "string" && v.ARTEN.includes(x.art) && datumGueltig(x.datum) && Array.isArray(x.empfaenger) && typeof x.vorbereitet_am === "string";
 const liste = (daten) => (Array.isArray(daten?.versand) ? daten.versand.filter(brauchbar) : []);
 
-/** Letzter Tag, um den es auf dem Blatt geht. */
-export const letzterTag = (x) => v.zeitraum(x.art, x.datum).bis;
-/** Liegt das Blatt ganz in der Vergangenheit? Dann ist „geändert“ egal. */
-export const vorbei = (x, heute) => letzterTag(x) < heute;
+const gastspielVon = (daten, x) => (daten.gastspiele ?? []).find((g) => g.id === x.optionen?.gastspiel_id);
+
+/** Letzter Tag, um den es auf dem Blatt geht. Ein Gastspiel kann sich verschieben – es gilt seine heutige Spanne. */
+export const letzterTag = (daten, x) => (x.art === "mappe" ? gastspielSpanne(daten, x.optionen?.gastspiel_id)?.bis : null) ?? v.zeitraum(x.art, x.datum).bis;
+/**
+ * Liegt das Blatt ganz in der Vergangenheit? Dann ist „geändert“ egal. Ein
+ * Gastspiel ohne Termine ist noch in Planung, ein gelöschtes ist vorbei.
+ */
+export function vorbei(daten, x, heute) {
+  if (x.art === "mappe") {
+    if (!gastspielVon(daten, x)) return true;
+    if (!gastspielSpanne(daten, x.optionen.gastspiel_id)) return false;
+  }
+  return letzterTag(daten, x) < heute;
+}
 
 /** Neuen Vermerk eintragen; sehr alte fliegen dabei raus. */
 export function eintragen(daten, vermerk, heute) {
   const grenze = tagPlus(heute, -AUFHEBEN_TAGE);
-  return { ...daten, versand: [...liste(daten).filter((x) => letzterTag(x) >= grenze), vermerk] };
+  return { ...daten, versand: [...liste(daten).filter((x) => letzterTag(daten, x) >= grenze), vermerk] };
 }
 
 /** „Ist verschickt“ geklickt. */
@@ -52,8 +65,8 @@ export const verwerfen = (daten, id) => ({ ...daten, versand: liste(daten).filte
 /** Für Strg+Z: Der Plan geht zurück, die Vermerke bleiben (siehe Kopf der Datei). */
 export const mitAktuellemVersand = (vorher, jetzt) => ({ ...vorher, versand: jetzt?.versand ?? [] });
 
-/** Dasselbe Blatt = Art + Tag bzw. Woche, beim Probeplan auch die Produktion. */
-const blattKennung = (x) => `${x.art}|${x.datum}|${x.art === "probeplan" ? x.optionen?.produktion_id ?? "" : ""}`;
+/** Dasselbe Blatt = Art + Tag bzw. Woche, beim Probeplan auch die Produktion; bei der Mappe das Gastspiel. */
+const blattKennung = (x) => x.art === "mappe" ? `mappe|${x.optionen?.gastspiel_id}` : `${x.art}|${x.datum}|${x.art === "probeplan" ? x.optionen?.produktion_id ?? "" : ""}`;
 
 /**
  * Je Blatt der jüngste Vermerk, neueste zuerst. `davor` = wann dasselbe
@@ -73,7 +86,7 @@ export function zuletzt(daten) {
   return [...raus.values()];
 }
 
-/** Das Blatt, wie es HEUTE aussähe – mit den Häkchen des Vermerks. */
+/** Das Blatt, wie es HEUTE aussähe – mit den Häkchen des Vermerks (Dispo und Probeplan; Mappe: mappeModell). */
 export function blattHeute(daten, x, heute) {
   const stand = { stand: heute };
   if (x.art === "tag") return tagesDispo(daten, x.datum, x.optionen, stand);
@@ -81,8 +94,13 @@ export function blattHeute(daten, x, heute) {
   return probeplanBlatt(daten, wochenStart(x.datum), x.optionen?.produktion_id ?? null, x.optionen, stand);
 }
 
+/** Fingerabdruck des Blatts, wie es heute aussähe. */
+const fingerabdruckHeute = (daten, x, heute) =>
+  x.art === "mappe" ? v.fingerabdruckMappe(mappeModell(daten, x.optionen.gastspiel_id, x.optionen, { stand: heute })) : v.fingerabdruck(blattHeute(daten, x, heute));
+
 /** "Wochendispo KW 50 (7.–13. Dezember 2026)" – wie im Betreff, ohne den Namen der Gruppe. */
 export function blattTitel(daten, x) {
+  if (x.art === "mappe" && !gastspielVon(daten, x)) return "Gastspiel-Mappe · gelöschtes Gastspiel";
   const weg = x.art === "probeplan" && x.optionen?.produktion_id && !(daten.produktionen ?? []).some((p) => p.id === x.optionen.produktion_id);
   return v.betreffVorschlag({ ...daten, name: "" }, x.art, x.datum, x.optionen) + (weg ? " · gelöschte Produktion" : "") + (x.optionen?.entwuerfe ? " – mit Entwürfen" : "");
 }
@@ -92,7 +110,7 @@ export function blattTitel(daten, x) {
  * „Seitdem geändert“ nur, solange das Blatt nicht vorbei ist.
  */
 export async function standVon(daten, x, heute) {
-  return v.vermerkZustand(x, vorbei(x, heute) ? null : await v.fingerabdruck(blattHeute(daten, x, heute)));
+  return v.vermerkZustand(x, vorbei(daten, x, heute) ? null : await fingerabdruckHeute(daten, x, heute));
 }
 
 /** Der jüngste Vermerk der Wochendispo mit Stand (fürs Wochenplan-Kopf), sonst null. */
@@ -110,7 +128,7 @@ export function empfaengerNamen(daten, x) {
     const g = alleGruppen(daten).find((e) => e.id === id);
     return g ? `Verteiler „${g.name}“` : "Verteiler einer gelöschten Gruppe";
   });
-  return [...gruppen, ...da, weg ? (weg === 1 ? "1 gelöschte Person" : `${weg} gelöschte Personen`) : ""].filter(Boolean).join(", ");
+  return [x.gastgeber ? "Gastgeber" : "", ...gruppen, ...da, weg ? (weg === 1 ? "1 gelöschte Person" : `${weg} gelöschte Personen`) : ""].filter(Boolean).join(", ");
 }
 
 /**

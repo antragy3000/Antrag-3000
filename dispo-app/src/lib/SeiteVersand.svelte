@@ -38,11 +38,12 @@
 
   let dispoOffen = $state(null); // null oder { start, art?, produktionId?, vorgabe? }
   let meldung = $state("");
+  let meldungBei = $state("oben"); // "oben" oder "mappe": beim Plan, um den es geht
 
   onMount(() => {
     if (ziel?.art === "dispo") dispoOffen = { start: ziel.woche };
     if (ziel?.art === "spielplan") spielplanOffen = { start: ziel.auswahl };
-    if (ziel?.art === "mappe" && gastspiel?.id === ziel.gastspielId) mappeOffen = true;
+    if (ziel?.art === "mappe" && gastspiel?.id === ziel.gastspielId) mappeOffen = { gastspielId: gastspiel.id };
   });
 
   // „Anzeigen“ direkt von der Seite (H2a, Nutzer 07.12.2026): die
@@ -86,15 +87,18 @@
     });
   });
 
-  async function vorbereitet(pfad, satz, vermerk) {
-    dispoOffen = null;
+  async function vorbereitet(pfad, satz, vermerk, bei = "oben") {
+    dispoOffen = mappeOffen = frisch = null;
+    meldungBei = bei;
     meldung = satz ?? `PDF gespeichert: ${pfad}`;
     if (!vermerk) return;
     try {
       await merken((d) => vl.eintragen(d, vermerk, heute));
       frisch = vermerk.id;
     } catch (e) {
-      fehler = `Die Mail ist vorbereitet, aber Dispo konnte sich das nicht merken. ${e?.message ?? e}`;
+      const satzFehler = `Die Mail ist vorbereitet, aber Dispo konnte sich das nicht merken. ${e?.message ?? e}`;
+      if (bei === "mappe") mappeFehler = satzFehler;
+      else fehler = satzFehler;
     }
   }
   async function vermerkAendern(fn) {
@@ -107,7 +111,11 @@
   }
   const istVerschickt = (id) => vermerkAendern((d) => vl.verschickt(d, id, new Date().toISOString()));
   function neuVerschicken(x) {
-    meldung = fehler = versandFehler = "";
+    meldung = fehler = mappeFehler = versandFehler = "";
+    if (x.art === "mappe") {
+      mappeOffen = { gastspielId: x.optionen.gastspiel_id, vorgabe: { optionen: x.optionen, empfaenger: vl.wiederAn(daten, x), gastgeber: !!x.gastgeber } };
+      return;
+    }
     dispoOffen = {
       start: wochenStart(x.datum),
       art: x.art,
@@ -123,13 +131,14 @@
   let gastspielWahl = $state(ausSprung);
   let gastspiele = $derived(g.gastspielAuswahl(daten, ausSprung));
   let gastspiel = $derived(gastspiele.find((x) => x.id === gastspielWahl) ?? gastspiele.find((x) => x.id === g.gastspielVorschlag(daten, heute)) ?? null);
-  let mappeOffen = $state(false);
+  let mappeOffen = $state(null); // null oder { gastspielId, vorgabe? }
+  // Auch ein archiviertes („Neu verschicken“); inzwischen gelöscht: Fenster zu.
+  let mappeGastspiel = $derived(mappeOffen ? (daten.gastspiele ?? []).find((x) => x.id === mappeOffen.gastspielId) : null);
   let mappeZeigtAn = $state(false);
   let mappeFehler = $state("");
-  let mappeMeldung = $state("");
   // Wie im Fenster ohne Änderung an den Häkchen: ohne Entwürfe, ohne Telefonnummern.
   async function mappeAnzeigen() {
-    mappeFehler = mappeMeldung = "";
+    mappeFehler = meldung = "";
     mappeZeigtAn = true;
     try {
       const m = gp.mappeModell(daten, gastspiel.id, gp.MAPPE_STANDARD, { stand: heute });
@@ -162,6 +171,13 @@
   let aktiveLinks = $derived(wl.aktiveLinks(daten, heute).length);
 </script>
 
+{#snippet erfolg()}
+  <div class="erfolg">
+    <p role="status">{meldung}</p>
+    {#if frischOffen}<button class="knopf-2" onclick={async () => { await istVerschickt(frisch); if (!versandFehler) meldung = "Gemerkt: Die Mail ist verschickt."; }}>Ist verschickt</button>{/if}
+  </div>
+{/snippet}
+
 <div class="seitenkopf">
   <h1 tabindex="-1">Pläne &amp; Versand</h1>
 </div>
@@ -170,12 +186,7 @@
   Hier entstehen die Pläne – als PDF zum Aushängen oder per Mail. Sortiert nach <b>für wen</b>: Jede Gruppe bekommt nur, was für sie
   bestimmt ist. Dispo schickt selbst nichts übers Netz; Mails legt es als Entwurf in dein Mail-Programm, abschicken tust du.
 </p>
-{#if meldung}
-  <div class="erfolg">
-    <p role="status">{meldung}</p>
-    {#if frischOffen}<button class="knopf-2" onclick={async () => { await istVerschickt(frisch); if (!versandFehler) meldung = "Gemerkt: Die Mail ist verschickt."; }}>Ist verschickt</button>{/if}
-  </div>
-{/if}
+{#if meldung && meldungBei === "oben"}{@render erfolg()}{/if}
 {#if fehler}<p class="fehler" role="alert">{fehler}</p>{/if}
 
 <section aria-labelledby="pv-mitwirkende">
@@ -224,7 +235,7 @@
           {#if gastspiel}
             <div class="wahl">
               <label for="pv-gastspiel">Gastspiel</label>
-              <select id="pv-gastspiel" class="eingabe" bind:value={() => gastspiel.id, (id) => { gastspielWahl = id; mappeFehler = mappeMeldung = ""; }}>
+              <select id="pv-gastspiel" class="eingabe" bind:value={() => gastspiel.id, (id) => { gastspielWahl = id; mappeFehler = ""; if (meldungBei === "mappe") meldung = ""; }}>
                 {#each gastspiele as x (x.id)}
                   <option value={x.id}>{x.name} ({g.spanneText(g.gastspielSpanne(daten, x.id))}){x.archiviert ? " – archiviert" : ""}</option>
                 {/each}
@@ -237,7 +248,7 @@
         {#if gastspiel}
           <div class="knoepfe">
             <button class="knopf-2" onclick={mappeAnzeigen} disabled={mappeZeigtAn} aria-describedby="pv-mappe-h">{mappeZeigtAn ? "Bitte warten …" : "Mappe anzeigen"}</button>
-            <button class="knopf" onclick={() => { mappeFehler = mappeMeldung = ""; mappeOffen = true; }}>Mappe erstellen …</button>
+            <button class="knopf" onclick={() => { mappeFehler = meldung = ""; mappeOffen = { gastspielId: gastspiel.id }; }}>Mappe erstellen oder verschicken …</button>
           </div>
           <p class="leise-text ganz" id="pv-mappe-h">„Mappe anzeigen“ lässt eine unverschlüsselte Kopie etwa 7 Tage in Dispos eigenem Ordner auf diesem Computer.</p>
         {:else}
@@ -246,7 +257,7 @@
           </div>
         {/if}
         {#if mappeFehler}<p class="fehler ganz" role="alert">{mappeFehler}</p>{/if}
-        {#if mappeMeldung}<p class="erfolg ganz" role="status">{mappeMeldung}</p>{/if}
+        {#if meldung && meldungBei === "mappe"}<div class="ganz">{@render erfolg()}</div>{/if}
       </li>
     </ul>
   </section>
@@ -323,7 +334,7 @@
               <button class="knopf-2" aria-label="Ist verschickt: {titel}" onclick={() => istVerschickt(x.id)}>Ist verschickt</button>
               <button class="knopf-2" aria-label="Doch nicht verschickt, Eintrag entfernen: {titel}" onclick={() => vermerkAendern((d) => vl.verwerfen(d, x.id))}>Doch nicht verschickt</button>
             {/if}
-            {#if !vl.vorbei(x, heute)}
+            {#if !vl.vorbei(daten, x, heute)}
               <button class={geaendert ? "knopf" : "knopf-2"} aria-label="Neu verschicken: {titel}" onclick={() => neuVerschicken(x)}>Neu verschicken …</button>
             {/if}
           </div>
@@ -353,8 +364,15 @@
 {#if spielplanOffen}
   <SpielplanFenster {daten} {heute} start={spielplanOffen.start} schliessen={() => (spielplanOffen = null)} />
 {/if}
-{#if mappeOffen && gastspiel}
-  <MappeFenster {daten} {gastspiel} {heute} schliessen={() => (mappeOffen = false)} gespeichert={(pfad) => { mappeOffen = false; mappeMeldung = `PDF gespeichert: ${pfad}`; }} />
+{#if mappeGastspiel}
+  <MappeFenster
+    {daten}
+    gastspiel={mappeGastspiel}
+    {heute}
+    vorgabe={mappeOffen.vorgabe ?? null}
+    schliessen={() => (mappeOffen = null)}
+    gespeichert={(pfad, satz, vermerk) => vorbereitet(pfad, satz, vermerk, "mappe")}
+  />
 {/if}
 
 <style>

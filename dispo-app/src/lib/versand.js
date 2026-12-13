@@ -29,11 +29,15 @@ import { termineFuer, OPTIONEN_STANDARD } from "./ausgabe.js";
 import { empfaengerIds as probeplanEmpfaenger } from "./probeplanPdf.js";
 import { alleGruppen, mitglieder, ueberVerteiler } from "./personengruppen.js";
 import { mailOk } from "./mailadresse.js";
+import { reiseteamIds, mappeInhalt, mappeZeitraum } from "./gastspielPdf.js";
 
 // "probeplan": Probeplan einer Woche (Aushang, PP4). Welche Produktion,
 // steht in optionen.produktion_id (null = alle) – sie gehört zum Blatt wie
 // „mit Entwürfen“.
-export const ARTEN = ["tag", "woche", "probeplan"];
+// "mappe": Gastspiel-Mappe (H3b). Welches Gastspiel, steht in
+// optionen.gastspiel_id; das Datum ist nur der erste Tag (zum Einordnen),
+// gefragt wird immer das Gastspiel selbst.
+export const ARTEN = ["tag", "woche", "probeplan", "mappe"];
 export const WEGE = ["mail", "pdf", "adressen"];
 
 // Ein Mail-Link (mailto:) darf nicht zu lang werden: Auf dem Rechner des
@@ -47,11 +51,11 @@ export const TEXT_MAX = 5000;
 
 // ---- Zeitraum ---------------------------------------------------------------
 
-/** Tag: genau dieser Tag. Woche und Probeplan: Montag bis Sonntag der Woche des Datums. */
+/** Tag (und Mappe): genau dieser Tag. Woche und Probeplan: Montag bis Sonntag der Woche des Datums. */
 export function zeitraum(art, datum) {
-  if (!ARTEN.includes(art)) throw new Error("Unbekannte Art – nur Tag, Woche oder Probeplan.");
+  if (!ARTEN.includes(art)) throw new Error("Unbekannte Art – nur Tag, Woche, Probeplan oder Mappe.");
   if (!datumGueltig(datum)) throw new Error("Bitte ein gültiges Datum wählen.");
-  if (art === "tag") return { von: datum, bis: datum, schluessel: datum };
+  if (art === "tag" || art === "mappe") return { von: datum, bis: datum, schluessel: datum };
   const tage = wocheTage(wochenStart(datum));
   return { von: tage[0], bis: tage[6], schluessel: tage[0] };
 }
@@ -74,6 +78,8 @@ function aktiveIds(daten, ids) {
  */
 export function vorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
   const { von, bis } = zeitraum(art, datum);
+  // Mappe: nur das reisende Team – sie enthält Kontakte und Unterkunft.
+  if (art === "mappe") return aktiveIds(daten, reiseteamIds(daten, optionen.gastspiel_id, optionen));
   // Probeplan: die Beteiligten der Proben und alle aus Blöcken / „ganze Probe“.
   if (art === "probeplan") return aktiveIds(daten, probeplanEmpfaenger(daten, von, bis, optionen.produktion_id ?? null, optionen));
   const ids = new Set();
@@ -155,6 +161,20 @@ export function empfaengerMitGruppen(daten, ids, gruppenIds = []) {
 }
 
 /**
+ * Ansprechperson des Gastgebers (steht im Gastspiel, nicht in der
+ * Personenliste). Die Adresse wird hier noch einmal streng geprüft.
+ * -> { name, email } oder { name, grund } ohne brauchbare Adresse; null ohne Gastspiel
+ */
+export function gastgeberFuer(daten, optionen) {
+  const gs = (daten.gastspiele ?? []).find((x) => x.id === optionen?.gastspiel_id);
+  if (!gs) return null;
+  const email = (gs.kontakt?.email ?? "").trim();
+  const name = gs.kontakt?.name ?? "";
+  if (!email) return { name, grund: "keine Mailadresse – einzutragen auf der Seite „Gastspiele“" };
+  return mailOk(email) ? { name, email } : { name, grund: "Mailadresse unvollständig oder mit Sonderzeichen" };
+}
+
+/**
  * Die Adressen für den Mail-Kopf: jede nur einmal (Groß/klein egal). Zwei
  * Personen mit derselben Adresse (z. B. eine Familie) bekommen EINE Mail –
  * beide zählen trotzdem als Empfänger im Vermerk.
@@ -195,6 +215,7 @@ export function textSauber(s) {
     .trimEnd();
 }
 
+const gastspielName = (daten, optionen) => (daten.gastspiele ?? []).find((x) => x.id === optionen?.gastspiel_id)?.name ?? "";
 const produktionTitel = (daten, optionen) => (optionen?.produktion_id ? (daten.produktionen ?? []).find((p) => p.id === optionen.produktion_id)?.titel ?? "" : "");
 
 /**
@@ -205,7 +226,9 @@ export function betreffVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD
   const z = zeitraum(art, datum);
   const prod = produktionTitel(daten, optionen);
   const was =
-    art === "tag"
+    art === "mappe"
+      ? `Gastspiel-Mappe ${gastspielName(daten, optionen)}`.trim()
+      : art === "tag"
       ? `Tagesdispo ${tagLang(z.von)}`
       : art === "probeplan"
         ? `Probeplan KW ${kalenderwoche(z.von)} (${wochenTitel(z.von)})${prod ? ` · ${prod}` : ""}`
@@ -215,6 +238,7 @@ export function betreffVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD
 
 /** Text-Vorschlag. Mit Entwürfen ein deutlicher Satz, damit niemand sie für fest hält. */
 export function textVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
+  if (art === "mappe") return mappeText(daten, optionen);
   const z = zeitraum(art, datum);
   const prod = produktionTitel(daten, optionen);
   const was =
@@ -232,6 +256,23 @@ export function textVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
     // Den Ablauf zeigt der persönliche Link erst später (PP9) – darum beim
     // Probeplan kein Verweis darauf.
     art === "probeplan" ? "Änderungen vorbehalten." : "Änderungen vorbehalten – den aktuellen Stand seht ihr auch über euren Link.",
+    "",
+    "Viele Grüße",
+    daten.name || null,
+  ]
+    .filter((z) => z !== null)
+    .join("\n");
+}
+
+function mappeText(daten, optionen) {
+  const wann = mappeZeitraum(daten, optionen.gastspiel_id, optionen);
+  return [
+    "Hallo zusammen,",
+    "",
+    `anbei die Mappe für unser Gastspiel „${gastspielName(daten, optionen)}“${wann ? ` (${wann})` : ""}: Tagesablauf, Anreise, Unterkunft und Kontakte.`,
+    "Bitte nicht weitergeben – sie ist nur für das reisende Team und den Gastgeber.",
+    optionen.entwuerfe ? "Termine mit „(Entwurf)“ sind noch nicht fest." : null,
+    "Änderungen vorbehalten.",
     "",
     "Viele Grüße",
     daten.name || null,
@@ -435,7 +476,13 @@ export function mailLink(mit, betreff, text) {
  */
 export async function fingerabdruck(ergebnis) {
   const zeilen = (ergebnis?.dok?.bloecke ?? []).filter((b) => b.art === "tabelle").flatMap((b) => (b.zeilen ?? []).map((z) => z.zellen ?? []));
-  const inhalt = JSON.stringify(["dispo-blatt-1", zeilen]);
+  return sha256(JSON.stringify(["dispo-blatt-1", zeilen]));
+}
+
+/** Fingerabdruck der Gastspiel-Mappe – über den ganzen Inhalt (gastspielPdf.mappeInhalt). */
+export const fingerabdruckMappe = (modell) => sha256(JSON.stringify(["dispo-mappe-1", mappeInhalt(modell)]));
+
+async function sha256(inhalt) {
   const roh = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(inhalt));
   return [...new Uint8Array(roh)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -445,7 +492,7 @@ export async function fingerabdruck(ergebnis) {
  * `verschickt_am` bleibt leer, bis der Mensch „ist verschickt“ klickt: Dispo
  * kann nicht wissen, ob die Mail im Mail-Programm wirklich rausging.
  */
-export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruck: fp, empfaenger: ids, ohne = [], gruppen = [], weg, jetzt, id = neueId() }) {
+export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruck: fp, empfaenger: ids, ohne = [], gruppen = [], gastgeber = false, weg, jetzt, id = neueId() }) {
   const z = zeitraum(art, datum);
   if (!WEGE.includes(weg)) throw new Error("Unbekannter Weg.");
   if (!/^[0-9a-f]{64}$/.test(fp ?? "")) throw new Error("Fingerabdruck fehlt.");
@@ -453,11 +500,12 @@ export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruc
     id,
     art,
     datum: z.schluessel,
-    optionen: { entwuerfe: !!optionen.entwuerfe, abgesagte: !!optionen.abgesagte, ...(art === "probeplan" ? { produktion_id: optionen.produktion_id ?? null } : {}) },
+    optionen: { entwuerfe: !!optionen.entwuerfe, abgesagte: !!optionen.abgesagte, ...(art === "probeplan" ? { produktion_id: optionen.produktion_id ?? null } : {}), ...(art === "mappe" ? { gastspiel_id: optionen.gastspiel_id, telefon: !!optionen.telefon } : {}) },
     fingerabdruck: fp,
     empfaenger: [...new Set(ids)].filter((x) => typeof x === "string"),
     ohne_adresse: [...new Set(ohne)].filter((x) => typeof x === "string"),
     gruppen: [...new Set(gruppen)].filter((x) => typeof x === "string"), // über ihre Verteileradresse (nur Kennungen)
+    ...(art === "mappe" ? { gastgeber: !!gastgeber } : {}), // ging auch an die Ansprechperson (ohne Namen und Adresse)
     weg,
     vorbereitet_am: jetzt,
     verschickt_am: null,
@@ -508,10 +556,10 @@ export function zeitText(iso) {
   return `${datumDeutsch(tag)}, ${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
 }
 
-/** "2 Personen und 1 Verteiler" */
+/** "2 Personen und 1 Verteiler" / "den Gastgeber und 6 Personen" (nach „an …“) */
 export function empfaengerZahl(v) {
   const p = v.empfaenger.length;
   const g = v.gruppen?.length ?? 0;
-  const teile = [p || !g ? (p === 1 ? "1 Person" : `${p} Personen`) : "", g ? `${g} Verteiler` : ""];
+  const teile = [v.gastgeber ? "den Gastgeber" : "", p || (!g && !v.gastgeber) ? (p === 1 ? "1 Person" : `${p} Personen`) : "", g ? `${g} Verteiler` : ""];
   return teile.filter(Boolean).join(" und ");
 }
