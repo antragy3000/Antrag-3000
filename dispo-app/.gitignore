@@ -2,3 +2,5 @@ node_modules
 /dist
 /src-tauri/target
 /src-tauri/gen
+# Zwischenablage beim Veröffentlichen (release/veroeffentlichen.ps1)
+/release/bau

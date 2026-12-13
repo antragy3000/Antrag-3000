@@ -1,6 +1,6 @@
 [package]
 name = "dispo-3000"
-version = "0.1.0"
+version = "0.2.0"
 description = "Dispo 3000 – Theaterdisposition für freie Gruppen, Häuser und Festivals"
 authors = ["Antrag 3000 Team"]
 license = "GPL-3.0-or-later"
@@ -70,6 +70,12 @@ tauri-plugin-opener = "2"
 # Text entsteht auf diesem Rechner aus Daten, die schon da sind. Wird NUR aus
 # Rust aufgerufen (benachrichtigung.rs) – das App-Fenster bekommt keine Rechte.
 tauri-plugin-notification = "2"
+# tauri-plugin-updater (seit 0.2.0): neue Dispo-Versionen vom eigenen Server
+# laden. Keine neue Bibliothek fürs Projekt: dieselbe wie in Antrag 3000, Admin-
+# und Förderer-App. Installiert NUR Pakete, deren Unterschrift zum eingebauten
+# öffentlichen Schlüssel passt. Wird nur aus Rust aufgerufen (aktualisierung.rs)
+# – das App-Fenster bekommt keine Rechte.
+tauri-plugin-updater = "2"
 
 # Windows-Anmeldedatenschutz (DPAPI) – vom Tresor-Code fuer "Auf diesem
 # Geraet merken" verwendet (in D0 noch nicht freigeschaltet, aber der Code

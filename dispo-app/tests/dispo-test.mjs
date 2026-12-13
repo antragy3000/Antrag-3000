@@ -1,5 +1,6 @@
 // Tests fuer das Datenmodell (src/lib/dispo.js). Ausfuehren: npm test
 import assert from "node:assert/strict";
+import { versionen, naechste } from "../release/version.mjs";
 import * as sperrname from "../src/lib/sperrname.js";
 import { FORMAT, FORMAT_VERSION, nameBereinigen, namePruefen, neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 
@@ -102,6 +103,16 @@ test("Vergessen leert das Schild; kaputter oder fehlender Speicher stört nicht"
   const wirft = { getItem: () => { throw new Error("gesperrt"); }, setItem: () => { throw new Error("voll"); }, removeItem: () => { throw new Error("x"); } };
   sperrname.merken(wirft, [org("a", "X")]);
   sperrname.vergessen(wirft);
+});
+
+test("Versionsnummer: an allen vier Stellen gleich, nur höhere erlaubt", () => {
+  const v = versionen();
+  for (const [datei, nummer] of v) assert.equal(nummer, v[0][1], `${datei} – setzen mit: node release/version.mjs`);
+  assert.equal(naechste("0.2.9", "fix"), "0.2.10");
+  assert.equal(naechste("0.2.9", "neu"), "0.3.0");
+  assert.equal(naechste("0.2.9", "0.2.10"), "0.2.10");
+  assert.throws(() => naechste("0.2.10", "0.2.9"), /nicht höher/);
+  assert.throws(() => naechste("0.2.0", "0.3"), /keine Versionsnummer/);
 });
 
 console.log(`\n${n} Tests bestanden.`);

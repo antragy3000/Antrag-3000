@@ -45,6 +45,7 @@
   import OrgAuswahl from "./lib/OrgAuswahl.svelte";
   import OrgNeu from "./lib/OrgNeu.svelte";
   import TeamBeitreten from "./lib/TeamBeitreten.svelte";
+  import UpdateFenster from "./lib/UpdateFenster.svelte";
   import Fragebogen from "./lib/Fragebogen.svelte";
   import OrgOeffnen from "./lib/OrgOeffnen.svelte";
   import OrgBearbeiten from "./lib/OrgBearbeiten.svelte";
@@ -104,7 +105,7 @@
   let sperrEintraege = $derived(orgListe([], alleIds, gemerkt, null));
   let neuAufsetzenOffen = $state(false);
   // Offene Fenster rund um Organisationen:
-  // null | "neu" | "bearbeiten" | "anpassen" (Fragebogen) | {oeffnen: eintrag} | {vergessen: eintrag}
+  // null | "neu" | "bearbeiten" | "anpassen" (Fragebogen) | "update" | {oeffnen: eintrag} | {vergessen: eintrag}
   let orgFenster = $state(null);
   let merkenMoeglich = $state(false);
 
@@ -233,6 +234,33 @@
     const takt = setInterval(() => organisationen.forEach((o) => automatik.abfragen(o.id)), ABFRAGEN_MS);
     return () => clearInterval(takt);
   });
+
+  // ---- Updates (aktualisierung.rs) ----
+  // Nach dem ersten Entsperren und dann alle sechs Stunden still nachsehen;
+  // gefunden = Knopf unten in der Seitenleiste. Installiert wird nur auf Klick.
+  // Gelesen wird eine feste Datei auf dem Server, gesendet nichts.
+  const UPDATE_MS = 6 * 60 * 60 * 1000;
+  let update = $state(null); // { version, notizen } oder null
+  async function updateSuchen() {
+    update = await invoke("update_suchen");
+    return update;
+  }
+  let updateGesucht = false;
+  $effect(() => {
+    if (phase !== "offen" || updateGesucht) return;
+    updateGesucht = true;
+    updateSuchen().catch(() => {}); // offline: beim nächsten Mal
+  });
+  $effect(() => {
+    const takt = setInterval(() => updateGesucht && updateSuchen().catch(() => {}), UPDATE_MS);
+    return () => clearInterval(takt);
+  });
+  // Vor dem Installieren (Dispo beendet sich dabei): laufende Sendungen und
+  // das Speichern zu Ende bringen, damit nichts halb geschrieben wird.
+  async function updateVorbereiten() {
+    await automatik.alleAnhalten();
+    await warteschlange;
+  }
 
   // ---- Briefkasten für Abendberichte (W5, briefkasten.js) ----
   // Fehlt einer offenen Planung der Schlüssel (oder einem Link sein
@@ -731,6 +759,7 @@
       </nav>
       <!-- Unten wie in Papierkram 3000: Einstellungen und Sperren. -->
       <div class="fuss">
+        {#if update}<button class="knopf" onclick={() => (orgFenster = "update")}>Update auf {update.version}</button>{/if}
         <button class="punkt" class:an={seite === "einstellungen"} aria-current={seite === "einstellungen" ? "page" : undefined} onclick={() => gehe("einstellungen")}>Einstellungen</button>
         <button class="knopf-2" onclick={sperren}>Sperren</button>
       </div>
@@ -785,6 +814,9 @@
             {version}
             bearbeiten={() => (orgFenster = "bearbeiten")}
             beitreten={(pfad) => (orgFenster = { beitreten: pfad })}
+            {update}
+            {updateSuchen}
+            updateOeffnen={() => (orgFenster = "update")}
             fragebogen={() => (orgFenster = "anpassen")}
             antragFehler={antragFehler[orgId] ?? ""}
             teilen={{ status: teilStatus[orgId] ?? null, jetzt: () => automatik.teilen(orgId), suchen: () => automatik.suchen(orgId), anhalten: () => automatik.anhalten(orgId) }}
@@ -800,6 +832,8 @@
     <OrgNeu {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} anlegen={orgAnlegen} {einladungOeffnen} schliessen={() => (orgFenster = null)} />
   {:else if orgFenster?.beitreten && aktiv}
     <TeamBeitreten pfad={orgFenster.beitreten} {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} beitreten={teamBeitreten} schliessen={() => (orgFenster = null)} />
+  {:else if orgFenster === "update" && update}
+    <UpdateFenster {update} {version} ungespeichert={organisationen.some((o) => probeplanMerker.holen(o.id)?.entwurf)} vorbereiten={updateVorbereiten} schliessen={() => (orgFenster = null)} />
   {:else if orgFenster === "anpassen" && aktiv}
     <Fragebogen daten={aktiv.daten} speichern={anpassen} schliessen={() => (orgFenster = null)} />
   {:else if orgFenster === "bearbeiten" && aktiv}

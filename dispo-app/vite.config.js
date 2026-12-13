@@ -24,7 +24,8 @@ export default defineConfig({
     // Den Rust-Ordner nicht beobachten: Dort schreibt der Compiler waehrend
     // des Bauens, unter Windows sind die Dateien dann gesperrt (EBUSY) und
     // Vite wuerde abstuerzen.
-    watch: { ignored: ["**/src-tauri/**"] },
+    // Dasselbe gilt fuer release/bau (dort baut veroeffentlichen.ps1).
+    watch: { ignored: ["**/src-tauri/**", "**/release/bau/**"] },
     fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei, sicherheitDatei, geldDatei] },
   },
   build: { outDir: "dist", emptyOutDir: true },

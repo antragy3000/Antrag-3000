@@ -19,7 +19,23 @@
   import * as bn from "./benachrichtigung.js";
   import { invoke } from "@tauri-apps/api/core";
 
-  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null, fragebogen = null, antragFehler = "" } = $props();
+  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null, fragebogen = null, antragFehler = "", update = null, updateSuchen = null, updateOeffnen = null } = $props();
+
+  // Updates: update = gefundene neuere Version (App.svelte) oder null.
+  let upArbeitet = $state(false);
+  let upMeldung = $state("");
+  let upFehler = $state("");
+  async function nachUpdateSehen() {
+    upMeldung = upFehler = "";
+    upArbeitet = true;
+    try {
+      if (!(await updateSuchen())) upMeldung = "Du hast die neueste Version.";
+    } catch (e) {
+      upFehler = e?.message ?? String(e);
+    } finally {
+      upArbeitet = false;
+    }
+  }
 
   // ---- Grenzwerte ----
   // WARUM {#key stand} unten: Die Seite bleibt offen. Macht jemand mit Strg+Z
@@ -302,7 +318,7 @@
 
 <section class="karte" aria-labelledby="ei-vb">
   <h3 id="ei-vb">Verbindungen zu anderen Programmen</h3>
-  <p class="text">Hier verbindest du Dispo mit anderen Programmen. Antrag 3000 koppelst du über einen Ordner auf diesem Computer, das geht nicht ins Internet. Ins Internet geht nur, was du oben unter „Team“ teilst, und die Anmeldung der Links für Mitwirkende (nur Fingerabdrücke).</p>
+  <p class="text">Hier verbindest du Dispo mit anderen Programmen. Antrag 3000 koppelst du über einen Ordner auf diesem Computer, das geht nicht ins Internet. Ins Internet geht nur, was du oben unter „Team“ teilst, und die Anmeldung der Links für Mitwirkende (nur Fingerabdrücke). Außerdem sieht Dispo auf unserem Server nach, ob es eine neue Version gibt.</p>
   <ul class="verbindungen">
     <VerbindungAntrag {daten} {aendern} {antragFehler} />
     {#each VERBINDUNGEN as v (v.name)}
@@ -343,7 +359,19 @@
 
 <section class="karte" aria-labelledby="ei-ueber">
   <h3 id="ei-ueber">Über Dispo 3000</h3>
-  <p class="text">Version {version}</p>
+  <p class="text">Version {version}{#if update}{" – "}<b>Version {update.version} ist da</b>{/if}</p>
+  {#if updateSuchen}
+    <p class="text leise klein" id="ei-up-hilfe">Dispo sieht nach dem Öffnen von selbst nach, ob es eine neue Version gibt, und installiert sie nur, wenn du es sagst. Aus deiner Planung wird dabei nichts gesendet.</p>
+    {#if update}
+      <button class="knopf" onclick={updateOeffnen}>Update ansehen …</button>
+    {:else}
+      <button class="knopf-2" onclick={nachUpdateSehen} disabled={upArbeitet} aria-describedby="ei-up-hilfe">{upArbeitet ? "Sieht nach …" : "Nach Updates suchen"}</button>
+    {/if}
+    <div role="status">
+      {#if upMeldung}<p class="erfolg">{upMeldung}</p>{/if}
+    </div>
+    {#if upFehler}<div class="fehler" role="alert">{upFehler}</div>{/if}
+  {/if}
 </section>
 
 <style>

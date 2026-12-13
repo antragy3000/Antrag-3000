@@ -44,7 +44,8 @@ mod ausgabe;
 mod versand;
 
 // Verbindung zum Team-Server (D3): Team gruenden/beitreten, einladen,
-// Ausweis erneuern, Plan (nur Stufe 3) teilen. Die EINZIGEN Netz-Wege.
+// Ausweis erneuern, Plan (nur Stufe 3) teilen. Die einzigen Netz-Wege
+// für Daten aus der Planung (aktualisierung.rs lädt nur neue Versionen).
 mod team;
 
 // Die Übergabe-Datei aus Papierkram, UNVERÄNDERT eingebunden (so wie Antrag
@@ -72,10 +73,14 @@ mod postfach;
 // (neue Antworten, Erinnerungen). Geht NICHT ins Netz.
 mod benachrichtigung;
 
+// Updates: neue Version suchen, laden (Unterschrift geprüft), installieren.
+mod aktualisierung;
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // Klick auf eine Meldung: Fenster nach vorn, Seite öffnen (Push A2).
             benachrichtigung::klick_einrichten(app.handle());
@@ -84,6 +89,7 @@ fn main() {
             Ok(())
         })
         .manage(tresor::TresorZustand::default())
+        .manage(aktualisierung::Geladen::default())
         .invoke_handler(tauri::generate_handler![
             tresor::tresor_status,
             tresor::tresor_erstellen,
@@ -148,6 +154,9 @@ fn main() {
             postfach::antrag_zahlen_senden,
             benachrichtigung::benachrichtigung_zeigen,
             benachrichtigung::benachrichtigung_erlaubt,
+            aktualisierung::update_suchen,
+            aktualisierung::update_laden,
+            aktualisierung::update_installieren,
         ])
         .run(tauri::generate_context!())
         .expect("Dispo 3000 konnte nicht gestartet werden");
