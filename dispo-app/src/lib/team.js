@@ -83,10 +83,10 @@ export const sendenErlaubt = (team) => !!team && (team.plan_urheber === true || 
  * Gründer-Rechner = hat den Plan angelegt (oder ältere Verbindung: das Team
  * gegründet). Bis zum nächsten Schritt (D3b-5) darf NUR er Links für
  * Mitwirkende anmelden, Anfragen melden, Antworten und Abendberichte abholen
- * und den Plan zurückziehen. WARUM: Diese Dinge liegen noch nur auf seinem
- * Computer (Stufe 1). Ein anderer Planungsrechner würde sie beim Server
- * „aufräumen“ (Anfragen abgleichen kann löschen) oder Berichte abholen, die
- * er gar nicht öffnen kann.
+ * und den Plan zurückziehen. WARUM: Die Daten dazu haben seit D3b-5c alle
+ * Planungsrechner – die Abläufe mit dem Server aber noch nicht: „abgeholt“
+ * löscht einen Bericht dort und darf erst gemeldet werden, wenn er im
+ * Team-Stand liegt (D3b-5d). Zurückziehen bleibt für immer beim Gründer.
  */
 export const gruender = (team) => !!team && (team.plan_urheber === true || team.eigentuemer === true);
 
@@ -273,6 +273,9 @@ export async function planVersion(daten, aufruf) {
   return v;
 }
 
+/** Statt eines Fingerabdrucks in team.geteilt_stand: passt zu keinem Paket, also ist zu senden. */
+const SENDEN_OFFEN = "offen";
+
 /** Wie oft hintereinander höchstens holen + senden, wenn andere dazwischen senden. */
 export const RUNDEN_MAX = 3;
 
@@ -370,6 +373,12 @@ export async function abgleichen({ lesen, speichern, aufruf, heute, jetzt = () =
           r = e;
           const neu = { ...e.daten, team: { ...e.daten.team, version: h.version, geteilt_am: e.daten.team.geteilt_am || heute } };
           if (!e.senden && sauber) neu.team.geteilt_stand = await paketStand(neu);
+          // Weicht das Ergebnis vom Team ab, MUSS gesendet werden – auch wenn
+          // es genau dem entspricht, was dieser Computer zuletzt gesendet hat.
+          // WARUM: Hat das Team z. B. einen Link verloren, behält ihn dieser
+          // Computer, steht also wieder auf seinem alten Stand. „Schon
+          // gesendet“ wäre dann falsch: Beim Team fehlt der Link ja.
+          else if (e.senden) neu.team.geteilt_stand = SENDEN_OFFEN;
           return neu;
         });
         if (r) {
@@ -520,7 +529,7 @@ export async function anfragenAbgleichen(daten, aufruf, speichern, jetzt = new D
 /** Antworten der Mitwirkenden vom Server holen (W4b). -> null (nicht geteilt) oder Server-Antwort. */
 export async function meldungenHolen(daten, aufruf) {
   const team = daten?.team;
-  // Nur der Gründer-Rechner (bis D3b-5): nur er hat die Anfragen dazu.
+  // Nur der Gründer-Rechner (bis D3b-5): die Freigabe für alle kommt mit D3b-5d.
   if (!team?.ausweis_pem || !team.geteilt_am || !gruender(team)) return null;
   const text = await aufruf("meldungen_holen", { ...ausweis(team), planId: team.plan_id });
   try {

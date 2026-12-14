@@ -1,9 +1,9 @@
 // Abendberichte vom Handy im Eingang (W5-4).
 //
 // WAS: Die Abendspielleitung schreibt den Bericht auf dem Handy; er liegt
-// verschlossen im Briefkasten des Servers. Dispo holt ihn (team.js:
-// berichteAbholen), öffnet ihn mit dem PRIVATEN Briefkasten-Schlüssel dieses
-// Computers (Rust: bericht_oeffnen) und legt ihn hier ab:
+// verschlossen im Briefkasten des Servers. Dispo holt ihn (abholen), öffnet
+// ihn mit dem PRIVATEN Briefkasten-Schlüssel des Teams (Rust:
+// bericht_oeffnen) und legt ihn hier ab:
 //
 //   daten.berichte_eingang = [{ id, termin_id, person_id, link_id, fassung,
 //     eingegangen_am, geholt_am, inhalt: {einlass, beginn, pause_von,
@@ -11,8 +11,9 @@
 //     vorkommnisse, geschrieben_am}, erledigt: ""|"uebernommen"|"verworfen",
 //     erledigt_am }]
 //
-// Stufe 1: Diese Liste steht in keiner Positivliste (stufen.js) – sie geht nie
-// ins Netz. Dem Server meldet Dispo nur „abgeholt“ (Kennungen + Fassung).
+// Stufe 2 (D3b-5c, Nutzer 06.12.2026): Alle Planungsrechner sehen denselben
+// Eingang (nur im verschlossenen Block; „geholt_am“ bleibt je Computer). Lesbar
+// meldet Dispo dem Server nur „abgeholt“ (Kennungen + Fassung).
 //
 // Regeln:
 // - Erst sicher im Tresor, DANN „abgeholt“ melden (dann löscht der Server
@@ -41,6 +42,7 @@ import { vonB64u } from "./briefkasten.js";
 import { aeltester, zumOeffnen } from "./briefkastenListe.js";
 import { abgeholtMeldung } from "./stufen.js";
 import { ausweis, gruender, sha256Hex } from "./team.js";
+import { eingangSchluessel as schluessel, neuerAls } from "./teamMitwirkende.js";
 
 /** Erledigte Berichte bleiben so lange sichtbar (dann weg; im Plan steht ja der übernommene). */
 export const ERLEDIGT_TAGE = 60;
@@ -51,9 +53,6 @@ const B64U = /^[A-Za-z0-9_-]+$/;
 const liste = (daten) => (Array.isArray(daten?.berichte_eingang) ? daten.berichte_eingang : []);
 export const offene = (daten) => liste(daten).filter((e) => !e.erledigt);
 export const erledigte = (daten) => liste(daten).filter((e) => e.erledigt);
-const schluessel = (e) => `${e.termin_id}|${e.person_id}|${e.eingegangen_am}|${e.fassung}`;
-// Neuer als? Erst nach Eingang (Fassung beginnt nach Neu-Teilen wieder bei 1), bei gleicher Sekunde nach Fassung.
-const neuerAls = (a, b) => a.eingegangen_am > b.eingegangen_am || (a.eingegangen_am === b.eingegangen_am && a.fassung > b.fassung);
 
 /** Kennung eines Eintrags: Fingerabdruck von (Abend, Person, Eingang, Fassung). */
 export const kennungVon = async (e) => "be-" + (await sha256Hex(JSON.stringify([e.termin_id, e.person_id, e.eingegangen_am, e.fassung]))).slice(0, 32);

@@ -12,7 +12,8 @@
   //    verschlossen mit dem Team-Schlüssel (D3b-3);
   //  - die Links für Mitwirkende sofort bei jeder Änderung (und beim Teilen)
   //    – je Link nur Person, „gültig bis“ und Fingerabdrücke (stufen.js,
-  //    linkMeldung), nie der Link selbst.
+  //    linkMeldung). Der Link selbst geht nur im verschlossenen Stufe-2-Paket
+  //    zu den anderen Planungsrechnern (D3b-5c).
   // Notizen, Honorare, Gagen, Probenberichte und der Geräte-Ausweis bleiben
   // auf diesem Computer (Stufe 1).
   //
@@ -312,11 +313,12 @@
       <li>Rufnamen und Abteilungen der Personen</li>
       <li>Produktionen mit Rollen, Gruppen, Inhaltshinweisen und Kartenlink</li>
       <li>Spielstätten und Räume mit Art, Adresse und Barrierefreiheit, samt Ansprechperson dafür</li>
-      <li>für die Links für Mitwirkende – sofort bei jeder Änderung auf der Seite „Links für Mitwirkende“, solange Dispo verbunden ist: je Link nur Person, „gültig bis“ und ein Fingerabdruck, nie der Link selbst</li>
+      <li>für die Links für Mitwirkende – sofort bei jeder Änderung auf der Seite „Links für Mitwirkende“, solange Dispo verbunden ist: je Link nur Person, „gültig bis“ und ein Fingerabdruck (der Link selbst nie lesbar, siehe unten)</li>
       <li>für Verfügbarkeits-Anfragen (Team › Eingang) – ebenfalls sofort: Zeitraum, Frist, wer gefragt ist und die Ansprechperson. Die Antworten der Mitwirkenden (je Tag „kann“, „kann nicht“ oder „vielleicht“, ohne Begründung) liegen dort, bis du die Anfrage beendest</li>
     </ul>
-    <p><b>Nur verschlossen, für die Planungsrechner deines Teams:</b> volle Namen, Kontaktdaten und Sperrtermine der Personen, Raumsperren mit ihrem Grund, Entwürfe, Serien, Zeiträume, Arbeitszeit-Regeln, Versionen, Gastspiel-Angaben und Abendberichte. Sie werden auf diesem Computer mit dem Team-Schlüssel verschlossen; der Server bewahrt nur Zeichensalat auf und kann sie nicht lesen.</p>
-    <p><b>Auf diesem Computer bleiben:</b> interne Notizen, Honorare, Gagen, Quittungen, Probenberichte und der Geräte-Ausweis.</p>
+    <p><b>Nur verschlossen, für die Planungsrechner deines Teams:</b> volle Namen, Kontaktdaten und Sperrtermine der Personen, Raumsperren mit ihrem Grund, Entwürfe, Serien, Zeiträume, Arbeitszeit-Regeln, Versionen, Gastspiel-Angaben, Abendberichte (auch die vom Handy im Eingang), Probepläne und Szenen, Verfügbarkeits-Anfragen sowie die Links für Mitwirkende selbst und die Schlüssel, mit denen sich Berichte vom Handy öffnen lassen. Sie werden auf diesem Computer mit dem Team-Schlüssel verschlossen; der Server bewahrt nur Zeichensalat auf und kann sie nicht lesen.</p>
+    <p>Geht ein Planungsrechner verloren, stelle bitte für alle Mitwirkenden neue Links aus (Team › Links für Mitwirkende).</p>
+    <p><b>Auf diesem Computer bleiben:</b> interne Notizen (auch die im Probeplan), Honorare, Gagen, Quittungen, Probenberichte, hier abgeholte Antworten auf Anfragen und der Geräte-Ausweis.</p>
   </details>
 
   {#if !team}

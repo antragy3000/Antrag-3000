@@ -850,13 +850,16 @@ const anfServer = () => (befehl) => {
 
 await test("Benachrichtigung: Antworten auf Anfragen holt der Takt nur, wenn die Meldung dafür an ist", async () => {
   const a = await aufbauAktuell({}, undefined);
-  const b = aufbau(mitAnfrage(a.orgs.A), undefined, { sonst: anfServer() });
+  // Die Anfrage selbst ist schon geteilt (Stufe 2) – hier geht es um die Antworten.
+  const mit = mitAnfrage(a.orgs.A);
+  mit.team = { ...mit.team, geteilt_stand: await tm.paketStand(mit) };
+  const b = aufbau(mit, undefined, { sonst: anfServer() });
   b.m.abfragen("A");
   await ruhe();
   assert.deepEqual(b.befehle(), ["meldungen_holen", "plan_abfragen"]);
   assert.deepEqual(b.gemeldet, [["A", { zusagen: 0, anfragen: 1, berichte: 0 }]]);
   assert.equal(b.orgs.A.anfragen[0].meldungen.lea.antworten.length, 1, "Antwort liegt im Eingang");
-  assert.deepEqual(b.uhr.offen(), [], "nur Stufe 1 geändert: nichts wird neu geteilt");
+  assert.deepEqual(b.uhr.offen(), [], "Antworten bleiben je Computer: nichts wird neu geteilt");
 
   const aus = aufbau(bn.setzen(mitAnfrage(a.orgs.A), "anfragen", false), undefined, { sonst: anfServer() });
   aus.m.abfragen("A");

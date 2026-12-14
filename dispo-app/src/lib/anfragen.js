@@ -16,6 +16,9 @@
 //   gemeldet    – der Server kennt den aktuellen Stand (wie bei den Links).
 //                 Nur ein Merker dieses Computers.
 //
+// Die Anfragen sind Stufe 2 (D3b-5c, Nutzer 06.12.2026): Alle Planungsrechner
+// sehen dieselben. Nicht geteilt werden „gemeldet“ und die abgeholten Antworten.
+//
 // WAS an den Server geht, steht in stufen.js (anfrageMeldung, Wächter-Test):
 // Zeitraum, Frist, ganze Tage/Halbtage und Kennungen – kein Freitext, keine
 // Sperrtermine, keine Gründe.
@@ -209,8 +212,9 @@ export function mitAktuellenAnfragen(vorher, jetzt) {
 //   a.meldungen  = { [person_id]: { antworten: [{tag, teil, wert}], geaendert_am } }
 //   a.klaeren    = [person_id]   – „Klären“: nur eine Markierung für Planende
 //   a.abgeholt_am = Zeitpunkt des letzten Abholens
-// Sie bleiben NUR hier (lokal, verschlüsselt). anfrageMeldung (stufen.js)
-// kennt diese Felder nicht – der Wächter-Test prüft das. Auch im Team holt
+// „meldungen“ und „abgeholt_am“ bleiben NUR hier (lokal, verschlüsselt),
+// „klaeren“ sieht das ganze Team. anfrageMeldung (stufen.js) kennt keines
+// dieser Felder – der Wächter-Test prüft das. Auch im Team holt
 // jeder Planungsrechner die Antworten selbst (D3b-5): Sie liegen auf dem
 // Server, bis die Anfrage endet.
 //

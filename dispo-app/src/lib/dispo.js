@@ -64,7 +64,7 @@ export function neueOrganisation(name, jetzt, appVersion) {
     anfragen: [], // Verfügbarkeit anfragen (W4, anfragen.js)
     berichte_eingang: [], // Abendberichte vom Handy (W5-4, berichtEingang.js)
     vorschlaege: [], // Termin vorschlagen + Zusagen einholen (vorschlaege.js)
-    probeplaene: [], // Ablauf von Proben in Blöcken (PP1, probeplan.js) – Stufe 1
+    probeplaene: [], // Ablauf von Proben in Blöcken (PP1, probeplan.js) – Stufe 2, Block-Notiz Stufe 1
     versand: [], // „Zuletzt verschickt“ (S4, versandListe.js) – Stufe 1
     personengruppen: [], // eigene Gruppen fürs Verschicken (H3a, personengruppen.js) – Stufe 1
     raumsperren: [], // Räume, die zeitweise nicht nutzbar sind (RL2, raeume.js) – Stufe 2

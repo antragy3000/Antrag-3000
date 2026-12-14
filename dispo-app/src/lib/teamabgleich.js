@@ -23,7 +23,8 @@
 // Abgleich eigene Änderungen fürs Team und umgekehrt.
 import { zusammenfuehren, teamFassungNehmen, LEER, gleich } from "./teamstand.js";
 import { geteilterStand } from "./stufen.js";
-import { raumText, sperrText } from "./termine.js";
+import { beteiligtText, raumText, sperrText } from "./termine.js";
+import { zeitraumText } from "./anfragen.js";
 
 /** Einfache Hinweise höchstens so viele (ältere fallen weg). */
 export const MAX_HINWEISE = 300;
@@ -68,6 +69,19 @@ export function bezeichnung(liste, e, daten) {
     }
     case "raumsperren":
       return `Sperre ${raumText(daten ?? {}, e.raum_id) || "eines Raums"} ${sperrText(e)}`;
+    // Nie einen Schlüssel oder Link zeigen – nur, zu wem er gehört.
+    case "weblinks":
+      return `Link für ${finde(daten, "personen", e.person_id)?.rufname ?? "gelöschte Person"}`;
+    case "anfragen":
+      return `Anfrage ${zeitraumText(e)}`;
+    case "berichte_eingang": {
+      const t = finde(daten, "termine", e.termin_id);
+      return `Abendbericht vom Handy${t ? ` zu ${bezeichnung("termine", t)}` : ""}`;
+    }
+    case "probeplaene": {
+      const t = finde(daten, "termine", e.termin_id);
+      return `Probeplan${t ? ` zu ${bezeichnung("termine", t)}` : ""}`;
+    }
     default:
       return e.name || e.titel || "Eintrag";
   }
@@ -83,6 +97,10 @@ export const ART_TEXT = {
   behalten: "vom Team gelöscht – hier behalten, weil noch gebraucht oder geändert",
   doppelt: "zweiter Abendbericht zum selben Abend – nicht übernommen",
   einzeln: "zweimal am selben Serientag – gilt jetzt als einzelner Termin",
+  // Links und Anfragen (teamMitwirkende.js)
+  gesperrt: "vom Team gesperrt",
+  link_doppelt: "zwei Computer hatten gleichzeitig einen Link ausgestellt – einer ist jetzt gesperrt. Falls du ihn schon verschickt hast, schicke bitte den gültigen",
+  beendet: "vom Team beendet",
   erster_stand: "gemeinsamer Plan übernommen",
 };
 
@@ -252,14 +270,41 @@ const FELD_NAME = {
   bis_datum: "Letzter Tag",
   ganztags: "Ganztägig",
   grund: "Grund",
+  frist: "Frist",
+  halbtage: "Halbe Tage",
+  person_ids: "Gefragt",
+  ansprech_id: "Ansprechperson",
+  klaeren: "Zu klären",
+  szenen: "Szenen",
+  bloecke: "Ablauf",
+  ganz: "Die ganze Probe da",
+  probe_von: "Beginn der Probe",
+  freigegeben_am: "Ablauf freigegeben",
 };
+
+const personText = (id, daten) => (daten?.personen ?? []).find((p) => p.id === id)?.rufname ?? "gelöschte Person";
+const szeneText = (id, daten) => (daten?.produktionen ?? []).flatMap((p) => p.szenen ?? []).find((s) => s.id === id)?.name ?? "?";
+const beteiligteText = (liste, daten) => liste.map((e) => beteiligtText(daten, e)).join(", ");
+const hatDaten = (daten) => !!daten && Array.isArray(daten.produktionen) && Array.isArray(daten.personen);
+
+/** Ein Block des Probeplans in einer Zeile: „10:00–11:30 Am Hafen, Auftritt (Lea) – Schuhe mitbringen“ */
+function blockText(b, daten) {
+  const was = b.art === "pause" ? "Pause" : [...(b.szenen ?? []).map((id) => szeneText(id, daten)), b.inhalt].filter(Boolean).join(", ");
+  const wer = beteiligteText(b.beteiligte ?? [], daten);
+  return `${b.von}–${b.bis} ${was}${wer ? ` (${wer})` : ""}${b.hinweis ? ` – ${b.hinweis}` : ""}`.trim();
+}
 
 function wertText(feld, v, daten) {
   if (v === undefined || v === null || v === "") return "–";
   if (typeof v === "boolean") return v ? "ja" : "nein";
   if (feld === "raum_id") return (daten?.spielstaetten ?? []).flatMap((s) => s.raeume ?? []).find((r) => r.id === v)?.name ?? "anderer Raum";
   if (feld === "produktion_id") return (daten?.produktionen ?? []).find((p) => p.id === v)?.titel ?? "andere Produktion";
-  if (feld === "datum" || feld === "von_datum" || feld === "bis_datum") return datum(v) || String(v);
+  if (feld === "datum" || feld === "von_datum" || feld === "bis_datum" || feld === "frist") return datum(v) || String(v);
+  if (feld === "freigegeben_am") return "ja";
+  if (feld === "ansprech_id") return personText(v, daten);
+  if (feld === "person_ids" && Array.isArray(v)) return v.map((id) => personText(id, daten)).join(", ") || "–";
+  if (feld === "bloecke" && Array.isArray(v) && hatDaten(daten)) return v.map((b) => blockText(b, daten)).join(" · ") || "–";
+  if (feld === "ganz" && Array.isArray(v) && hatDaten(daten)) return beteiligteText(v, daten) || "–";
   if (typeof v === "string" || typeof v === "number") return String(v);
   return null; // Listen/Gruppen: nur „anders“
 }
@@ -270,7 +315,8 @@ export function unterschiede(mein, team, daten) {
   const b = team && typeof team === "object" ? team : {};
   const quelle = a.regeln || b.regeln ? [a.regeln ?? {}, b.regeln ?? {}] : [a, b];
   const [x, y] = quelle;
-  const felder = [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((f) => f !== "id");
+  // „geaendert_am“ ist nur ein Merker – als Unterschied sagt er niemandem etwas.
+  const felder = [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((f) => f !== "id" && f !== "geaendert_am");
   return felder
     .filter((f) => !gleich(x[f] ?? null, y[f] ?? null))
     .map((f) => ({ feld: f, name: FELD_NAME[f] ?? f.replaceAll("_", " "), mein: wertText(f, x[f], daten), team: wertText(f, y[f], daten) }));

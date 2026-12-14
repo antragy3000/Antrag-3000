@@ -35,7 +35,8 @@ nutzbare internationale Förderungen).
    darf statt mit dem Team-Schlüssel mit dem BRIEFKASTEN-Schlüssel des Plans
    verschlüsselt sein – im Browser des Handys, mit dem Standardverfahren
    HPKE (RFC 9180). Der Link trägt nur den öffentlichen Teil; den privaten
-   Teil hat nur der Planungsrechner (Stufe 1, verlässt das Gerät nie). Der
+   Teil hat nur der Planungsrechner (Stufe 1, verlässt das Gerät nie; geändert
+   am 06.12.2026, siehe „Mitwirkende fürs ganze Team“). Der
    Server speichert nur Zeichensalat, sieht aber Abend, Person, Zeitpunkt und
    Größe. Nie der Team-Schlüssel im Link, nie etwas davon im Kalender-Abo.
    Ergänzung „Gemeinsam planen“ (vom Nutzer freigegeben am 04.12.2026):
@@ -73,6 +74,27 @@ nutzbare internationale Förderungen).
    Vor dem Buchen steht auf der Seite, dass andere den Rufnamen sehen. Die
    eigene Buchung steht im Kalender-Abo der Person (ohne Anlass). Entwürfe
    bleiben Stufe 2. Kein Freitext vom Handy.
+   Ergänzung „Mitwirkende fürs ganze Team“ (vom Nutzer freigegeben am
+   06.12.2026): Die Links für Mitwirkende samt ihren Schlüsseln, die
+   Verfügbarkeits-Anfragen, die Terminvorschläge, der Eingang der
+   Abendberichte vom Handy und der private Teil des Briefkastens (auch alle
+   früheren) sind Stufe 2: Sie verlassen das Gerät nur team-verschlüsselt,
+   damit jeder Planungsrechner damit arbeiten kann. Den privaten Teil des
+   Briefkastens haben damit alle Planungsrechner des Teams, nicht mehr nur
+   einer. Lokal (Stufe 1) bleiben nur Merker wie „beim Server gemeldet“ und
+   die abgeholten Antworten. Nie der Team-Schlüssel im Link, nie etwas davon
+   im Kalender-Abo. „Plan zurückziehen“ bleibt beim Gründer-Rechner.
+   Ergänzung „Probeplan“ (vom Nutzer freigegeben am 11.12.2026, „ganze Probe“
+   ergänzt am 13.12.2026): Der Ablauf einer Probe (Blöcke mit Zeit, Szenen,
+   Inhalt, Beteiligten, Hinweis für Mitwirkende; dazu, wer die ganze Probe da
+   ist) und die Szenen-Liste einer Produktion (Name, Seiten, Dauer, Rollen)
+   sind Stufe 2. Ist die Probe fest und ihr Ablauf freigegeben, wird davon
+   eine feste Liste Stufe 3 (Klartext auf dem Server): je Block Kennung, Art
+   (Block/Pause), Uhrzeit von–bis, Szenen (Kennung und Name), Inhalt, Hinweis
+   für Mitwirkende, beteiligte Personen (nur Kennungen); dazu die Personen,
+   die die ganze Probe da sind (nur Kennungen). Die interne Notiz eines Blocks
+   bleibt Stufe 1. Jede Person sieht auf dem Handy und im Kalender-Abo nur
+   ihre EIGENEN Blöcke und ihre Abrufzeit, nie die Blöcke oder Namen anderer.
 
 ## Technik-Stack
 - Desktop: Tauri 2.x. Frontend: HTML/CSS/JS (React oder Svelte, einfach halten).

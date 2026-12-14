@@ -382,17 +382,19 @@ test("Listen: Proben und Endproben einer Woche, optional je Produktion", () => {
   assert.equal(pp.planKurz({ bloecke: [B("a", "10:00", "11:00"), { ...B("b", "11:00", "12:00"), art: "pause" }] }), "1 Block");
 });
 
-// ---- Datenstufe: alles Stufe 1 ------------------------------------------------------------------
+// ---- Datenstufe: Stufe 2, interne Notiz Stufe 1 (PP6) --------------------------------------------
 
-test("Stufe 1: Probepläne und Szenen stehen in keinem Paket (Server/Team)", () => {
+test("Stufe 2: Ablauf und Szenen nur im verschlossenen Paket, die interne Notiz in keinem", () => {
   let d = beispiel();
   d = pp.speichern(d, pp.probeplanPruefen(ablauf(d), d, termin(d, "pr1")).wert, "jetzt").daten;
   const p3 = JSON.stringify(stufe3Paket(d));
   const p2 = JSON.stringify(stufe2Paket(d));
-  for (const geheim of ["Szene 3 stellen", "Licht fragen", "mit Kostüm", "Am Hafen", "probeplaene", "szenen"]) {
-    assert.ok(!p3.includes(geheim), `Stufe 3 enthält ${geheim}`);
-    assert.ok(!p2.includes(geheim), `Stufe 2 enthält ${geheim}`);
+  for (const inhalt of ["Szene 3 stellen", "mit Kostüm", "Am Hafen", "probeplaene", "szenen"]) {
+    assert.ok(!p3.includes(inhalt), `Stufe 3 (lesbar) enthält ${inhalt}`);
+    assert.ok(p2.includes(inhalt), `Stufe 2 fehlt ${inhalt}`);
   }
+  assert.ok(JSON.stringify(d).includes("Licht fragen"), "Beispiel hat eine interne Notiz");
+  assert.ok(!p3.includes("Licht fragen") && !p2.includes("Licht fragen"), "interne Notiz bleibt hier");
 });
 
 console.log(`  ${n} Tests bestanden.`);

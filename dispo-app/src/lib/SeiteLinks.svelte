@@ -134,16 +134,23 @@
 {#if !verbunden}
   <p class="text leise klein">Dispo ist mit keinem Team verbunden. Die Links werden beim Server angemeldet, sobald du unter Einstellungen › Team verbunden bist – beim nächsten „Plan teilen“ oder bei der nächsten Änderung hier.</p>
 {:else if !tm.gruender(daten.team)}
-  <p class="text klein">Links für Mitwirkende meldet vorerst nur der Computer, der das Team gegründet hat, beim Server an (für alle Planungsrechner kommt das in einem der nächsten Schritte). Ein hier erstellter Link funktioniert darum noch nicht. Sperren geht von hier aus sofort.</p>
+  <p class="text klein">Links für Mitwirkende meldet vorerst nur der Computer, der das Team gegründet hat, beim Server an (für alle Planungsrechner kommt das in einem der nächsten Schritte). Du siehst hier dieselben Links wie dort und kannst sie kopieren. Ein hier erstellter oder geänderter Link gilt erst, wenn er auf jenem Computer angekommen ist und dort auf dieser Seite „Jetzt melden“ gedrückt wurde. Sperren geht von hier aus sofort.</p>
 {:else}
-  <p class="text leise klein">Dispo ist mit dem Team verbunden: Jede Änderung hier geht sofort an den Server – je Link nur Person, „gültig bis“ und ein Fingerabdruck, nie der Link selbst.</p>
+  <p class="text leise klein">Dispo ist mit dem Team verbunden: Jede Änderung hier geht sofort an den Server – lesbar sind dort je Link nur Person, „gültig bis“ und ein Fingerabdruck. Der Link selbst liegt dort nur verschlossen, für die Planungsrechner deines Teams.</p>
 {/if}
 
 {#if offeneSperren.length}
   <div class="warnung" role="alert">
-    <b>Sperre noch nicht beim Server angekommen:</b>
-    {wl.namenVon(daten, offeneSperren)}.
-    Bis dahin funktioniert der alte Link noch.
+    {#if tm.gruender(daten.team)}
+      <b>Sperre noch nicht beim Server angekommen:</b>
+      {wl.namenVon(daten, offeneSperren)}.
+      Bis dahin funktioniert der alte Link noch.
+    {:else}
+      <!-- „gemeldet“ merkt sich jeder Computer selbst: Vielleicht hat ein anderer die Sperre längst gemeldet. -->
+      <b>Gesperrte Links:</b>
+      {wl.namenVon(daten, offeneSperren)}.
+      Ob der Server diese Sperren schon kennt, weiß dieser Computer noch nicht. „Jetzt melden“ stellt es sicher.
+    {/if}
     <button class="knopf-2" onclick={() => melden()} disabled={melde}>{melde ? "Bitte warten …" : "Jetzt melden"}</button>
   </div>
 {:else if verbunden && tm.gruender(daten.team) && wl.ungemeldet(daten).length}
@@ -169,7 +176,7 @@
           <div>
             <b>{z.p.rufname}</b>{#if z.p.name}<span class="leise">{` · ${z.p.name}`}</span>{/if}
             <p class="stand" class:alt={z.status === "abgelaufen" || z.status === "archiviert"}>
-              {wl.statusText(daten, z.link, heute, z.p.id)}{#if verbunden && z.link && !z.link.gemeldet}{" · noch nicht beim Server"}{/if}
+              {wl.statusText(daten, z.link, heute, z.p.id)}{#if verbunden && tm.gruender(daten.team) && z.link && !z.link.gemeldet}{" · noch nicht beim Server"}{/if}
             </p>
           </div>
           <div class="knoepfe">

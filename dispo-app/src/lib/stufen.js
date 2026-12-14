@@ -4,9 +4,10 @@
 //   Stufe 1 – nur dieser Rechner: Honorare, Gagen, Verträge, interne Notizen,
 //             Probenberichte, Einstellungen … verlässt das Gerät NIE.
 //   Stufe 2 – team-verschlüsselt: Kontakte, Abwesenheitsgründe, Entwürfe,
-//             Versionen, Gastspiel-Angaben, Abendberichte. Darf später auf den
-//             Server, aber nur als verschlüsselter Block (das macht nicht diese
-//             Datei, sondern ein späterer Schritt mit dem Team-Schlüssel).
+//             Versionen, Gastspiel-Angaben, Abendberichte; seit D3b-5c auch
+//             Links für Mitwirkende samt Schlüsseln, Briefkasten-Schlüssel,
+//             Anfragen, Eingang und Probepläne. Geht NUR als verschlüsselter
+//             Block auf den Server (Rust, mit dem Team-Schlüssel).
 //   Stufe 3 – für den Server lesbar: feste Termine, Orte, Rufnamen, Rollen,
 //             öffentliche Barrierefreiheit. Daraus entstehen
 //             Web-Link und Kalender-Abo. Dazu die Link-Meldung (linkMeldung):
@@ -282,11 +283,93 @@ const ABENDBERICHT_2 = {
   vorkommnisse: true,
 };
 
+// ---- Mitwirkende fürs ganze Team (D3b-5c) ------------------------------------
+//
+// Freigegeben vom Nutzer am 06.12.2026 (CLAUDE.md Punkt 4, „Mitwirkende fürs
+// ganze Team“): damit jeder Planungsrechner Links ausstellen und Berichte vom
+// Handy öffnen kann. NUR im verschlossenen Block. Was hier NICHT steht, bleibt
+// je Computer: „gemeldet“ (kennt der Server den Stand?), die abgeholten
+// Antworten („meldungen“, „abgeholt_am“) und „geholt_am“.
+// WARUM: Die holt und merkt sich jeder Computer selbst – geteilt gäbe es
+// ständig Widersprüche, obwohl niemand etwas geändert hat.
+
+const LINK_2 = {
+  id: true,
+  person_id: true,
+  seite_schluessel: true,
+  kalender_schluessel: true,
+  seite_fp: true,
+  briefkasten_id: true,
+  angelegt_am: true,
+  gueltig_bis: true,
+  gesperrt_am: true,
+};
+
+// Auch der private Teil – sonst ließe sich ein Bericht nur auf dem Computer
+// öffnen, der den Schlüssel angelegt hat.
+const BRIEFKASTEN_2 = { id: true, privat: true, oeffentlich: true, angelegt_am: true };
+
+const ANFRAGE_2 = {
+  id: true,
+  von_datum: true,
+  bis_datum: true,
+  frist: true,
+  halbtage: true,
+  person_ids: true,
+  ansprech_id: true,
+  angelegt_am: true,
+  beendet_am: true,
+  klaeren: true,
+};
+
+const EINGANG_2 = {
+  id: true,
+  termin_id: true,
+  person_id: true,
+  link_id: true,
+  fassung: true,
+  eingegangen_am: true,
+  inhalt: {
+    einlass: true,
+    beginn: true,
+    pause_von: true,
+    pause_bis: true,
+    ende: true,
+    zuschauer: true,
+    rollstuhl: true,
+    keine_vorkommnisse: true,
+    vorkommnisse: true,
+    geschrieben_am: true,
+  },
+  erledigt: true,
+  erledigt_am: true,
+};
+
+// ---- Probepläne (PP6) ----------------------------------------------------------
+//
+// Freigegeben vom Nutzer am 11.12.2026, „ganz“ (die ganze Probe da) am
+// 13.12.2026 (CLAUDE.md Punkt 4, „Probeplan“). Die interne Notiz eines Blocks
+// (bloecke[].notiz) fehlt hier mit Absicht: Stufe 1. Der Teil für die Handys
+// (Stufe 3) kommt erst mit PP7.
+const BETEILIGTE = TERMIN.beteiligte;
+const PROBEPLAN_2 = {
+  id: true,
+  termin_id: true,
+  probe_von: true,
+  ganz: BETEILIGTE,
+  bloecke: [{ id: true, art: true, von: true, bis: true, szenen: true, inhalt: true, beteiligte: BETEILIGTE, hinweis: true }],
+  freigegeben_am: true,
+  geaendert_am: true,
+};
+// Die Szenen-Liste einer Produktion; alles andere an ihr ist Stufe 3.
+const PRODUKTION_2 = { id: true, szenen: [{ id: true, name: true, seiten: true, dauer_min: true, rollen: true }] };
+
 // ---- Link-Meldung (Web-Link W2) ---------------------------------------------
 
-// Diese Felder – und NUR diese – gehen je Link an den Server. Die Schlüssel
-// selbst (seite_schluessel, kalender_schluessel) sind Stufe 1: Wer sie hat,
-// sieht die Termine der Person. Der Server bekommt nur ihre Fingerabdrücke
+// Diese Felder – und NUR diese – gehen je Link LESBAR an den Server. Die
+// Schlüssel selbst (seite_schluessel, kalender_schluessel) kennt er nie: Wer sie
+// hat, sieht die Termine der Person. Sie stehen nur im verschlossenen Block
+// (LINK_2). Hier bekommt der Server nur ihre Fingerabdrücke
 // (SHA-256) und kann damit später prüfen, ob ein Link echt ist – aber aus
 // einem Fingerabdruck lässt sich der Schlüssel nicht zurückrechnen.
 export const LINK_MELDUNG = ["link_id", "person_id", "seite_hash", "kalender_hash", "gueltig_bis"];
@@ -407,7 +490,7 @@ export function vorschlagMeldung(daten, offen, heute) {
 
 // Nur diese Felder gehen an den Server, wenn Dispo einen Abendbericht aus dem
 // Briefkasten sicher hat. Der Inhalt (Zeiten, Zuschauer, Vorkommnisse) steht
-// NIE darin – der bleibt im Eingang (berichte_eingang, Stufe 1).
+// NIE darin – der bleibt im Eingang (berichte_eingang, Stufe 2).
 export const ABGEHOLT_MELDUNG = ["termin_id", "person_id", "fassung"];
 
 /** zeilen = Zeilen vom Server (oder Eingang-Einträge). -> [{termin_id, person_id, fassung}] */
@@ -439,11 +522,26 @@ const RAUMSPERRE_2 = { id: true, raum_id: true, von_datum: true, bis_datum: true
 const REGELN_2 = { ruhezeit_h: true, langer_tag_h: true, tage_am_stueck: true, reise_puffer_min: true };
 
 /**
- * Welche Version ein Stufe-2-Paket trägt – wie stufe3Version die kleinste,
- * die alles darin versteht. Raumsperren brauchen 2: Eine ältere Dispo würde
- * sie sonst beim nächsten Senden für alle löschen.
+ * Listen, die erst nach D3b-4 dazukamen. In einem älteren Paket oder einem
+ * früher gemerkten gemeinsamen Stand FEHLEN sie – das heißt „nicht angegeben“,
+ * nicht „alles gelöscht“ (teamstand.js). Eine leere Liste heißt dagegen leer.
  */
-const stufe2Version = (daten) => ((daten?.raumsperren ?? []).length ? 2 : 1);
+export const NEUE_LISTEN = ["raumsperren", "weblinks", "briefkaesten", "anfragen", "berichte_eingang", "probeplaene"];
+/**
+ * Dasselbe für neue FELDER (Listen) an Einträgen, die es schon gab: Fehlt der
+ * Teil im Paket, steht „liste.feld“ in ohne (ausPaketen).
+ */
+export const NEUE_FELDER = { produktionen: ["szenen"] };
+
+/**
+ * Welche Version ein Stufe-2-Paket trägt – wie stufe3Version die kleinste,
+ * die alles darin versteht. Was neu dazukam (NEUE_LISTEN, NEUE_FELDER),
+ * braucht 2: Eine ältere Dispo würde es sonst beim nächsten Senden für alle
+ * löschen.
+ */
+const gefuellt = (x) => Array.isArray(x) && x.length > 0;
+const stufe2Version = (daten) =>
+  NEUE_LISTEN.some((l) => gefuellt(daten?.[l])) || Object.entries(NEUE_FELDER).some(([l, felder]) => Array.isArray(daten?.[l]) && daten[l].some((e) => felder.some((f) => gefuellt(e?.[f])))) ? 2 : 1;
 
 /** Stufe-2-Paket: wird NUR verschlüsselt verschickt (Team-Schlüssel, D3b). */
 export function stufe2Paket(daten) {
@@ -455,6 +553,7 @@ export function stufe2Paket(daten) {
     zeitraeume: alle(daten?.zeitraeume, ZEITRAUM_2),
     personen: alle(daten?.personen, PERSON_2),
     spielstaetten: alle(daten?.spielstaetten, SPIELSTAETTE_2),
+    produktionen: alle(daten?.produktionen, PRODUKTION_2),
     gastspiele: alle(daten?.gastspiele, GASTSPIEL_2),
     termine: alle(
       termine.filter((t) => t.status !== "fest"),
@@ -472,15 +571,21 @@ export function stufe2Paket(daten) {
       (daten?.berichte ?? []).filter((b) => b?.art === "abend"),
       ABENDBERICHT_2,
     ),
+    weblinks: alle(daten?.weblinks, LINK_2),
+    briefkaesten: alle(daten?.briefkaesten, BRIEFKASTEN_2),
+    anfragen: alle(daten?.anfragen, ANFRAGE_2),
+    berichte_eingang: alle(daten?.berichte_eingang, EINGANG_2),
+    probeplaene: alle(daten?.probeplaene, PROBEPLAN_2),
   };
 }
 
 // Was in KEINEM Paket steht (Stufe 1), zur Übersicht und für den Test:
-// honorare, gagen, quittungen, Probenberichte, berichte_eingang
-// (Abendberichte vom Handy, geöffnet), briefkasten, weblinks-Schlüssel,
-// anfragen, vorschlaege (die Liste selbst – nur vorschlagMeldung geht raus),
+// honorare, gagen, quittungen, Probenberichte, vorschlaege (die Liste selbst –
+// nur vorschlagMeldung geht raus; geteilt wird sie erst mit D3b-5e),
 // versand („zuletzt verschickt“) und personengruppen (beide bis S4b),
-// termin.notiz, serie.vorlage.notiz, gastspiel.notiz, sowie
+// termin.notiz, serie.vorlage.notiz, gastspiel.notiz, probeplan.bloecke.notiz,
+// an Links, Anfragen und Eingang die Merker dieses Computers (gemeldet,
+// meldungen, abgeholt_am, geholt_am), sowie
 // format/version/angelegt_am/app_version der Organisation.
 
 // ---- Gemeinsamer Stand (D3b) --------------------------------------------------
@@ -506,20 +611,20 @@ export const GETEILT = {
   zeitraeume: ZEITRAUM_2,
   personen: vereinen(PERSON_3, PERSON_2),
   spielstaetten: vereinen(SPIELSTAETTE_3, SPIELSTAETTE_2),
-  produktionen: PRODUKTION_3,
+  produktionen: vereinen(PRODUKTION_3, PRODUKTION_2),
   termine: TERMIN_2,
   serien: SERIE_2,
   gastspiele: GASTSPIEL_2,
   versionen: VERSION_2,
   berichte: ABENDBERICHT_2,
   raumsperren: RAUMSPERRE_2,
+  probeplaene: PROBEPLAN_2,
+  // Diese vier haben beim Einarbeiten eigene Regeln (teamMitwirkende.js).
+  briefkaesten: BRIEFKASTEN_2,
+  weblinks: LINK_2,
+  anfragen: ANFRAGE_2,
+  berichte_eingang: EINGANG_2,
 };
-/**
- * Listen, die erst nach D3b-4 dazukamen. In einem älteren Paket oder einem
- * früher gemerkten gemeinsamen Stand FEHLEN sie – das heißt „nicht angegeben“,
- * nicht „alles gelöscht“ (teamstand.js). Eine leere Liste heißt dagegen leer.
- */
-export const NEUE_LISTEN = ["raumsperren"];
 /**
  * Gemeinsame Angaben der Organisation selbst: nur die Arbeitszeit-Regeln.
  * Der NAME bleibt je Computer (D3b-4): Beim Beitreten wählt man ihn selbst –
@@ -548,7 +653,7 @@ export function geteilterStand(daten) {
  * Aus den beiden Paketen (so, wie sie vom Server kommen) den gemeinsamen
  * Stand bauen. Auch hier gilt die Positivliste: Was ein anderer Rechner
  * zusätzlich schickt, fällt weg.
- * -> { org, listen, ohne?: [neue Listen, die im Paket gar nicht stehen] }
+ * -> { org, listen, ohne?: [neue Listen und „liste.feld“, die im Paket gar nicht stehen] }
  */
 export function ausPaketen(p3, p2) {
   if (p3?.format !== STUFE3_FORMAT || p2?.format !== STUFE2_FORMAT) throw new Error("Unbekanntes Paket-Format.");
@@ -570,7 +675,7 @@ export function ausPaketen(p3, p2) {
     zeitraeume: sammeln([p2.zeitraeume, ZEITRAUM_2]),
     personen: sammeln([p3.personen, PERSON_3], [p2.personen, PERSON_2]),
     spielstaetten: sammeln([p3.spielstaetten, SPIELSTAETTE_3], [p2.spielstaetten, SPIELSTAETTE_2]),
-    produktionen: sammeln([p3.produktionen, PRODUKTION_3]),
+    produktionen: sammeln([p3.produktionen, PRODUKTION_3], [p2.produktionen, PRODUKTION_2]).map((p) => ({ ...p, szenen: p.szenen ?? [] })),
     // Termine: feste aus Stufe 3 (ohne die dort berechneten „personen“, mit
     // ihrer Serie aus Stufe 2), alle anderen aus Stufe 2.
     termine: sammeln([(Array.isArray(p3.termine) ? p3.termine : []).filter((t) => t?.status === "fest"), TERMIN], [(Array.isArray(p2.termine) ? p2.termine : []).filter((t) => t?.status !== "fest"), TERMIN_2]).map((t) =>
@@ -581,9 +686,16 @@ export function ausPaketen(p3, p2) {
     versionen: sammeln([p2.versionen, VERSION_2]),
     raumsperren: sammeln([p2.raumsperren, RAUMSPERRE_2]),
     berichte: sammeln([(Array.isArray(p2.berichte) ? p2.berichte : []).filter((b) => b?.art === "abend"), ABENDBERICHT_2]),
+    weblinks: sammeln([p2.weblinks, LINK_2]),
+    briefkaesten: sammeln([p2.briefkaesten, BRIEFKASTEN_2]),
+    anfragen: sammeln([p2.anfragen, ANFRAGE_2]),
+    berichte_eingang: sammeln([p2.berichte_eingang, EINGANG_2]),
+    probeplaene: sammeln([p2.probeplaene, PROBEPLAN_2]),
   };
   const listen = {};
   for (const [liste, schema] of Object.entries(GETEILT)) listen[liste] = alle(roh[liste], schema);
   const ohne = NEUE_LISTEN.filter((l) => !Array.isArray(p2[l]));
+  // Neue Felder stehen im Stufe-2-Teil ihrer Liste – fehlt der, sind sie nicht angegeben.
+  for (const [l, felder] of Object.entries(NEUE_FELDER)) if (!Array.isArray(p2[l])) ohne.push(...felder.map((f) => `${l}.${f}`));
   return { org: orgTeil({ regeln: p2.regeln }), listen, ...(ohne.length ? { ohne } : {}) };
 }

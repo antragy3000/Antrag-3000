@@ -11,8 +11,10 @@
 //   (terminPruefen) – ein Zusatzfeld würde dort still verschwinden.
 // - Was an einem Termin hängt, wird später teilweise mit dem Server geteilt.
 //   Getrennt gespeichert kann ein Ablauf nicht aus Versehen mitreisen.
-//   Datenstufe: vorerst Stufe 1 (nur dieser Rechner). stufen.js kennt die
-//   Liste nicht, darum steht sie in keinem Paket.
+//   Datenstufe: Stufe 2 (PP6, Nutzer 11.12./13.12.2026) – geht nur
+//   team-verschlüsselt zu den anderen Planungsrechnern. Die interne Notiz
+//   eines Blocks bleibt Stufe 1. Ein neues Feld muss in stufen.js
+//   (PROBEPLAN_2) stehen, sonst kommt es bei den anderen nicht an.
 // - Wie bei den Berichten: je Probe höchstens ein Probeplan (über
 //   termin_id); wird die Probe gelöscht, verschwindet er mit (termine.js).
 //

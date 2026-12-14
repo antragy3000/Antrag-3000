@@ -25,7 +25,11 @@
 // (Termine: abgesagt). Das geht beim nächsten Senden ans Team zurück. WARUM:
 // Die anderen Rechner sehen diese Angaben nicht und konnten nicht wissen,
 // dass sie verloren gingen.
-import { GETEILT, NEUE_LISTEN, ORG_GETEILT, geteilt, geteilterStand } from "./stufen.js";
+//
+// Links, Briefkasten-Schlüssel, Anfragen und der Eingang der Abendberichte
+// haben eigene, feste Regeln (teamMitwirkende.js) – dort steht auch, warum.
+import { GETEILT, NEUE_FELDER, NEUE_LISTEN, ORG_GETEILT, geteilt, geteilterStand } from "./stufen.js";
+import { MITWIRKENDE_LISTEN, listeEinarbeiten } from "./teamMitwirkende.js";
 import { neueOrganisation, normalisieren } from "./dispo.js";
 import { linkGrabstein, raumsperrenAufraeumen } from "./bestand.js";
 
@@ -121,10 +125,13 @@ function beideGeaendert(liste, b, m, t) {
 const ARCHIVIERBAR = new Set(["zeitraeume", "personen", "spielstaetten", "produktionen", "gastspiele", "versionen"]);
 // Wer verweist auf wen? Gelöscht wird in dieser Reihenfolge – zuerst, was
 // auf andere zeigt (Berichte auf Termine, Termine auf Personen …).
-const LOESCH_REIHENFOLGE = ["raumsperren", "berichte", "versionen", "termine", "serien", "gastspiele", "produktionen", "spielstaetten", "personen", "zeitraeume"];
+const LOESCH_REIHENFOLGE = ["raumsperren", "berichte", "probeplaene", "versionen", "termine", "serien", "gastspiele", "produktionen", "spielstaetten", "personen", "zeitraeume"];
 
-/** Zeigt der gemeinsame Stand noch auf diesen Eintrag? -> lesbare Gründe */
-function nochVerwendet(daten, liste, id) {
+/**
+ * Zeigt der gemeinsame Stand noch auf diesen Eintrag? -> lesbare Gründe
+ * planGeaendert(id): Wurde dieser Probeplan hier geändert (oder neu angelegt)?
+ */
+function nochVerwendet(daten, liste, id, planGeaendert) {
   const termine = daten.termine ?? [];
   const zahl = (n, eins, mehr) => (n ? [`${n} ${n === 1 ? eins : mehr}`] : []);
   const inTermin = (pruefe) => zahl(termine.filter(pruefe).length, "Termin", "Termine");
@@ -147,7 +154,14 @@ function nochVerwendet(daten, liste, id) {
   }
   if (liste === "gastspiele") return inTermin((t) => t.gastspiel_id === id);
   if (liste === "serien") return inTermin((t) => t.serie?.id === id);
-  if (liste === "termine") return zahl((daten.berichte ?? []).filter((b) => b?.art === "abend" && b.termin_id === id).length, "Abendbericht", "Abendberichte");
+  // Ein Probeplan hält seine Probe nur fest, wenn hier gerade jemand daran
+  // gearbeitet hat. Ein unveränderter geht mit ihr – wie beim Löschen hier.
+  if (liste === "termine") {
+    return [
+      ...zahl((daten.berichte ?? []).filter((b) => b?.art === "abend" && b.termin_id === id).length, "Abendbericht", "Abendberichte"),
+      ...zahl((daten.probeplaene ?? []).filter((p) => p?.termin_id === id && planGeaendert(p.id)).length, "Probeplan", "Probepläne"),
+    ];
+  }
   return [];
 }
 
@@ -205,6 +219,39 @@ function eindeutig(daten, hinweise) {
   };
 }
 
+/**
+ * Zwei Abläufe zu derselben Probe (zwei Rechner haben gleichzeitig einen
+ * angelegt): Es bleibt einer, unter der kleineren Kennung – und meine Fassung
+ * gilt, die des Teams steht als Konflikt daneben (wie bei jedem Eintrag, den
+ * beide geändert haben). WARUM kein Hinweis „doppelt“ wie beim Abendbericht:
+ * So lässt sich der andere Ablauf mit einem Klick nehmen statt abtippen.
+ */
+function einProbeplanJeProbe(daten, mein, team, konflikte, hinweise) {
+  const je = new Map();
+  for (const p of daten.probeplaene ?? []) if (p?.termin_id) je.set(p.termin_id, [...(je.get(p.termin_id) ?? []), p]);
+  if (![...je.values()].some((x) => x.length > 1)) return daten;
+  const meine = nachId(mein.listen.probeplaene);
+  const vomTeam = nachId(team.listen.probeplaene);
+  const ersatz = new Map(); // alte Kennung -> Eintrag oder null (fällt weg)
+  for (const plaene of je.values()) {
+    if (plaene.length < 2) continue;
+    const id = plaene.map((p) => p.id).sort()[0];
+    const gilt = plaene.find((p) => meine.has(p.id)) ?? plaene.find((p) => p.id === id);
+    const anderer = plaene.find((p) => p !== gilt && vomTeam.has(p.id));
+    const [fassung] = geteilterStand({ probeplaene: [{ ...gilt, id }] }).listen.probeplaene;
+    if (anderer) {
+      const dort = { ...vomTeam.get(anderer.id), id };
+      const ohneZeit = ({ geaendert_am: _, ...rest }) => rest;
+      if (!gleich(ohneZeit(fassung), ohneZeit(dort))) konflikte.push({ liste: "probeplaene", id, mein: fassung, team: dort });
+    }
+    for (const p of plaene) ersatz.set(p.id, p === gilt ? { ...gilt, id } : null);
+  }
+  // „Neu vom Team“ stimmt für diese Abläufe nicht mehr – der Konflikt sagt alles.
+  const uebrig = hinweise.filter((h) => !(h.liste === "probeplaene" && ersatz.has(h.id)));
+  hinweise.splice(0, hinweise.length, ...uebrig);
+  return { ...daten, probeplaene: daten.probeplaene.flatMap((p) => (ersatz.has(p?.id) ? (ersatz.get(p.id) ?? []) : p)) };
+}
+
 // ---- Zusammenführen ------------------------------------------------------------
 
 /** Ist das ein vollständiger gemeinsamer Stand? (Fehlt eine Liste, hieße das „alles gelöscht“.) */
@@ -218,8 +265,31 @@ function vollstaendig(stand) {
  * nach einer Aktualisierung neu verbinden.
  */
 function neueListenErgaenzen(stand) {
-  if (!stand?.listen || NEUE_LISTEN.every((l) => l in stand.listen)) return stand;
-  return { ...stand, listen: { ...Object.fromEntries(NEUE_LISTEN.map((l) => [l, []])), ...stand.listen } };
+  if (!stand?.listen) return stand;
+  const listen = { ...Object.fromEntries(NEUE_LISTEN.map((l) => [l, []])), ...stand.listen };
+  // Ebenso neue Felder (Szenen): Ohne das sähe hier jede Produktion „von mir
+  // geändert“ aus – und eine leere Szenen-Liste könnte die des Teams verdrängen.
+  for (const [l, felder] of Object.entries(NEUE_FELDER)) {
+    if (Array.isArray(listen[l])) listen[l] = listen[l].map((e) => ({ ...Object.fromEntries(felder.map((f) => [f, []])), ...e }));
+  }
+  return { ...stand, listen };
+}
+
+/**
+ * Wo das Paket des Teams gar nichts sagt (team.ohne, ältere Dispo), darf auch
+ * nichts verglichen werden – „nicht angegeben“ ist weder geändert noch gelöscht.
+ *  - Ganze Liste: Das Team gilt als unverändert.
+ *  - Neues Feld (Szenen): In allen drei Ständen steht, was hier steht. So kommt
+ *    ein geänderter Titel trotzdem an, ohne dass die Szenen einen Konflikt machen.
+ * -> { B, T }
+ */
+function vergleichbar(team, liste, B, M) {
+  if (team.ohne?.includes(liste)) return { B, T: B };
+  const T = nachId(team.listen[liste]);
+  const felder = (NEUE_FELDER[liste] ?? []).filter((f) => team.ohne?.includes(`${liste}.${f}`));
+  if (!felder.length) return { B, T };
+  const hier = (stand) => new Map([...stand].map(([id, x]) => [id, { ...x, ...Object.fromEntries(felder.map((f) => [f, (M.get(id) ?? B.get(id))?.[f] ?? []])) }]));
+  return { B: hier(B), T: hier(T) };
 }
 
 /**
@@ -262,11 +332,12 @@ export function zusammenfuehren(daten, basis, team, { heute = heuteLokal() } = {
   }
 
   for (const [liste, schema] of Object.entries(GETEILT)) {
-    const B = nachId(basis.listen?.[liste]);
     const M = nachId(mein.listen[liste]);
-    // Steht eine neue Liste nicht im Paket, hat das Team dazu nichts gesagt:
-    // wie unverändert behandeln (nie als gelöscht).
-    const T = team.ohne?.includes(liste) ? B : nachId(team.listen[liste]);
+    const { B, T } = vergleichbar(team, liste, nachId(basis.listen?.[liste]), M);
+    if (MITWIRKENDE_LISTEN.has(liste)) {
+      neu[liste] = listeEinarbeiten(liste, { lokal: Array.isArray(neu[liste]) ? neu[liste] : [], B, M, T, einsetzen: (alt, x) => einsetzen(alt, x, schema), gleich, heute, hinweise, konflikte });
+      continue;
+    }
     const eintraege = Array.isArray(neu[liste]) ? [...neu[liste]] : [];
     const stelle = (id) => eintraege.findIndex((e) => geteilt(liste, e) && e.id === id);
     const setzen = (id, t) => {
@@ -305,11 +376,13 @@ export function zusammenfuehren(daten, basis, team, { heute = heuteLokal() } = {
   }
 
   // Löschen vom Team – in fester Reihenfolge, damit nichts ins Leere zeigt.
+  const [planBasis, planMein] = [nachId(basis.listen?.probeplaene), nachId(mein.listen.probeplaene)];
+  const planGeaendert = (id) => planMein.has(id) && !gleich(planMein.get(id), planBasis.get(id));
   for (const liste of LOESCH_REIHENFOLGE) {
     for (const [l, id] of loeschen) {
       if (l !== liste) continue;
       const passt = (e) => geteilt(liste, e) && e.id === id;
-      const verwendet = nochVerwendet(neu, liste, id);
+      const verwendet = nochVerwendet(neu, liste, id, planGeaendert);
       if (verwendet.length) {
         // Hier inzwischen woanders eingetragen: bleibt (und geht so wieder ans Team).
         hinweise.push({ art: "behalten", liste, id, gruende: verwendet });
@@ -330,11 +403,14 @@ export function zusammenfuehren(daten, basis, team, { heute = heuteLokal() } = {
     }
   }
 
-  // Hat das Team eine Probe gelöscht, geht ihr Ablauf (Probeplan, nur auf
-  // diesem Rechner) mit – wie beim Löschen hier (termine.js).
+  // Ein Ablauf ohne seine Probe geht mit – wie beim Löschen hier (termine.js).
+  // Und jeder Block hat eine (leere) interne Notiz: Vom Team kommt sie nie mit.
   if (neu.probeplaene?.length) {
     const da = new Set((neu.termine ?? []).map((t) => t?.id));
-    neu.probeplaene = neu.probeplaene.filter((p) => da.has(p?.termin_id));
+    neu.probeplaene = neu.probeplaene
+      .filter((p) => da.has(p?.termin_id))
+      .map((p) => ((p.bloecke ?? []).every((b) => "notiz" in b) ? p : { ...p, bloecke: p.bloecke.map((b) => ({ ...b, notiz: b.notiz ?? "" })) }));
+    neu = einProbeplanJeProbe(neu, mein, team, konflikte, hinweise);
   }
   // Erst Räume zurückholen, dann Sperren ohne Raum entfernen (bestand.js).
   neu = normalisieren(raumsperrenAufraeumen(raeumeZurueck(eindeutig(neu, hinweise), mein, hinweise)));
@@ -372,6 +448,14 @@ export function teamFassungNehmen(daten, konflikt) {
   if (!schema) throw new Error("Unbekannte Liste.");
   const eintraege = [...(daten[konflikt.liste] ?? [])];
   const i = eintraege.findIndex((e) => geteilt(konflikt.liste, e) && e.id === konflikt.id);
+  if (MITWIRKENDE_LISTEN.has(konflikt.liste)) {
+    // Von diesen Listen gibt es nur bei offenen Anfragen Konflikte. Beendet
+    // bleibt beendet, und der Server muss die andere Fassung erst bekommen.
+    if (konflikt.liste !== "anfragen") throw new Error("Hier gibt es keine Wahl zwischen zwei Fassungen.");
+    if (i < 0 || eintraege[i].beendet_am || konflikt.team?.beendet_am) throw new Error("Diese Anfrage ist inzwischen beendet.");
+    eintraege[i] = { ...einsetzen(eintraege[i], konflikt.team, schema), gemeldet: false };
+    return normalisieren({ ...daten, anfragen: eintraege });
+  }
   if (i >= 0) eintraege[i] = einsetzen(eintraege[i], konflikt.team, schema);
   else eintraege.push(einsetzen(undefined, konflikt.team, schema));
   return normalisieren({ ...daten, [konflikt.liste]: eintraege });

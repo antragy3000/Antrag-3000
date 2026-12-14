@@ -1,0 +1,437 @@
+// Tests für D3b-5c und PP6: Links, Briefkasten-Schlüssel, Anfragen, Eingang,
+// Probepläne und Szenen gemeinsam (teamMitwirkende.js, teamstand.js, stufen.js).
+// Start: npm test
+//
+// Wie in teamstand-test.mjs und gemeinsam-test.mjs: „Senden“ baut die echten
+// Pakete und liest sie wieder; der Server ist eine Attrappe (teamserver.mjs).
+import assert from "node:assert/strict";
+import * as st from "../src/lib/stufen.js";
+import * as T from "../src/lib/teamstand.js";
+import * as ta from "../src/lib/teamabgleich.js";
+import * as tm from "../src/lib/team.js";
+import * as wl from "../src/lib/weblinks.js";
+import * as anf from "../src/lib/anfragen.js";
+import * as bkl from "../src/lib/briefkastenListe.js";
+import { MITWIRKENDE_LISTEN } from "../src/lib/teamMitwirkende.js";
+import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
+import { teamServer, computer } from "./teamserver.mjs";
+
+let n = 0;
+const test = async (titel, fn) => {
+  await fn();
+  n++;
+  console.log("  ✓ " + titel);
+};
+console.log("Mitwirkende und Probepläne fürs ganze Team");
+
+const HEUTE = "2027-01-02";
+const SCHLUESSEL = { id: "0123456789abcdef0123456789abcdef", wert: "ab".repeat(32) };
+const ZERT = "-----BEGIN CERTIFICATE-----\nZERT\n-----END CERTIFICATE-----\n";
+const paar = (z, am) => {
+  const p = { privat: z.repeat(43), oeffentlich: "B" + z.repeat(86), angelegt_am: am };
+  return { id: bkl.kennung(p.oeffentlich), ...p };
+};
+const link = (id, person, extra = {}) => ({ id, person_id: person, seite_schluessel: "S-" + id, kalender_schluessel: "K-" + id, seite_fp: "fp-" + id, briefkasten_id: paar("a", "").id, angelegt_am: "2026-12-01", gueltig_bis: "2027-07-31", gesperrt_am: null, gemeldet: true, ...extra });
+const anfrage = (id, extra = {}) => ({ id, von_datum: "2027-02-01", bis_datum: "2027-02-10", frist: "2027-01-20", halbtage: false, person_ids: ["lea", "max"], ansprech_id: "", angelegt_am: "2026-12-20", beendet_am: null, gemeldet: true, ...extra });
+const bericht = (id, fassung, extra = {}) => ({ id, termin_id: "v1", person_id: "lea", link_id: "wl-lea", fassung, eingegangen_am: `2027-01-01 22:0${fassung}:00`, geholt_am: "2027-01-01T22:10:00.000Z", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:00", zuschauer: 80, rollstuhl: null, keine_vorkommnisse: true, vorkommnisse: "", geschrieben_am: "" }, erledigt: "", erledigt_am: "", ...extra });
+const block = (id, von, bis, extra = {}) => ({ id, art: "block", von, bis, szenen: ["sz1"], inhalt: "", beteiligte: [], hinweis: "", notiz: "", ...extra });
+const plan = (id, termin_id, bloecke, extra = {}) => ({ id, termin_id, probe_von: "10:00", ganz: [], bloecke, freigegeben_am: null, geaendert_am: "2027-01-01T10:00:00.000Z", ...extra });
+const termin = (id, extra = {}) => ({ id, art: "probe", titel: "Probe " + id, datum: "2027-01-12", von: "10:00", bis: "14:00", produktion_id: "p", raum_id: null, status: "fest", beteiligte: [], hinweis: "", notiz: "", serie: null, ...extra });
+
+function grund() {
+  const d = neueOrganisation("Freie Bühne", "2027-01-01T00:00:00.000Z", "0.3.0");
+  const person = (id, rufname) => ({ id, rufname, name: rufname + " Muster", abteilungen: [], kontakt: { email: "", telefon: "" }, sperrtermine: [], archiviert: false });
+  d.personen = [person("lea", "Lea"), person("max", "Max"), person("kim", "Kim")];
+  d.produktionen = [{ id: "p", titel: "Salz", dauer_min: 90, pause_min: 0, ticketlink: "", besetzung: [], gruppen: [], inhaltshinweise: [], szenen: [{ id: "sz1", name: "Am Hafen", seiten: "1–5", dauer_min: 10, rollen: [] }], archiviert: false }];
+  d.termine = [termin("t1"), termin("t2", { status: "entwurf" }), termin("v1", { art: "vorstellung", von: "19:30", bis: "21:00", abendspielleitung_id: "lea" })];
+  d.weblinks = [link("wl-lea", "lea")];
+  d.briefkaesten = [paar("a", "2026-12-01")];
+  d.anfragen = [anfrage("an1")];
+  d.probeplaene = [plan("pp1", "t1", [block("bl1", "10:00", "11:00", { notiz: "nur hier" })])];
+  d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "A", ausweis_pem: ZERT, ca_pem: "", ausweis_am: "2027-01-01", plan_id: "plan-1", version: null, geteilt_am: null, eigentuemer: true, plan_urheber: true, team_schluessel: SCHLUESSEL, stand_uebernommen_am: null };
+  return normalisieren(d);
+}
+const pakete = (d) => [st.stufe3Paket(d), st.stufe2Paket(d)].map((p) => JSON.parse(JSON.stringify(p)));
+const senden = (d) => st.ausPaketen(...pakete(d));
+const finde = (d, liste, id) => d[liste].find((e) => e.id === id);
+const aendern = (d, liste, id, felder) => ({ ...d, [liste]: d[liste].map((e) => (e.id === id ? { ...e, ...(typeof felder === "function" ? felder(e) : felder) } : e)) });
+const stand = (d) => T.standText(st.geteilterStand(d));
+const zusammen = (hier, basis, dort) => T.zusammenfuehren(hier, basis, senden(dort), { heute: HEUTE });
+
+const SONST = { meldungen_holen: '{"anfragen":[],"meldungen":[]}' };
+async function rechner(anzahl = 2) {
+  const server = teamServer();
+  const alle = [computer(server, "A", grund())];
+  assert.equal((await alle[0].abgleichen({ teilen: true })).art, "gesendet");
+  for (let i = 1; i < anzahl; i++) {
+    const leer = neueOrganisation("Rechner " + i, "2027-01-02T00:00:00.000Z", "0.3.0");
+    const d = tm.beigetreteneOrganisation(leer, { einladung: { plan_id: "plan-1" }, team_schluessel: SCHLUESSEL }, { adresse: "team.antrag3000.de:8443", geraet_name: "R" + i, ausweis_pem: ZERT }, HEUTE);
+    const c = computer(server, "BCD"[i - 1], d, { sonst: SONST });
+    await c.abgleichen();
+    alle.push(c);
+  }
+  return [server, ...alle];
+}
+async function bisRuhe(...alle) {
+  for (let i = 0; i < 12; i++) {
+    const art = [];
+    for (const r of alle) art.push((await r.abgleichen()).art);
+    if (art.every((x) => x === "aktuell")) {
+      for (const r of alle) assert.equal(stand(r.daten), stand(alle[0].daten), "nach der Ruhe haben alle denselben Stand");
+      return i;
+    }
+  }
+  assert.fail("keine Ruhe – die Computer schicken sich gegenseitig ihren Stand");
+}
+
+// ---- Hin und zurück, lokale Merker ------------------------------------------------
+
+await test("Beitreten: alles kommt an – ohne die Merker und Notizen des anderen Computers", async () => {
+  const [, a, b] = await rechner();
+  assert.equal(stand(a.daten), stand(b.daten));
+  const l = finde(b.daten, "weblinks", "wl-lea");
+  assert.equal(l.seite_schluessel, "S-wl-lea", "B kann den Link kopieren");
+  assert.equal(l.gemeldet, false, "B weiß nicht, ob der Server ihn kennt – nochmal melden schadet nicht");
+  assert.equal(finde(b.daten, "anfragen", "an1").gemeldet, false);
+  assert.deepEqual(finde(b.daten, "produktionen", "p").szenen.map((s) => s.name), ["Am Hafen"]);
+  assert.equal(finde(b.daten, "probeplaene", "pp1").bloecke[0].notiz, "", "interne Notiz bleibt bei A");
+  assert.equal(finde(a.daten, "probeplaene", "pp1").bloecke[0].notiz, "nur hier");
+  assert.equal(bkl.aeltester(b.daten).id, bkl.aeltester(a.daten).id, "beide nehmen für neue Links denselben Schlüssel");
+});
+
+await test("Merker und Antworten bleiben je Computer, auch wenn das Team den Eintrag ändert", () => {
+  const a = { ...grund(), anfragen: [anfrage("an1", { meldungen: { lea: { antworten: [{ tag: "2027-02-01", teil: "", wert: "kann" }], geaendert_am: "x" } }, abgeholt_am: "2027-01-01" })] };
+  const nurKlaeren = zusammen(a, senden(a), aendern(a, "anfragen", "an1", { klaeren: ["lea"] }));
+  const x = finde(nurKlaeren.daten, "anfragen", "an1");
+  assert.deepEqual(x.klaeren, ["lea"]);
+  assert.ok(x.meldungen.lea && x.abgeholt_am, "abgeholte Antworten bleiben");
+  assert.equal(x.gemeldet, true, "„Klären“ geht den Server nichts an");
+  assert.deepEqual(nurKlaeren.hinweise, []);
+  const frist = zusammen(a, senden(a), aendern(a, "anfragen", "an1", { frist: "2027-01-25" }));
+  assert.equal(finde(frist.daten, "anfragen", "an1").gemeldet, false, "anderer Stand: nochmal melden");
+  assert.ok(finde(frist.daten, "anfragen", "an1").meldungen.lea);
+  assert.deepEqual(frist.hinweise, [{ art: "geaendert", liste: "anfragen", id: "an1" }]);
+});
+
+// ---- Briefkasten ---------------------------------------------------------------------
+
+await test("Briefkasten-Schlüssel: kommen nur dazu, gehen nie verloren", () => {
+  const a = grund();
+  const basis = senden(a);
+  const dort = { ...a, briefkaesten: [paar("b", "2026-11-01")] }; // Team hat meinen nicht (mehr) und einen neuen
+  const r = zusammen(a, basis, dort);
+  assert.deepEqual(r.daten.briefkaesten.map((x) => x.angelegt_am).sort(), ["2026-11-01", "2026-12-01"]);
+  assert.equal(r.senden, true, "mein Schlüssel geht wieder ans Team");
+  assert.deepEqual(r.hinweise, [], "reine Technik: kein Hinweis");
+  const hierWeg = zusammen({ ...a, briefkaesten: [] }, basis, a);
+  assert.equal(hierWeg.daten.briefkaesten.length, 1, "hier fehlend heißt nicht gelöscht");
+});
+
+// ---- Links -----------------------------------------------------------------------------
+
+await test("Gesperrter Link: bleibt gesperrt – egal wer sperrt und was der andere gleichzeitig ändert", () => {
+  const a = grund();
+  const basis = senden(a);
+  const gesperrt = wl.linkSperren(a, "wl-lea", HEUTE);
+  const verlaengert = wl.ablaufSetzen(a, "wl-lea", "2027-12-31", HEUTE);
+  for (const [hier, dort] of [[gesperrt, verlaengert], [verlaengert, gesperrt], [a, gesperrt], [gesperrt, a]]) {
+    const r = zusammen(hier, basis, dort);
+    const l = finde(r.daten, "weblinks", "wl-lea");
+    assert.equal(l.gesperrt_am, HEUTE);
+    assert.ok(!("seite_schluessel" in l) && !("kalender_schluessel" in l), "Schlüssel sind weg");
+    assert.equal(l.seite_fp, "fp-wl-lea", "Fingerabdruck bleibt: Berichte von unterwegs gehen noch auf");
+    assert.equal(l.gemeldet, false, "die Sperre muss zum Server");
+    assert.deepEqual(r.konflikte, []);
+  }
+});
+
+await test("Link verschwindet nie durch das Team (z. B. nach einer alten Sicherung dort)", () => {
+  const a = wl.linkSperren(grund(), "wl-lea", HEUTE);
+  const r = zusammen(a, senden(a), { ...a, weblinks: [] });
+  assert.equal(r.daten.weblinks.length, 1);
+  assert.equal(r.senden, true);
+});
+
+await test("… und der eigene Stand geht danach wirklich wieder ans Team (nicht „schon gesendet“)", async () => {
+  const [server, a, b] = await rechner();
+  await bisRuhe(a, b);
+  // Das Team verliert den Link: Ein Computer schickt einen Stand ohne ihn.
+  await b.speichern((d) => ({ ...d, weblinks: [], teamstand: { ...d.teamstand, basis: { ...d.teamstand.basis, listen: { ...d.teamstand.basis.listen, weblinks: [] } } } }));
+  assert.equal((await b.abgleichen()).art, "gesendet");
+  assert.deepEqual(server.zeile().stufe2.weblinks, []);
+  assert.equal((await a.abgleichen()).art, "gesendet", "A hat genau seinen alten Stand – muss aber senden");
+  assert.equal(server.zeile().stufe2.weblinks.length, 1);
+  await bisRuhe(a, b);
+  assert.equal(b.daten.weblinks.length, 1);
+});
+
+await test("„Gültig bis“ auf beiden geändert: der frühere Tag, ohne Konflikt-Karte", () => {
+  const a = grund();
+  const basis = senden(a);
+  const x = wl.ablaufSetzen(a, "wl-lea", "2027-03-01", HEUTE);
+  const y = wl.ablaufSetzen(a, "wl-lea", "2027-05-01", HEUTE);
+  for (const r of [zusammen(x, basis, y), zusammen(y, basis, x)]) {
+    assert.equal(finde(r.daten, "weblinks", "wl-lea").gueltig_bis, "2027-03-01");
+    assert.deepEqual(r.konflikte, []);
+  }
+});
+
+await test("Zwei Computer stellen gleichzeitig einen Link für dieselbe Person aus: einer bleibt, einer wird gesperrt", async () => {
+  const [, a, b] = await rechner();
+  await a.speichern((d) => wl.linkAnlegen(d, "kim", HEUTE, "2027-06-30"));
+  await b.speichern((d) => wl.linkAnlegen(d, "kim", HEUTE, "2027-06-30"));
+  const vonA = wl.linkVon(a.daten, "kim").id;
+  await bisRuhe(a, b);
+  for (const c of [a, b]) {
+    const kims = c.daten.weblinks.filter((l) => l.person_id === "kim");
+    assert.equal(kims.length, 2);
+    assert.deepEqual(kims.filter((l) => !l.gesperrt_am).map((l) => l.id), [vonA], "der schon beim Team liegende bleibt");
+  }
+  const h = ta.teamstandVon(b.daten).hinweise.find((x) => x.art === "link_doppelt");
+  assert.match(h.titel, /Kim/);
+});
+
+await test("Umstieg: Der beim Server gemeldete Link bleibt, nicht der nie gemeldete des anderen Computers", () => {
+  const a = { ...grund(), weblinks: [link("wl-z", "kim", { angelegt_am: "2026-12-20", gemeldet: true })] };
+  const dort = { ...a, weblinks: [link("wl-a", "kim", { angelegt_am: "2026-12-01" })] };
+  const r = zusammen(a, { ...senden(a), listen: { ...senden(a).listen, weblinks: [] } }, dort);
+  assert.deepEqual(r.daten.weblinks.filter((l) => !l.gesperrt_am).map((l) => l.id), ["wl-z"]);
+});
+
+// ---- Anfragen ----------------------------------------------------------------------------
+
+await test("Beendete Anfrage kommt nicht zurück, auch wenn der andere sie gleichzeitig ändert", () => {
+  const a = grund();
+  const basis = senden(a);
+  const beendet = anf.anfrageBeenden(a, "an1", HEUTE);
+  const geaendert = aendern(a, "anfragen", "an1", { frist: "2027-01-28", gemeldet: false });
+  for (const [hier, dort] of [[beendet, geaendert], [geaendert, beendet], [a, beendet]]) {
+    const r = zusammen(hier, basis, dort);
+    assert.equal(finde(r.daten, "anfragen", "an1").beendet_am, HEUTE);
+    assert.deepEqual(r.konflikte, []);
+  }
+  // Auf einem schon aufgeräumten: ganz weg schlägt alles.
+  assert.deepEqual(zusammen(geaendert, basis, { ...a, anfragen: [] }).daten.anfragen, []);
+  assert.deepEqual(zusammen({ ...a, anfragen: [] }, basis, beendet).daten.anfragen, []);
+});
+
+await test("Offene Anfrage auf beiden geändert: Konflikt zum Wählen – aber eine beendete weckt er nicht auf", () => {
+  const a = grund();
+  const basis = senden(a);
+  const hier = { ...aendern(a, "anfragen", "an1", { frist: "2027-01-28" }), teamstand: { basis, version: 1 } };
+  const dort = senden(aendern(a, "anfragen", "an1", { person_ids: ["lea"] }));
+  const r = ta.einarbeiten(hier, dort, { version: 2, heute: HEUTE });
+  const [k] = ta.teamstandVon(r.daten).konflikte;
+  assert.equal(k.liste, "anfragen");
+  assert.ok(!/unbekannt|Eintrag/.test(k.titel), k.titel);
+  const gewaehlt = ta.fassungWaehlen(r.daten, ta.konfliktSchluessel(k), "team");
+  assert.deepEqual(finde(gewaehlt, "anfragen", "an1").person_ids, ["lea"]);
+  assert.equal(finde(gewaehlt, "anfragen", "an1").gemeldet, false);
+  const vorbei = anf.anfrageBeenden(r.daten, "an1", HEUTE);
+  assert.throws(() => ta.fassungWaehlen(vorbei, ta.konfliktSchluessel(k), "team"), /beendet/);
+});
+
+await test("„Klären“ von beiden bleibt", () => {
+  const a = grund();
+  const r = zusammen(aendern(a, "anfragen", "an1", { klaeren: ["max"] }), senden(a), aendern(a, "anfragen", "an1", { klaeren: ["lea"] }));
+  assert.deepEqual(finde(r.daten, "anfragen", "an1").klaeren, ["lea", "max"]);
+  assert.deepEqual(r.konflikte, []);
+});
+
+// ---- Eingang -------------------------------------------------------------------------------
+
+await test("Derselbe Bericht auf beiden geholt: ein Eintrag – auch mit alter, zufälliger Kennung", async () => {
+  const [, a, b] = await rechner();
+  await a.speichern((d) => ({ ...d, berichte_eingang: [bericht("zufall-alt", 1)] }));
+  await b.speichern((d) => ({ ...d, berichte_eingang: [bericht("be-neu", 1)] }));
+  await bisRuhe(a, b);
+  for (const c of [a, b]) assert.equal(c.daten.berichte_eingang.length, 1);
+});
+
+await test("Neuere Fassung ersetzt den offenen Bericht; erledigt bleibt erledigt", () => {
+  const a = { ...grund(), berichte_eingang: [bericht("be1", 1)] };
+  const basis = senden(a);
+  const neu = zusammen(a, { ...basis, listen: { ...basis.listen, berichte_eingang: [] } }, { ...a, berichte_eingang: [bericht("be2", 2)] });
+  assert.deepEqual(neu.daten.berichte_eingang.map((e) => e.id), ["be2"]);
+  const uebernommen = { ...a, berichte_eingang: [bericht("be1", 1, { erledigt: "uebernommen", erledigt_am: "2027-01-02T09:00:00.000Z" })] };
+  const verworfen = { ...a, berichte_eingang: [bericht("be1", 1, { erledigt: "verworfen", erledigt_am: "2027-01-02T08:00:00.000Z" })] };
+  for (const [hier, dort] of [[a, uebernommen], [uebernommen, a], [uebernommen, verworfen], [verworfen, uebernommen]]) {
+    const r = zusammen(hier, basis, dort);
+    assert.equal(r.daten.berichte_eingang[0].erledigt, "uebernommen");
+    assert.equal(r.daten.berichte_eingang[0].geholt_am, "2027-01-01T22:10:00.000Z", "Merker bleibt");
+    assert.deepEqual(r.konflikte, []);
+  }
+});
+
+await test("Aufgeräumter alter Bericht kommt nicht vom anderen Computer zurück", async () => {
+  const [, a, b] = await rechner();
+  await a.speichern((d) => ({ ...d, berichte_eingang: [bericht("be1", 1, { erledigt: "uebernommen", erledigt_am: "2026-10-01T00:00:00.000Z" })] }));
+  await bisRuhe(a, b);
+  assert.equal(b.daten.berichte_eingang.length, 1);
+  await a.speichern((d) => ({ ...d, berichte_eingang: [] }));
+  await bisRuhe(a, b);
+  assert.equal(b.daten.berichte_eingang.length, 0);
+});
+
+// ---- Probepläne und Szenen (PP6) --------------------------------------------------------------
+
+await test("Probeplan: Änderung vom Team kommt an, die eigene Block-Notiz bleibt", () => {
+  const a = grund();
+  const dort = aendern(a, "probeplaene", "pp1", { ganz: [{ typ: "person", person_id: "kim" }], bloecke: [block("bl1", "10:00", "11:30", { notiz: "fremd" }), block("bl2", "11:30", "12:00")] });
+  const r = zusammen(a, senden(a), dort);
+  const p = finde(r.daten, "probeplaene", "pp1");
+  assert.deepEqual(p.bloecke.map((b) => [b.id, b.bis, b.notiz]), [["bl1", "11:30", "nur hier"], ["bl2", "12:00", ""]]);
+  assert.deepEqual(p.ganz, [{ typ: "person", person_id: "kim" }]);
+  for (const f of ["termin_id", "probe_von", "freigegeben_am", "geaendert_am"]) assert.ok(f in p, f);
+});
+
+await test("Zwei legen gleichzeitig einen Ablauf zur selben Probe an: einer bleibt, der andere ist wählbar", async () => {
+  const [, a, b] = await rechner();
+  await a.speichern((d) => ({ ...d, probeplaene: [...d.probeplaene, plan("pp-x", "t2", [block("x", "10:00", "11:00", { inhalt: "von A" })])] }));
+  await b.speichern((d) => ({ ...d, probeplaene: [...d.probeplaene, plan("pp-b", "t2", [block("b", "10:00", "12:00", { inhalt: "von B", notiz: "B intern" })])] }));
+  await bisRuhe(a, b);
+  for (const c of [a, b]) assert.equal(c.daten.probeplaene.filter((p) => p.termin_id === "t2").length, 1, "nur ein Ablauf je Probe");
+  const gilt = b.daten.probeplaene.find((p) => p.termin_id === "t2");
+  assert.equal(gilt.id, "pp-b");
+  assert.equal(gilt.bloecke[0].notiz, "B intern");
+  const k = ta.teamstandVon(b.daten).konflikte.find((x) => x.liste === "probeplaene");
+  assert.equal(k.team.bloecke[0].inhalt, "von A", "der andere Ablauf ist nicht verloren");
+  assert.deepEqual(ta.teamstandVon(b.daten).hinweise.filter((h) => h.liste === "probeplaene" && h.art === "neu" && h.id !== "pp1"), [], "kein zweiter Hinweis auf einen Ablauf, den es nicht mehr gibt");
+  const gewaehlt = ta.fassungWaehlen(b.daten, ta.konfliktSchluessel(k), "team");
+  assert.equal(gewaehlt.probeplaene.find((p) => p.termin_id === "t2").bloecke[0].inhalt, "von A");
+  assert.ok(ta.unterschiede(k.mein, k.team, b.daten).find((u) => u.feld === "bloecke").team.includes("von A"), "Unterschied ist lesbar");
+});
+
+await test("Team löscht eine Probe: Ablauf geht mit – außer er wurde hier gerade geändert", () => {
+  const a = grund();
+  const basis = senden(a);
+  const dort = { ...a, termine: a.termine.filter((t) => t.id !== "t1"), probeplaene: [] };
+  const weg = zusammen(a, basis, dort);
+  assert.equal(finde(weg.daten, "termine", "t1"), undefined);
+  assert.deepEqual(weg.daten.probeplaene, []);
+  // Auch wenn im Paket des Teams noch der (unveränderte) Ablauf steht.
+  const rest = zusammen(a, basis, { ...dort, probeplaene: a.probeplaene });
+  assert.equal(finde(rest.daten, "termine", "t1"), undefined);
+  assert.deepEqual(rest.daten.probeplaene, []);
+  const r = zusammen(aendern(a, "probeplaene", "pp1", { probe_von: "09:00" }), basis, dort);
+  assert.ok(finde(r.daten, "termine", "t1") && finde(r.daten, "probeplaene", "pp1"), "beide bleiben");
+  assert.deepEqual(r.hinweise.find((h) => h.liste === "termine").gruende, ["1 Probeplan"]);
+});
+
+// ---- Umstieg ------------------------------------------------------------------------------------
+
+/** Pakete, wie sie eine ältere Dispo schickt. "v1" = vor den Raumsperren, "rl2" = Version 2 nur mit Raumsperren. */
+function alt(d, art) {
+  const [p3, p2] = pakete(d);
+  for (const l of ["weblinks", "briefkaesten", "anfragen", "berichte_eingang", "probeplaene", "produktionen", ...(art === "v1" ? ["raumsperren"] : [])]) delete p2[l];
+  p2.version = art === "v1" ? 1 : 2;
+  return st.ausPaketen(p3, p2);
+}
+/** Gemerkter gemeinsamer Stand, wie ihn eine ältere Dispo gespeichert hat. */
+function alteBasis(d, art) {
+  const s = JSON.parse(JSON.stringify(st.geteilterStand(d)));
+  for (const l of ["weblinks", "briefkaesten", "anfragen", "berichte_eingang", "probeplaene", ...(art === "v1" ? ["raumsperren"] : [])]) delete s.listen[l];
+  for (const p of s.listen.produktionen) delete p.szenen;
+  return s;
+}
+const inhalt = (d) => Object.fromEntries(["weblinks", "briefkaesten", "anfragen", "berichte_eingang", "probeplaene"].map((l) => [l, d[l]]));
+
+for (const art of ["v1", "rl2"]) {
+  await test(`Umstieg (${art}): Was im alten Paket fehlt, ist „nicht angegeben“ – nichts wird gelöscht, kein Scheinkonflikt`, () => {
+    const a = { ...grund(), berichte_eingang: [bericht("be1", 1)] };
+    const geaendert = aendern(a, "produktionen", "p", { titel: "Salz im Wind" });
+    for (const basis of [alteBasis(a, art), JSON.parse(JSON.stringify(st.geteilterStand(a)))]) {
+      const r = T.zusammenfuehren(a, basis, alt(geaendert, art), { heute: HEUTE });
+      assert.deepEqual(inhalt(r.daten), inhalt(a), "alles Eigene ist noch da");
+      assert.equal(finde(r.daten, "produktionen", "p").titel, "Salz im Wind", "die Änderung des Teams kommt trotzdem an");
+      assert.deepEqual(finde(r.daten, "produktionen", "p").szenen, a.produktionen[0].szenen, "Szenen bleiben");
+      assert.deepEqual(r.konflikte, []);
+      assert.deepEqual(r.hinweise, [{ art: "geaendert", liste: "produktionen", id: "p" }]);
+      assert.equal(r.senden, true, "der eigene Teil geht jetzt ans Team");
+    }
+  });
+}
+
+await test("Umstieg: ein Computer ohne Szenen verdrängt die Szenen des anderen nicht", () => {
+  const a = grund();
+  const ohne = aendern(a, "produktionen", "p", { szenen: [] });
+  // B (ohne Szenen) bekommt das erste neue Paket von A.
+  const r = T.zusammenfuehren(ohne, alteBasis(ohne, "v1"), senden(a), { heute: HEUTE });
+  assert.equal(finde(r.daten, "produktionen", "p").szenen.length, 1);
+  assert.deepEqual(r.konflikte, []);
+});
+
+await test("Umstieg: Nichts Neues eingetragen – kein Hin und Her mit einer älteren Dispo", () => {
+  const leer = { ...aendern(grund(), "produktionen", "p", { szenen: [] }), weblinks: [], briefkaesten: [], anfragen: [], berichte_eingang: [], probeplaene: [] };
+  assert.equal(T.zusammenfuehren(leer, alteBasis(leer, "v1"), alt(leer, "v1"), { heute: HEUTE }).senden, false);
+});
+
+await test("Eine leere Liste heißt dagegen leer: Szenen und Probeplan lassen sich löschen", () => {
+  const a = grund();
+  const r = zusammen(a, senden(a), { ...aendern(a, "produktionen", "p", { szenen: [] }), probeplaene: [] });
+  assert.deepEqual(finde(r.daten, "produktionen", "p").szenen, []);
+  assert.deepEqual(r.daten.probeplaene, []);
+});
+
+// ---- Nichts Geheimes am Bildschirm, Ruhe bei beliebiger Reihenfolge ------------------------------------
+
+/** Zufall mit festem Anfang: Ein Fehler lässt sich so genau nachspielen. */
+function zufall(start) {
+  let x = start;
+  return (k) => {
+    x = (x * 1103515245 + 12345) % 2147483648;
+    return Math.floor((x / 2147483648) * k);
+  };
+}
+
+await test("200 zufällige Abläufe mit drei Computern: immer Ruhe, immer derselbe Stand, gesperrt und beendet bleiben es", async () => {
+  for (let lauf = 1; lauf <= 200; lauf++) {
+    const w = zufall(lauf * 7919);
+    const [, ...alle] = await rechner(3);
+    const gesperrt = new Set();
+    const beendet = new Set();
+    const schluessel = new Set();
+    let nr = 0;
+    const tun = [
+      (d) => { const l = wl.linkVon(d, "lea"); if (!l) return d; gesperrt.add(l.id); return wl.linkSperren(d, l.id, HEUTE); },
+      (d) => { const p = ["lea", "max", "kim"][w(3)]; return wl.linkVon(d, p) ? d : wl.linkAnlegen(d, p, HEUTE, "2027-06-30"); },
+      (d) => { const l = wl.linkVon(d, "lea"); return l ? wl.ablaufSetzen(d, l.id, ["2027-03-01", "2027-04-01", "2027-05-01"][w(3)], HEUTE) : d; },
+      (d) => { const b = paar("bcdefgh"[w(7)], "2026-12-0" + (1 + w(9))); schluessel.add(b.id); return bkl.dazulegen(d, b); },
+      (d) => { const a = anf.offeneAnfragen(d)[0]; if (!a) return d; beendet.add(a.id); return anf.anfrageBeenden(d, a.id, HEUTE); },
+      (d) => { const a = anf.offeneAnfragen(d)[0]; return a ? aendern(d, "anfragen", a.id, { frist: "2027-01-2" + w(9), gemeldet: false }) : d; },
+      (d) => (d.anfragen[0] ? anf.klaerenUmschalten(d, d.anfragen[0].id, ["lea", "max"][w(2)]) : d),
+      (d) => ({ ...d, berichte_eingang: [...d.berichte_eingang.filter((e) => e.erledigt), bericht(`be${lauf}-${++nr}`, 1 + w(3))] }),
+      (d) => ({ ...d, berichte_eingang: d.berichte_eingang.map((e) => (e.erledigt ? e : { ...e, erledigt: ["uebernommen", "verworfen"][w(2)], erledigt_am: `2027-01-02T0${w(9)}:00:00.000Z` })) }),
+      (d) => ({ ...d, probeplaene: [...d.probeplaene.filter((p) => p.termin_id !== "t2"), plan(`pp${w(1000)}`, "t2", [block("b" + ++nr, "10:00", "11:00", { inhalt: "n" + nr })])] }),
+      (d) => ({ ...d, probeplaene: d.probeplaene.filter((p) => p.termin_id !== "t2") }),
+      (d) => aendern(d, "produktionen", "p", (p) => ({ szenen: [...p.szenen, { id: "sz" + ++nr, name: "Szene " + nr, seiten: "", dauer_min: null, rollen: [] }] })),
+      (d) => ({ ...d, termine: d.termine.filter((t) => t.id !== "t2"), probeplaene: d.probeplaene.filter((p) => p.termin_id !== "t2") }),
+    ];
+    for (let i = 0; i < 14; i++) {
+      const c = alle[w(3)];
+      if (w(3)) await c.speichern(tun[w(tun.length)]);
+      else await c.abgleichen();
+    }
+    try {
+      await bisRuhe(...alle);
+    } catch (e) {
+      throw new Error(`Lauf ${lauf}: ${e.message}`);
+    }
+    for (const c of alle) {
+      const d = c.daten;
+      for (const id of gesperrt) assert.ok(finde(d, "weblinks", id)?.gesperrt_am, `Lauf ${lauf}: ${id} wieder offen`);
+      for (const id of beendet) assert.ok(finde(d, "anfragen", id)?.beendet_am, `Lauf ${lauf}: ${id} wieder offen`);
+      for (const id of schluessel) assert.ok(finde(d, "briefkaesten", id), `Lauf ${lauf}: Schlüssel verloren`);
+      const aktiv = d.weblinks.filter((l) => !l.gesperrt_am).map((l) => l.person_id);
+      assert.equal(new Set(aktiv).size, aktiv.length, `Lauf ${lauf}: zwei gültige Links für eine Person`);
+      const proben = d.probeplaene.map((p) => p.termin_id);
+      assert.equal(new Set(proben).size, proben.length, `Lauf ${lauf}: zwei Abläufe für eine Probe`);
+      // Konflikte zeigen beide Fassungen am Bildschirm – nie von Listen mit Geheimnissen.
+      const k = ta.teamstandVon(d).konflikte;
+      assert.ok(k.every((x) => !MITWIRKENDE_LISTEN.has(x.liste) || x.liste === "anfragen"), `Lauf ${lauf}: Konflikt mit Geheimnis`);
+      assert.equal(new Set(k.map(ta.konfliktSchluessel)).size, k.length, `Lauf ${lauf}: doppelte Konflikt-Kennung`);
+    }
+  }
+});
+
+console.log(`  ${n} Tests grün`);

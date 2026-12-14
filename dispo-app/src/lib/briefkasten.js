@@ -2,10 +2,11 @@
 //
 // WAS: Die Abendspielleitung schreibt den Abendbericht auf dem Handy. Das
 // Handy verschließt ihn mit dem ÖFFENTLICHEN Teil dieses Schlüssels (er steht
-// im Link, „&b=…“). Öffnen kann ihn nur, wer den PRIVATEN Teil hat: dieser
-// Computer. Der private Teil ist Stufe 1 – er liegt im Tresor (und in der
-// Sicherung) und verlässt das Gerät nie; im Stufen-Paket steht er nie, weil
-// „briefkaesten“ in keiner Positivliste steht (stufen.js, Wächter-Test).
+// im Link, „&b=…“). Öffnen kann ihn nur, wer den PRIVATEN Teil hat: die
+// Planungsrechner des Teams. Der private Teil ist Stufe 2 (D3b-5c, Nutzer
+// 06.12.2026) – er liegt im Tresor (und in der Sicherung) und geht nur im
+// verschlossenen Block zu den anderen Planungsrechnern. Nie lesbar an den
+// Server, nie in einen Link (stufen.js, Wächter-Test).
 //
 // Gespeichert: daten.briefkaesten = [{ id, privat, oeffentlich, angelegt_am }]
 // (base64url) – eine Liste, siehe briefkastenListe.js. Der erste wird von

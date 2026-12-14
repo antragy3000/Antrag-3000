@@ -133,7 +133,7 @@ test("Vom Team gelöscht: weg – eine Person verliert dabei ihren Link", () => 
   assert.equal(finde(r.daten, "personen", "kim"), undefined);
   assert.equal(r.daten.weblinks[0].gesperrt_am, "2027-01-20");
   assert.equal(r.daten.weblinks[0].seite_schluessel, undefined);
-  assert.equal(r.senden, false);
+  assert.equal(r.senden, true, "die Sperre muss zum Team (Links sind seit D3b-5c gemeinsam)");
 });
 
 test("Vom Team gelöscht, aber hier gebraucht: archiviert bzw. abgesagt – und geht zurück ans Team", () => {

@@ -261,7 +261,7 @@
     const saetze = [];
     if (r.nichtZuOeffnen)
       saetze.push(
-        `${r.nichtZuOeffnen === 1 ? "Ein Abendbericht lässt" : `${r.nichtZuOeffnen} Abendberichte lassen`} sich auf diesem Computer nicht öffnen – vermutlich kam er über einen Link, den ein anderer Planungsrechner ausgestellt hat. Er bleibt auf dem Server (höchstens etwa zwei Monate).`,
+        `${r.nichtZuOeffnen === 1 ? "Ein Abendbericht lässt" : `${r.nichtZuOeffnen} Abendberichte lassen`} sich auf diesem Computer nicht öffnen – vermutlich fehlt hier noch der Stand eines anderen Planungsrechners, der den Link ausgestellt hat. Er bleibt auf dem Server (höchstens etwa zwei Monate).`,
       );
     if (r.kaputt) saetze.push(`${r.kaputt === 1 ? "Ein Abendbericht war beschädigt und wurde" : `${r.kaputt} Abendberichte waren beschädigt und wurden`} nicht in den Eingang gelegt.`);
     if (r.meldeFehler) saetze.push(`Dem Server konnte noch nicht gemeldet werden, dass die Berichte hier sind (${r.meldeFehler}). Das holt Dispo beim nächsten Abholen nach.`);
@@ -400,6 +400,8 @@
   {#if holFehler}<div class="fehler" role="alert">{holFehler}</div>{/if}
 {/if}
 
+<!-- Antworten holt bis D3b-5d nur der Gründer-Rechner. Auf den anderen darf dieser Teil nicht stehen:
+     „0 haben geantwortet“ wäre falsch, und „Übernommene Sperren entfernen“ würde richtige Sperrtermine löschen. -->
 {#snippet antworten(a, beendetSchon)}
   {@const u = anf.uebersicht(daten, a, heute)}
   {@const alle = u.geantwortet.length + u.fehlt.length + u.keinLink.length}
@@ -473,8 +475,8 @@
 <section aria-labelledby="eb-titel" class="abschnitt">
   <h2 id="eb-titel" tabindex="-1">Abendberichte vom Handy</h2>
   <p class="text">
-    Wer einen Abend leitet, kann den Abendbericht auf der Handy-Seite des eigenen Links schreiben. Er kommt verschlüsselt an – lesen kann ihn
-    nur dieser Computer. Erst <b>Übernehmen</b> macht ihn zum Abendbericht im Plan (Seite Berichte).
+    Wer einen Abend leitet, kann den Abendbericht auf der Handy-Seite des eigenen Links schreiben. Er kommt verschlüsselt an – lesen können ihn
+    nur die Planungsrechner deines Teams. Erst <b>Übernehmen</b> macht ihn zum Abendbericht im Plan (Seite Berichte).
   </p>
   <div role="status">{#if berichtHinweis}<p class="hinweis">{berichtHinweis}</p>{/if}</div>
   <div role="status">{#if berichtMeldung}<p class="erfolg">{berichtMeldung}</p>{/if}</div>
@@ -669,7 +671,7 @@
   {#if !verbunden}
     <p class="text leise klein">Dispo ist mit keinem Team verbunden. Anfragen erreichen erst jemanden, wenn du unter Einstellungen › Team verbunden bist.</p>
   {:else if nurGruender}
-    <p class="text klein">Anfragen, Antworten und Abendberichte vom Handy laufen vorerst nur über den Computer, der das Team gegründet hat (für alle Planungsrechner kommt das in einem der nächsten Schritte). Von hier aus erreichen sie niemanden.</p>
+    <p class="text klein">Anfragen, Antworten und Abendberichte vom Handy laufen vorerst nur über den Computer, der das Team gegründet hat (für alle Planungsrechner kommt das in einem der nächsten Schritte). Anfragen und Abendberichte von dort siehst du auch hier; die Antworten auf Anfragen nur dort.</p>
   {:else if !geteilt}
     <p class="text klein">
       Der Plan ist gerade nicht geteilt. Anfragen erreichen niemanden, bis du unter Einstellungen › Team „Plan teilen“ drückst – dann gehen sie
@@ -711,7 +713,7 @@
               <button class="knopf-2" onclick={() => oeffnen("beenden", a)}>Beenden …</button>
             </div>
           </div>
-          {@render antworten(a, false)}
+          {#if !nurGruender}{@render antworten(a, false)}{/if}
         </li>
       {/each}
     </ul>
@@ -726,13 +728,13 @@
             <div class="kopf">
               <div>
                 <b>{anf.zeitraumText(a)}</b>
-                <p class="stand">{anf.zustandText(a, heute)}{#if verbunden && !a.gemeldet}{" · beim Server noch nicht gelöscht"}{/if}</p>
+                <p class="stand">{anf.zustandText(a, heute)}{#if verbunden && !nurGruender && !a.gemeldet}{" · beim Server noch nicht gelöscht"}{:else if nurGruender}{" · entfernen geht auf dem Computer, der das Team gegründet hat"}{/if}</p>
               </div>
               <div class="knoepfe">
                 <button class="knopf-2" onclick={() => oeffnen("entfernen", a)} disabled={verbunden && !a.gemeldet}>Entfernen …</button>
               </div>
             </div>
-            {#if anf.uebersicht(daten, a, heute).geantwortet.length || anf.ohneAntworten(daten, a).length}{@render antworten(a, true)}{/if}
+            {#if anf.uebersicht(daten, a, heute).geantwortet.length || anf.ohneAntworten(daten, a).length}{#if !nurGruender}{@render antworten(a, true)}{/if}{/if}
           </li>
         {/each}
       </ul>

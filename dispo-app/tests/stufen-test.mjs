@@ -81,6 +81,7 @@ function beispiel() {
       ticketlink: "https://example.org/karten",
       besetzung: [{ id: "b1", art: "rolle", rolle: "Ina", person_id: "lea" }],
       gruppen: [{ id: "g1", name: "Chor", rollen: ["b1"] }],
+      szenen: [{ id: "sz1", name: "Am Hafen", seiten: "12–18", dauer_min: 12, rollen: ["b1"] }],
       archiviert: false,
     },
   ];
@@ -131,12 +132,17 @@ function beispiel() {
     },
   ];
   // Team-Zugang (privater Geräte-Schlüssel!) – darf in keinem Paket stehen.
-  // Links für Mitwirkende: die Schlüssel sind Stufe 1.
-  d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "SEITE", kalender_schluessel: "KAL", seite_fp: "FP", angelegt_am: "2026-11-29", gueltig_bis: "2027-07-31", gesperrt_am: null, briefkasten_id: "BK-KENNUNG" }];
-  // Briefkasten für Abendberichte (W5): die ganze Schlüsselliste ist Stufe 1.
+  // Links für Mitwirkende samt Schlüsseln: Stufe 2 seit D3b-5c (Nutzer
+  // 06.12.2026) – nie in Stufe 3 und nie in einer Meldung an den Server.
+  d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "SEITE", kalender_schluessel: "KAL", seite_fp: "FP", angelegt_am: "2026-11-29", gueltig_bis: "2027-07-31", gesperrt_am: "2027-01-02", gemeldet: true, briefkasten_id: "BK-KENNUNG" }];
+  // Anfragen: geteilt ohne die Merker und Antworten, die jeder Computer selbst holt.
+  d.anfragen = [{ id: "an-1", von_datum: "2027-01-12", bis_datum: "2027-01-20", frist: "2027-01-05", halbtage: true, person_ids: ["lea"], ansprech_id: "lea", angelegt_am: "2026-12-01", beendet_am: "2027-01-21", gemeldet: true, klaeren: ["lea"], abgeholt_am: "2027-01-06", meldungen: { lea: { antworten: [{ tag: "2027-01-12", teil: "v", wert: "kann_nicht" }], geaendert_am: "2027-01-04" } } }];
+  // Probeplan (PP6): geteilt ohne die interne Notiz der Blöcke.
+  d.probeplaene = [{ id: "pp1", termin_id: "fest1", probe_von: "10:00", ganz: [{ typ: "abteilung", abteilung: "Regie" }], bloecke: [{ id: "bl1", art: "block", von: "10:00", bis: "11:30", szenen: ["sz1"], inhalt: "Auftritt", beteiligte: [{ typ: "abteilung", abteilung: "Technik" }], hinweis: "Schuhe", notiz: "Text sitzt nicht" }], freigegeben_am: "2027-01-10T08:00:00.000Z", geaendert_am: "2027-01-09T08:00:00.000Z" }];
+  // Briefkasten für Abendberichte (W5): die ganze Schlüsselliste, Stufe 2.
   d.briefkaesten = [{ id: "BK-KENNUNG", privat: "PRIVAT", oeffentlich: "OEFFENTLICH", angelegt_am: "2026-11-30" }];
-  // Geöffnete Abendberichte vom Handy (W5-4): Stufe 1, bis sie übernommen sind.
-  d.berichte_eingang = [{ id: "be1", termin_id: "vor1", person_id: "lea", link_id: "wl-1", fassung: 2, eingegangen_am: "2026-11-30 21:40:00", geholt_am: "2026-11-30T22:00:00.000Z", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:45", zuschauer: 123456, rollstuhl: 2, keine_vorkommnisse: false, vorkommnisse: "Licht", geschrieben_am: "2026-11-30T21:39:00.000Z" }, erledigt: "", erledigt_am: "" }];
+  // Geöffnete Abendberichte vom Handy (W5-4): Stufe 2 (ohne „geholt_am“).
+  d.berichte_eingang = [{ id: "be1", termin_id: "vor1", person_id: "lea", link_id: "wl-1", fassung: 2, eingegangen_am: "2026-11-30 21:40:00", geholt_am: "2026-11-30T22:00:00.000Z", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:45", zuschauer: 123456, rollstuhl: 2, keine_vorkommnisse: false, vorkommnisse: "Licht", geschrieben_am: "2026-11-30T21:39:00.000Z" }, erledigt: "verworfen", erledigt_am: "2026-12-01" }];
   // „Zuletzt verschickt“ (S4): Stufe 1, bis S4b freigegeben ist.
   d.versand = [{ id: "vs1", art: "woche", datum: "2027-01-11", optionen: { entwuerfe: false, abgesagte: true }, fingerabdruck: "FINGER", empfaenger: ["lea"], ohne_adresse: ["kim"], gruppen: ["pg1"], weg: "mail", vorbereitet_am: "2027-01-11T08:00:00.000Z", verschickt_am: "2027-01-11T09:00:00.000Z" },
     { id: "vs2", art: "mappe", datum: "2027-01-14", optionen: { entwuerfe: false, abgesagte: true, gastspiel_id: "gx", telefon: true }, fingerabdruck: "FINGER2", empfaenger: ["lea"], ohne_adresse: ["kim"], gruppen: [], gastgeber: true, weg: "mail", vorbereitet_am: "2027-01-11T08:00:00.000Z", verschickt_am: "2027-01-11T09:00:00.000Z" },
@@ -222,6 +228,47 @@ const ERWARTET_3 = [
   "termine[].von",
 ];
 const ERWARTET_2 = [
+  // Mitwirkende fürs ganze Team (D3b-5c) – CLAUDE.md, Nutzer 06.12.2026.
+  "anfragen[].angelegt_am",
+  "anfragen[].beendet_am",
+  "anfragen[].bis_datum",
+  "anfragen[].frist",
+  "anfragen[].klaeren[]",
+  "anfragen[].person_ids[]",
+  "anfragen[].von_datum",
+  "berichte_eingang[].eingegangen_am",
+  "berichte_eingang[].erledigt",
+  "berichte_eingang[].erledigt_am",
+  "berichte_eingang[].inhalt.beginn",
+  "berichte_eingang[].inhalt.einlass",
+  "berichte_eingang[].inhalt.ende",
+  "berichte_eingang[].inhalt.geschrieben_am",
+  "berichte_eingang[].inhalt.pause_bis",
+  "berichte_eingang[].inhalt.pause_von",
+  "berichte_eingang[].inhalt.vorkommnisse",
+  "briefkaesten[].angelegt_am",
+  "briefkaesten[].oeffentlich",
+  "briefkaesten[].privat",
+  "weblinks[].angelegt_am",
+  "weblinks[].gesperrt_am",
+  "weblinks[].gueltig_bis",
+  "weblinks[].kalender_schluessel",
+  "weblinks[].seite_fp",
+  "weblinks[].seite_schluessel",
+  // Probepläne und Szenen (PP6) – CLAUDE.md, Nutzer 11.12./13.12.2026.
+  "probeplaene[].bloecke[].beteiligte[].abteilung",
+  "probeplaene[].bloecke[].bis",
+  "probeplaene[].bloecke[].hinweis",
+  "probeplaene[].bloecke[].inhalt",
+  "probeplaene[].bloecke[].szenen[]",
+  "probeplaene[].bloecke[].von",
+  "probeplaene[].freigegeben_am",
+  "probeplaene[].ganz[].abteilung",
+  "probeplaene[].geaendert_am",
+  "probeplaene[].probe_von",
+  "produktionen[].szenen[].name",
+  "produktionen[].szenen[].rollen[]",
+  "produktionen[].szenen[].seiten",
   "berichte[].beginn",
   "berichte[].einlass",
   "berichte[].ende",
@@ -346,16 +393,13 @@ const STUFE_1 = [
   // Team-Schlüssel (D3b): verschließt Stufe 2 – darf selbst nie mit. (Die
   // Kennung ist kein Geheimnis – sie steht im Kopf jedes Blocks.)
   "team.team_schluessel.wert",
-  "weblinks[].seite_schluessel",
-  "weblinks[].kalender_schluessel",
-  "weblinks[].seite_fp",
-  "briefkaesten[].privat",
-  "briefkaesten[].oeffentlich",
-  "briefkaesten[].angelegt_am",
-  "berichte_eingang[].eingegangen_am",
-  "berichte_eingang[].inhalt.vorkommnisse",
-  "berichte_eingang[].inhalt.einlass",
-  "berichte_eingang[].inhalt.geschrieben_am",
+  // Merker und Antworten, die jeder Computer selbst holt (D3b-5c).
+  "berichte_eingang[].geholt_am",
+  "anfragen[].abgeholt_am",
+  "anfragen[].meldungen.lea.antworten[].tag",
+  "anfragen[].meldungen.lea.antworten[].wert",
+  "anfragen[].meldungen.lea.geaendert_am",
+  "probeplaene[].bloecke[].notiz", // interne Notiz im Probeplan
   "personengruppen[].externe[].email",
   "personengruppen[].externe[].name",
   "personengruppen[].fuer",
@@ -425,12 +469,42 @@ test("Antrag-3000-Kennungen (nicht markiert, weil *_id/id) stehen in keinem Pake
   for (const p of [p3, p2]) for (const g of ["PROJ-GEHEIM", "FRIST-GEHEIM", "antrag_eingang", "gesehen_stand"]) assert.ok(!JSON.stringify(p).includes(g), g + " im Paket");
 });
 
-const bkMeldung = await st.linkMeldung(beispiel().weblinks, async () => "ab".repeat(32));
-test("Kennung des Briefkasten-Schlüssels (nicht markiert, weil id/*_id) steht in keinem Paket und keiner Link-Meldung", () => {
+// Was lesbar an den Server geht (außer dem Stufe-3-Paket): die Meldungen.
+const offeneLinks = beispiel().weblinks.map((l) => ({ ...l, gesperrt_am: null }));
+const meldungen = {
+  stufe3Paket: st.stufe3Paket(beispiel()),
+  linkMeldung: await st.linkMeldung(offeneLinks, async () => "ab".repeat(32)),
+  linkSperre: await st.linkMeldung(beispiel().weblinks, async () => "ab".repeat(32)),
+  anfrageMeldung: st.anfrageMeldung(beispiel().anfragen.map((a) => ({ ...a, beendet_am: null }))),
+  vorschlagMeldung: st.vorschlagMeldung({ ...beispiel(), vorschlaege: [{ id: "v1", termin_id: "entw1", person_ids: ["lea"], frist: "2027-01-05", ansprech_id: "lea" }] }, [{ id: "v1", termin_id: "entw1", person_ids: ["lea"], frist: "2027-01-05", ansprech_id: "lea" }], "2027-01-01"),
+  abgeholtMeldung: st.abgeholtMeldung(beispiel().berichte_eingang),
+};
+
+test("Link-Schlüssel, Briefkasten, Eingang, Anfragen und Probepläne: NUR im verschlossenen Paket, nie lesbar", () => {
   const b = beispiel();
-  assert.equal(JSON.stringify(b).split("BK-KENNUNG").length - 1, 2, "Beispiel enthält sie am Schlüssel und am Link");
-  assert.equal(bkMeldung.melden.length, 1);
-  for (const p of [st.stufe3Paket(b), st.stufe2Paket(b), bkMeldung]) assert.ok(!JSON.stringify(p).includes("BK-KENNUNG"));
+  const geheim = {
+    "Seiten-Schlüssel": b.weblinks[0].seite_schluessel,
+    "Kalender-Schlüssel": b.weblinks[0].kalender_schluessel,
+    "Kennung des Briefkasten-Schlüssels": "BK-KENNUNG",
+    "Briefkasten privat": "PRIVAT",
+    "Briefkasten öffentlich": "OEFFENTLICH",
+    "Zuschauer aus dem Eingang": "123456",
+    "Text aus dem Eingang": "Licht\"",
+    "Inhalt eines Blocks": "Auftritt",
+    "Hinweis eines Blocks": "Schuhe",
+    Szene: "Am Hafen",
+  };
+  const verschlossen = JSON.stringify(st.stufe2Paket(b));
+  assert.equal(meldungen.linkMeldung.melden.length, 1, "Prüfung braucht einen gemeldeten Link");
+  assert.deepEqual(meldungen.linkSperre.sperren, ["wl-1"]);
+  assert.equal(meldungen.anfrageMeldung.melden.length, 1);
+  assert.equal(meldungen.vorschlagMeldung.melden.length, 1);
+  assert.equal(meldungen.abgeholtMeldung.length, 1);
+  for (const [was, wert] of Object.entries(geheim)) {
+    assert.ok(verschlossen.includes(wert), was + " fehlt im verschlossenen Paket");
+    for (const [name, m] of Object.entries(meldungen)) assert.ok(!JSON.stringify(m).includes(wert), `${was} steht lesbar in ${name}`);
+  }
+  for (const [name, m] of Object.entries({ ...meldungen, stufe2Paket: st.stufe2Paket(b) })) assert.ok(!JSON.stringify(m).includes("Text sitzt nicht"), "interne Block-Notiz in " + name);
 });
 
 test("„Abgeholt“-Meldung: nur Abend, Person und Fassung – nie Inhalt", () => {
@@ -452,10 +526,9 @@ test("Geldbeträge und Honorare, Gagen, Quittungen fehlen ganz; Regeln nur bekan
   const b = beispiel();
   const s3 = JSON.stringify(st.stufe3Paket(b));
   const s2 = JSON.stringify(st.stufe2Paket(b));
-  // 123456 = Zuschauer eines Abendberichts, der noch im Eingang liegt (Stufe 1).
-  for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432", "123456", "654321"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
+  for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432", "654321"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
   assert.deepEqual(Object.keys(st.stufe3Paket(b)).sort(), ["format", "name", "personen", "produktionen", "spielstaetten", "termine", "version"]);
-  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["berichte", "format", "gastspiele", "personen", "raumsperren", "regeln", "serien", "spielstaetten", "termin_serien", "termine", "version", "versionen", "zeitraeume"]);
+  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["anfragen", "berichte", "berichte_eingang", "briefkaesten", "format", "gastspiele", "personen", "probeplaene", "produktionen", "raumsperren", "regeln", "serien", "spielstaetten", "termin_serien", "termine", "version", "versionen", "weblinks", "zeitraeume"]);
   // Regeln (D3b): nur die bekannten Grenzwerte – ein unbekannter Schlüssel nicht.
   assert.ok(!s2.includes("max_tag_std") && !s3.includes("regeln"));
   // Zuschauerzahl des Abends: team-verschlüsselt, nicht für den Server lesbar.
@@ -483,6 +556,17 @@ test("Stufe 2: Entwürfe und Abgesagtes, Versionen, nur Abendberichte", () => {
   // Stufe-2-Einträge tragen ihre Kennung, aber keine Stufe-3-Angaben doppelt.
   assert.deepEqual(Object.keys(p.personen[0]).sort(), ["id", "kontakt", "name", "sperrtermine"]);
   assert.deepEqual(Object.keys(p.spielstaetten[0]).sort(), ["id", "vor_ort"]);
+  assert.deepEqual(Object.keys(p.produktionen[0]).sort(), ["id", "szenen"]);
+  // Merker dieses Computers gehen nicht mit.
+  assert.ok(!("gemeldet" in p.weblinks[0]) && !("gemeldet" in p.anfragen[0]));
+});
+
+test("Paket-Version: 2, sobald etwas Neues darin steht – sonst 1 (ältere Dispo versteht es)", () => {
+  const leer = { ...beispiel(), raumsperren: [], weblinks: [], briefkaesten: [], anfragen: [], berichte_eingang: [], probeplaene: [], produktionen: [{ id: "p", titel: "x", szenen: [] }] };
+  assert.equal(st.stufe2Paket(leer).version, 1);
+  const voll = beispiel();
+  for (const l of st.NEUE_LISTEN) assert.equal(st.stufe2Paket({ ...leer, [l]: voll[l] }).version, 2, l);
+  assert.equal(st.stufe2Paket({ ...leer, produktionen: voll.produktionen }).version, 2, "szenen");
 });
 
 test("Kaputte oder leere Daten ergeben leere Pakete statt Fehler", () => {

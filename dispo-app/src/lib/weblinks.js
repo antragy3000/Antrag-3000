@@ -26,8 +26,10 @@
 // Link gesperrt ist (per Kennung). Ein einfach gelöschter Eintrag würde von
 // einem anderen Gerät, das ihn noch kennt, wieder zum Leben erweckt.
 //
-// Die Schlüssel sind Stufe 1 (nur hier, verschlüsselt im Tresor). Der Server
-// bekommt in W2 nur einen Fingerabdruck (SHA-256) davon.
+// Die Schlüssel sind Stufe 2 (D3b-5c, Nutzer 06.12.2026): Alle Planungsrechner
+// des Teams haben sie, auf dem Server liegen sie nur im verschlossenen Block.
+// Lesbar bekommt er nur einen Fingerabdruck (SHA-256) davon. „gemeldet“ bleibt
+// je Computer. Was beim Einarbeiten gilt, steht in teamMitwirkende.js.
 import { datumGueltig, datumDeutsch, linkGrabstein } from "./bestand.js";
 import { tagPlus } from "./termine.js";
 import { aeltester } from "./briefkastenListe.js";
