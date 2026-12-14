@@ -27,7 +27,7 @@ import { beteiligteAufloesen } from "./termine.js";
 import { wochenStart, wocheTage, kalenderwoche, tagLang, wochenTitel } from "./plan.js";
 import { termineFuer, OPTIONEN_STANDARD } from "./ausgabe.js";
 import { empfaengerIds as probeplanEmpfaenger } from "./probeplanPdf.js";
-import { alleGruppen, mitglieder, ueberVerteiler } from "./personengruppen.js";
+import { alleGruppen, mitglieder, ueberVerteiler, darfAuf, alsZeile, externeVon } from "./personengruppen.js";
 import { mailOk } from "./mailadresse.js";
 import { reiseteamIds, mappeInhalt, mappeZeitraum } from "./gastspielPdf.js";
 
@@ -37,7 +37,24 @@ import { reiseteamIds, mappeInhalt, mappeZeitraum } from "./gastspielPdf.js";
 // "mappe": Gastspiel-Mappe (H3b). Welches Gastspiel, steht in
 // optionen.gastspiel_id; das Datum ist nur der erste Tag (zum Einordnen),
 // gefragt wird immer das Gastspiel selbst.
-export const ARTEN = ["tag", "woche", "probeplan", "mappe"];
+// "spielplan": öffentlicher Spielplan (H3c). Das Datum ist der erste Tag, der
+// letzte steht in optionen.bis, abgewählte Produktionen in optionen.ohne.
+export const ARTEN = ["tag", "woche", "probeplan", "mappe", "spielplan"];
+
+/**
+ * Was beim Verschicken je Blatt gilt – EINE Stelle, damit Fenster und Regeln
+ * nie Verschiedenes erlauben. Unbekannte Art = die strengste Regel.
+ *   schnellwahl  „Ganzes Haus“, Abteilungen, Gruppen anbieten
+ *   vorschlag    Das Blatt nennt Personen – die sind vorgeschlagen
+ *   extern       Das Blatt darf aus dem Haus: auch Gruppen mit Presse & Co.
+ *   ohneAdresse  Wie kommt der Plan zu Leuten ohne Mailadresse?
+ */
+const REGELN = {
+  blatt: { schnellwahl: true, vorschlag: true, extern: false, ohneAdresse: "über Web-Link oder Aushang" },
+  mappe: { schnellwahl: false, vorschlag: true, extern: false, ohneAdresse: "bitte anders geben" },
+  spielplan: { schnellwahl: true, vorschlag: false, extern: true, ohneAdresse: "bitte anders geben" },
+};
+export const regeln = (art) => (["tag", "woche", "probeplan"].includes(art) ? REGELN.blatt : art === "spielplan" ? REGELN.spielplan : REGELN.mappe);
 export const WEGE = ["mail", "pdf", "adressen"];
 
 // Ein Mail-Link (mailto:) darf nicht zu lang werden: Auf dem Rechner des
@@ -51,11 +68,11 @@ export const TEXT_MAX = 5000;
 
 // ---- Zeitraum ---------------------------------------------------------------
 
-/** Tag (und Mappe): genau dieser Tag. Woche und Probeplan: Montag bis Sonntag der Woche des Datums. */
+/** Tag (und Mappe, Spielplan): genau dieser Tag. Woche und Probeplan: Montag bis Sonntag der Woche des Datums. */
 export function zeitraum(art, datum) {
-  if (!ARTEN.includes(art)) throw new Error("Unbekannte Art – nur Tag, Woche, Probeplan oder Mappe.");
+  if (!ARTEN.includes(art)) throw new Error("Unbekannte Art – nur Tag, Woche, Probeplan, Mappe oder Spielplan.");
   if (!datumGueltig(datum)) throw new Error("Bitte ein gültiges Datum wählen.");
-  if (art === "tag" || art === "mappe") return { von: datum, bis: datum, schluessel: datum };
+  if (["tag", "mappe", "spielplan"].includes(art)) return { von: datum, bis: datum, schluessel: datum };
   const tage = wocheTage(wochenStart(datum));
   return { von: tage[0], bis: tage[6], schluessel: tage[0] };
 }
@@ -78,6 +95,8 @@ function aktiveIds(daten, ids) {
  */
 export function vorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
   const { von, bis } = zeitraum(art, datum);
+  // Spielplan: Darauf steht niemand von uns – also auch kein Vorschlag.
+  if (art === "spielplan") return [];
   // Mappe: nur das reisende Team – sie enthält Kontakte und Unterkunft.
   if (art === "mappe") return aktiveIds(daten, reiseteamIds(daten, optionen.gastspiel_id, optionen));
   // Probeplan: die Beteiligten der Proben und alle aus Blöcken / „ganze Probe“.
@@ -93,14 +112,15 @@ export function vorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
 }
 
 /** Was die Schnellwahl anbietet: nur Gruppen, Abteilungen und Produktionen, in denen jemand Aktives ist. */
-export function schnellwahlOptionen(daten) {
+export function schnellwahlOptionen(daten, art = "woche") {
+  const { extern } = regeln(art);
   const leute = aktiv(daten);
   const abteilungen = [...new Set(leute.flatMap((p) => p.abteilungen ?? []))].sort((a, b) => a.localeCompare(b, "de"));
   const produktionen = (daten.produktionen ?? [])
     .filter((p) => !p.archiviert && produktionPersonen(daten, p.id).length)
     .map((p) => ({ id: p.id, titel: p.titel }))
     .sort((a, b) => (a.titel ?? "").localeCompare(b.titel ?? "", "de"));
-  const gruppen = alleGruppen(daten).filter((g) => ueberVerteiler(g) || mitglieder(daten, g).length).map((g) => ({ id: g.id, name: g.name }));
+  const gruppen = alleGruppen(daten).filter((g) => darfAuf(g, extern) && (alsZeile(g, extern) || mitglieder(daten, g).length)).map((g) => ({ id: g.id, name: g.name }));
   return { gruppen, abteilungen, produktionen };
 }
 
@@ -113,13 +133,14 @@ const produktionPersonen = (daten, id) => aktiveIds(daten, beteiligteAufloesen(d
  *   { art: "abteilung", wert: "Technik" } alle aktiven dieser Abteilung
  *   { art: "produktion", wert: <id> }     die Besetzung (Rollen + Aufgaben)
  */
-export function schnellwahl(daten, { art, wert } = {}) {
+export function schnellwahl(daten, { art, wert } = {}, blattArt = "woche") {
   if (art === "haus") return aktiveIds(daten, aktiv(daten).map((p) => p.id));
   if (art === "gruppe") {
-    // Gruppe inzwischen gelöscht (z. B. Strg+Z): niemand, kein Fehler. Läuft sie
-    // über eine Verteileradresse, wird die Gruppe angekreuzt (gruppenFuer), nicht ihre Leute.
+    // Gruppe inzwischen gelöscht (z. B. Strg+Z): niemand, kein Fehler. Steht sie
+    // als eine Zeile da (Verteileradresse, Externe), wird die Zeile angekreuzt
+    // (gruppenFuer), nicht ihre Leute – sonst blieben die beim Abwählen stehen.
     const g = alleGruppen(daten).find((x) => x.id === wert);
-    return !g || ueberVerteiler(g) ? [] : mitglieder(daten, g).map((p) => p.id);
+    return !g || ueberVerteiler(g) || alsZeile(g, regeln(blattArt).extern) ? [] : mitglieder(daten, g).map((p) => p.id);
   }
   if (art === "abteilung") return aktiveIds(daten, aktiv(daten).filter((p) => (p.abteilungen ?? []).includes(wert)).map((p) => p.id));
   if (art === "produktion") return produktionPersonen(daten, wert);
@@ -152,12 +173,31 @@ export function empfaenger(daten, ids) {
  * Empfänger samt Gruppen mit Verteileradresse. Wer zu einer angekreuzten
  * Verteiler-Gruppe gehört, bekommt den Plan darüber – nicht noch einmal an
  * die eigene Adresse.
- * -> { verteiler: [{id, name, email}], mit, ohne (wie oben), ueber: Map(person_id -> Gruppenname) }
+ *
+ * Gruppen mit Leuten von außerhalb gibt es NUR beim Spielplan. Die Sperre
+ * steht hier, wo die Adressen entstehen: Selbst wenn die Oberfläche eine
+ * solche Gruppe bei der Dispo ankreuzte, käme keine Adresse heraus.
+ * -> { verteiler: [{id, name, email}],
+ *      externe: [{id, name, adressen: [{name, email}]}],
+ *      mit, ohne (wie oben, samt den eigenen Leuten aus Gruppen mit Externen),
+ *      ueber: Map(person_id -> Gruppenname), bekommt den Plan über den Verteiler
+ *      durchGruppe: Map(person_id -> Gruppenname), einzeln, weil die Gruppe angekreuzt ist }
  */
-export function empfaengerMitGruppen(daten, ids, gruppenIds = []) {
-  const gruppen = alleGruppen(daten).filter((g) => gruppenIds.includes(g.id) && ueberVerteiler(g));
-  const ueber = new Map(gruppen.flatMap((g) => mitglieder(daten, g).map((p) => [p.id, g.name])));
-  return { verteiler: gruppen.map((g) => ({ id: g.id, name: g.name, email: g.verteiler })), ueber, ...empfaenger(daten, ids.filter((id) => !ueber.has(id))) };
+export function empfaengerMitGruppen(daten, ids, gruppenIds = [], art = "woche") {
+  const { extern, schnellwahl: mitGruppen } = regeln(art);
+  // Die Mappe geht an gar keine Gruppe: Dispo sähe nicht, wer auf dem Verteiler steht.
+  const gruppen = mitGruppen ? alleGruppen(daten).filter((g) => gruppenIds.includes(g.id) && alsZeile(g, extern)) : [];
+  const verteiler = gruppen.filter(ueberVerteiler);
+  const namen = (liste) => new Map(liste.flatMap((g) => mitglieder(daten, g).map((p) => [p.id, g.name])));
+  const ueber = namen(verteiler);
+  const durchGruppe = namen(gruppen.filter((g) => !ueberVerteiler(g)));
+  return {
+    verteiler: verteiler.map((g) => ({ id: g.id, name: g.name, email: g.verteiler })),
+    externe: gruppen.filter((g) => externeVon(g).length).map((g) => ({ id: g.id, name: g.name, adressen: externeVon(g) })),
+    ueber,
+    durchGruppe,
+    ...empfaenger(daten, [...ids, ...durchGruppe.keys()].filter((id) => !ueber.has(id))),
+  };
 }
 
 /**
@@ -215,6 +255,7 @@ export function textSauber(s) {
     .trimEnd();
 }
 
+const spielplanWann = (datum, optionen) => `${datumDeutsch(datum)} bis ${datumDeutsch(optionen.bis)}`;
 const gastspielName = (daten, optionen) => (daten.gastspiele ?? []).find((x) => x.id === optionen?.gastspiel_id)?.name ?? "";
 const produktionTitel = (daten, optionen) => (optionen?.produktion_id ? (daten.produktionen ?? []).find((p) => p.id === optionen.produktion_id)?.titel ?? "" : "");
 
@@ -226,7 +267,9 @@ export function betreffVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD
   const z = zeitraum(art, datum);
   const prod = produktionTitel(daten, optionen);
   const was =
-    art === "mappe"
+    art === "spielplan"
+      ? `Spielplan ${spielplanWann(datum, optionen)}`
+      : art === "mappe"
       ? `Gastspiel-Mappe ${gastspielName(daten, optionen)}`.trim()
       : art === "tag"
       ? `Tagesdispo ${tagLang(z.von)}`
@@ -239,6 +282,7 @@ export function betreffVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD
 /** Text-Vorschlag. Mit Entwürfen ein deutlicher Satz, damit niemand sie für fest hält. */
 export function textVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
   if (art === "mappe") return mappeText(daten, optionen);
+  if (art === "spielplan") return spielplanText(daten, datum, optionen);
   const z = zeitraum(art, datum);
   const prod = produktionTitel(daten, optionen);
   const was =
@@ -263,6 +307,12 @@ export function textVorschlag(daten, art, datum, optionen = OPTIONEN_STANDARD) {
     .filter((z) => z !== null)
     .join("\n");
 }
+
+// Geht an Presse und Freundeskreis: förmlicher, ohne „euren Link“.
+const spielplanText = (daten, datum, optionen) =>
+  ["Guten Tag,", "", `anbei unser Spielplan vom ${spielplanWann(datum, optionen)}. Er darf gern veröffentlicht und weitergegeben werden.`, "Änderungen vorbehalten.", "", "Viele Grüße", daten.name || null]
+    .filter((z) => z !== null)
+    .join("\n");
 
 function mappeText(daten, optionen) {
   const wann = mappeZeitraum(daten, optionen.gastspiel_id, optionen);
@@ -371,10 +421,10 @@ export const gemerkterWeg = (gemerkt, info) => (gemerkt && gemerkt.eml === Strin
  * einzeln an- oder abhaken.
  * -> [{ schluessel, text, quelle }]
  */
-export function schnellwahlListe(daten) {
-  const { gruppen, abteilungen, produktionen } = schnellwahlOptionen(daten);
+export function schnellwahlListe(daten, art = "woche") {
+  const { gruppen, abteilungen, produktionen } = schnellwahlOptionen(daten, art);
   return [
-    { schluessel: "vorschlag", text: "Alle, die auf diesem Blatt stehen (Vorschlag)", quelle: { art: "vorschlag" } },
+    ...(regeln(art).vorschlag ? [{ schluessel: "vorschlag", text: "Alle, die auf diesem Blatt stehen (Vorschlag)", quelle: { art: "vorschlag" } }] : []),
     ...gruppen.map((g) => ({ schluessel: `gruppe:${g.id}`, text: `Gruppe: ${g.name}`, quelle: { art: "gruppe", wert: g.id } })),
     { schluessel: "haus", text: "Ganzes Haus (alle aktiven Personen)", quelle: { art: "haus" } },
     ...abteilungen.map((a) => ({ schluessel: `abteilung:${a}`, text: `Abteilung: ${a}`, quelle: { art: "abteilung", wert: a } })),
@@ -383,11 +433,11 @@ export function schnellwahlListe(daten) {
   ];
 }
 
-/** Dieselbe Schnellwahl, aber die Gruppen mit Verteileradresse darin -> [gruppe_id] */
-export function gruppenFuer(daten, quelle) {
-  if (quelle?.art === "mehrere") return [...new Set(quelle.teile.flatMap((q) => gruppenFuer(daten, q)))];
+/** Dieselbe Schnellwahl, aber die Gruppen darin, die als eine Zeile stehen (Verteileradresse, Externe) -> [gruppe_id] */
+export function gruppenFuer(daten, quelle, art = "woche") {
+  if (quelle?.art === "mehrere") return [...new Set(quelle.teile.flatMap((q) => gruppenFuer(daten, q, art)))];
   if (quelle?.art !== "gruppe") return [];
-  return alleGruppen(daten).filter((g) => g.id === quelle.wert && ueberVerteiler(g)).map((g) => g.id);
+  return alleGruppen(daten).filter((g) => g.id === quelle.wert && alsZeile(g, regeln(art).extern)).map((g) => g.id);
 }
 
 /**
@@ -406,7 +456,7 @@ export function auswahlFuer(daten, quelle, art, datum, optionen = OPTIONEN_STAND
   if (!quelle || quelle.art === "vorschlag") return vorschlag(daten, art, datum, optionen);
   if (quelle.art === "niemand") return [];
   if (quelle.art === "mehrere") return aktiveIds(daten, quelle.teile.flatMap((q) => auswahlFuer(daten, q, art, datum, optionen)));
-  return schnellwahl(daten, quelle);
+  return schnellwahl(daten, quelle, art);
 }
 
 /**
@@ -492,7 +542,7 @@ async function sha256(inhalt) {
  * `verschickt_am` bleibt leer, bis der Mensch „ist verschickt“ klickt: Dispo
  * kann nicht wissen, ob die Mail im Mail-Programm wirklich rausging.
  */
-export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruck: fp, empfaenger: ids, ohne = [], gruppen = [], gastgeber = false, weg, jetzt, id = neueId() }) {
+export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruck: fp, empfaenger: ids, ohne = [], gruppen = [], externe = [], gastgeber = false, weg, jetzt, id = neueId() }) {
   const z = zeitraum(art, datum);
   if (!WEGE.includes(weg)) throw new Error("Unbekannter Weg.");
   if (!/^[0-9a-f]{64}$/.test(fp ?? "")) throw new Error("Fingerabdruck fehlt.");
@@ -500,11 +550,12 @@ export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruc
     id,
     art,
     datum: z.schluessel,
-    optionen: { entwuerfe: !!optionen.entwuerfe, abgesagte: !!optionen.abgesagte, ...(art === "probeplan" ? { produktion_id: optionen.produktion_id ?? null } : {}), ...(art === "mappe" ? { gastspiel_id: optionen.gastspiel_id, telefon: !!optionen.telefon } : {}) },
+    optionen: { entwuerfe: !!optionen.entwuerfe, abgesagte: !!optionen.abgesagte, ...(art === "probeplan" ? { produktion_id: optionen.produktion_id ?? null } : {}), ...(art === "mappe" ? { gastspiel_id: optionen.gastspiel_id, telefon: !!optionen.telefon } : {}), ...(art === "spielplan" ? { bis: optionen.bis, ohne: [...(optionen.ohne ?? [])] } : {}) },
     fingerabdruck: fp,
     empfaenger: [...new Set(ids)].filter((x) => typeof x === "string"),
     ohne_adresse: [...new Set(ohne)].filter((x) => typeof x === "string"),
     gruppen: [...new Set(gruppen)].filter((x) => typeof x === "string"), // über ihre Verteileradresse (nur Kennungen)
+    ...(art === "spielplan" ? { externe: externe.map((x) => ({ gruppe_id: x.gruppe_id, zahl: x.zahl })) } : {}), // Leute von außerhalb: nur Gruppe und Anzahl, nie Namen oder Adressen
     ...(art === "mappe" ? { gastgeber: !!gastgeber } : {}), // ging auch an die Ansprechperson (ohne Namen und Adresse)
     weg,
     vorbereitet_am: jetzt,
@@ -560,6 +611,12 @@ export function zeitText(iso) {
 export function empfaengerZahl(v) {
   const p = v.empfaenger.length;
   const g = v.gruppen?.length ?? 0;
-  const teile = [v.gastgeber ? "den Gastgeber" : "", p || (!g && !v.gastgeber) ? (p === 1 ? "1 Person" : `${p} Personen`) : "", g ? `${g} Verteiler` : ""];
-  return teile.filter(Boolean).join(" und ");
+  const e = (v.externe ?? []).reduce((n, x) => n + x.zahl, 0);
+  const teile = [
+    v.gastgeber ? "den Gastgeber" : "",
+    p || (!g && !e && !v.gastgeber) ? (p === 1 ? "1 Person" : `${p} Personen`) : "",
+    e ? `${e === 1 ? "1 Adresse" : `${e} Adressen`} von außerhalb` : "",
+    g ? `${g} Verteiler` : "",
+  ].filter(Boolean);
+  return teile.length < 2 ? teile.join("") : `${teile.slice(0, -1).join(", ")} und ${teile.at(-1)}`;
 }

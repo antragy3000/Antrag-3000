@@ -19,8 +19,9 @@ import { tagesDispo, wochenDispo } from "./ausgabe.js";
 import { probeplanBlatt } from "./probeplanPdf.js";
 import { mappeModell } from "./gastspielPdf.js";
 import { gastspielSpanne } from "./gastspiele.js";
+import { alsDok, auswahlAuswerten, zeitraumListe } from "./spielplan.js";
 import * as v from "./versand.js";
-import { alleGruppen, mitglieder, ueberVerteiler } from "./personengruppen.js";
+import { alleGruppen, mitglieder, alsZeile } from "./personengruppen.js";
 
 // So lange nach dem letzten Tag des Blatts bleibt ein Vermerk stehen. Wer
 // wann welchen Plan bekam, braucht danach niemand mehr.
@@ -28,13 +29,14 @@ export const AUFHEBEN_TAGE = 365;
 
 /** Nur brauchbare Einträge: Ein kaputter darf nie die ganze Seite leeren. */
 const brauchbar = (x) =>
-  !!x && typeof x === "object" && typeof x.id === "string" && v.ARTEN.includes(x.art) && datumGueltig(x.datum) && Array.isArray(x.empfaenger) && typeof x.vorbereitet_am === "string";
+  !!x && typeof x === "object" && typeof x.id === "string" && v.ARTEN.includes(x.art) && datumGueltig(x.datum) && Array.isArray(x.empfaenger) && typeof x.vorbereitet_am === "string" &&
+  (x.art !== "spielplan" || (datumGueltig(x.optionen?.bis) && x.optionen.bis >= x.datum));
 const liste = (daten) => (Array.isArray(daten?.versand) ? daten.versand.filter(brauchbar) : []);
 
 const gastspielVon = (daten, x) => (daten.gastspiele ?? []).find((g) => g.id === x.optionen?.gastspiel_id);
 
 /** Letzter Tag, um den es auf dem Blatt geht. Ein Gastspiel kann sich verschieben – es gilt seine heutige Spanne. */
-export const letzterTag = (daten, x) => (x.art === "mappe" ? gastspielSpanne(daten, x.optionen?.gastspiel_id)?.bis : null) ?? v.zeitraum(x.art, x.datum).bis;
+export const letzterTag = (daten, x) => (x.art === "mappe" ? gastspielSpanne(daten, x.optionen?.gastspiel_id)?.bis : x.art === "spielplan" ? x.optionen.bis : null) ?? v.zeitraum(x.art, x.datum).bis;
 /**
  * Liegt das Blatt ganz in der Vergangenheit? Dann ist „geändert“ egal. Ein
  * Gastspiel ohne Termine ist noch in Planung, ein gelöschtes ist vorbei.
@@ -66,7 +68,21 @@ export const verwerfen = (daten, id) => ({ ...daten, versand: liste(daten).filte
 export const mitAktuellemVersand = (vorher, jetzt) => ({ ...vorher, versand: jetzt?.versand ?? [] });
 
 /** Dasselbe Blatt = Art + Tag bzw. Woche, beim Probeplan auch die Produktion; bei der Mappe das Gastspiel. */
-const blattKennung = (x) => x.art === "mappe" ? `mappe|${x.optionen?.gastspiel_id}` : `${x.art}|${x.datum}|${x.art === "probeplan" ? x.optionen?.produktion_id ?? "" : ""}`;
+function blattKennung(x) {
+  if (x.art === "mappe") return `mappe|${x.optionen?.gastspiel_id}`;
+  if (x.art === "spielplan") return `spielplan|${x.datum}|${x.optionen.bis}|${(x.optionen.ohne ?? []).toSorted().join(",")}`;
+  return `${x.art}|${x.datum}|${x.art === "probeplan" ? x.optionen?.produktion_id ?? "" : ""}`;
+}
+
+/**
+ * Spielplan-Vermerk -> Auswahl für das Fenster (wie spielplan.auswahlVorschlag).
+ * Die Überschrift ist freier Text und steht darum nicht im Vermerk: Es gilt
+ * wieder der Name des Hauses.
+ */
+export function spielplanAuswahl(daten, x) {
+  const { bis, ohne, abgesagte } = x.optionen;
+  return { wahl: zeitraumListe(daten).find((z) => z.von === x.datum && z.bis === bis)?.id ?? "frei", von: x.datum, bis, ueberschrift: daten.name ?? "", abgesagte: !!abgesagte, ohne: [...(ohne ?? [])] };
+}
 
 /**
  * Je Blatt der jüngste Vermerk, neueste zuerst. `davor` = wann dasselbe
@@ -86,10 +102,11 @@ export function zuletzt(daten) {
   return [...raus.values()];
 }
 
-/** Das Blatt, wie es HEUTE aussähe – mit den Häkchen des Vermerks (Dispo und Probeplan; Mappe: mappeModell). */
+/** Das Blatt, wie es HEUTE aussähe – mit den Häkchen des Vermerks (Mappe: mappeModell). */
 export function blattHeute(daten, x, heute) {
   const stand = { stand: heute };
   if (x.art === "tag") return tagesDispo(daten, x.datum, x.optionen, stand);
+  if (x.art === "spielplan") return { dok: alsDok(auswahlAuswerten(daten, spielplanAuswahl(daten, x), heute).modell) };
   if (x.art === "woche") return wochenDispo(daten, wochenStart(x.datum), x.optionen, stand);
   return probeplanBlatt(daten, wochenStart(x.datum), x.optionen?.produktion_id ?? null, x.optionen, stand);
 }
@@ -102,7 +119,7 @@ const fingerabdruckHeute = (daten, x, heute) =>
 export function blattTitel(daten, x) {
   if (x.art === "mappe" && !gastspielVon(daten, x)) return "Gastspiel-Mappe · gelöschtes Gastspiel";
   const weg = x.art === "probeplan" && x.optionen?.produktion_id && !(daten.produktionen ?? []).some((p) => p.id === x.optionen.produktion_id);
-  return v.betreffVorschlag({ ...daten, name: "" }, x.art, x.datum, x.optionen) + (weg ? " · gelöschte Produktion" : "") + (x.optionen?.entwuerfe ? " – mit Entwürfen" : "");
+  return v.betreffVorschlag({ ...daten, name: "" }, x.art, x.datum, x.optionen) + (weg ? " · gelöschte Produktion" : "") + (x.art === "spielplan" && x.optionen.ohne?.length ? ` · ohne ${x.optionen.ohne.length === 1 ? "1 Produktion" : `${x.optionen.ohne.length} Produktionen`}` : "") + (x.optionen?.entwuerfe ? " – mit Entwürfen" : "");
 }
 
 /**
@@ -128,7 +145,11 @@ export function empfaengerNamen(daten, x) {
     const g = alleGruppen(daten).find((e) => e.id === id);
     return g ? `Verteiler „${g.name}“` : "Verteiler einer gelöschten Gruppe";
   });
-  return [x.gastgeber ? "Gastgeber" : "", ...gruppen, ...da, weg ? (weg === 1 ? "1 gelöschte Person" : `${weg} gelöschte Personen`) : ""].filter(Boolean).join(", ");
+  const externe = (x.externe ?? []).map((e) => {
+    const name = alleGruppen(daten).find((g) => g.id === e.gruppe_id)?.name;
+    return `${name ? `„${name}“` : "gelöschte Gruppe"} (${e.zahl === 1 ? "1 Adresse" : `${e.zahl} Adressen`} von außerhalb)`;
+  });
+  return [x.gastgeber ? "Gastgeber" : "", ...gruppen, ...externe, ...da, weg ? (weg === 1 ? "1 gelöschte Person" : `${weg} gelöschte Personen`) : ""].filter(Boolean).join(", ");
 }
 
 /**
@@ -137,11 +158,17 @@ export function empfaengerNamen(daten, x) {
  * Archivierte Personen nie. -> [person_id]
  */
 export function wiederAn(daten, x) {
-  // Gruppe läuft inzwischen nicht mehr über den Verteiler: ihre Leute einzeln.
-  const einzeln = alleGruppen(daten).filter((g) => x.gruppen?.includes(g.id) && !ueberVerteiler(g)).flatMap((g) => mitglieder(daten, g).map((p) => p.id));
+  // Gruppe läuft inzwischen nicht mehr über den Verteiler (oder ist jetzt nur
+  // noch für den Spielplan): ihre eigenen Leute einzeln.
+  const einzeln = alleGruppen(daten).filter((g) => x.gruppen?.includes(g.id) && !alsZeile(g, v.regeln(x.art).extern)).flatMap((g) => mitglieder(daten, g).map((p) => p.id));
+  // Wer über eine wieder angekreuzte Gruppe dabei ist, braucht kein eigenes Häkchen.
+  const durchGruppe = v.empfaengerMitGruppen(daten, [], wiederGruppen(daten, x), x.art).durchGruppe;
   const gewollt = new Set([...einzeln, ...x.empfaenger, ...(x.ohne_adresse ?? []), ...v.vorschlag(daten, x.art, x.datum, x.optionen)]);
-  return (daten.personen ?? []).filter((p) => !p.archiviert && gewollt.has(p.id)).map((p) => p.id);
+  return (daten.personen ?? []).filter((p) => !p.archiviert && gewollt.has(p.id) && !durchGruppe.has(p.id)).map((p) => p.id);
 }
 
-/** „Neu verschicken“: die Gruppen, die auch heute über ihren Verteiler laufen. -> [gruppe_id] */
-export const wiederGruppen = (daten, x) => alleGruppen(daten).filter((g) => x.gruppen?.includes(g.id) && ueberVerteiler(g)).map((g) => g.id);
+/** „Neu verschicken“: die Gruppen, die auch heute als eine Zeile stehen (Verteiler, Externe). -> [gruppe_id] */
+export function wiederGruppen(daten, x) {
+  const damals = new Set([...(x.gruppen ?? []), ...(x.externe ?? []).map((e) => e.gruppe_id)]);
+  return alleGruppen(daten).filter((g) => damals.has(g.id) && alsZeile(g, v.regeln(x.art).extern)).map((g) => g.id);
+}

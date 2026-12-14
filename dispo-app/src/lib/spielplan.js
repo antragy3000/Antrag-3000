@@ -148,6 +148,9 @@ export const raumZeilen = (s) =>
     .map((r) => `${r.name}: ${r.was}`);
 
 // ---- PDF ------------------------------------------------------------------
+// Die Texte in den TABELLENZELLEN sind auch die Grundlage für „seitdem
+// geändert“ (versand.fingerabdruck): Wer sie umformuliert, lässt alte
+// Vermerke als geändert erscheinen. Alles Inhaltliche gehört in eine Tabelle.
 /** Beschreibung für pdf.rs (wie die Dispo-PDFs). */
 export function alsDok(m) {
   const bloecke = [

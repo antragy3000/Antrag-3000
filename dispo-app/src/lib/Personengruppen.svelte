@@ -7,12 +7,17 @@
   import { neueId } from "./bestand.js";
   import Dialog from "./Dialog.svelte";
 
+  import { seiteSichtbar } from "./bausteine.js";
+
   let { daten, aendern } = $props();
 
   let gruppen = $derived(g.alleGruppen(daten));
   let entwurf = $state(null);
   let neu = $state(false);
   let ff = $state({});
+  // „Wofür?“ nur, wenn die Organisation den Spielplan benutzt (oder die Gruppe schon dafür da ist).
+  let mitWofuer = $state(false);
+  let gelesen = $derived(g.externeLesen(entwurf?.externeText));
 
   // Zur Wahl: alle Aktiven, dazu Archivierte, die schon drinstehen.
   let schonDrin = $state.raw([]);
@@ -21,7 +26,8 @@
   function oeffnen(x) {
     neu = !x;
     ff = {};
-    entwurf = x ? { id: x.id, name: x.name, personen: [...x.personen], versand: x.versand ?? "einzeln", verteiler: x.verteiler ?? "" } : { id: neueId(), name: "", personen: [], versand: "einzeln", verteiler: "" };
+    entwurf = x ? { id: x.id, name: x.name, personen: [...x.personen], versand: x.versand ?? "einzeln", verteiler: x.verteiler ?? "", fuer: g.nurSpielplan(x) ? "spielplan" : "alle", externeText: g.externeText(x) } : { id: neueId(), name: "", personen: [], versand: "einzeln", verteiler: "", fuer: "alle", externeText: "" };
+    mitWofuer = seiteSichtbar(daten, "spielplan") || entwurf.fuer === "spielplan";
     schonDrin = x?.personen ?? [];
   }
   const zu = () => (entwurf = null);
@@ -40,8 +46,8 @@
   {#if gruppen.length}
     <ul>
       {#each gruppen as x (x.id)}
-        {@const n = g.mitglieder(daten, x).length}
-        <li><button class="gruppe" onclick={() => oeffnen(x)}>{x.name} <span>({g.ueberVerteiler(x) ? "Verteiler" : n === 1 ? "1 Person" : `${n} Personen`})</span></button></li>
+        {@const n = g.mitglieder(daten, x).length + g.externeVon(x).length}
+        <li><button class="gruppe" onclick={() => oeffnen(x)}>{x.name} <span>({g.ueberVerteiler(x) ? "Verteiler" : n === 1 ? "1 Person" : `${n} Personen`}{g.nurSpielplan(x) ? ", nur Spielplan" : ""})</span></button></li>
       {/each}
     </ul>
   {:else}
@@ -65,6 +71,14 @@
       <input id="pg-name" bind:value={entwurf.name} autocomplete="off" maxlength="80" placeholder="z. B. Leitung" aria-invalid={!!ff.name} aria-describedby={ff.name ? "pg-name-f" : undefined} />
       {#if ff.name}<p class="fehlertext" id="pg-name-f">{ff.name}</p>{/if}
     </div>
+    {#if mitWofuer}
+      <fieldset class="feld" aria-describedby={ff.fuer ? "pg-fuer-f" : undefined}>
+        <legend>Wofür ist die Gruppe?</legend>
+        <label class="wahl"><input type="radio" name="pg-fuer" value="alle" bind:group={entwurf.fuer} /> Für alle Pläne (nur Leute aus eurer Personenliste)</label>
+        <label class="wahl"><input type="radio" name="pg-fuer" value="spielplan" bind:group={entwurf.fuer} /> Nur für den Spielplan – auch Leute von außerhalb, z. B. Presse</label>
+        {#if ff.fuer}<p class="fehlertext" id="pg-fuer-f">{ff.fuer}</p>{/if}
+      </fieldset>
+    {/if}
     <fieldset class="feld">
       <legend>Wohin geht die Mail?</legend>
       <label class="wahl"><input type="radio" name="pg-versand" value="einzeln" bind:group={entwurf.versand} /> An jede Person einzeln (an ihre eigene Adresse)</label>
@@ -81,8 +95,19 @@
         </p>
       </div>
     {/if}
+    {#if entwurf.fuer === "spielplan" || entwurf.externeText.trim()}
+      <div class="feld">
+        <label for="pg-externe">Leute von außerhalb (je Zeile eine Person)</label>
+        <textarea id="pg-externe" rows="5" bind:value={entwurf.externeText} autocomplete="off" spellcheck="false" placeholder={"Anna Beispiel <anna@zeitung.de>\nredaktion@radio.de"} aria-invalid={!!ff.externe} aria-describedby={ff.externe ? "pg-externe-f pg-externe-h" : "pg-externe-h"}></textarea>
+        {#if ff.externe}<p class="fehlertext" id="pg-externe-f">{ff.externe}</p>{/if}
+        <p class="leise-text" id="pg-externe-h">
+          {gelesen.externe.length === 1 ? "1 Adresse" : `${gelesen.externe.length} Adressen`} erkannt. „Name, Adresse“ geht auch – du kannst eine Liste aus einer Tabelle einfügen.
+          Trag nur Leute ein, die den Spielplan bekommen möchten. Sie stehen nie bei Dispo, Probeplan oder Gastspiel-Mappe zur Wahl.
+        </p>
+      </div>
+    {/if}
     <fieldset class="feld" aria-describedby={ff.personen ? "pg-leute-f" : entwurf.versand === "verteiler" ? "pg-leute-h" : undefined}>
-      <legend>{entwurf.versand === "verteiler" ? "Wer steht auf dem Verteiler? (freiwillig)" : "Wer gehört dazu?"}</legend>
+      <legend>{entwurf.versand === "verteiler" ? "Wer steht auf dem Verteiler? (freiwillig)" : entwurf.fuer === "spielplan" ? "Wer aus dem Haus gehört dazu? (freiwillig)" : "Wer gehört dazu?"}</legend>
       {#if entwurf.versand === "verteiler"}<p class="leise-text klein" id="pg-leute-h">Wer hier angekreuzt ist, bekommt den Plan nur über den Verteiler und nicht doppelt.</p>{/if}
       <ul class="leute">
         {#each wahl as p (p.id)}
@@ -98,7 +123,7 @@
       {#if ff.personen}<p class="fehlertext" id="pg-leute-f">{ff.personen}</p>{/if}
     </fieldset>
     <p class="leise-text klein">
-      Die Gruppe steht beim Verschicken von Plänen in der Schnellwahl. Sie bleibt auf diesem Computer{daten.team ? " – auch wenn ihr gemeinsam plant, sehen die anderen Planungsrechner sie noch nicht" : ""}.
+      {entwurf.fuer === "spielplan" ? "Die Gruppe steht nur beim Verschicken des Spielplans zur Wahl, nicht bei den anderen Plänen." : "Die Gruppe steht beim Verschicken von Plänen in der Schnellwahl."} Sie bleibt auf diesem Computer{daten.team ? " – auch wenn ihr gemeinsam plant, sehen die anderen Planungsrechner sie noch nicht" : ""}.
     </p>
   </Dialog>
 {/if}

@@ -2,7 +2,7 @@
   // Gemeinsames Fenster „erstellen oder verschicken“ für alle Blätter, die
   // „Pläne & Versand“ kennt (herausgelöst in H3b aus DispoPdfFenster; Plan:
   // docs-intern/dispo-plaene-senden-plan.md). WAS aufs Blatt kommt, bestimmt
-  // das Fenster darum herum (DispoPdfFenster, MappeFenster) – hier steht, was
+  // das Fenster darum herum (DispoPdfFenster, MappeFenster, SpielplanFenster) – hier steht, was
   // für jedes Blatt gleich ist: Anzeigen, „Und dann?“, AN WEN, MAIL und der
   // Ablauf nach dem Klick. Die Regeln dazu stehen in versand.js.
   //
@@ -19,7 +19,7 @@
   import { onMount, tick, untrack } from "svelte";
   import Dialog from "./Dialog.svelte";
   import * as v from "./versand.js";
-  import { alleGruppen, ueberVerteiler } from "./personengruppen.js";
+  import { alleGruppen, alsZeile, externeVon, mitglieder, ueberVerteiler } from "./personengruppen.js";
   import { pdfSpeichern } from "./tresor.js";
   import { mailProgramm, mailEntwurfOeffnen, ersatzwegOeffnen, pdfAnzeigen } from "./versandBefehle.js";
 
@@ -27,11 +27,14 @@
   // blatt: null (Angaben fehlen, dann gilt fehltText) oder
   //   { schluessel, dok, name, fingerabdruck: () => Promise }
   //   schluessel: gleicher Wert = dasselbe Blatt (die Empfänger bleiben).
+  // speicherArten: statt „Nur als PDF speichern“ mehrere Formate (Spielplan):
+  //   [{ wert, text, speichern: async () => Pfad | "" }]. Dann bleibt das Fenster
+  //   nach dem Speichern offen: Oft braucht man gleich noch ein zweites Format.
   // gastgeber: nur bei der Gastspiel-Mappe (versand.gastgeberFuer), sonst null.
   // was, aufsBlatt: Abschnitt „Was?“ und der Satz, was aufs Blatt darf.
   // vorgabe („Neu verschicken“, S4): { empfaenger, gruppen, gastgeber } eines Vermerks, sonst null.
   // gespeichert(pfad, satz, vermerk): vermerk nur nach einem Mail-Entwurf.
-  let { daten, titel, art, datum, optionen, blatt, fehltText, anzeigeHinweis, was, aufsBlatt, gastgeber = null, vorgabe = null, schliessen, gespeichert } = $props();
+  let { daten, titel, art, datum, optionen, blatt, fehltText, anzeigeHinweis, was, aufsBlatt, gastgeber = null, speicherArten = null, vorgabe = null, schliessen, gespeichert } = $props();
 
   // Nur für den gemerkten Mail-Weg dieses Rechners (siehe versand.wegLesen).
   const speicher = (() => {
@@ -67,28 +70,33 @@
     const { mit, ohne } = v.empfaenger(daten, aktive.map((x) => x.id));
     return new Map([...mit.map((e) => [e.id, { email: e.email }]), ...ohne.map((e) => [e.id, { grund: e.grund }])]);
   });
+  // Was beim Verschicken dieses Blatts gilt, steht in versand.regeln().
   // Die Mappe enthält Kontakte und Unterkunft: Vorgeschlagen sind nur
   // Gastgeber und Reiseteam. Darum weder Schnellwahl („Ganzes Haus“) noch
   // Verteiler, bei denen Dispo nicht sieht, wer darauf steht. Andere Personen
   // gibt es nur einzeln und aufgeklappt.
-  let begrenzt = $derived(art === "mappe");
+  let regel = $derived(v.regeln(art));
+  let begrenzt = $derived(!regel.schnellwahl);
   let vorgeschlagen = $derived(new Set(begrenzt && blatt ? v.vorschlag(daten, art, datum, optionen) : []));
   let zuerst = $derived(begrenzt ? aktive.filter((x) => vorgeschlagen.has(x.id)) : aktive);
   let andere = $derived(begrenzt ? aktive.filter((x) => !vorgeschlagen.has(x.id)) : []);
   let anGastgeber = $state(untrack(() => vorgabe?.gastgeber ?? true));
   let gastgeberDabei = $derived(anGastgeber && !!gastgeber?.email);
-  // Gruppen mit Verteileradresse stehen als eigene Zeile über den Personen.
-  let verteilerGruppen = $derived(begrenzt ? [] : alleGruppen(daten).filter(ueberVerteiler));
+  // Gruppen mit Verteileradresse oder Leuten von außerhalb (nur beim
+  // Spielplan) stehen als eigene Zeile über den Personen.
+  let zeilenGruppen = $derived(begrenzt ? [] : alleGruppen(daten).filter((g) => alsZeile(g, regel.extern)));
+  let ohneExterne = $derived(regel.extern && !alleGruppen(daten).some((g) => externeVon(g).length));
   // Hat niemand eine brauchbare Adresse, ist „nur speichern“ vorgewählt.
-  let wie = $state(untrack(() => ((begrenzt ? zuerst : aktive).some((x) => adressInfo.get(x.id)?.email) || gastgeber?.email || verteilerGruppen.length ? "mail" : "pdf")));
+  // Ebenso beim Spielplan, solange es keine Gruppe dafür gibt.
+  let wie = $state(untrack(() => (zeilenGruppen.length || gastgeber?.email || ((regel.vorschlag || vorgabe) && (begrenzt ? zuerst : aktive).some((x) => adressInfo.get(x.id)?.email)) ? "mail" : "pdf")));
 
   // ---- An wen? ----
-  let schnellListe = $derived(v.schnellwahlListe(daten));
-  let schnell = $state("vorschlag");
-  let quelle = $state({ art: "vorschlag" }); // null = Häkchen von Hand gesetzt
+  let schnellListe = $derived(v.schnellwahlListe(daten, art));
+  let schnell = $state(untrack(() => schnellListe[0].schluessel));
+  let quelle = $state({ art: untrack(() => (regel.vorschlag ? "vorschlag" : "niemand")) }); // null = Häkchen von Hand gesetzt
   let gewaehlt = $state([]);
   let andereOffen = $state(untrack(() => begrenzt && !!vorgabe && vorgabe.empfaenger.some((id) => !vorgeschlagen.has(id))));
-  let gruppen = $state([]); // angekreuzte Gruppen mit Verteileradresse
+  let gruppen = $state([]); // angekreuzte Gruppen-Zeilen
   let auswahlHinweis = $state("");
   let ansage = $state(""); // für Vorleseprogramme
 
@@ -105,11 +113,11 @@
         gewaehlt = vorgabe.empfaenger;
         gruppen = vorgabe.gruppen ?? [];
         quelle = null;
-        auswahlHinweis = "Angekreuzt sind alle vom letzten Mal und dazu alle, die jetzt auf dem Blatt stehen.";
+        auswahlHinweis = `Angekreuzt sind alle vom letzten Mal${regel.vorschlag ? " und dazu alle, die jetzt auf dem Blatt stehen" : ""}.`;
         return;
       }
       const r = v.auswahlNachWechsel(daten, quelle, art, datum, optionen);
-      const rGruppen = v.gruppenFuer(daten, r.quelle);
+      const rGruppen = v.gruppenFuer(daten, r.quelle, art);
       const ungleich = (x, y) => x.length !== y.length || x.some((id) => !y.includes(id));
       const anders = ungleich(r.ids, gewaehlt) || ungleich(rGruppen, gruppen);
       gewaehlt = r.ids;
@@ -131,40 +139,45 @@
     quelle = null;
     auswahlHinweis = "";
   }
+  // "3 Personen, 34 Adressen von außerhalb und 1 Verteiler"
+  function zahlText(ids, gruppenIds) {
+    const e = v.empfaengerMitGruppen(daten, ids, gruppenIds, art);
+    return v.empfaengerZahl({ empfaenger: [...new Set([...ids, ...e.durchGruppe.keys()])], gruppen: e.verteiler, externe: e.externe.map((x) => ({ zahl: x.adressen.length })) });
+  }
   function schnellwahlUebernehmen() {
     const e = schnellListe.find((x) => x.schluessel === schnell);
     if (!e || !blatt) return;
     quelle = e.quelle;
     gewaehlt = v.auswahlFuer(daten, e.quelle, art, datum, optionen);
-    gruppen = v.gruppenFuer(daten, e.quelle);
+    gruppen = v.gruppenFuer(daten, e.quelle, art);
     auswahlHinweis = "";
-    ansage = `${e.text}: ${v.empfaengerZahl({ empfaenger: gewaehlt, gruppen })} ausgewählt.`;
+    ansage = `${e.text}: ${zahlText(gewaehlt, gruppen)} ausgewählt.`;
   }
   // „Alle auf dem Blatt und die Leitung“: ergänzen statt ersetzen.
   function schnellwahlDazu() {
     const e = schnellListe.find((x) => x.schluessel === schnell);
     if (!e || !blatt) return;
     const neue = v.auswahlFuer(daten, e.quelle, art, datum, optionen).filter((id) => !gewaehlt.includes(id));
-    const neueGruppen = v.gruppenFuer(daten, e.quelle).filter((id) => !gruppen.includes(id));
+    const neueGruppen = v.gruppenFuer(daten, e.quelle, art).filter((id) => !gruppen.includes(id));
     quelle = v.quelleDazu(quelle, e.quelle);
     gewaehlt = [...gewaehlt, ...neue];
     gruppen = [...gruppen, ...neueGruppen];
     auswahlHinweis = "";
-    ansage = `${e.text}: ${v.empfaengerZahl({ empfaenger: neue, gruppen: neueGruppen })} dazu angekreuzt, zusammen ${v.empfaengerZahl({ empfaenger: gewaehlt, gruppen })}.`;
+    ansage = `${e.text}: ${zahlText(neue, neueGruppen)} dazu angekreuzt, zusammen ${zahlText(gewaehlt, gruppen)}.`;
   }
 
-  let empf = $derived(v.empfaengerMitGruppen(daten, gewaehlt, begrenzt ? [] : gruppen));
+  let empf = $derived(v.empfaengerMitGruppen(daten, gewaehlt, gruppen, art));
   // Alle, deren Adresse in die Mail kommt.
-  let an = $derived([...(gastgeberDabei ? [{ email: gastgeber.email }] : []), ...empf.verteiler, ...empf.mit]);
+  let an = $derived([...(gastgeberDabei ? [{ email: gastgeber.email }] : []), ...empf.verteiler, ...empf.externe.flatMap((x) => x.adressen), ...empf.mit]);
   let zusammenfassung = $derived.by(() => {
-    const n = gewaehlt.length;
-    if (!n && !empf.verteiler.length && !gastgeberDabei) return "Niemand ausgewählt.";
+    const n = new Set([...gewaehlt, ...empf.durchGruppe.keys()]).size;
+    if (!n && !empf.verteiler.length && !empf.externe.length && !gastgeberDabei) return "Niemand ausgewählt.";
     const teile = [];
     if (gastgeberDabei) teile.push("Gastgeber");
     if (empf.verteiler.length) teile.push(`Verteiler: ${empf.verteiler.map((x) => x.name).join(", ")}`);
-    if (n) teile.push(`${n === 1 ? "1 Person" : `${n} Personen`} ausgewählt`, `${empf.mit.length}${gastgeberDabei ? " davon" : ""} ${empf.mit.length === 1 ? "bekommt" : "bekommen"} die Mail${empf.verteiler.length ? " direkt" : ""}`);
-    const ohneWeg = begrenzt ? "bitte anders geben" : "über Web-Link oder Aushang";
-    if (empf.ohne.length) teile.push(`ohne Mailadresse: ${empf.ohne.map((x) => x.rufname).join(", ")} – ${ohneWeg}`);
+    for (const x of empf.externe) teile.push(`${x.name}: ${x.adressen.length === 1 ? "1 Adresse" : `${x.adressen.length} Adressen`} von außerhalb`);
+    if (n) teile.push(`${n === 1 ? "1 Person" : `${n} Personen`} ausgewählt`, `${empf.mit.length}${gastgeberDabei || empf.externe.length ? " davon" : ""} ${empf.mit.length === 1 ? "bekommt" : "bekommen"} die Mail${empf.verteiler.length ? " direkt" : ""}`);
+    if (empf.ohne.length) teile.push(`ohne Mailadresse: ${empf.ohne.map((x) => x.rufname).join(", ")} – ${regel.ohneAdresse}`);
     return teile.join(" · ") + ".";
   });
 
@@ -234,7 +247,7 @@
 
   function pruefen() {
     if (!blatt) throw new Error(fehltText);
-    if (!an.length) throw new Error("Niemand in der Auswahl hat eine brauchbare Mailadresse. Bitte Empfänger wählen – oder „Nur als PDF speichern“.");
+    if (!an.length) throw new Error("Niemand in der Auswahl hat eine brauchbare Mailadresse. Bitte Empfänger wählen – oder die Datei nur speichern.");
     if (!v.betreffSauber(betreff)) throw new Error("Bitte einen Betreff eingeben.");
     if (!info) throw new Error("Einen Moment – Dispo schaut noch nach deinem Mail-Programm.");
   }
@@ -245,12 +258,12 @@
   let vermerk = null;
   async function oeffnen(auf) {
     const blattRaus = blatt;
-    const { mit, ohne, verteiler } = empf;
+    const { mit, ohne, verteiler, externe } = empf;
     const adressaten = an;
     const was = { art, datum, optionen, gastgeber: gastgeberDabei };
     const fingerabdruck = await blattRaus.fingerabdruck();
     pdfPfad = await auf(blattRaus.dok, blattRaus.name, adressaten);
-    vermerk = v.vermerk({ ...was, fingerabdruck, empfaenger: mit.map((x) => x.id), ohne: ohne.map((x) => x.id), gruppen: verteiler.map((x) => x.id), weg: "mail", jetzt: new Date().toISOString() });
+    vermerk = v.vermerk({ ...was, fingerabdruck, empfaenger: mit.map((x) => x.id), ohne: ohne.map((x) => x.id), gruppen: verteiler.map((x) => x.id), externe: externe.map((x) => ({ gruppe_id: x.id, zahl: x.adressen.length })), weg: "mail", jetzt: new Date().toISOString() });
   }
 
   async function ersatzOeffnen(ausNein) {
@@ -262,10 +275,20 @@
     await zeigen("ersatz");
   }
 
+  let gemerkterPfad = $state(""); // „Gespeichert: …“, wenn das Fenster offen bleibt
+  let pfadFeld = $state(null);
   async function los() {
+    gemerkterPfad = "";
     if (phase === "form") {
-      if (wie === "pdf") {
+      if (wie !== "mail") {
         if (!blatt) throw new Error(fehltText);
+        if (speicherArten) {
+          gemerkterPfad = (await speicherArten.find((x) => x.wert === wie).speichern()) || "";
+          // Auf kleinen Bildschirmen läge die Meldung sonst hinter der Knopfzeile.
+          await tick();
+          if (gemerkterPfad) pfadFeld?.scrollIntoView({ block: "center" });
+          return;
+        }
         const pfad = await pdfSpeichern(blatt.dok, blatt.name);
         // Abgebrochen: Fenster bleibt offen, nichts passiert.
         if (pfad) gespeichert(pfad);
@@ -325,7 +348,7 @@
   }
 
   let knopf = $derived(
-    phase === "form" ? (wie === "pdf" ? "Speichern unter …" : "Mail vorbereiten …") : phase === "nachfrage" ? "Ja, das PDF ist drin" : "Fertig"
+    phase === "form" ? (wie === "mail" ? "Mail vorbereiten …" : "Speichern unter …") : phase === "nachfrage" ? "Ja, das PDF ist drin" : "Fertig"
   );
 </script>
 
@@ -336,9 +359,7 @@
       <input type="checkbox" checked={gewaehlt.includes(x.id)} onchange={(e) => umschalten(x.id, e.currentTarget.checked)} />
       <span>{x.rufname}{x.name ? ` (${x.name})` : ""}</span>
       <span class="adresse leise-text">
-        {#if empf.ueber.has(x.id)}bekommt den Plan über den Verteiler „{empf.ueber.get(x.id)}“{:else if ai?.email}{ai.email}{:else}{ai?.grund ?? "keine Mailadresse"} – {begrenzt
-            ? "Mappe bitte anders geben"
-            : "bekommt den Plan über Web-Link oder Aushang"}{/if}
+        {#if empf.ueber.has(x.id)}bekommt den Plan über den Verteiler „{empf.ueber.get(x.id)}“{:else if ai?.email}{ai.email}{#if empf.durchGruppe.has(x.id)}{" "}– dabei über die Gruppe „{empf.durchGruppe.get(x.id)}“{/if}{:else}{ai?.grund ?? "keine Mailadresse"} – {regel.ohneAdresse.startsWith("über") ? "bekommt den Plan " : ""}{regel.ohneAdresse}{/if}
       </span>
     </label>
   </li>
@@ -350,6 +371,7 @@
   breit
   speichern={los}
   schliessen={phase === "form" ? schliessen : fertig}
+  abbrechen={speicherArten ? "Schließen" : "Abbrechen"}
   ohneAbbrechen={phase !== "form"}
 >
   {#if phase === "form"}
@@ -366,7 +388,13 @@
       <fieldset class="arten">
         <legend>Und dann?</legend>
         <label><input type="radio" name="dp-wie" value="mail" bind:group={wie} /> Per Mail verschicken (Entwurf im Mail-Programm, mit dem PDF)</label>
-        <label><input type="radio" name="dp-wie" value="pdf" bind:group={wie} /> Nur als PDF speichern{begrenzt ? "" : " (z. B. zum Aushängen)"}</label>
+        {#if speicherArten}
+          {#each speicherArten as x (x.wert)}
+            <label><input type="radio" name="dp-wie" value={x.wert} bind:group={wie} /> {x.text}</label>
+          {/each}
+        {:else}
+          <label><input type="radio" name="dp-wie" value="pdf" bind:group={wie} /> Nur als PDF speichern{begrenzt ? "" : " (z. B. zum Aushängen)"}</label>
+        {/if}
       </fieldset>
     </div>
 
@@ -387,11 +415,14 @@
           <button type="button" class="knopf-2" onclick={schnellwahlDazu} disabled={schnell === "niemand"}>Dazu ankreuzen</button>
         </div>
         {/if}
+        {#if ohneExterne}
+          <p class="leise-text klein nach-schnell">Für Presse oder Freundeskreis: Leg auf der Seite „Personen“ eine Personengruppe „Nur für den Spielplan“ an – sie steht dann hier.</p>
+        {/if}
         {#if auswahlHinweis}<p class="hinweis">{auswahlHinweis}</p>{/if}
 
         <fieldset class="leute" aria-describedby="dp-summe">
           <legend class="nur-vorleser">Empfänger</legend>
-          {#if zuerst.length || verteilerGruppen.length || gastgeber}
+          {#if zuerst.length || zeilenGruppen.length || gastgeber}
             <ul>
               {#if gastgeber}
                 <li>
@@ -402,12 +433,14 @@
                   </label>
                 </li>
               {/if}
-              {#each verteilerGruppen as x (x.id)}
+              {#each zeilenGruppen as x (x.id)}
+                {@const nExterne = regel.extern ? externeVon(x).length : 0}
+                {@const eigene = ueberVerteiler(x) ? 0 : mitglieder(daten, x).length}
                 <li>
                   <label>
                     <input type="checkbox" checked={gruppen.includes(x.id)} onchange={(e) => gruppeUmschalten(x.id, e.currentTarget.checked)} />
                     <span><b>Gruppe {x.name}</b></span>
-                    <span class="adresse leise-text">{x.verteiler} (Verteiler)</span>
+                    <span class="adresse leise-text">{[ueberVerteiler(x) ? `${x.verteiler} (Verteiler)` : "", nExterne ? `${nExterne === 1 ? "1 Adresse" : `${nExterne} Adressen`} von außerhalb` : "", eigene ? `${eigene === 1 ? "1 Person" : `${eigene} Personen`} aus dem Haus` : ""].filter(Boolean).join(" + ")}</span>
                   </label>
                 </li>
               {/each}
@@ -478,6 +511,7 @@
         Die Datei speicherst du selbst.
       {/if}
     </p>
+    {#if speicherArten}<p class="meldung" role="status" bind:this={pfadFeld}>{gemerkterPfad ? `Gespeichert: ${gemerkterPfad}` : ""}</p>{/if}
   {:else if phase === "nachfrage" || phase === "offen"}
     <p tabindex="-1" bind:this={phaseText} class="gross">
       {wegInfo?.programm && wegInfo.programm !== "unbekannt" ? wegInfo.programm : "Dein Mail-Programm"} sollte jetzt einen Mail-Entwurf zeigen. Prüf Empfänger,
@@ -535,6 +569,9 @@
   .arten label{display:flex;align-items:center;gap:8px;font-weight:400}
   .leise-text{color:var(--n-text-2);font-weight:400}
   .klein{font-size:var(--fs-sm);margin:4px 0 0}
+  .nach-schnell{margin:-4px 0 10px}
+  .meldung{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:10px 0 0;overflow-wrap:anywhere}
+  .meldung:empty{padding:0;margin:0;background:none}
   .schnell{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
   .schnell .feld{flex:1 1 260px;margin-bottom:12px}
   .schnell button{margin-bottom:12px}

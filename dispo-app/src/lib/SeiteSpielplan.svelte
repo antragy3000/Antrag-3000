@@ -29,7 +29,7 @@
 
 <div class="aktionen">
   <button class="knopf" disabled={!modell} aria-describedby="spl-weiter-h" onclick={() => zuVersand({ art: "spielplan", auswahl: $state.snapshot(auswahl) })}>Anzeigen oder speichern …</button>
-  <span class="leise" id="spl-weiter-h">als PDF, Webseite oder Tabelle – auf „Pläne &amp; Versand“, mit dieser Auswahl.</span>
+  <span class="leise" id="spl-weiter-h">als PDF, Webseite, Tabelle oder per Mail – auf „Pläne &amp; Versand“, mit dieser Auswahl.</span>
 </div>
 
 {#if modell}

@@ -5,7 +5,7 @@
   // gegliedert nach „für wen“ (PS7a). Das ist zugleich die Datenschutz-
   // Grenze: Jede Gruppe darf etwas anderes sehen.
   //
-  // Stand H2c: Tages-/Wochendispo, Probeplan, Gastspiel-Mappe und Spielplan
+  // Stand H3c: Tages-/Wochendispo, Probeplan, Gastspiel-Mappe und Spielplan
   // sind hier zu Hause. Die internen Übersichten wohnen noch auf ihren Seiten –
   // hier steht ein Sprung dorthin. Sie ziehen in H4 um; erst dann
   // verschwinden ihre alten Knöpfe (es fehlt nie etwas zwischendurch).
@@ -38,7 +38,7 @@
 
   let dispoOffen = $state(null); // null oder { start, art?, produktionId?, vorgabe? }
   let meldung = $state("");
-  let meldungBei = $state("oben"); // "oben" oder "mappe": beim Plan, um den es geht
+  let meldungBei = $state("oben"); // "oben", "mappe" oder "spielplan": beim Plan, um den es geht
 
   onMount(() => {
     if (ziel?.art === "dispo") dispoOffen = { start: ziel.woche };
@@ -88,7 +88,7 @@
   });
 
   async function vorbereitet(pfad, satz, vermerk, bei = "oben") {
-    dispoOffen = mappeOffen = frisch = null;
+    dispoOffen = mappeOffen = spielplanOffen = frisch = null;
     meldungBei = bei;
     meldung = satz ?? `PDF gespeichert: ${pfad}`;
     if (!vermerk) return;
@@ -98,6 +98,7 @@
     } catch (e) {
       const satzFehler = `Die Mail ist vorbereitet, aber Dispo konnte sich das nicht merken. ${e?.message ?? e}`;
       if (bei === "mappe") mappeFehler = satzFehler;
+      else if (bei === "spielplan") spielplanFehler = satzFehler;
       else fehler = satzFehler;
     }
   }
@@ -111,9 +112,13 @@
   }
   const istVerschickt = (id) => vermerkAendern((d) => vl.verschickt(d, id, new Date().toISOString()));
   function neuVerschicken(x) {
-    meldung = fehler = mappeFehler = versandFehler = "";
+    meldung = fehler = mappeFehler = spielplanFehler = versandFehler = "";
     if (x.art === "mappe") {
       mappeOffen = { gastspielId: x.optionen.gastspiel_id, vorgabe: { optionen: x.optionen, empfaenger: vl.wiederAn(daten, x), gastgeber: !!x.gastgeber } };
+      return;
+    }
+    if (x.art === "spielplan") {
+      spielplanOffen = { start: vl.spielplanAuswahl(daten, x), vorgabe: { empfaenger: vl.wiederAn(daten, x), gruppen: vl.wiederGruppen(daten, x) } };
       return;
     }
     dispoOffen = {
@@ -151,12 +156,12 @@
   }
 
   // ---- Spielplan (H2c) ----
-  let spielplanOffen = $state(null); // null oder { start: Auswahl | null }
+  let spielplanOffen = $state(null); // null oder { start: Auswahl | null, vorgabe? }
   let spielplan = $derived(sp.auswahlAuswerten(daten, sp.auswahlVorschlag(daten, heute), heute));
   let spielplanZeigtAn = $state(false);
   let spielplanFehler = $state("");
   async function spielplanAnzeigen() {
-    spielplanFehler = "";
+    spielplanFehler = meldung = "";
     spielplanZeigtAn = true;
     try {
       await pdfAnzeigen(sp.alsDok(spielplan.modell), spielplan.dateiname);
@@ -270,16 +275,17 @@
       <li>
         <div>
           <h3>Spielplan</h3>
-          <p class="leise-text">Nur feste, öffentliche Vorstellungen – als PDF, Webseite oder Tabelle. Vorschau auf der Seite <button class="textknopf" onclick={() => gehe("spielplan")}>Spielplan</button>.</p>
+          <p class="leise-text">Nur feste, öffentliche Vorstellungen – als PDF, Webseite oder Tabelle und per Mail, z. B. an die Presse. Vorschau auf der Seite <button class="textknopf" onclick={() => gehe("spielplan")}>Spielplan</button>.</p>
         </div>
         <div class="knoepfe">
           <button class="knopf-2" onclick={spielplanAnzeigen} disabled={spielplanZeigtAn || !spielplan.modell} aria-describedby="pv-spielplan-h">{spielplanZeigtAn ? "Bitte warten …" : "Spielplan anzeigen"}</button>
-          <button class="knopf" onclick={() => { spielplanFehler = ""; spielplanOffen = { start: null }; }}>Spielplan erstellen …</button>
+          <button class="knopf" onclick={() => { spielplanFehler = meldung = ""; spielplanOffen = { start: null }; }}>Spielplan erstellen oder verschicken …</button>
         </div>
         {#if spielplan.modell}
-          <p class="leise-text ganz" id="pv-spielplan-h">„Spielplan anzeigen“ zeigt {spielplan.modell.zeitraum} ({spielplan.modell.vorstellungen.length === 1 ? "1 Vorstellung" : `${spielplan.modell.vorstellungen.length} Vorstellungen`}) als PDF. Anderer Zeitraum: „Spielplan erstellen“.</p>
+          <p class="leise-text ganz" id="pv-spielplan-h">„Spielplan anzeigen“ zeigt {spielplan.modell.zeitraum} ({spielplan.modell.vorstellungen.length === 1 ? "1 Vorstellung" : `${spielplan.modell.vorstellungen.length} Vorstellungen`}) als PDF. Anderer Zeitraum: „Spielplan erstellen oder verschicken“.</p>
         {/if}
         {#if spielplanFehler}<p class="fehler ganz" role="alert">{spielplanFehler}</p>{/if}
+        {#if meldung && meldungBei === "spielplan"}<div class="ganz">{@render erfolg()}</div>{/if}
       </li>
     </ul>
   </section>
@@ -362,7 +368,14 @@
 {/if}
 
 {#if spielplanOffen}
-  <SpielplanFenster {daten} {heute} start={spielplanOffen.start} schliessen={() => (spielplanOffen = null)} />
+  <SpielplanFenster
+    {daten}
+    {heute}
+    start={spielplanOffen.start}
+    vorgabe={spielplanOffen.vorgabe ?? null}
+    schliessen={() => (spielplanOffen = null)}
+    gespeichert={(pfad, satz, vermerk) => vorbereitet(pfad, satz, vermerk, "spielplan")}
+  />
 {/if}
 {#if mappeGastspiel}
   <MappeFenster
