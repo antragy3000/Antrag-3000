@@ -298,7 +298,12 @@ await test("Zwei legen gleichzeitig einen Ablauf zur selben Probe an: einer blei
   assert.equal(k.team.bloecke[0].inhalt, "von A", "der andere Ablauf ist nicht verloren");
   assert.deepEqual(ta.teamstandVon(b.daten).hinweise.filter((h) => h.liste === "probeplaene" && h.art === "neu" && h.id !== "pp1"), [], "kein zweiter Hinweis auf einen Ablauf, den es nicht mehr gibt");
   const gewaehlt = ta.fassungWaehlen(b.daten, ta.konfliktSchluessel(k), "team");
-  assert.equal(gewaehlt.probeplaene.find((p) => p.termin_id === "t2").bloecke[0].inhalt, "von A");
+  const blockDort = gewaehlt.probeplaene.find((p) => p.termin_id === "t2").bloecke[0];
+  assert.deepEqual([blockDort.inhalt, blockDort.notiz], ["von A", ""]);
+  // Hin und zurück: Die eigene interne Notiz ist wieder da – und bleibt auf diesem Computer.
+  const zurueck = ta.fassungWaehlen(gewaehlt, ta.konfliktSchluessel(k), "mein");
+  assert.equal(zurueck.probeplaene.find((p) => p.termin_id === "t2").bloecke[0].notiz, "B intern");
+  for (const d of [gewaehlt, zurueck]) assert.ok(!JSON.stringify(pakete(d)).includes("B intern"), "Notiz geht nie ans Team");
   assert.ok(ta.unterschiede(k.mein, k.team, b.daten).find((u) => u.feld === "bloecke").team.includes("von A"), "Unterschied ist lesbar");
 });
 

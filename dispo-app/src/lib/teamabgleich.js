@@ -207,7 +207,26 @@ export function fassungWaehlen(daten, key, welche) {
   if (konfliktZustand(daten, k) === "weg") throw new Error("Diesen Eintrag gibt es hier nicht mehr.");
   const fassung = welche === "team" ? k.team : k.mein;
   if (!fassung) throw new Error("Diese Fassung gibt es nicht.");
-  return teamFassungNehmen(daten, { ...k, team: fassung });
+  const neu = teamFassungNehmen(daten, { ...k, team: fassung });
+  return k.liste === "probeplaene" ? blockNotizenMerken(daten, neu, key) : neu;
+}
+
+/**
+ * Interne Block-Notizen stehen in keiner der beiden Fassungen (Stufe 1). Beim
+ * Wechseln fielen sie darum mit ihren Blöcken weg – und „Doch meine Fassung“
+ * brächte sie nicht zurück. Also merkt sie sich der Konflikt (nur auf diesem
+ * Computer, daten.teamstand) und setzt sie wieder ein, sobald der Block da ist.
+ */
+function blockNotizenMerken(vorher, neu, key) {
+  const ts = teamstandVon(neu);
+  const k = ts.konflikte.find((x) => schluessel(x) === key);
+  const bloecke = (vorher.probeplaene ?? []).find((p) => p?.id === k.id)?.bloecke ?? [];
+  const notizen = { ...k.notizen, ...Object.fromEntries(bloecke.filter((b) => b.notiz).map((b) => [b.id, b.notiz])) };
+  return {
+    ...neu,
+    probeplaene: neu.probeplaene.map((p) => (p?.id === k.id ? { ...p, bloecke: (p.bloecke ?? []).map((b) => ({ ...b, notiz: b.notiz || notizen[b.id] || "" })) } : p)),
+    teamstand: { ...ts, konflikte: ts.konflikte.map((x) => (x === k ? { ...k, notizen } : x)) },
+  };
 }
 
 /** Konflikt ausblenden (die nicht gewählte Fassung ist danach weg). */
