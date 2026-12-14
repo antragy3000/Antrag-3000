@@ -59,6 +59,26 @@ test("Speichern der Spielstätte hält die Art fest und verliert keine Rollstuhl
   assert.deepEqual(wert.raeume.map((r) => [r.art, r.rollstuhl]), [["probe", null], ["probe", 2]]);
 });
 
+test("Häkchen „buchbar“ übersteht jedes Speichern – gesetzt, entfernt oder nie angefasst", () => {
+  const d = beispiel();
+  t.raumFinden(d, "gross").raum.buchbar = true;
+  t.raumFinden(d, "pb").raum.buchbar = false;
+  t.raumFinden(d, "ps").raum.buchbar = true;
+  const stand = (x, id) => t.raumFinden(x, id).raum.buchbar;
+  // Das ganze Haus speichern
+  const { fehler, wert } = b.spielstaettePruefen(ort(d, "gross"));
+  assert.deepEqual(fehler, {});
+  assert.deepEqual(wert.raeume.map((r) => r.buchbar), [true, false, undefined, undefined]);
+  assert.ok(!("buchbar" in wert.raeume[2]), "nie angefasst: kommt nicht neu dazu");
+  // Einen Raum im Raum-Fenster ändern: er selbst und seine Nachbarn behalten es
+  const neu = ra.raumSpeichern(d, form(d, "sitz", { name: "Sitzungszimmer 2" })).daten;
+  assert.deepEqual(["gross", "pb", "sitz"].map((id) => stand(neu, id)), [true, false, undefined]);
+  // Eigener Ort: umbenennen, ins Haus umziehen, archivieren
+  assert.equal(stand(ra.raumSpeichern(d, form(d, "ps", { name: "Studio Süd" })).daten, "ps"), true);
+  assert.equal(stand(ra.raumSpeichern(d, form(d, "ps", { wo: "haus" })).daten, "ps"), true);
+  assert.equal(stand(ra.raumArchivieren(d, "ps", true), "ps"), true);
+});
+
 test("Team: Hat jemand anderes die Art gewählt, kommt sie ohne Konflikt an", () => {
   const ich = beispiel();
   const basis = st.geteilterStand(ich);

@@ -238,6 +238,10 @@ export function spielstaettePruefen(f) {
     id: r.id,
     name: text(r.name),
     art: raumArt(r),
+    // „Buchbar“ (Raumbuchung) hat hier noch kein Feld zum Anklicken, kann aber
+    // vom Team kommen. WARUM erhalten: Sonst löschte jedes Speichern des Hauses
+    // das Häkchen für alle. Fehlt es, bleibt es weg (siehe paketVersion).
+    ...(Object.hasOwn(r, "buchbar") ? { buchbar: r.buchbar === true } : {}),
     kapazitaet: ganzzahl(r.kapazitaet, 0, 100000),
     rollstuhl: ganzzahl(r.rollstuhl, 0, 10000),
     begleitung: ganzzahl(r.begleitung, 0, 10000),
