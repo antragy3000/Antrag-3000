@@ -23,6 +23,7 @@
      "id": "r1",
      "name": "Saal",
      "art": "buehne",
+     "buchbar": true,
      "kapazitaet": 120,
      "rollstuhl": 4,
      "begleitung": 4,
@@ -152,6 +153,17 @@
    "personen": [
     "lea"
    ]
+  }
+ ],
+ "raumsperren": [
+  {
+   "id": "rs1",
+   "raum_id": "r1",
+   "von_datum": "2027-01-18",
+   "bis_datum": "2027-01-22",
+   "ganztags": true,
+   "von": "",
+   "bis": ""
   }
  ]
 }

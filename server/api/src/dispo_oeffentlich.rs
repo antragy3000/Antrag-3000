@@ -216,6 +216,11 @@ pub struct Seite {
     /// Laufende Terminvorschläge an diese Person samt eigener Zu-/Absage
     /// (dispo_vorschlag.rs).
     pub vorschlaege: Vec<crate::dispo_vorschlag::VorschlagOeffentlich>,
+    /// Eigene Raumbuchungen ab heute (dispo_buchung.rs). Die Belegung der
+    /// Räume steht bewusst NICHT hier – sie hat eine eigene Adresse.
+    pub buchungen: Vec<crate::dispo_buchung::EigeneBuchung>,
+    /// Gibt es Räume, die am Handy buchbar sind?
+    pub raum_buchen: bool,
     /// Öffentlicher Schlüssel des Servers für Meldungen aufs Handy (Push
     /// B1c, base64url). "" = Meldungen sind auf diesem Server aus.
     pub push_schluessel: String,
@@ -333,6 +338,8 @@ pub fn seite_bauen(g: &Gefunden, heute: &str) -> Seite {
         anfragen: Vec::new(),
         berichte: Vec::new(),
         vorschlaege: Vec::new(),
+        buchungen: Vec::new(),
+        raum_buchen: crate::dispo_buchung::gibt_es_buchbare(&g.paket),
         push_schluessel: crate::dispo_push::oeffentlicher_schluessel(),
     }
 }
@@ -429,6 +436,7 @@ pub async fn seite_antwort(st: &AppState, headers: &HeaderMap, heute: &str) -> R
             seite.anfragen = crate::dispo_anfrage::fuer_person(&st.pool, &g, heute).await;
             seite.berichte = crate::dispo_bericht::fuer_person(&st.pool, &g).await;
             seite.vorschlaege = crate::dispo_vorschlag::fuer_person(&st.pool, &g, heute).await;
+            seite.buchungen = crate::dispo_buchung::fuer_person(&st.pool, &g, heute).await;
             let json = serde_json::to_string(&seite).unwrap_or_default();
             schuetzen(([(header::CONTENT_TYPE, "application/json; charset=utf-8")], json).into_response())
         }
@@ -592,8 +600,9 @@ mod tests {
         let schluessel: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
         assert_eq!(
             schluessel,
-            ["anfragen", "berichte", "format", "gueltig_bis", "push_schluessel", "rufname", "stand", "termine", "theater", "version", "vorschlaege"]
+            ["anfragen", "berichte", "buchungen", "format", "gueltig_bis", "push_schluessel", "raum_buchen", "rufname", "stand", "termine", "theater", "version", "vorschlaege"]
         );
+        assert_eq!(v["raum_buchen"], false, "kein Raum freigegeben");
         assert_eq!(v["push_schluessel"], "", "ohne DISPO_VAPID_SCHLUESSEL: Meldungen aus");
         assert_eq!(v["rufname"], "Lea");
         assert_eq!(v["theater"], "Freie Bühne");

@@ -498,7 +498,8 @@ test("Der Server prüft gegen dieselbe Liste (dispo_stufe3_schema.json)", () => 
   const server = JSON.parse(readFileSync(new URL("../../server/api/src/dispo_stufe3_schema.json", import.meta.url), "utf8"));
   assert.deepEqual(server, st.STUFE3_SCHEMA, "Server-Liste weicht von stufen.js ab");
   // Und jedes Paket hat genau die Teile, die die Liste kennt.
-  assert.deepEqual(Object.keys(st.stufe3Paket(beispiel())).sort(), Object.keys(st.STUFE3_SCHEMA).sort());
+  // (raumsperren nur, wenn ein Raum buchbar ist – raumsperren-test.mjs).
+  assert.deepEqual([...Object.keys(st.stufe3Paket(beispiel())), "raumsperren"].sort(), Object.keys(st.STUFE3_SCHEMA).sort());
 });
 
 test("Stufe 3: je fester Termin die Kennungen der Beteiligten (für den Link einer Person)", () => {

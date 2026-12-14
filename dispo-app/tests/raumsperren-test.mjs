@@ -132,7 +132,36 @@ test("Umziehen an einen eigenen Ort behält die Sperre", () => {
 
 // ---- Team ----
 
-test("Wächter: im Stufe-3-Paket steht keine Sperre und kein Grund", () => {
+test("Wächter: nur Sperren buchbarer Räume gehen zum Server – ohne Grund, nie vergangene", () => {
+  const d = beispiel();
+  const raum = (id) => d.spielstaetten.flatMap((s) => s.raeume).find((r) => r.id === id);
+  raum("ps").buchbar = true;
+  d.raumsperren = [
+    { ...sperre("s1", "ps", "2027-01-18", "2027-01-22", { grund: "Boden wird erneuert" }), notiz: "NEU-GEHEIM" },
+    sperre("alt", "ps", "2026-12-01", "2027-01-19", { grund: "Läuft noch" }),
+    sperre("vorbei", "ps", "2026-12-01", "2027-01-18", { grund: "Vorbei" }),
+    sperre("kaputt", "ps", "2027-02-30", "2027-02-30"),
+    sperre("fremd", "pb", "2027-01-18", "2027-01-22", { grund: "Anderer Raum" }),
+  ];
+  const p3 = st.stufe3Paket(d, "2027-01-19");
+  assert.deepEqual(p3.raumsperren.map((s) => s.id), ["s1", "alt"]);
+  assert.deepEqual(Object.keys(p3.raumsperren[0]).sort(), ["bis", "bis_datum", "ganztags", "id", "raum_id", "von", "von_datum"]);
+  for (const g of ["Boden", "Läuft noch", "NEU-GEHEIM", "Anderer Raum", "grund"]) assert.ok(!JSON.stringify(p3).includes(g), g);
+  assert.equal(p3.version, 2);
+  // Archiviert oder Häkchen aus: nichts mehr davon.
+  raum("ps").archiviert = true;
+  assert.ok(!("raumsperren" in st.stufe3Paket(d, "2027-01-19")));
+  Object.assign(raum("ps"), { archiviert: false, buchbar: false });
+  assert.ok(!("raumsperren" in st.stufe3Paket(d, "2027-01-19")));
+  // Planungsrechner lesen die Sperren nur aus Stufe 2 (dort mit Grund).
+  raum("ps").buchbar = true;
+  const team = st.ausPaketen(st.stufe3Paket(d, "2027-01-19"), st.stufe2Paket(d));
+  assert.equal(team.listen.raumsperren.length, 5);
+  assert.equal(team.listen.raumsperren[0].grund, "Boden wird erneuert");
+  assert.ok(team.listen.spielstaetten.some((s) => s.raeume.some((r) => r.buchbar === true)));
+});
+
+test("Wächter: ohne buchbare Räume steht im Stufe-3-Paket keine Sperre und kein Grund", () => {
   const p3 = JSON.stringify(st.stufe3Paket(beispiel()));
   assert.ok(!p3.includes("raumsperren") && !p3.includes("Boden wird erneuert") && !p3.includes("2027-01-18"));
   assert.equal(st.stufe2Paket(beispiel()).raumsperren[0].grund, "Boden wird erneuert");

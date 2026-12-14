@@ -31,6 +31,7 @@ mod dispo_ics;
 mod dispo_anfrage;
 mod dispo_bericht;
 mod dispo_vorschlag;
+mod dispo_buchung;
 mod dispo_push;
 mod service_ca;
 use service_ca::{Ca, StufenCa};
@@ -329,6 +330,9 @@ async fn main() {
         // Termin vorschlagen und Zusagen einholen: Vorschläge anmelden/entfernen,
         // nur mTLS (Antworten kommen über /meldungen mit).
         .route("/api/dispo/:plan_id/vorschlaege", post(dispo_vorschlag::vorschlaege_abgleichen))
+        // Raumbuchung (R1): Buchungen absagen, nur mTLS (abgeholt werden sie
+        // über /meldungen mit).
+        .route("/api/dispo/:plan_id/buchungen", post(dispo_buchung::buchungen_absagen))
         // Abendberichte vom Handy (W5-2): abholen und „sicher bei mir“ melden.
         .route("/api/dispo/:plan_id/berichte", get(dispo_bericht::berichte_lesen))
         .route("/api/dispo/:plan_id/berichte/abgeholt", post(dispo_bericht::berichte_abgeholt))
@@ -344,6 +348,10 @@ async fn main() {
         .route("/api/dispo-oeffentlich/zusage", post(dispo_vorschlag::zusage_schreiben))
         // Meldungen aufs Handy ein-/ausschalten (Push B1a, über Caddy :443 POST /mitwirken/push).
         .route("/api/dispo-oeffentlich/push", post(dispo_push::push_schalten))
+        // Raumbuchung (R1): Belegung ansehen (GET /mitwirken/raeume), buchen
+        // und die eigene Buchung absagen (POST /mitwirken/buchung).
+        .route("/api/dispo-oeffentlich/raeume", get(dispo_buchung::raeume_lesen))
+        .route("/api/dispo-oeffentlich/buchung", post(dispo_buchung::buchung_schreiben))
         .route("/api/katalog", get(katalog_lesen))
         .route("/api/katalog/version", get(katalog_version))
         // Einzelplatz-Modus (ohne mTLS): oeffentlicher Katalog-Abruf. Wird
@@ -645,6 +653,7 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     dispo_anfrage::schema_anlegen(pool).await?;
     dispo_bericht::schema_anlegen(pool).await?;
     dispo_vorschlag::schema_anlegen(pool).await?;
+    dispo_buchung::schema_anlegen(pool).await?;
     // Push B1a: braucht dispo_link und dispo_plan (räumt beim Start auf).
     dispo_push::schema_anlegen(pool).await?;
     Ok(())

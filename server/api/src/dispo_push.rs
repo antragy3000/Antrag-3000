@@ -276,7 +276,8 @@ pub async fn personen_aufraeumen(pool: &SqlitePool, konto_id: i64, plan_id: &str
 //     alter und neuer Stand mit derselben Sicht (termine_von, gleiches „heute“);
 //   - Terminvorschlag neu (oder Person neu gefragt) / verschoben (andere
 //     Fassung: Datum, Uhrzeit, Raum);
-//   - Verfügbarkeits-Anfrage neu (oder Person neu gefragt).
+//   - Verfügbarkeits-Anfrage neu (oder Person neu gefragt);
+//   - eigene Raumbuchung von der Disposition abgesagt (dispo_buchung.rs).
 // Was in der Meldung steht, ist nur die ART (Codes in ARTEN) – das Handy
 // macht daraus den Text („Neuer Termin“ …). Nie Titel, Datum, Ort, Namen.
 //
@@ -289,7 +290,7 @@ pub async fn personen_aufraeumen(pool: &SqlitePool, konto_id: i64, plan_id: &str
 // Fehler beim Vormerken lassen das Teilen nie scheitern.
 
 /// Arten einer Meldung, in dieser Reihenfolge (das Handy baut den Text, B2).
-pub const ARTEN: [&str; 6] = ["termin_neu", "termin_geaendert", "termin_abgesagt", "vorschlag_neu", "vorschlag_geaendert", "anfrage_neu"];
+pub const ARTEN: [&str; 7] = ["termin_neu", "termin_geaendert", "termin_abgesagt", "vorschlag_neu", "vorschlag_geaendert", "anfrage_neu", "buchung_abgesagt"];
 /// So lange nach dem ersten Neuen wartet der Server, ob noch mehr kommt.
 pub const RUHE_S: i64 = 120;
 /// Höchstens eine Meldung je Person in so vielen Sekunden (Plan: 10 Minuten).

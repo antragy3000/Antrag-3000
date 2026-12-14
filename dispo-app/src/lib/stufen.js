@@ -32,7 +32,7 @@
  *   feld: { … }     -> Unterobjekt, wieder nur die genannten Felder.
  *   feld: [{ … }]   -> Liste von Objekten, jedes nur mit den genannten Feldern.
  */
-import { beteiligteAufloesen } from "./termine.js";
+import { beteiligteAufloesen, sperreGueltig } from "./termine.js";
 import * as vs from "./vorschlaege.js";
 
 const einfach = (v) => v === null || ["string", "number", "boolean"].includes(typeof v);
@@ -108,8 +108,9 @@ const SPIELSTAETTE_3 = {
   name: true,
   adresse: true,
   archiviert: true,
-  // art: Bühne, Proberaum oder Besprechungsraum (freigegeben vom Nutzer am 13.12.2026).
-  raeume: [{ id: true, name: true, art: true, kapazitaet: true, rollstuhl: true, begleitung: true, merkmale: true, archiviert: true }],
+  // art: Bühne, Proberaum oder Besprechungsraum; buchbar: Mitwirkende dürfen
+  // den Raum am Handy buchen (beides freigegeben vom Nutzer am 13.12.2026).
+  raeume: [{ id: true, name: true, art: true, buchbar: true, kapazitaet: true, rollstuhl: true, begleitung: true, merkmale: true, archiviert: true }],
   barrierefrei: { merkmale: true, anfahrt: true, kontakt: { name: true, telefon: true, email: true } },
 };
 
@@ -126,6 +127,13 @@ const PRODUKTION_3 = {
 };
 
 /**
+ * Raumsperre, wie der Server sie kennt (CLAUDE.md Punkt 4, „Raumbuchung“):
+ * nur Raum und Zeitraum, damit er „belegt“ ausrechnen kann. Der GRUND fehlt
+ * bewusst – er bleibt Stufe 2 (RAUMSPERRE_2).
+ */
+const RAUMSPERRE_3 = { id: true, raum_id: true, von_datum: true, bis_datum: true, ganztags: true, von: true, bis: true };
+
+/**
  * Die Form des ganzen Stufe-3-Pakets. Der Server prüft jedes hochgeladene
  * Paket ein zweites Mal gegen genau diese Liste (server/api/src/
  * dispo_stufe3_schema.json) und lehnt alles Unbekannte ab. Ein Test sorgt
@@ -139,6 +147,7 @@ export const STUFE3_SCHEMA = {
   spielstaetten: [SPIELSTAETTE_3],
   produktionen: [PRODUKTION_3],
   termine: [TERMIN_3],
+  raumsperren: [RAUMSPERRE_3],
 };
 
 export const STUFE3_FORMAT = "dispo-stufe3";
@@ -147,18 +156,39 @@ export const PAKET_VERSION = 2;
 
 /**
  * Welche Version ein Stufe-3-Paket trägt: die kleinste, die alles darin
- * versteht. Erst wenn ein Raum eine Art hat, ist es 2 – eine ältere Dispo im
- * Team nimmt so ein Paket nicht an (sie würde die Art sonst beim nächsten
- * Senden für alle löschen) und bittet um die Aktualisierung.
+ * versteht. Erst wenn ein Raum eine Art hat oder buchbar ist, ist es 2 – eine
+ * ältere Dispo im Team nimmt so ein Paket nicht an (sie würde die Angabe sonst
+ * beim nächsten Senden für alle löschen) und bittet um die Aktualisierung.
  */
-const stufe3Version = (daten) => ((daten?.spielstaetten ?? []).some((s) => Array.isArray(s?.raeume) && s.raeume.some((r) => r && Object.hasOwn(r, "art"))) ? 2 : 1);
+const stufe3Version = (daten) =>
+  (daten?.spielstaetten ?? []).some((s) => Array.isArray(s?.raeume) && s.raeume.some((r) => r && (Object.hasOwn(r, "art") || Object.hasOwn(r, "buchbar")))) ? 2 : 1;
+
+const heuteLokal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/**
+ * Welche Raumsperren der Server sehen darf: nur die von Räumen, die am Handy
+ * buchbar und nicht archiviert sind, und nur laufende oder kommende. Alle
+ * übrigen bleiben ganz Stufe 2. Ist eine Sperre vorbei, fehlt sie ab dem
+ * nächsten Tag – das Paket ändert sich dadurch, und die Automatik teilt es neu.
+ */
+function sperrenFuerServer(daten, heute) {
+  const buchbar = new Set((daten?.spielstaetten ?? []).filter((s) => s && !s.archiviert).flatMap((s) => (Array.isArray(s.raeume) ? s.raeume : []).filter((r) => r?.buchbar === true && !r.archiviert).map((r) => r.id)));
+  return alle(
+    (daten?.raumsperren ?? []).filter((s) => buchbar.has(s?.raum_id) && sperreGueltig(s) && s.bis_datum >= heute),
+    RAUMSPERRE_3,
+  );
+}
 
 /**
  * Stufe-3-Paket: alles, was der Server lesen darf. Termine NUR aus dem
  * gültigen Plan und NUR mit Status „fest“ – Entwürfe, Abgesagtes und alles
  * aus Versionen bleibt draußen.
  */
-export function stufe3Paket(daten) {
+export function stufe3Paket(daten, heute = heuteLokal()) {
+  const raumsperren = sperrenFuerServer(daten, heute);
   return {
     format: STUFE3_FORMAT,
     version: stufe3Version(daten),
@@ -170,6 +200,8 @@ export function stufe3Paket(daten) {
       (daten?.termine ?? []).filter((t) => t?.status === "fest").map((t) => ({ ...t, personen: beteiligtePersonen(daten, t) })),
       TERMIN_3,
     ),
+    // Nur, wenn es welche gibt (sonst bleibt das Paket, wie es vorher war).
+    ...(raumsperren.length ? { raumsperren } : {}),
   };
 }
 
@@ -401,7 +433,8 @@ const SERIE_2 = {
 const ZEITRAUM_2 = { id: true, name: true, art: true, von: true, bis: true, archiviert: true };
 // Raumsperren (RL2): ganz Stufe 2, freigegeben vom Nutzer am 13.12.2026
 // (CLAUDE.md Punkt 4, „Raumbuchung“). Ohne den Grund und nur für Räume, die am
-// Handy buchbar sind, kommt später ein Teil in Stufe 3 dazu (Schritt R1).
+// Handy buchbar sind, geht ein Teil ZUSÄTZLICH in Stufe 3 (sperrenFuerServer).
+// Planungsrechner lesen Sperren nur von hier (ausPaketen).
 const RAUMSPERRE_2 = { id: true, raum_id: true, von_datum: true, bis_datum: true, ganztags: true, von: true, bis: true, grund: true };
 const REGELN_2 = { ruhezeit_h: true, langer_tag_h: true, tage_am_stueck: true, reise_puffer_min: true };
 

@@ -21,6 +21,7 @@
           "id": true,
           "name": true,
           "art": true,
+          "buchbar": true,
           "kapazitaet": true,
           "rollstuhl": true,
           "begleitung": true,
@@ -103,6 +104,17 @@
         "tastfuehrung": true
       },
       "personen": true
+    }
+  ],
+  "raumsperren": [
+    {
+      "id": true,
+      "raum_id": true,
+      "von_datum": true,
+      "bis_datum": true,
+      "ganztags": true,
+      "von": true,
+      "bis": true
     }
   ]
 }

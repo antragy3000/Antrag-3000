@@ -115,6 +115,7 @@ const MELDUNG_TEXT = {
   vorschlag_neu: "Neuer Terminvorschlag",
   vorschlag_geaendert: "Terminvorschlag geändert",
   anfrage_neu: "Neue Anfrage",
+  buchung_abgesagt: "Raumbuchung abgesagt",
 };
 const KUERZEL = /^[0-9a-f]{16}$/;
 

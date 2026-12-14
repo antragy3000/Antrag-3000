@@ -47,7 +47,7 @@ use crate::{abo_gate_ok, dispo_geraet, tempo_ok, AppState};
 /// Die Positivliste (aus Dispo erzeugt, siehe stufen.js: STUFE3_SCHEMA).
 const SCHEMA_TEXT: &str = include_str!("dispo_stufe3_schema.json");
 pub const FORMAT: &str = "dispo-stufe3";
-/// Neueste Paket-Version. 2 = Räume mit Art (13.12.2026); Pakete ohne Art bleiben 1.
+/// Neueste Paket-Version. 2 = Räume mit Art oder „buchbar“ (13.12.2026); Pakete ohne beides bleiben 1.
 pub const PAKET_VERSION: i64 = 2;
 /// Größe eines Pakets höchstens (eine volle Spielzeit braucht weit weniger).
 pub const PAKET_MAX_BYTES: usize = 2_000_000;
@@ -168,7 +168,21 @@ pub fn paket_pruefen(paket: &Value) -> Result<(), String> {
             }
         }
     }
+    // Raumsperren sind nur für Räume Stufe 3, die am Handy buchbar sind (R1).
+    let buchbar: std::collections::HashSet<&str> = liste(&paket["spielstaetten"])
+        .iter()
+        .flat_map(|s| liste(&s["raeume"]))
+        .filter(|r| r["buchbar"].as_bool() == Some(true))
+        .filter_map(|r| r["id"].as_str())
+        .collect();
+    if liste(&paket["raumsperren"]).iter().any(|s| !s["raum_id"].as_str().is_some_and(|r| buchbar.contains(r))) {
+        return Err("raumsperren[].raum_id: nur für buchbare Räume erlaubt.".into());
+    }
     Ok(())
+}
+
+fn liste(v: &Value) -> &[Value] {
+    v.as_array().map(Vec::as_slice).unwrap_or(&[])
 }
 
 fn objekt_pruefen(wert: &Value, regel: &Value, pfad: &str) -> Result<(), String> {
@@ -446,6 +460,11 @@ pub async fn stufe3_schreiben(
     crate::dispo_push::aufraeumen(&st.pool, &heute)
         .await
         .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
+    // Raumbuchungen: Person weg -> gelöscht, Raum weg -> abgesagt (R1). Erst
+    // nach dem Aufräumen der Push-Adressen, damit niemand umsonst vorgemerkt wird.
+    crate::dispo_buchung::nach_teilen(&st.pool, konto_id, &plan_id, &body.inhalt, &heute)
+        .await
+        .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
     // Meldungen aufs Handy vormerken (Push B1b): feste Termine alt/neu je
     // Person. Ein Fehler hier lässt das Teilen nie scheitern.
     if let Some((_, alt_json, _)) = &aktuell {
@@ -494,6 +513,10 @@ pub async fn stufe3_loeschen(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     // Terminvorschläge und Zusagen ebenfalls.
     crate::dispo_vorschlag::plan_loeschen(&st.pool, konto_id, &plan_id)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // Raumbuchungen ebenfalls (R1).
+    crate::dispo_buchung::plan_loeschen(&st.pool, konto_id, &plan_id)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     // Abendberichte (W5-2): auch nicht abgeholte – ohne Plan gibt es keinen Weg zu Dispo.
@@ -634,6 +657,27 @@ mod tests {
         // Zu langer Text.
         let mut p = beispiel();
         p["termine"][0]["hinweis"] = "x".repeat(TEXT_MAX_ZEICHEN + 1).into();
+        assert!(paket_pruefen(&p).is_err());
+    }
+
+    /// Raumbuchung (R1): Eine Sperre steht nur für einen freigegebenen Raum
+    /// auf dem Server – und nie mit ihrem Grund.
+    #[test]
+    fn raumsperren_nur_fuer_buchbare_raeume_und_ohne_grund() {
+        assert_eq!(beispiel()["raumsperren"][0]["raum_id"], "r1", "Beispiel enthält eine Sperre");
+        let mut p = beispiel();
+        p["spielstaetten"][0]["raeume"][0]["buchbar"] = false.into();
+        assert!(paket_pruefen(&p).unwrap_err().starts_with("raumsperren[].raum_id"));
+        p["spielstaetten"][0]["raeume"][0]["buchbar"] = "ja".into();
+        assert!(paket_pruefen(&p).is_err(), "nur echtes true zählt");
+        p.as_object_mut().unwrap().remove("raumsperren");
+        assert_eq!(paket_pruefen(&p), Ok(()), "ohne Sperren geht es");
+        let mut p = beispiel();
+        p["raumsperren"][0]["grund"] = "Boden wird erneuert".into();
+        let fehler = paket_pruefen(&p).unwrap_err();
+        assert!(fehler.starts_with("raumsperren[].grund") && !fehler.contains("Boden"), "{fehler}");
+        let mut p = beispiel();
+        p["raumsperren"][0]["raum_id"] = serde_json::Value::Null;
         assert!(paket_pruefen(&p).is_err());
     }
 

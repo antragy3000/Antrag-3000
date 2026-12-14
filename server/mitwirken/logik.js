@@ -741,6 +741,7 @@ export const MELDUNG_TEXT = {
   vorschlag_neu: "Neuer Terminvorschlag",
   vorschlag_geaendert: "Terminvorschlag geändert",
   anfrage_neu: "Neue Anfrage",
+  buchung_abgesagt: "Raumbuchung abgesagt",
 };
 
 /** Kürzel eines Links in der Meldung: 16 Kleinbuchstaben/Ziffern (hex). */

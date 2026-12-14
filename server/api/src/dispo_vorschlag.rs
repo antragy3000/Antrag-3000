@@ -475,7 +475,7 @@ pub struct VorschlagOeffentlich {
 
 /// Feste Termine im Paket (Kennungen) – ein Vorschlag, dessen Termin schon
 /// fest geteilt ist, wird nicht mehr gezeigt.
-fn feste_ids(paket: &Value) -> HashSet<String> {
+pub(crate) fn feste_ids(paket: &Value) -> HashSet<String> {
     paket["termine"]
         .as_array()
         .map(|l| {

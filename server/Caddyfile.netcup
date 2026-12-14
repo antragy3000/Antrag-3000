@@ -108,6 +108,8 @@
 	#  /mitwirken/bericht Abendbericht in den Briefkasten (W5, nur POST, verschlossen).
 	#  /mitwirken/zusage  Zu-/Absage auf einen Terminvorschlag (nur POST, kein Freitext).
 	#  /mitwirken/push    Meldungen aufs Handy ein-/ausschalten (nur POST, Push-Adresse).
+	#  /mitwirken/raeume  Wann sind buchbare Räume belegt? (nur GET, Raumbuchung R1).
+	#  /mitwirken/buchung Raum buchen oder eigene Buchung absagen (nur POST, kein Freitext).
 	# Sonst nur GET/HEAD; alles andere hier: 404 statt der Begrüßung unten.
 	# X-Real-IP = echte Adresse für die Bremse der api.
 	# (Die Methoden-Sperre steht IN jedem inneren handle: Caddy führt innere
@@ -177,6 +179,30 @@
 				max_size 4KB
 			}
 			rewrite * /api/dispo-oeffentlich/push
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Raumbuchung (R1): Belegung der freigegebenen Räume – nur GET/HEAD.
+		@raeume path /mitwirken/raeume
+		handle @raeume {
+			@raeumeAndereMethode not method GET HEAD
+			respond @raeumeAndereMethode 404
+			rewrite * /api/dispo-oeffentlich/raeume
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Raum buchen oder die eigene Buchung absagen: NUR POST, höchstens 4 KB
+		# (die api erlaubt nur 2 KB). Nur Kennungen, Zeiten, Anlass aus fester Liste.
+		@buchung path /mitwirken/buchung
+		handle @buchung {
+			@buchungAndereMethode not method POST
+			respond @buchungAndereMethode 404
+			request_body {
+				max_size 4KB
+			}
+			rewrite * /api/dispo-oeffentlich/buchung
 			reverse_proxy api:8080 {
 				header_up X-Real-IP {remote_host}
 			}

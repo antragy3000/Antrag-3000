@@ -444,6 +444,8 @@ pub struct MeldungenAntwort {
     /// Beendete Anfragen (Grabsteine): Dispo soll sie nicht neu anmelden,
     /// sondern als beendet eintragen. Ältere Dispo überliest das Feld.
     pub anfragen_beendet: Vec<String>,
+    /// Raumbuchungen vom Handy (dispo_buchung.rs). Ältere Dispo überliest sie.
+    pub buchungen: Vec<crate::dispo_buchung::BuchungAus>,
 }
 
 /// GET /api/dispo/:plan_id/meldungen – alle Antworten zu den Anfragen des Plans.
@@ -495,7 +497,8 @@ pub async fn meldungen(pool: &SqlitePool, konto_id: i64, plan_id: &str) -> Resul
         .fetch_all(pool)
         .await
         .map_err(fehler500)?;
-    Ok(MeldungenAntwort { anfragen, meldungen, vorschlaege, zusagen, anfragen_beendet })
+    let buchungen = crate::dispo_buchung::fuer_dispo(pool, konto_id, plan_id).await.map_err(fehler500)?;
+    Ok(MeldungenAntwort { anfragen, meldungen, vorschlaege, zusagen, anfragen_beendet, buchungen })
 }
 
 /// Plan zurückgezogen: alle Anfragen, Antworten und Grabsteine weg (dispo.rs).
