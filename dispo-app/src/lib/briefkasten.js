@@ -5,11 +5,12 @@
 // im Link, „&b=…“). Öffnen kann ihn nur, wer den PRIVATEN Teil hat: dieser
 // Computer. Der private Teil ist Stufe 1 – er liegt im Tresor (und in der
 // Sicherung) und verlässt das Gerät nie; im Stufen-Paket steht er nie, weil
-// „briefkasten“ in keiner Positivliste steht (stufen.js, Wächter-Test).
+// „briefkaesten“ in keiner Positivliste steht (stufen.js, Wächter-Test).
 //
-// Gespeichert: daten.briefkasten = { privat, oeffentlich, angelegt_am }
-// (base64url). Angelegt wird er von selbst, sobald eine Planung offen ist
-// (App.svelte, nachruesten) – mit dem Rust-Befehl briefkasten_neu.
+// Gespeichert: daten.briefkaesten = [{ id, privat, oeffentlich, angelegt_am }]
+// (base64url) – eine Liste, siehe briefkastenListe.js. Der erste wird von
+// selbst angelegt, sobald eine Planung offen ist (App.svelte, nachruesten) –
+// mit dem Rust-Befehl briefkasten_neu.
 //
 // Jeder Link merkt sich außerdem seinen Fingerabdruck (seite_fp = SHA-256 des
 // Seiten-Schlüssels, wie ihn auch der Server kennt), und behält ihn, wenn er
@@ -17,6 +18,7 @@
 // gebunden. Kommt er später an, rechnet Dispo diese Bindung aus SEINEN
 // Unterlagen nach – nicht aus dem, was der Server behauptet.
 import { sha256Hex } from "./team.js";
+import { aeltester, dazulegen, fuerLink, gueltig, linksStempeln } from "./briefkastenListe.js";
 
 /** Bytes (Array oder Uint8Array) -> base64url ohne „=“. */
 export function zuB64u(bytes) {
@@ -32,30 +34,25 @@ export function vonB64u(text) {
   return Uint8Array.from(s, (c) => c.charCodeAt(0));
 }
 
-// 32 Byte privat = 43 Zeichen; 65 Byte öffentlich (beginnt mit 0x04) = 87 Zeichen, erstes „B“.
-const PRIVAT = /^[A-Za-z0-9_-]{43}$/;
-const OEFFENTLICH = /^B[A-Za-z0-9_-]{86}$/;
-
-/** Ist ein brauchbarer Briefkasten da? */
-export const gueltig = (bk) => !!bk && typeof bk === "object" && PRIVAT.test(bk.privat ?? "") && OEFFENTLICH.test(bk.oeffentlich ?? "");
-
 const fpFehlt = (l) => typeof l?.seite_schluessel === "string" && l.seite_schluessel && !l.seite_fp;
 
 /** Muss nachgerüstet werden (Schlüssel fehlt oder ein Link ohne Fingerabdruck)? */
-export const noetig = (daten) => !!daten && (!gueltig(daten.briefkasten) || (daten.weblinks ?? []).some(fpFehlt));
+export const noetig = (daten) => !!daten && (!aeltester(daten) || (daten.weblinks ?? []).some(fpFehlt));
 
 /**
  * Fehlendes ergänzen. aufruf = invoke (Tauri). -> neue daten
  * Ein vorhandener Schlüssel wird NIE ersetzt (sonst gingen Berichte verloren,
- * die mit dem alten verschlossen wurden).
+ * die mit dem alten verschlossen wurden). Links, die schon vor dem ersten
+ * Schlüssel da waren, merken ihn sich.
  */
 export async function nachruesten(daten, aufruf, heute) {
   let neu = daten;
-  if (!gueltig(daten.briefkasten)) {
+  if (!aeltester(daten)) {
     const paar = await aufruf("briefkasten_neu");
     const bk = { privat: zuB64u(paar?.privat ?? []), oeffentlich: zuB64u(paar?.oeffentlich ?? []), angelegt_am: heute };
     if (!gueltig(bk)) throw new Error("Der Briefkasten-Schlüssel konnte nicht angelegt werden.");
-    neu = { ...neu, briefkasten: bk };
+    neu = dazulegen(neu, bk);
+    neu = linksStempeln(neu, aeltester(neu).id);
   }
   const links = neu.weblinks ?? [];
   if (links.some(fpFehlt)) {
@@ -64,15 +61,17 @@ export async function nachruesten(daten, aufruf, heute) {
   return neu;
 }
 
-/** Der öffentliche Teil für die Links – oder null (noch nicht angelegt). */
-export const oeffentlich = (daten) => (gueltig(daten?.briefkasten) ? daten.briefkasten.oeffentlich : null);
+/**
+ * Der öffentliche Teil, den DIESER Link trägt – oder null (noch nicht
+ * angelegt). Ohne link: der für neue Links.
+ */
+export const oeffentlich = (daten, link = null) => fuerLink(daten, link)?.oeffentlich ?? null;
 
 /**
- * Für Strg+Z: Der Briefkasten geht NICHT mit zurück (wie Team und Links).
+ * Für Strg+Z: Die Schlüssel gehen NICHT mit zurück (wie Team und Links).
  * WARUM: Sonst wäre nach Strg+Z ein neuer Schlüssel weg, der schon in Links
  * steht – Berichte damit ließen sich nie mehr öffnen.
  */
 export function mitAktuellemBriefkasten(vorher, jetzt) {
-  const { briefkasten: _alt, ...rest } = vorher;
-  return jetzt?.briefkasten ? { ...rest, briefkasten: jetzt.briefkasten } : rest;
+  return { ...vorher, briefkaesten: jetzt?.briefkaesten ?? [] };
 }

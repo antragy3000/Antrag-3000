@@ -8,9 +8,13 @@
 // (team.js, sobald Dispo mit einem Team verbunden ist).
 //
 // daten.weblinks = [{ id, person_id, seite_schluessel, kalender_schluessel,
-//                     angelegt_am, gueltig_bis, gesperrt_am, gemeldet }]
+//                     angelegt_am, gueltig_bis, gesperrt_am, gemeldet,
+//                     seite_fp, briefkasten_id }]
 // gemeldet = der Server kennt den aktuellen Stand dieses Eintrags (W2). Jede
 // Änderung setzt es zurück; team.js meldet beim nächsten Abgleich nach.
+// seite_fp = Fingerabdruck (briefkasten.js). briefkasten_id = welchen
+// Briefkasten-Schlüssel der Link trägt (briefkastenListe.js); fehlt sie, gab
+// es beim Anlegen noch keinen – nachruesten trägt sie nach.
 //
 // WARUM zwei Schlüssel: Den Kalender-Link liest das Kalender-Programm des
 // Handys (z. B. Google oder Apple), oft auf deren Servern. Der darf nur lesen.
@@ -26,6 +30,7 @@
 // bekommt in W2 nur einen Fingerabdruck (SHA-256) davon.
 import { datumGueltig, datumDeutsch, linkGrabstein } from "./bestand.js";
 import { tagPlus } from "./termine.js";
+import { aeltester } from "./briefkastenListe.js";
 
 /** Wo die Web-App später liegt. Das genaue Link-Format legt W3 fest. */
 export const WEB_BASIS = "https://sync.antrag3000.de";
@@ -92,6 +97,8 @@ export function linkAnlegen(daten, personId, heute, gueltigBis = standardAblauf(
     gesperrt_am: null,
     gemeldet: false,
   };
+  const bk = aeltester(daten);
+  if (bk) neu.briefkasten_id = bk.id;
   return { ...daten, weblinks: [...liste(daten), neu] };
 }
 

@@ -8,6 +8,7 @@ import * as B from "../../server/mitwirken/briefkasten.js";
 import * as L from "../../server/mitwirken/logik.js";
 import * as E from "../src/lib/berichtEingang.js";
 import { zuB64u, vonB64u } from "../src/lib/briefkasten.js";
+import { dazulegen } from "../src/lib/briefkastenListe.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import { berichtFinden } from "../src/lib/berichte.js";
 
@@ -25,6 +26,10 @@ const s = B.suite();
 const kp = await s.kem.deriveKeyPair(IKM.buffer);
 const PRIVAT = zuB64u(new Uint8Array(await s.kem.serializePrivateKey(kp.privateKey)));
 const OEFFENTLICH = zuB64u(new Uint8Array(await s.kem.serializePublicKey(kp.publicKey)));
+const BK = { id: "bk-1", privat: PRIVAT, oeffentlich: OEFFENTLICH, angelegt_am: "2027-01-01" };
+// Ein zweiter, echter Schlüssel (wie von einem anderen Planungsrechner).
+const kp2 = await s.kem.deriveKeyPair(IKM.map((x) => x + 100).buffer);
+const PAAR_2 = { privat: zuB64u(new Uint8Array(await s.kem.serializePrivateKey(kp2.privateKey))), oeffentlich: zuB64u(new Uint8Array(await s.kem.serializePublicKey(kp2.publicKey))), angelegt_am: "2026-12-01" };
 const FP = "ab".repeat(32);
 const JETZT = "2027-01-21T09:00:00.000Z";
 
@@ -33,15 +38,15 @@ function grund() {
   d.personen = [{ id: "lea", rufname: "Lea" }];
   d.termine = [{ id: "vor1", art: "vorstellung", status: "fest", datum: "2027-01-20", von: "19:30", bis: "22:00", beteiligte: [] }];
   d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "S", kalender_schluessel: "K", seite_fp: FP, gueltig_bis: "2027-07-31", gesperrt_am: null }];
-  d.briefkasten = { privat: PRIVAT, oeffentlich: OEFFENTLICH, angelegt_am: "2027-01-01" };
+  d.briefkaesten = [BK];
   d.team = { adresse: "x", ausweis_pem: "A", plan_id: "plan-1", geteilt_am: "2027-01-01", plan_urheber: true };
   return d;
 }
 
 /** Wie das Handy: Formular prüfen, Inhalt bauen, verschließen. */
-async function vomHandy(felder, { termin = "vor1", fassung = 1, eingegangen = "2027-01-20 21:40:00", fp = FP, person = "lea", link = "wl-1", inhaltTermin = termin } = {}) {
+async function vomHandy(felder, { termin = "vor1", fassung = 1, eingegangen = "2027-01-20 21:40:00", fp = FP, person = "lea", link = "wl-1", inhaltTermin = termin, oeffentlich = OEFFENTLICH } = {}) {
   const { wert } = L.berichtPruefen({ ...L.berichtLeer({ von: "19:30", bis: "22:00" }), ...felder });
-  const v = await B.verschliessen(OEFFENTLICH, L.berichtInhalt(inhaltTermin, wert, "2027-01-20T21:39:00.000Z"), B.bindungText(termin, fp));
+  const v = await B.verschliessen(oeffentlich, L.berichtInhalt(inhaltTermin, wert, "2027-01-20T21:39:00.000Z"), B.bindungText(termin, fp));
   return { termin_id: termin, person_id: person, link_id: link, fassung, enc: v.enc, text: v.text, eingegangen_am: eingegangen };
 }
 
@@ -161,8 +166,47 @@ await test("Nicht zu öffnen: fremder Link, falsche Person, anderer Schlüssel �
   assert.equal(r.neu, 0);
   assert.deepEqual(gemeldet, []);
   // Ohne eigenen Briefkasten-Schlüssel ebenso.
-  const ohne = { ...d, briefkasten: null };
+  const ohne = { ...d, briefkaesten: [] };
   assert.equal((await E.oeffnenAlle(ohne, { berichte: [await vomHandy({})] }, aufruf)).nichtZuOeffnen, 1);
+});
+
+await test("Mehrere Schlüssel: der gemerkte zuerst; ohne (oder mit falscher) Kennung alle der Reihe nach", async () => {
+  const d = dazulegen(grund(), PAAR_2);
+  const id2 = d.briefkaesten[1].id;
+  const mitKennung = (bkId) => ({ ...d, weblinks: [bkId ? { ...d.weblinks[0], briefkasten_id: bkId } : d.weblinks[0]] });
+  const zaehlen = async (daten, oeffentlich) => {
+    const { aufruf } = aufrufVon({ berichte: [] });
+    let versuche = 0;
+    const r = await E.oeffnenAlle(daten, { berichte: [await vomHandy({ zuschauer: "5" }, { oeffentlich })] }, (b, a) => (versuche++, aufruf(b, a)));
+    return [r.neu.length, r.nichtZuOeffnen, versuche];
+  };
+  assert.deepEqual(await zaehlen(mitKennung("bk-1"), OEFFENTLICH), [1, 0, 1]);
+  assert.deepEqual(await zaehlen(mitKennung(id2), PAAR_2.oeffentlich), [1, 0, 1]);
+  // Alter Link ohne Kennung: beide Schlüssel gehen.
+  assert.equal((await zaehlen(mitKennung(null), OEFFENTLICH))[0], 1);
+  assert.equal((await zaehlen(mitKennung(null), PAAR_2.oeffentlich))[0], 1);
+  // Kennung passt nicht zum Schlüssel: lieber trotzdem öffnen als den Bericht verlieren.
+  assert.deepEqual(await zaehlen(mitKennung("bk-1"), PAAR_2.oeffentlich), [1, 0, 2]);
+  // Kein Schlüssel passt: nicht zu öffnen.
+  assert.deepEqual(await zaehlen(grund(), PAAR_2.oeffentlich), [0, 1, 1]);
+});
+
+await test("Kennung aus Abend, Person, Eingang und Fassung: zwei Rechner, derselbe Eintrag", async () => {
+  const bericht = await vomHandy({ zuschauer: "5" });
+  const [a, b] = [ablage(grund()), ablage(grund())];
+  await E.abholen(a.daten, aufrufVon({ berichte: [bericht] }).aufruf, a.speichern, JETZT);
+  await E.abholen(b.daten, aufrufVon({ berichte: [bericht] }).aufruf, b.speichern, "2027-01-21T11:00:00.000Z");
+  const [ea, eb] = [E.offene(a.daten)[0], E.offene(b.daten)[0]];
+  assert.match(ea.id, /^be-[0-9a-f]{32}$/);
+  assert.deepEqual({ ...ea, geholt_am: "" }, { ...eb, geholt_am: "" }, "nur der Zeitpunkt des Abholens ist je Rechner verschieden");
+  // Jede der vier Angaben zählt – auch, wenn Zeichen nur die Seite wechseln.
+  const z = { termin_id: "a", person_id: "b", eingegangen_am: "2027-01-20 21:40:00", fassung: 1 };
+  const kennungen = await Promise.all([z, { ...z, termin_id: "x" }, { ...z, person_id: "x" }, { ...z, eingegangen_am: "2027-01-20 21:40:01" }, { ...z, fassung: 2 }, { ...z, termin_id: "ab", person_id: "" }].map(E.kennungVon));
+  assert.equal(new Set(kennungen).size, 6);
+  // Ein Eintrag von früher (zufällige Kennung) bleibt und wird nicht doppelt geholt.
+  const frueher = ablage({ ...a.daten, berichte_eingang: [{ ...ea, id: "zufall-1" }] });
+  assert.equal((await E.abholen(frueher.daten, aufrufVon({ berichte: [bericht] }).aufruf, frueher.speichern, JETZT)).neu, 0);
+  assert.deepEqual(E.offene(frueher.daten).map((e) => e.id), ["zufall-1"]);
 });
 
 await test("Geöffnet, aber Inhalt passt nicht (anderer Abend drin, Unsinn): kaputt, nicht gemeldet", async () => {

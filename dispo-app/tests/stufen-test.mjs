@@ -132,9 +132,9 @@ function beispiel() {
   ];
   // Team-Zugang (privater Geräte-Schlüssel!) – darf in keinem Paket stehen.
   // Links für Mitwirkende: die Schlüssel sind Stufe 1.
-  d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "SEITE", kalender_schluessel: "KAL", seite_fp: "FP", angelegt_am: "2026-11-29", gueltig_bis: "2027-07-31", gesperrt_am: null }];
-  // Briefkasten für Abendberichte (W5): der private Teil ist Stufe 1.
-  d.briefkasten = { privat: "PRIVAT", oeffentlich: "OEFFENTLICH", angelegt_am: "2026-11-30" };
+  d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "SEITE", kalender_schluessel: "KAL", seite_fp: "FP", angelegt_am: "2026-11-29", gueltig_bis: "2027-07-31", gesperrt_am: null, briefkasten_id: "BK-KENNUNG" }];
+  // Briefkasten für Abendberichte (W5): die ganze Schlüsselliste ist Stufe 1.
+  d.briefkaesten = [{ id: "BK-KENNUNG", privat: "PRIVAT", oeffentlich: "OEFFENTLICH", angelegt_am: "2026-11-30" }];
   // Geöffnete Abendberichte vom Handy (W5-4): Stufe 1, bis sie übernommen sind.
   d.berichte_eingang = [{ id: "be1", termin_id: "vor1", person_id: "lea", link_id: "wl-1", fassung: 2, eingegangen_am: "2026-11-30 21:40:00", geholt_am: "2026-11-30T22:00:00.000Z", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:45", zuschauer: 123456, rollstuhl: 2, keine_vorkommnisse: false, vorkommnisse: "Licht", geschrieben_am: "2026-11-30T21:39:00.000Z" }, erledigt: "", erledigt_am: "" }];
   // „Zuletzt verschickt“ (S4): Stufe 1, bis S4b freigegeben ist.
@@ -349,9 +349,9 @@ const STUFE_1 = [
   "weblinks[].seite_schluessel",
   "weblinks[].kalender_schluessel",
   "weblinks[].seite_fp",
-  "briefkasten.privat",
-  "briefkasten.oeffentlich",
-  "briefkasten.angelegt_am",
+  "briefkaesten[].privat",
+  "briefkaesten[].oeffentlich",
+  "briefkaesten[].angelegt_am",
   "berichte_eingang[].eingegangen_am",
   "berichte_eingang[].inhalt.vorkommnisse",
   "berichte_eingang[].inhalt.einlass",
@@ -423,6 +423,14 @@ test("Stufe-1-Felder stehen in keinem Paket (auch nicht in Versionen oder Serien
 test("Antrag-3000-Kennungen (nicht markiert, weil *_id/id) stehen in keinem Paket", () => {
   assert.ok(JSON.stringify(d).includes("PROJ-GEHEIM") && JSON.stringify(d).includes("FRIST-GEHEIM"), "Beispiel enthält die Kennungen");
   for (const p of [p3, p2]) for (const g of ["PROJ-GEHEIM", "FRIST-GEHEIM", "antrag_eingang", "gesehen_stand"]) assert.ok(!JSON.stringify(p).includes(g), g + " im Paket");
+});
+
+const bkMeldung = await st.linkMeldung(beispiel().weblinks, async () => "ab".repeat(32));
+test("Kennung des Briefkasten-Schlüssels (nicht markiert, weil id/*_id) steht in keinem Paket und keiner Link-Meldung", () => {
+  const b = beispiel();
+  assert.equal(JSON.stringify(b).split("BK-KENNUNG").length - 1, 2, "Beispiel enthält sie am Schlüssel und am Link");
+  assert.equal(bkMeldung.melden.length, 1);
+  for (const p of [st.stufe3Paket(b), st.stufe2Paket(b), bkMeldung]) assert.ok(!JSON.stringify(p).includes("BK-KENNUNG"));
 });
 
 test("„Abgeholt“-Meldung: nur Abend, Person und Fassung – nie Inhalt", () => {

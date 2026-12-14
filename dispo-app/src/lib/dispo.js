@@ -15,6 +15,7 @@ import { verbindungenNormalisieren } from "./verbindungen.js";
 import { eingangNormalisieren, verknuepfungPruefen } from "./antragEingang.js";
 import { fristenNormalisieren } from "./fristen.js";
 import { normalisieren as benachrichtigungenNormalisieren } from "./benachrichtigung.js";
+import { umstellen as briefkastenUmstellen } from "./briefkastenListe.js";
 
 export const FORMAT = "dispo-organisation";
 // Version 1 = D0 (nur Name). Version 2 = D1a (Bestand: Zeiträume, Personen,
@@ -25,7 +26,7 @@ export const FORMAT = "dispo-organisation";
 // "gastspiele", D2e die Listen "honorare" und "gagen", D2f die Liste "versionen" – alle ebenfalls ohne). Ältere Daten
 // werden beim Öffnen ergänzt.
 export const FORMAT_VERSION = 3;
-const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare", "gagen", "versionen", "weblinks", "anfragen", "berichte_eingang", "vorschlaege", "probeplaene", "versand", "personengruppen", "raumsperren"];
+const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare", "gagen", "versionen", "weblinks", "briefkaesten", "anfragen", "berichte_eingang", "vorschlaege", "probeplaene", "versand", "personengruppen", "raumsperren"];
 export const NAME_MAX = 80;
 
 /** Name bereinigen: Leerraum zusammenfassen, Laenge begrenzen. */
@@ -59,6 +60,7 @@ export function neueOrganisation(name, jetzt, appVersion) {
     gagen: [],
     versionen: [],
     weblinks: [], // Links für Mitwirkende (D3, weblinks.js)
+    briefkaesten: [], // Schlüssel für Abendberichte vom Handy (W5/D3b-5, briefkastenListe.js)
     anfragen: [], // Verfügbarkeit anfragen (W4, anfragen.js)
     berichte_eingang: [], // Abendberichte vom Handy (W5-4, berichtEingang.js)
     vorschlaege: [], // Termin vorschlagen + Zusagen einholen (vorschlaege.js)
@@ -92,7 +94,8 @@ export function normalisieren(daten) {
   if (!Number.isInteger(daten.version) || daten.version > FORMAT_VERSION) {
     throw new Error("Diese Daten stammen aus einer neueren Dispo-Version. Bitte Dispo 3000 aktualisieren.");
   }
-  const neu = { ...daten, version: FORMAT_VERSION, name: nameBereinigen(daten.name) || "Ohne Namen" };
+  // briefkasten (bis D3b-5 ein Feld) -> briefkaesten (Liste), samt Kennung an den Links.
+  const neu = { ...briefkastenUmstellen(daten), version: FORMAT_VERSION, name: nameBereinigen(daten.name) || "Ohne Namen" };
   // Ab Version 2: Listen des Bestands (fehlen in D0-Daten).
   for (const l of LISTEN) if (!Array.isArray(neu[l])) neu[l] = [];
   neu.spielstaetten = neu.spielstaetten.map((s) =>

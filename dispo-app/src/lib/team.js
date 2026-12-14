@@ -514,7 +514,7 @@ export async function anfragenAbgleichen(daten, aufruf, speichern, jetzt = new D
   }
   const r = await anfragenMelden(stand, aufruf, { mitEntfernen });
   if (!r) return stand;
-  return speichern((d) => anf.abgleichAnwenden(d, r.gesendet, r.ergebnisse));
+  return speichern((d) => anf.abgleichAnwenden(d, r.gesendet, r.ergebnisse, ortsDatum(jetzt)));
 }
 
 /** Antworten der Mitwirkenden vom Server holen (W4b). -> null (nicht geteilt) oder Server-Antwort. */

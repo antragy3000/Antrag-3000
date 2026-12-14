@@ -93,7 +93,7 @@
     gezeigt = null;
     // Der Briefkasten entsteht beim Öffnen der Planung von selbst (App.svelte);
     // ohne ihn fehlte im Link der Teil für Abendberichte.
-    const briefkasten = bk.oeffentlich(daten);
+    const briefkasten = bk.oeffentlich(daten, link);
     if (welcher === "seite" && !briefkasten) {
       fehler = "Der Link ist gleich fertig – bitte in einem Moment noch einmal kopieren.";
       return;

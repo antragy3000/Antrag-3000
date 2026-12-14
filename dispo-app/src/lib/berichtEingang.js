@@ -21,6 +21,10 @@
 //   die Fassung: Nach „Plan zurückziehen“ und neu teilen fängt sie wieder bei 1
 //   an. WARUM nicht nur der Zeitpunkt: Der ist sekundengenau – zwei Sendungen
 //   in derselben Sekunde wären sonst „derselbe“ Bericht.
+// - Die Kennung (id) eines Eintrags ist aus genau diesen vier Angaben
+//   gerechnet (kennungVon). WARUM nicht zufällig: Holen zwei Planungsrechner
+//   denselben Bericht, entsteht auf beiden derselbe Eintrag. Einträge von
+//   früher behalten ihre zufällige Kennung.
 // - Kommt eine Korrektur, ersetzt sie den noch offenen Bericht derselben
 //   Person für denselben Abend.
 // - Übernehmen/Verwerfen markiert nur (erledigt) – nie löschen. WARUM: Strg+Z
@@ -33,9 +37,10 @@
 import { neueId } from "./bestand.js";
 import { zeitGueltig, tagPlus } from "./termine.js";
 import { berichtFinden, berichtPruefen, berichtSetzen, leerBericht, MAX_ZUSCHAUER } from "./berichte.js";
-import { gueltig as briefkastenGueltig, vonB64u } from "./briefkasten.js";
+import { vonB64u } from "./briefkasten.js";
+import { aeltester, zumOeffnen } from "./briefkastenListe.js";
 import { abgeholtMeldung } from "./stufen.js";
-import { ausweis, gruender } from "./team.js";
+import { ausweis, gruender, sha256Hex } from "./team.js";
 
 /** Erledigte Berichte bleiben so lange sichtbar (dann weg; im Plan steht ja der übernommene). */
 export const ERLEDIGT_TAGE = 60;
@@ -49,6 +54,9 @@ export const erledigte = (daten) => liste(daten).filter((e) => e.erledigt);
 const schluessel = (e) => `${e.termin_id}|${e.person_id}|${e.eingegangen_am}|${e.fassung}`;
 // Neuer als? Erst nach Eingang (Fassung beginnt nach Neu-Teilen wieder bei 1), bei gleicher Sekunde nach Fassung.
 const neuerAls = (a, b) => a.eingegangen_am > b.eingegangen_am || (a.eingegangen_am === b.eingegangen_am && a.fassung > b.fassung);
+
+/** Kennung eines Eintrags: Fingerabdruck von (Abend, Person, Eingang, Fassung). */
+export const kennungVon = async (e) => "be-" + (await sha256Hex(JSON.stringify([e.termin_id, e.person_id, e.eingegangen_am, e.fassung]))).slice(0, 32);
 
 /** Die Bindung – genau wie auf dem Handy (server/mitwirken/briefkasten.js: bindungText). */
 export const bindung = (terminId, linkFp) => `abendbericht\n${terminId}\n${linkFp}`;
@@ -108,12 +116,14 @@ export function inhaltLesen(klartext, terminId) {
 /**
  * Was vom Server kam, öffnen. aufruf = invoke (Tauri). Schon im Eingang
  * Liegendes wird nicht noch einmal geöffnet.
- * -> { neu: [Eingang-Einträge ohne id], nichtZuOeffnen, kaputt }
+ * Geöffnet wird mit dem Schlüssel, den der Link trägt; geht es damit nicht
+ * (oder ist keiner gemerkt), der Reihe nach mit den übrigen. WARUM: Ein
+ * Bericht, den hier niemand öffnet, läuft auf dem Server irgendwann ab.
+ * -> { neu: [Eingang-Einträge], nichtZuOeffnen, kaputt }
  */
 export async function oeffnenAlle(daten, antwort, aufruf) {
   const bekannt = new Set(liste(daten).map(schluessel));
   const links = new Map((daten?.weblinks ?? []).map((l) => [l.id, l]));
-  const bk = daten?.briefkasten;
   const neu = [];
   let nichtZuOeffnen = 0;
   let kaputt = 0;
@@ -122,19 +132,22 @@ export async function oeffnenAlle(daten, antwort, aufruf) {
     // Der Link muss UNSER Link dieser Person sein – sonst kennt dieser
     // Computer den Schlüssel nicht (z. B. Link vom anderen Planungsrechner).
     const link = links.get(z.link_id);
-    if (!briefkastenGueltig(bk) || !link?.seite_fp || link.person_id !== z.person_id) {
-      nichtZuOeffnen++;
-      continue;
+    const schluesselDazu = link?.seite_fp && link.person_id === z.person_id ? zumOeffnen(daten, link) : [];
+    let klar = null;
+    for (const bk of schluesselDazu) {
+      try {
+        klar = await aufruf("bericht_oeffnen", {
+          privat: Array.from(vonB64u(bk.privat)),
+          enc: Array.from(vonB64u(z.enc)),
+          text: Array.from(vonB64u(z.text)),
+          bindung: bindung(z.termin_id, link.seite_fp),
+        });
+        break;
+      } catch {
+        // Nicht dieser Schlüssel – den nächsten versuchen.
+      }
     }
-    let klar;
-    try {
-      klar = await aufruf("bericht_oeffnen", {
-        privat: Array.from(vonB64u(bk.privat)),
-        enc: Array.from(vonB64u(z.enc)),
-        text: Array.from(vonB64u(z.text)),
-        bindung: bindung(z.termin_id, link.seite_fp),
-      });
-    } catch {
+    if (klar === null) {
       nichtZuOeffnen++;
       continue;
     }
@@ -143,7 +156,7 @@ export async function oeffnenAlle(daten, antwort, aufruf) {
       kaputt++;
       continue;
     }
-    neu.push({ termin_id: z.termin_id, person_id: z.person_id, link_id: z.link_id, fassung: z.fassung, eingegangen_am: z.eingegangen_am, inhalt });
+    neu.push({ id: await kennungVon(z), termin_id: z.termin_id, person_id: z.person_id, link_id: z.link_id, fassung: z.fassung, eingegangen_am: z.eingegangen_am, inhalt });
   }
   return { neu, nichtZuOeffnen, kaputt };
 }
@@ -153,7 +166,7 @@ export async function oeffnenAlle(daten, antwort, aufruf) {
  * Eine neuere Fassung ersetzt den noch OFFENEN Bericht derselben Person für
  * denselben Abend; Erledigte bleiben. Alte Erledigte fallen weg.
  */
-export function einarbeiten(daten, neu, jetzt, idNeu = neueId) {
+export function einarbeiten(daten, neu, jetzt) {
   const grenze = new Date(new Date(jetzt).getTime() - ERLEDIGT_TAGE * 86400000).toISOString();
   let eingang = liste(daten).filter((e) => !e.erledigt || (e.erledigt_am ?? "") >= grenze);
   for (const n of neu) {
@@ -162,7 +175,7 @@ export function einarbeiten(daten, neu, jetzt, idNeu = neueId) {
     // Ist der offene schon neuer (sollte nicht vorkommen): der bleibt.
     if (ersetzt.some((e) => neuerAls(e, n))) continue;
     eingang = eingang.filter((e) => !ersetzt.includes(e));
-    eingang.push({ id: idNeu(), ...n, geholt_am: jetzt, erledigt: "", erledigt_am: "" });
+    eingang.push({ ...n, geholt_am: jetzt, erledigt: "", erledigt_am: "" });
   }
   return { ...daten, berichte_eingang: eingang };
 }
@@ -225,7 +238,7 @@ export async function abholen(daten, aufruf, speichern, jetzt = new Date().toISO
 export const HOLEN_TAGE = 8;
 export function holenNoetig(daten, heute) {
   const team = daten?.team;
-  if (!team?.ausweis_pem || !team.geteilt_am || !gruender(team) || !briefkastenGueltig(daten.briefkasten)) return false;
+  if (!team?.ausweis_pem || !team.geteilt_am || !gruender(team) || !aeltester(daten)) return false;
   const ab = tagPlus(heute, -HOLEN_TAGE);
   return (daten.termine ?? []).some((t) => t?.art === "vorstellung" && t.status === "fest" && !!t.abendspielleitung_id && t.datum >= ab && t.datum <= heute);
 }

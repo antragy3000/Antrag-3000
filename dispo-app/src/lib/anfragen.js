@@ -14,6 +14,7 @@
 //                 Rufname erscheint auf der Handy-Seite). Leer = keine.
 //   beendet_am  – „Anfrage beenden“: Der Server löscht sie samt Antworten.
 //   gemeldet    – der Server kennt den aktuellen Stand (wie bei den Links).
+//                 Nur ein Merker dieses Computers.
 //
 // WAS an den Server geht, steht in stufen.js (anfrageMeldung, Wächter-Test):
 // Zeitraum, Frist, ganze Tage/Halbtage und Kennungen – kein Freitext, keine
@@ -166,13 +167,33 @@ export const alleUngemeldet = (daten) => ({ ...daten, anfragen: liste(daten).map
 export const stand = (a) =>
   a.beendet_am ? "beendet" : [a.von_datum, a.bis_datum, a.frist, a.halbtage ? 1 : 0, (a.person_ids ?? []).join(","), a.ansprech_id ?? ""].join("|");
 
-/** Antwort des Servers übernehmen (gesendet = [{id, stand}], ergebnisse = [{anfrage_id, ergebnis}]). */
-export function abgleichAnwenden(daten, gesendet, ergebnisse) {
+/**
+ * Der Server sagt: Diese Anfrage ist schon beendet (Grabstein, D3b-5a) – von
+ * einem anderen Planungsrechner, oder hier vor dem Einlesen einer Sicherung.
+ * Dann gilt das auch hier. Die Antworten, die Dispo schon hat, bleiben.
+ * Beendet ist endgültig: Auch eine Änderung, die gerade unterwegs war, ändert
+ * daran nichts mehr.
+ */
+const alsBeendet = (a, heute) => (a.beendet_am && a.gemeldet ? a : { ...a, beendet_am: a.beendet_am || heute, gemeldet: true });
+
+/**
+ * Antwort des Servers übernehmen (gesendet = [{id, stand}], ergebnisse =
+ * [{anfrage_id, ergebnis}]).
+ * - "ok": gemeldet – aber nur, wenn die Anfrage inzwischen nicht geändert wurde.
+ * - "beendet": siehe alsBeendet. Kommt beides für dieselbe Anfrage, zählt das Ende.
+ * - alles andere: bleibt offen und wird beim nächsten Mal wieder versucht.
+ */
+export function abgleichAnwenden(daten, gesendet, ergebnisse, heute) {
   const soll = new Map(gesendet.map((g) => [g.id, g.stand]));
-  const ok = new Set((ergebnisse ?? []).filter((e) => e?.ergebnis === "ok").map((e) => e.anfrage_id));
+  const mit = (wert) => new Set((ergebnisse ?? []).filter((e) => e?.ergebnis === wert).map((e) => e.anfrage_id));
+  const ok = mit("ok");
+  const beendet = mit("beendet");
   return {
     ...daten,
-    anfragen: liste(daten).map((a) => (ok.has(a.id) && soll.get(a.id) === stand(a) ? { ...a, gemeldet: true } : a)),
+    anfragen: liste(daten).map((a) => {
+      if (beendet.has(a.id)) return alsBeendet(a, heute);
+      return ok.has(a.id) && soll.get(a.id) === stand(a) ? { ...a, gemeldet: true } : a;
+    }),
   };
 }
 
@@ -189,7 +210,9 @@ export function mitAktuellenAnfragen(vorher, jetzt) {
 //   a.klaeren    = [person_id]   – „Klären“: nur eine Markierung für Planende
 //   a.abgeholt_am = Zeitpunkt des letzten Abholens
 // Sie bleiben NUR hier (lokal, verschlüsselt). anfrageMeldung (stufen.js)
-// kennt diese Felder nicht – der Wächter-Test prüft das.
+// kennt diese Felder nicht – der Wächter-Test prüft das. Auch im Team holt
+// jeder Planungsrechner die Antworten selbst (D3b-5): Sie liegen auf dem
+// Server, bis die Anfrage endet.
 //
 // WARUM jedes Feld neu gebaut und beim Lesen nochmal geprüft wird: Was vom
 // Server kommt, ist fremde Eingabe. Und die Anfrage kann sich hier danach
@@ -229,7 +252,11 @@ export function antwortenVon(a, personId) {
 }
 
 /**
- * Antwort des Servers ({anfragen: [kennung], meldungen: [...]}) einarbeiten.
+ * Antwort des Servers ({anfragen: [kennung], meldungen: [...],
+ * anfragen_beendet: [kennung]}) einarbeiten.
+ * - Anfragen, die der Server als beendet nennt: auch hier beendet – NICHT neu
+ *   melden, sonst käme eine beendete Anfrage zurück aufs Handy. (Ein älterer
+ *   Server schickt das Feld nicht; dann gilt nur der Rest.)
  * - Anfragen, die der Server kennt: Antworten ersetzen (eine zurückgenommene
  *   Antwort verschwindet so auch hier).
  * - Anfragen, die der Server nicht kennt (z. B. ein anderes Gerät hat den Plan
@@ -237,6 +264,7 @@ export function antwortenVon(a, personId) {
  */
 export function meldungenAnwenden(daten, antwort, jetzt, heute) {
   const bekannt = new Set((Array.isArray(antwort?.anfragen) ? antwort.anfragen : []).filter((x) => typeof x === "string"));
+  const beendet = new Set((Array.isArray(antwort?.anfragen_beendet) ? antwort.anfragen_beendet : []).filter((x) => typeof x === "string"));
   const neu = new Map();
   for (const m of Array.isArray(antwort?.meldungen) ? antwort.meldungen : []) {
     if (typeof m?.anfrage_id !== "string" || typeof m?.person_id !== "string" || !bekannt.has(m.anfrage_id)) continue;
@@ -246,6 +274,7 @@ export function meldungenAnwenden(daten, antwort, jetzt, heute) {
   return {
     ...daten,
     anfragen: liste(daten).map((a) => {
+      if (beendet.has(a.id)) return alsBeendet(a, heute);
       if (!bekannt.has(a.id)) {
         const nochmal = a.gemeldet && !a.beendet_am && zustand(a, heute) !== "vorbei";
         return nochmal ? { ...a, gemeldet: false } : a;

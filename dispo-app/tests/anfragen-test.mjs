@@ -265,8 +265,64 @@ await test("Antwort „fehler“ oder Änderung unterwegs: bleibt offen", () => 
   let d = anf.anfrageAnlegen(anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1"), januar(), HEUTE, "an-2");
   const gesendet = d.anfragen.map((a) => ({ id: a.id, stand: anf.stand(a) }));
   d = anf.anfrageAendern(d, "an-2", januar({ frist: "2026-12-20" }), HEUTE); // während des Sendens geändert
-  d = anf.abgleichAnwenden(d, gesendet, [{ anfrage_id: "an-1", ergebnis: "fehler" }, { anfrage_id: "an-2", ergebnis: "ok" }]);
+  d = anf.abgleichAnwenden(d, gesendet, [{ anfrage_id: "an-1", ergebnis: "fehler" }, { anfrage_id: "an-2", ergebnis: "ok" }], HEUTE);
   assert.deepEqual(anf.ungemeldet(d).map((a) => a.id), ["an-1", "an-2"]);
+});
+
+await test("Server sagt „beendet“ beim Melden: gilt auch hier, endgültig – die Antworten bleiben", () => {
+  let d = anf.anfrageAnlegen(anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1"), januar(), HEUTE, "an-2");
+  d = anf.meldungenAnwenden(d, { anfragen: ["an-1"], meldungen: [{ anfrage_id: "an-1", person_id: "lea", geaendert_am: "x", antworten: [{ tag: "2027-01-05", teil: "", wert: "kann" }] }] }, "x", HEUTE);
+  const gesendet = d.anfragen.map((a) => ({ id: a.id, stand: anf.stand(a) }));
+  // Inzwischen hier geändert (andere Frist): Beendet bleibt beendet.
+  const inzwischen = anf.anfrageAendern(d, "an-1", januar({ frist: "2026-12-20" }), HEUTE);
+  for (const stand of [d, inzwischen]) {
+    const n = anf.abgleichAnwenden(stand, gesendet, [{ anfrage_id: "an-1", ergebnis: "beendet" }, { anfrage_id: "an-2", ergebnis: "ok" }], "2026-12-01");
+    assert.deepEqual([n.anfragen[0].beendet_am, n.anfragen[0].gemeldet], ["2026-12-01", true]);
+    assert.equal(anf.antwortenVon(n.anfragen[0], "lea").length, 1);
+    assert.equal(n.anfragen[1].beendet_am, null);
+    assert.equal(anf.ungemeldet(n).length, 0, "wird nicht noch einmal gemeldet");
+    assert.equal(anf.anfrageEntfernen(n, "an-1", true).anfragen.length, 1, "lässt sich danach entfernen");
+  }
+  // Kommen „ok“ (entfernt) und „beendet“ zusammen, zählt das Ende – in jeder Reihenfolge.
+  for (const e of [["ok", "beendet"], ["beendet", "ok"]]) {
+    assert.ok(anf.abgleichAnwenden(d, gesendet, e.map((ergebnis) => ({ anfrage_id: "an-1", ergebnis })), HEUTE).anfragen[0].beendet_am);
+  }
+  // Hier schon beendet: das Datum bleibt, gilt als gemeldet.
+  const selbst = anf.anfrageBeenden(d, "an-1", "2026-11-30");
+  const n = anf.abgleichAnwenden(selbst, gesendet, [{ anfrage_id: "an-1", ergebnis: "beendet" }], "2026-12-01");
+  assert.deepEqual([n.anfragen[0].beendet_am, n.anfragen[0].gemeldet], ["2026-11-30", true]);
+});
+
+await test("Abholen nennt beendete Anfragen: Ende eintragen statt neu melden; alter Server wie bisher", () => {
+  let d = anf.anfrageAnlegen(anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1"), januar(), HEUTE, "an-2");
+  d = { ...d, anfragen: d.anfragen.map((a) => ({ ...a, gemeldet: true, meldungen: { lea: { antworten: [{ tag: "2027-01-05", teil: "", wert: "kann" }], geaendert_am: "x" } } })) };
+  const n = anf.meldungenAnwenden(d, { anfragen: [], meldungen: [], anfragen_beendet: ["an-1", "an-fremd", 7] }, "jetzt", "2026-12-01");
+  assert.deepEqual(n.anfragen.map((a) => [a.id, a.beendet_am, a.gemeldet]), [["an-1", "2026-12-01", true], ["an-2", null, false]], "an-2 ist nur unbekannt: neu melden");
+  assert.equal(anf.antwortenVon(n.anfragen[0], "lea").length, 1);
+  assert.equal(n.anfragen.length, 2, "Fremdes kommt nicht dazu");
+  // Nochmal holen am nächsten Tag: das Datum bleibt.
+  assert.equal(anf.meldungenAnwenden(n, { anfragen: [], anfragen_beendet: ["an-1"] }, "jetzt", "2026-12-02").anfragen[0].beendet_am, "2026-12-01");
+  // Server ohne dieses Feld (oder Unsinn darin): wie bisher.
+  for (const anfragen_beendet of [undefined, null, "an-1", {}]) {
+    assert.deepEqual(anf.meldungenAnwenden(d, { anfragen: [], meldungen: [], anfragen_beendet }, "jetzt", HEUTE).anfragen.map((a) => [a.beendet_am, a.gemeldet]), [[null, false], [null, false]]);
+  }
+});
+
+await test("Über team.js: meldet ein alter Stand eine beendete Anfrage, trägt Dispo das Ende ein und fragt nicht nach", async () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
+  let aufrufe = 0;
+  const aufruf = async (befehl) => {
+    assert.equal(befehl, "anfragen_abgleichen");
+    aufrufe++;
+    return JSON.stringify({ ergebnisse: [{ anfrage_id: "an-1", ergebnis: "beendet" }] });
+  };
+  const speichern = async (fn) => (d = fn(d));
+  await tm.anfragenAbgleichen(d, aufruf, speichern, "2026-12-01T12:00:00.000Z");
+  assert.equal(d.anfragen[0].beendet_am, "2026-12-01");
+  await tm.anfragenAbgleichen(d, aufruf, speichern, "2026-12-01T12:05:00.000Z");
+  assert.equal(aufrufe, 1);
+  // Der Server sagt wirklich genau dieses Wort.
+  assert.ok(readFileSync(new URL("../../server/api/src/dispo_anfrage.rs", import.meta.url), "utf8").includes('ergebnis: "beendet" }'));
 });
 
 await test("Strg+Z und neue Verbindung: Anfragen bleiben, werden neu gemeldet", () => {
@@ -303,7 +359,7 @@ await test("Abholen passt zum Server: gleiche Feldnamen (dispo_anfrage.rs)", () 
   const rust = readFileSync(new URL("../../server/api/src/dispo_anfrage.rs", import.meta.url), "utf8");
   const felder = (name) => [...rust.match(new RegExp(`pub struct ${name} \\{([\\s\\S]*?)\\n\\}`))[1].matchAll(/pub ([a-z_]+):/g)].map((m) => m[1]);
   // vorschlaege/zusagen: Termin-Zusagen (dispo_vorschlag.rs) – kommen über denselben Abruf mit.
-  // anfragen_beendet: Grabsteine (D3b-5a) – Dispo wertet sie ab 5b aus; bis dahin überlesen.
+  // anfragen_beendet: Grabsteine (D3b-5a) – Dispo trägt dann das Ende ein (meldungenAnwenden).
   // buchungen: Raumbuchungen vom Handy (R1) – Dispo wertet sie ab R4 aus; bis dahin überlesen.
   assert.deepEqual(felder("MeldungenAntwort"), ["anfragen", "meldungen", "vorschlaege", "zusagen", "anfragen_beendet", "buchungen"]);
   assert.deepEqual(felder("MeldungAus"), ["anfrage_id", "person_id", "antworten", "geaendert_am"]);

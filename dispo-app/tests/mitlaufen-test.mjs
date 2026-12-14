@@ -877,10 +877,10 @@ await test("Benachrichtigung: Zu-/Absagen-Meldung aus – abgeholt wird trotzdem
   assert.equal(bn.sammelMeldung(b.orgs.A, b.gemeldet[0][1]), null);
 });
 
-const BK = { privat: "A".repeat(43), oeffentlich: "B" + "A".repeat(86), angelegt_am: "2026-11-01" };
+const BK = { id: "bk-1", privat: "A".repeat(43), oeffentlich: "B" + "A".repeat(86), angelegt_am: "2026-11-01" };
 const mitVorstellung = (d, datum) => ({
   ...d,
-  briefkasten: BK,
+  briefkaesten: [BK],
   termine: [...d.termine, { id: "v1", art: "vorstellung", titel: "Premiere", datum, von: "19:30", bis: "22:00", produktion_id: null, raum_id: null, status: "fest", beteiligte: [], hinweis: "", notiz: "", serie: null, abendspielleitung_id: "lea" }],
 });
 const berServer = () => (befehl) => {

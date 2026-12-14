@@ -463,8 +463,10 @@ export function gruppeVerweise(daten, produktionId, gruppeId) {
 export function linkGrabstein(l, heute) {
   // seite_fp bleibt (kein Geheimnis): Berichte, die vor dem Sperren mit
   // diesem Link geschickt wurden, lassen sich so noch öffnen (W5, briefkasten.js).
+  // Ebenso briefkasten_id: mit welchem Schlüssel (D3b-5, briefkastenListe.js).
   const grab = { id: l.id, person_id: l.person_id, angelegt_am: l.angelegt_am, gueltig_bis: l.gueltig_bis, gesperrt_am: heute, gemeldet: false };
-  return l.seite_fp ? { ...grab, seite_fp: l.seite_fp } : grab;
+  for (const feld of ["seite_fp", "briefkasten_id"]) if (l[feld]) grab[feld] = l[feld];
+  return grab;
 }
 
 const heuteLokal = () => {
