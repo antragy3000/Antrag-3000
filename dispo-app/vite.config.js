@@ -14,6 +14,8 @@ const dialogDatei = fileURLToPath(new URL("../src/lib/dialog.js", import.meta.ur
 const sicherheitDatei = fileURLToPath(new URL("../src/lib/sicherheit.js", import.meta.url));
 // Und Geldbeträge lesen/anzeigen aus Papierkram 3000, seit D2e für Honorare.
 const geldDatei = fileURLToPath(new URL("../papierkram-app/src/lib/geld.js", import.meta.url));
+// Und das Programm-Zeichen (Kopf der Leiste, Sperrbildschirm).
+const zeichenDatei = fileURLToPath(new URL("../branding/icons/dispo-3000/icon.svg", import.meta.url));
 
 export default defineConfig({
   plugins: [svelte()],
@@ -26,7 +28,7 @@ export default defineConfig({
     // Vite wuerde abstuerzen.
     // Dasselbe gilt fuer release/bau (dort baut veroeffentlichen.ps1).
     watch: { ignored: ["**/src-tauri/**", "**/release/bau/**"] },
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei, sicherheitDatei, geldDatei] },
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei, sicherheitDatei, geldDatei, zeichenDatei] },
   },
   build: { outDir: "dist", emptyOutDir: true },
 });

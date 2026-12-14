@@ -14,6 +14,7 @@
   // - "Einladung öffnen": auf einem neuen Computer direkt einem Team beitreten,
   //   ohne vorher eine eigene Planung anzulegen.
   import { onMount } from "svelte";
+  import zeichen from "../../../branding/icons/dispo-3000/icon.svg";
   import { invoke } from "@tauri-apps/api/core";
   import * as tresor from "./tresor.js";
   import { orgNamePruefen, NAME_UNBEKANNT } from "./organisationen.js";
@@ -160,7 +161,7 @@
 
 <main class="mitte">
   <form class="karte" onsubmit={absenden}>
-    <div class="logo"><span class="marke" aria-hidden="true">D</span>Dispo 3000</div>
+    <div class="logo"><img class="marke" src={zeichen} alt="" />Dispo 3000</div>
 
     {#if erste}
       <h1>Willkommen!</h1>
@@ -256,7 +257,7 @@
   .karte{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);padding:24px;width:100%;max-width:420px;box-shadow:var(--schatten-2)}
   h1{font-size:var(--fs-xl);margin:6px 0 14px}
   .logo{display:flex;align-items:center;gap:8px;font-weight:700}
-  .marke{width:28px;height:28px;border-radius:7px;background:var(--marke-beere);color:#fff;display:grid;place-items:center;flex:none}
+  .marke{width:28px;height:28px;flex:none}
   .breit{width:100%}
   .orgname{margin-bottom:2px;overflow-wrap:anywhere}
   .gesperrt{margin:0 0 14px;font-size:var(--fs-sm)}

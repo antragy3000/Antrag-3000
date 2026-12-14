@@ -1,5 +1,6 @@
 <script>
   import * as tresor from "./lib/tresor.js";
+  import zeichen from "../../branding/icons/papierkram-3000/icon.svg";
   import { pruefen, kurzbeschreibung } from "./lib/buchhaltung.js";
   import { version as appVersion } from "../package.json";
   import RechtsformWahl from "./lib/RechtsformWahl.svelte";
@@ -438,7 +439,7 @@
 {:else if phase !== "offen"}
   <div class="mitte">
     <form class="karte" onsubmit={phase === "einrichten" ? einrichten : entsperren}>
-      <div class="logo"><span class="marke">P</span>Papierkram 3000</div>
+      <div class="logo"><img class="marke" src={zeichen} alt="" />Papierkram 3000</div>
       {#if phase === "einrichten"}
         <h1>Willkommen!</h1>
         {#if neuAufgesetzt}
@@ -474,7 +475,7 @@
 {:else}
   <div class="rahmen">
     <aside class="leiste">
-      <div class="logo"><span class="marke">P</span><div>Papierkram 3000<small>Buchhaltung</small></div></div>
+      <div class="logo"><img class="marke" src={zeichen} alt="" /><div>Papierkram 3000<small>Buchhaltung</small></div></div>
 
       <div class="umschalter-box">
         <button class="umschalter" aria-expanded={menueOffen} onclick={() => (menueOffen = !menueOffen)}>
@@ -695,7 +696,7 @@
   h1{font-size:var(--fs-xl);margin:6px 0 14px}
   .logo{display:flex;align-items:center;gap:8px;font-weight:700}
   .logo small{display:block;font-weight:400;color:var(--n-muted);font-size:var(--fs-xs)}
-  .marke{width:28px;height:28px;border-radius:7px;background:var(--marke-violett);color:#fff;display:grid;place-items:center}
+  .marke{width:28px;height:28px;flex:none}
   .rahmen{display:flex;min-height:100vh}
   .leiste{width:236px;flex:none;position:sticky;top:0;height:100vh;overflow-y:auto;background:#fff;border-right:1px solid var(--n-rand);padding:12px 10px;display:flex;flex-direction:column;gap:12px}
   .umschalter-box{position:relative}

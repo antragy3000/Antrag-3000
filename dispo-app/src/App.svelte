@@ -7,6 +7,7 @@
   import { listen } from "@tauri-apps/api/event";
   import * as bn from "./lib/benachrichtigung.js";
   import * as tresor from "./lib/tresor.js";
+  import zeichen from "../../branding/icons/dispo-3000/icon.svg";
   import { mitlaufen, ABFRAGEN_MS } from "./lib/mitlaufen.js";
   import { mitAktuellemTeam, beigetreteneOrganisation } from "./lib/team.js";
   import { neueOrganisation } from "./lib/dispo.js";
@@ -724,7 +725,7 @@
 {:else}
   <div class="rahmen">
     <aside class="seite">
-      <div class="logo"><span class="marke" aria-hidden="true">D</span><div>Dispo 3000<small>Disposition</small></div></div>
+      <div class="logo"><img class="marke" src={zeichen} alt="" /><div>Dispo 3000<small>Disposition</small></div></div>
       <OrgAuswahl
         liste={orgEintraege}
         wechseln={orgWechseln}
@@ -853,7 +854,7 @@
   .mitte{min-height:100vh;display:grid;place-items:center;padding:20px}
   .logo{display:flex;align-items:center;gap:8px;font-weight:700}
   .logo small{display:block;font-weight:400;color:var(--n-muted);font-size:var(--fs-xs)}
-  .marke{width:28px;height:28px;border-radius:7px;background:var(--marke-beere);color:#fff;display:grid;place-items:center;flex:none}
+  .marke{width:28px;height:28px;flex:none}
   /* Fester Rahmen: Das Fenster selbst scrollt nie. Seitenleiste und Inhalt
      scrollen jeder für sich – so federt am Ende nichts nach, nichts rutscht
      quer, und die Seitenleiste reicht immer bis ganz unten. */

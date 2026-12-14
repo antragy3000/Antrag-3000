@@ -10,6 +10,8 @@ import { fileURLToPath } from "node:url";
 // Er liegt ausserhalb dieses Ordners; der Entwicklungs-Server darf darum genau
 // DIESE eine Datei zusaetzlich ausliefern (sonst nichts von aussen).
 const dialogDatei = fileURLToPath(new URL("../src/lib/dialog.js", import.meta.url));
+// Und das Programm-Zeichen (Kopf der Leiste, Sperrbildschirm).
+const zeichenDatei = fileURLToPath(new URL("../branding/icons/papierkram-3000/icon.svg", import.meta.url));
 
 export default defineConfig({
   plugins: [svelte()],
@@ -21,7 +23,7 @@ export default defineConfig({
     port: 1430,
     strictPort: true,
     watch: { ignored: ["**/src-tauri/**"] },
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei] },
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei, zeichenDatei] },
   },
   build: { outDir: "dist", emptyOutDir: true },
 });
