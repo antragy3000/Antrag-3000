@@ -1,8 +1,10 @@
-// Erzeugt die Zeichen für Papierkram 3000, Dispo 3000 und performing soft
+// Erzeugt die Zeichen für Papierkram 3000, Dispo 3000 (Programm und
+// Handy-Seite der Mitwirkenden) und performing soft
 // als SVG (Kachel + reines Zeichen + Wortmarke) und rendert PNG-Größen mit
 // Chrome headless (keine npm-Abhängigkeit). Aufruf aus dem Repo-Ordner:
 //   node branding/icons/zeichen-bauen.mjs
-// Schreibt nach branding/icons/<produkt>/. Antrag, Förderer und Admin fasst
+// Schreibt nach branding/icons/<produkt>/, das Handy-Symbol zusätzlich nach
+// server/mitwirken/ (dort braucht es die Seite). Antrag, Förderer und Admin fasst
 // das Skript NICHT an.
 import fs from "node:fs";
 import path from "node:path";
@@ -50,6 +52,20 @@ const dispo = (f, id) => `
     <rect x="82" y="66.5" width="21" height="5.5" rx="2.5" transform="rotate(-2 92 69.2)" fill="${f}" opacity="0.9"/>
     <rect x="79" y="60" width="22" height="5.5" rx="2.5" transform="rotate(2.5 90 62.7)" fill="${f}"/>
     <rect x="19" y="80" width="91" height="7" rx="3" transform="rotate(-0.5 64 83.5)" fill="${f}"/>`;
+
+// --- Dispo auf dem Handy: H3 Vorhang aus Balken ---
+// Für die Seite der Mitwirkenden. Links und rechts je fünf Balken, nach unten
+// kürzer = offener Vorhang. Raum 100 x 100.
+const vorhang = (f) => {
+  const balken = (x, y, b, h, rx, dreh, deck = 1) =>
+    `\n    <rect x="${x}" y="${y}" width="${b}" height="${h}" rx="${rx}" transform="rotate(${dreh} ${x + b / 2} ${y + h / 2})" fill="${f}"${deck < 1 ? ` opacity="${deck}"` : ""}/>`;
+  const seite = [[38, -2], [33, 1.5], [26, -2], [18, 2], [14, -2]].map(([b, dreh], i) => {
+    const y = 24 + i * 11.5;
+    const deck = i % 2 ? 0.92 : 1;
+    return balken(11, y, b, 8, 3.8, dreh, deck) + balken(89 - b, y, b, 8, 3.8, -dreh, deck);
+  });
+  return balken(8, 10, 84, 9, 4, -1) + seite.join("") + balken(8, 83, 84, 8, 4, 0.6);
+};
 
 // --- performing soft: U2 Treppe (eine Stufe je App) ---
 const dach = () => `
@@ -104,3 +120,22 @@ fs.writeFileSync(path.join(dachDir, "mark.svg"), zeichen(dach(), "20 20 88 88"))
 fs.writeFileSync(path.join(dachDir, "wordmark.svg"), wortmarke(dach(), "performing soft", "", "", 590, "20 20 88 88"));
 for (const g of [16, 32, 48, 180, 512]) rendern(path.join(dachDir, "mark.svg"), path.join(dachDir, `mark-${g}.png`), g);
 console.log("fertig: performing-soft");
+
+// Handy-Symbol: randlos und ohne runde Ecken, denn zuschneiden tut das Handy
+// (Android oft kreisrund). Das Zeichen bleibt darum im mittleren Bereich.
+const handyDir = path.join(ziel, "dispo-handy");
+fs.mkdirSync(handyDir, { recursive: true });
+fs.writeFileSync(path.join(handyDir, "icon.svg"), `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#a3266f"/>
+  <svg x="98" y="98" width="316" height="316" viewBox="0 0 100 100">${vorhang("#ffffff")}
+  </svg>
+</svg>
+`);
+fs.writeFileSync(path.join(handyDir, "mark.svg"), zeichen(vorhang("#a3266f"), "0 0 100 100"));
+for (const g of [180, 192, 512]) rendern(path.join(handyDir, "icon.svg"), path.join(handyDir, `icon-${g}.png`), g);
+if (!process.argv[2]) {
+  const seite = path.join(ziel, "..", "..", "server", "mitwirken");
+  for (const [g, name] of [[180, "apple-touch-icon.png"], [192, "symbol-192.png"], [512, "symbol-512.png"]])
+    fs.copyFileSync(path.join(handyDir, `icon-${g}.png`), path.join(seite, name));
+}
+console.log("fertig: dispo-handy");
