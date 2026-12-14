@@ -52,8 +52,8 @@ not by a SaaS company.
 ## Operating Context
 
 Visitors come from word of mouth, funding contexts and theatre networks, on
-laptops and phones. Antrag 3000 download via GitHub Releases with published
-SHA-256 checksums; the Windows installer is not yet code-signed (SignPath
+laptops and phones. Antrag 3000 download from our own server
+(sync.antrag3000.de/updates), SHA-256 checksums published on GitHub Releases; the Windows installer is not yet code-signed (SignPath
 applied), so Windows warns on first install. Contact only by mail
 (pilot@antrag3000.de).
 

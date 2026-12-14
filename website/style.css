@@ -154,7 +154,7 @@
     linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 45%, rgba(0, 0, 0, 0.1));
   --knopf: #14232e;
   --knopf-text: #ffffff;
-  --knopf-hover: #0b8175;
+  --knopf-hover: var(--marke-tuerkis-dunkel); /* 5,9 : 1, kleine Zeile 5,3 : 1 */
   --fokus: #14232e;
   --auswahl: rgba(11, 129, 117, 0.25);
 
@@ -258,8 +258,9 @@ p { margin: 0; text-wrap: pretty; }
   font-weight: 800; font-size: 1.25rem; letter-spacing: -0.01em; text-decoration: none;
 }
 .marke img { width: 40px; height: 40px; }
-.kopf nav ul { display: flex; flex-wrap: wrap; gap: 6px 24px; list-style: none; margin: 0; padding: 0; }
-.kopf nav a { font-weight: 600; font-size: 0.98rem; text-decoration-thickness: 1px; }
+.kopf nav ul { display: flex; flex-wrap: wrap; gap: 0 24px; list-style: none; margin: 0; padding: 0; }
+/* Innenabstand oben/unten: Fläche groß genug zum Tippen */
+.kopf nav a { display: inline-block; padding: 6px 0; font-weight: 600; font-size: 0.98rem; text-decoration-thickness: 1px; }
 .kopf nav a:hover { text-decoration-thickness: 2.5px; }
 .kopf nav a[aria-current="page"] { text-decoration-thickness: 3px; }
 
@@ -267,8 +268,8 @@ p { margin: 0; text-wrap: pretty; }
 .band {
   display: block; position: relative; height: 16px;
 }
-/* Das Band selbst liegt in ::before (Risskante), damit .band frei
-   für das Ausrollen bleibt. */
+/* Das Band selbst liegt in ::before, damit .band frei für das
+   Ausrollen bleibt. Farbiges Band: Gewebe ja, Risskante nein. */
 .band::before {
   content: ""; position: absolute; inset: 0;
   background-color: var(--farbe, var(--band-antrag));
@@ -431,7 +432,6 @@ p { margin: 0; text-wrap: pretty; }
   margin-top: 56px;
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  grid-template-rows: auto auto;
   gap: 52px 40px;
 }
 .zone {
@@ -441,9 +441,9 @@ p { margin: 0; text-wrap: pretty; }
   padding: 44px 28px 28px;
   box-shadow: 0 1px 2px var(--gaffa-schatten);
 }
-.zone--geraet { --zone: var(--band-weiss); grid-row: 1 / span 2; align-self: start; }
-.zone--team { --zone: var(--band-gelb); }
-.zone--server { --zone: var(--tinte-leise); border-width: 6px; border-style: dashed; padding-top: 40px; }
+.zone--geraet { --zone: var(--band-weiss); }
+.zone--team { --zone: var(--band-gelb); align-self: start; }
+.zone--server { --zone: var(--tinte-leise); grid-column: 1 / -1; border-width: 6px; border-style: dashed; padding-top: 40px; }
 .zone h3 {
   position: absolute; top: -26px; left: 18px;
   font-family: var(--schrift-marker); font-weight: 400; font-size: 1.35rem;
@@ -461,6 +461,7 @@ p { margin: 0; text-wrap: pretty; }
   background: var(--zone-punkt, var(--tinte-leise)); transform: rotate(-4deg);
 }
 .zone--geraet li { font-size: 1.1rem; font-weight: 600; }
+.zone--server ul { grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1fr); gap: 10px 36px; }
 .zone .klein { font-size: 0.98rem; color: var(--tinte-leise); }
 
 /* Offen gebaut */
@@ -471,8 +472,8 @@ p { margin: 0; text-wrap: pretty; }
   align-items: end;
 }
 .offen p { margin-top: 18px; font-size: 1.15rem; color: var(--tinte-2); max-width: 34em; }
-.wege { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; justify-items: start; }
-.wege a { font-weight: 700; font-size: 1.15rem; }
+.wege { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; justify-items: start; }
+.wege a { display: inline-block; padding: 4px 0; font-weight: 700; font-size: 1.15rem; }
 .wege span { display: block; font-size: 0.95rem; color: var(--tinte-leise); }
 
 /* --- Fuß --- */
@@ -483,19 +484,19 @@ p { margin: 0; text-wrap: pretty; }
   display: flex; flex-wrap: wrap; gap: 18px 40px; justify-content: space-between; align-items: baseline;
   font-size: 0.98rem; color: var(--tinte-leise);
 }
-.fuss ul { display: flex; flex-wrap: wrap; gap: 8px 22px; list-style: none; margin: 0; padding: 0; }
-.fuss a { color: var(--tinte); }
+.fuss ul { display: flex; flex-wrap: wrap; gap: 0 22px; list-style: none; margin: 0; padding: 0; }
+.fuss a { display: inline-block; padding: 6px 0; color: var(--tinte); }
 
 /* --- Schmal (Tablet, Handy) --- */
 @media (max-width: 900px) {
   :root { --bahn: 50vw; }
   .eroeffnung, .zonen, .offen { grid-template-columns: minmax(0, 1fr); }
-  .zone--geraet { grid-row: auto; }
+  .zone--server ul { grid-template-columns: minmax(0, 1fr); }
   .markierungen li:nth-child(n) { margin-left: 0; }
 }
 @media (max-width: 520px) {
   .kopf { padding-top: 18px; padding-bottom: 10px; }
-  .kopf nav ul { gap: 4px 18px; }
+  .kopf nav ul { gap: 0 18px; }
   .spike { grid-template-columns: 68px minmax(0, 1fr); gap: 2px 16px; }
   .kreuz { width: 68px; height: 68px; }
   .kreuz::before, .kreuz::after { left: 2px; top: 27px; width: 64px; height: 13px; }
@@ -612,7 +613,8 @@ p { margin: 0; text-wrap: pretty; }
 .rechtstext { padding-top: clamp(16px, 4vh, 48px); padding-bottom: 32px; }
 .rechtstext > * { max-width: 70ch; }
 .rechtstext h1 {
-  font-size: clamp(2.2rem, 4.6vw, 3.6rem); font-weight: 800; letter-spacing: -0.022em;
+  /* 8vw: „Datenschutzerklärung“ ist EIN Wort und muss auch bei 320 px passen */
+  font-size: clamp(1.5rem, 8vw, 3.6rem); font-weight: 800; letter-spacing: -0.022em;
   margin-bottom: 20px;
 }
 .rechtstext h2 {
