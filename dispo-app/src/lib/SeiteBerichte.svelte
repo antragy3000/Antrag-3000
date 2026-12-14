@@ -1,7 +1,8 @@
 <script>
   // Seite "Berichte" (Etappe D2c): Proben- und Abendberichte schreiben.
   // Die Liste zeigt vergangene feste Proben, Endproben und Vorstellungen –
-  // mit oder ohne Bericht. Alles bleibt nur auf diesem Rechner.
+  // mit oder ohne Bericht. Probenberichte bleiben auf diesem
+  // Rechner (Stufe 1), Abendberichte gehen verschlüsselt ans Team (Stufe 2).
   import * as r from "./berichte.js";
   import * as t from "./termine.js";
   import { datumGueltig } from "./bestand.js";
@@ -66,7 +67,7 @@
   <h1 tabindex="-1">Berichte</h1>
   <button class="knopf-2" disabled={!gueltig || arbeitet} onclick={uebersichtPdf}>Zuschauer-Übersicht als PDF …</button>
 </div>
-<p class="einl">Nach jeder Probe und Vorstellung kurz festhalten, was war: Proben- und Abendberichte. Sie bleiben nur auf diesem Rechner. <span class="datenstufe">nur dieser Rechner</span></p>
+<p class="einl">Nach jeder Probe und Vorstellung kurz festhalten, was war: Proben- und Abendberichte. Probenberichte bleiben nur auf diesem Rechner. Abendberichte bekommen auch die anderen Planungsrechner deines Teams, verschlüsselt.</p>
 
 <div class="filter">
   <div class="feld">

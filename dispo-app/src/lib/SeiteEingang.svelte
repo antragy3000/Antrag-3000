@@ -387,11 +387,6 @@
   <h1 tabindex="-1">Eingang</h1>
 </div>
 
-<p class="hinweis">
-  <b>Noch in Arbeit:</b> Bitte erst mit echten Mitwirkenden nutzen, wenn die Handy-Seite auf echten Handys ausprobiert ist.
-</p>
-
-
 {#if geteilt}
   <div class="abholen">
     <button class="knopf-2" onclick={abholen} disabled={hole}>{hole ? "Hole Antworten und Berichte …" : "Antworten und Berichte abholen"}</button>

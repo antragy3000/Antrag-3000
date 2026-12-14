@@ -1,8 +1,9 @@
 <script>
   // Fenster für einen Proben- oder Abendbericht (Etappe D2c).
-  // Alles hier bleibt NUR auf diesem Rechner (Datenstufe 1) – darum steht
-  // oben das Kennzeichen „nur dieser Rechner“. Wer gefehlt hat, wird ohne
-  // Grund vermerkt (Gründe sind laut Konzept besonders geschützt).
+  // Das Kennzeichen oben sagt, wer es lesen kann: Probenberichte bleiben NUR
+  // auf diesem Rechner (Stufe 1), Abendberichte gehen verschlüsselt an die
+  // Planungsrechner des Teams (Stufe 2). Wer gefehlt hat, wird ohne Grund
+  // vermerkt (Gründe sind laut Konzept besonders geschützt).
   import * as r from "./berichte.js";
   import * as t from "./termine.js";
   import { neueId } from "./bestand.js";
@@ -71,7 +72,7 @@
 >
   <p class="kopf">
     {t.terminTitel(daten, termin)} · geplant {t.zeitText(termin)}{#if t.raumText(daten, termin.raum_id)}{" · "}{t.raumText(daten, termin.raum_id)}{/if}
-    <span class="datenstufe">nur dieser Rechner</span>
+    <span class="datenstufe">{abend ? "nur für Planende" : "nur dieser Rechner"}</span>
   </p>
   {#if termin.status !== "fest"}<p class="hinweis">Dieser Termin ist inzwischen {t.statusText(termin.status)}.</p>{/if}
 

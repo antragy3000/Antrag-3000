@@ -122,8 +122,8 @@
 </div>
 
 <p class="hinweis">
-  <b>Noch in Arbeit:</b> Die Links funktionieren erst, wenn der Server und die Handy-Seite fertig sind (nächste Schritte). Bitte noch
-  nicht an Mitwirkende schicken.
+  <b>iPhone noch nicht ausprobiert:</b> Auf Android-Handys ist die Handy-Seite getestet. Hat jemand ein iPhone, probiert den Link bitte
+  erst gemeinsam aus.
 </p>
 <p class="text">
   Jede Person bekommt einen eigenen Link: Darüber sieht sie ihre festen Termine am Handy und kann sie als Kalender abonnieren. Wer den
