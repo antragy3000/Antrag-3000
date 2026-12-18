@@ -69,6 +69,60 @@
         <div id="anfragen-liste"></div>
       </section>
 
+      <section id="raeume" class="karte raeume" aria-labelledby="ra-titel" hidden>
+        <h2 id="ra-titel" tabindex="-1">Räume</h2>
+        <p id="buchungen-meldung" class="sende-meldung" role="status"></p>
+        <div id="buchungen-box" hidden>
+          <h3>Deine Buchungen</h3>
+          <ul id="buchungen-liste" class="termine"></ul>
+        </div>
+        <details id="raum-buchen" hidden>
+          <summary>Raum buchen</summary>
+          <p id="rb-stand" class="leise" role="status"></p>
+          <p id="rb-nochmal-zeile" hidden><button id="rb-nochmal" type="button" class="knopf-2">Nochmal laden</button></p>
+          <form id="rb-form" novalidate hidden>
+            <div class="feld">
+              <label for="rb-raum">Raum</label>
+              <select id="rb-raum"></select>
+            </div>
+            <div class="feld">
+              <label for="rb-tag">Tag</label>
+              <input id="rb-tag" type="date" />
+            </div>
+            <p class="knoepfe tag-wechsel">
+              <button id="rb-zurueck" type="button" class="knopf-2">‹ Tag davor</button>
+              <button id="rb-weiter" type="button" class="knopf-2">Tag danach ›</button>
+            </p>
+            <h3 id="rb-tag-titel"></h3>
+            <ul id="rb-belegung" class="belegung" aria-labelledby="rb-tag-titel"></ul>
+            <p id="rb-hinweis" class="rb-hinweis" role="status"></p>
+            <div id="rb-wahl">
+              <div class="rb-zeiten">
+                <div class="feld">
+                  <label for="rb-von">Von</label>
+                  <select id="rb-von"></select>
+                </div>
+                <div class="feld">
+                  <label for="rb-bis">Bis</label>
+                  <select id="rb-bis"></select>
+                </div>
+              </div>
+              <div class="feld">
+                <label for="rb-anlass">Wofür?</label>
+                <select id="rb-anlass" aria-describedby="rb-anlass-fehler"></select>
+                <p id="rb-anlass-fehler" class="fehlertext" hidden></p>
+              </div>
+              <p id="rb-sichtbar" class="klein">
+                <b>Andere Mitwirkende sehen</b> deinen Rufnamen und die Uhrzeit. Wofür du den Raum brauchst, sieht nur die Disposition. Sie
+                kann eine Buchung auch absagen.
+              </p>
+              <p><button type="submit" class="knopf" aria-describedby="rb-sichtbar">Raum buchen</button></p>
+            </div>
+            <p id="rb-meldung" class="sende-meldung" role="status"></p>
+          </form>
+        </details>
+      </section>
+
       <section id="termine" aria-labelledby="tm-titel" hidden>
         <h2 id="tm-titel" class="nur-vorlesen">Termine</h2>
         <div id="kommend"></div>
@@ -96,7 +150,7 @@
         <p>
           Deine Termine erscheinen in deinem Handy-Kalender. Änderungen holt der Kalender selbst ab – je nach Kalender stündlich oder nur
           einmal am Tag. Am aktuellsten ist immer diese Seite. Terminvorschläge stehen dort als „vorläufig“, bis die Disposition sie fest
-          macht – nach deiner Absage nicht mehr.
+          macht – nach deiner Absage nicht mehr. Hast du einen Raum gebucht, steht auch das im Kalender.
         </p>
         <p class="knoepfe">
           <a id="webcal" class="knopf" href="#">Kalender abonnieren</a>
@@ -128,8 +182,8 @@
       <section id="push" class="karte" aria-labelledby="pu-titel" hidden>
         <h2 id="pu-titel">Meldungen auf dieses Handy</h2>
         <p>
-          Kommt ein neuer oder geänderter Termin, ein Terminvorschlag oder eine Anfrage, meldet sich das Handy – nur mit der Art (zum
-          Beispiel „Neuer Termin“), ohne Titel, Datum oder Ort. Höchstens etwa alle 10 Minuten eine Meldung.
+          Kommt ein neuer oder geänderter Termin, ein Terminvorschlag oder eine Anfrage oder wird deine Raumbuchung abgesagt, meldet sich
+          das Handy – nur mit der Art (zum Beispiel „Neuer Termin“), ohne Titel, Datum oder Ort. Höchstens etwa alle 10 Minuten eine Meldung.
         </p>
         <p id="push-stand" class="stand"></p>
         <p class="knoepfe"><button id="push-knopf" type="button" class="knopf-2" aria-describedby="push-stand">Meldungen einschalten</button></p>
@@ -163,14 +217,16 @@
         <summary>Datenschutz und dieser Link</summary>
         <p>
           Diese Seite gehört zur Disposition <span id="ds-theater">deines Theaters</span>, die auch für die Termine verantwortlich ist. Sie zeigt nur
-          <b>deine festen Termine</b>, Terminvorschläge und Anfragen an dich – keine Kontaktdaten, keine Honorare, nichts über andere.
+          <b>deine festen Termine</b>, Terminvorschläge und Anfragen an dich und deine Raumbuchungen – keine Kontaktdaten, keine Honorare.
+          Von anderen siehst du nur, wer eine Vorstellung leitet, an wen du dich wenden kannst und wann jemand einen Raum gebucht hat –
+          jeweils nur den Rufnamen.
         </p>
         <p>
-          <b>Dein Link ist dein Schlüssel.</b> Wer ihn hat, sieht deine Termine und kann in deinem Namen Anfragen beantworten und Terminvorschlägen zu- oder absagen. Bitte nicht weitergeben. Ist er in falsche Hände geraten: Die
+          <b>Dein Link ist dein Schlüssel.</b> Wer ihn hat, sieht deine Termine und kann in deinem Namen Anfragen beantworten, Terminvorschlägen zu- oder absagen und Räume buchen. Bitte nicht weitergeben. Ist er in falsche Hände geraten: Die
           Disposition stellt dir einen neuen aus, der alte geht dann nicht mehr.
         </p>
         <p>
-          <b>Auf diesem Handy gespeichert:</b> dein Link, eine Kopie deiner Termine und noch nicht gesendete Antworten – damit du bei
+          <b>Auf diesem Handy gespeichert:</b> dein Link, eine Kopie deiner Termine und Raumbuchungen und noch nicht gesendete Antworten – damit du bei
           schlechter Verbindung den letzten Stand siehst und nichts verloren geht. Die Kopie zeigt das Handy ohne Netz höchstens 14 Tage
           lang und nie über das Ablaufdatum deines Links hinaus; danach löscht es sie beim nächsten Öffnen. Damit die Seite auch ohne
           Netz aufgeht, merkt sich das Handy außerdem ihre eigenen Dateien (Aufbau, Aussehen, Programm – nichts Persönliches). Auf dem
@@ -187,6 +243,13 @@
           dem Termin. Deinen
           Link speichert der Server nicht, nur einen Fingerabdruck davon. Bei falschen Links merkt er sich kurz die Internet-Adresse des Geräts
           (nur im Arbeitsspeicher, gegen Missbrauch).
+        </p>
+        <p>
+          <b>Räume buchen</b> (nur wenn dein Theater Räume dafür freigibt): Der Server speichert, dass du gebucht hast,
+          und wann, dazu Raum, Tag, Uhrzeit und den Anlass aus der Liste. Andere Mitwirkende mit gültigem Link sehen Raum, Uhrzeit
+          und deinen Rufnamen, nie den Anlass. Den sieht nur die Disposition. Sagst du ab, löscht der Server die Buchung sofort, sonst 30
+          Tage nach dem Tag. Er löscht sie auch, wenn du nicht mehr im Plan stehst oder dein Theater den Plan nicht mehr teilt. Wann andere
+          einen Raum gebucht haben, holt die Seite nur zum Anzeigen; auf diesem Handy wird es nicht gespeichert.
         </p>
         <p>
           <b>Meldungen aufs Handy</b> (nur wenn du sie einschaltest): Dann speichert der Server zu deinem Link die Push-Adresse dieses

@@ -13,6 +13,10 @@
 //   /__verschieben = „Dispo hat den ersten Terminvorschlag verschoben“ (neue Fassung:
 //           alte Antwort wird „früher“, Senden mit alter Fassung gibt 409)
 //   Terminvorschläge: POST /mitwirken/zusage (Modus 410 = Vorschlag beendet)
+//   Räume (R3): GET /mitwirken/raeume und POST /mitwirken/buchung. Modi zum Buchen:
+//           belegt | zu_viele (409), 410, 422, 429, stumm (gespeichert, aber die Antwort geht verloren)
+//   /__absagen  = „Die Disposition hat die erste Buchung abgesagt“
+//   /__raeume?an=0|1 = Theater gibt keine Räume frei / wieder frei
 //   Meldungen (Push B2): POST /mitwirken/push – merkt an/aus nur im Arbeitsspeicher
 //           und zeigt es in der Konsole (Modus 422 = „Handy nicht unterstützt“).
 //           Der Schlüssel ist ein TEST-Schlüssel, der bei jedem Start neu entsteht;
@@ -52,6 +56,45 @@ const DATEN = {
   ],
 };
 
+// Räume (R3): nachgestellt, Regeln grob wie server/api/src/dispo_buchung.rs.
+const HAUS = { spielstaette: "Haupthaus", adresse: "Theaterplatz 1" };
+DATEN.raum_buchen = true;
+DATEN.buchungen = [];
+const RAEUME = [
+  { id: "sz", ort: { ...HAUS, raum: "Sitzungszimmer" }, art: "besprechung", belegt: [
+    { datum: heute, von: "08:00", bis: "09:30", rufname: "", eigene: false },
+    { datum: tag(1), von: "10:00", bis: "12:00", rufname: "", eigene: false },
+    { datum: tag(1), von: "14:00", bis: "15:30", rufname: "Max <b>x</b>", eigene: false },
+    { datum: tag(2), von: "08:00", bis: "22:00", rufname: "", eigene: false },
+  ] },
+  { id: "halle", ort: { spielstaette: "Halle Nord", adresse: "Industriestr. 5", raum: "" }, art: "probe", belegt: [] },
+];
+const raeumeAntwort = () => ({
+  format: "dispo-raeume", version: 1, erster_tag: heute, letzter_tag: tag(56), von: "08:00", bis: "22:00", schritt_min: 15, dauer_max_min: 240,
+  offen: DATEN.buchungen.filter((b) => b.zustand === "gebucht").length, offen_max: 3, anlaesse: ["besprechung", "einzelprobe", "vorsprechen", "sonstiges"],
+  raeume: RAEUME.map((r) => ({ ...r, belegt: [...r.belegt, ...DATEN.buchungen.filter((b) => b.raum_id === r.id && b.zustand === "gebucht").map((b) => ({ datum: b.datum, von: b.von, bis: b.bis, rufname: "Lea", eigene: true }))] })),
+});
+function buchungBearbeiten(b) {
+  if (b.aktion === "absagen") {
+    const i = DATEN.buchungen.findIndex((x) => x.id === b.buchung_id && x.zustand === "gebucht");
+    if (i < 0) return [410];
+    DATEN.buchungen.splice(i, 1);
+    return [200, {}];
+  }
+  if (Object.keys(b).sort().join() !== "aktion,anlass,bis,datum,raum_id,von" || b.aktion !== "buchen") return [422];
+  const raum = RAEUME.find((r) => r.id === b.raum_id);
+  if (!raum) return [410];
+  const schon = DATEN.buchungen.find((x) => x.zustand === "gebucht" && ["raum_id", "datum", "von", "bis"].every((k) => x[k] === b[k]));
+  if (schon) return [200, { id: schon.id }];
+  const r = raeumeAntwort();
+  if (r.offen >= 3) return [409, { grund: "zu_viele" }];
+  if (r.raeume.find((x) => x.id === b.raum_id).belegt.some((x) => x.datum === b.datum && x.von < b.bis && b.von < x.bis)) return [409, { grund: "belegt" }];
+  const id = createHash("md5").update(JSON.stringify(b) + Date.now()).digest("hex");
+  DATEN.buchungen.push({ id, raum_id: b.raum_id, ort: raum.ort, datum: b.datum, von: b.von, bis: b.bis, anlass: b.anlass, zustand: "gebucht" });
+  console.log("Gebucht:", b);
+  return [200, { id }];
+}
+
 // Test-Briefkasten (wie tools/briefkasten-vektor.mjs): NUR für diesen Probe-Server.
 const suite = B.suite();
 const testPaar = await suite.kem.deriveKeyPair(Uint8Array.from({ length: 32 }, (_, i) => i + 1).buffer);
@@ -88,6 +131,41 @@ createServer((req, res) => {
     v.fassung = `${v.datum}|${v.von}|${v.bis}|r1`;
     if (v.antwort) [v.frueher, v.antwort] = [v.antwort, ""];
     res.end("verschoben: " + v.fassung);
+    return;
+  }
+  if (url.pathname === "/__absagen") {
+    if (DATEN.buchungen[0]) DATEN.buchungen[0].zustand = "abgesagt";
+    res.end("abgesagt");
+    return;
+  }
+  if (url.pathname === "/__raeume") {
+    DATEN.raum_buchen = url.searchParams.get("an") !== "0";
+    res.end("raum_buchen=" + DATEN.raum_buchen);
+    return;
+  }
+  if (url.pathname === "/mitwirken/raeume" || (url.pathname === "/mitwirken/buchung" && req.method === "POST")) {
+    console.log(req.method, url.pathname);
+    if (modus === "aus") return req.socket.destroy();
+    if (modus === "haengt") return;
+    if (modus === "404" || req.headers["x-dispo-link"] !== S) {
+      res.writeHead(404, { "cache-control": "no-store" });
+      return res.end();
+    }
+    const json = (status, wert) => {
+      res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      res.end(wert ? JSON.stringify(wert) : "");
+    };
+    if (modus === "429") return json(429);
+    if (req.method === "GET") return json(200, { ...raeumeAntwort(), raeume: DATEN.raum_buchen ? raeumeAntwort().raeume : [] });
+    let roh = "";
+    req.on("data", (c) => (roh += c));
+    req.on("end", () => {
+      if (modus === "belegt" || modus === "zu_viele") return json(409, { grund: modus });
+      if (modus === "410" || modus === "422") return json(Number(modus));
+      const [status, wert] = buchungBearbeiten(JSON.parse(roh));
+      if (modus === "stumm") return req.socket.destroy();
+      json(status, wert);
+    });
     return;
   }
   if (url.pathname === "/mitwirken/zusage" && req.method === "POST") {

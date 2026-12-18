@@ -375,6 +375,25 @@ pub async fn fuer_person(pool: &SqlitePool, g: &Gefunden, heute: &str) -> Vec<Ei
     .collect()
 }
 
+/// Eigene Buchungen fürs Kalender-Abo: wie die Termine auch die letzten 30
+/// Tage, aber ohne abgesagte und ohne den Anlass (der wird gar nicht gelesen).
+pub async fn fuer_kalender(pool: &SqlitePool, g: &Gefunden, heute: &str) -> Vec<crate::dispo_ics::Gebucht> {
+    sqlx::query_as::<_, (String, String, String, String, String, String)>(
+        "SELECT buchung_id, raum_id, datum, von, bis, angelegt_am FROM dispo_buchung
+         WHERE konto_id = ? AND plan_id = ? AND person_id = ? AND zustand = 'gebucht' AND datum >= ? ORDER BY datum, von, buchung_id",
+    )
+    .bind(g.konto_id)
+    .bind(&g.plan_id)
+    .bind(&g.person_id)
+    .bind(tage_spaeter(heute, -oe::TAGE_ZURUECK).unwrap_or_default())
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .map(|(id, raum_id, datum, von, bis, angelegt_am)| crate::dispo_ics::Gebucht { id, ort: oe::ort_von(&g.paket, Some(&raum_id)), datum, von, bis, angelegt_am })
+    .collect()
+}
+
 // ---- Vom Handy: ansehen, buchen, absagen -------------------------------------------------
 
 fn json_antwort(s: StatusCode, wert: &impl Serialize) -> Response {
@@ -852,6 +871,35 @@ mod tests {
         let (status, v, text) = lesen(raeume_antwort(st, &kopf_mit(s), HEUTE).await).await;
         assert_eq!(status, StatusCode::OK);
         (v, text)
+    }
+
+    #[tokio::test]
+    async fn kalender_abo_zeigt_nur_die_eigenen_gueltigen_buchungen() {
+        let st = bereit().await;
+        for (wer, von, bis) in [(LEA, "14:00", "15:00"), (LEA, "16:00", "17:00"), (MAX, "18:00", "19:00")] {
+            assert_eq!(senden(&st, wer, &auftrag("sz", "2027-01-05", von, bis)).await.0, StatusCode::OK);
+        }
+        sqlx::query("UPDATE dispo_buchung SET zustand = 'abgesagt' WHERE von = '16:00'").execute(&st.pool).await.unwrap();
+        // Kalender-Schlüssel eintragen (links_setzen legt nur Platzhalter an).
+        let (lea_kal, max_kal) = ("LLLLLLLLLLLLLLLLLLLLLL", "KKKKKKKKKKKKKKKKKKKKKK");
+        for (id, k) in [("wl-1", lea_kal), ("wl-2", max_kal)] {
+            sqlx::query("UPDATE dispo_link SET kalender_hash = ? WHERE link_id = ?").bind(oe::fingerabdruck(k)).bind(id).execute(&st.pool).await.unwrap();
+        }
+        async fn ics(st: &AppState, k: &str, heute: &str) -> String {
+            let r = oe::kalender_antwort(st, &HeaderMap::new(), &format!("{k}.ics"), heute).await;
+            String::from_utf8(to_bytes(r.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap()
+        }
+        let lea = ics(&st, lea_kal, HEUTE).await;
+        assert_eq!(lea.matches("SUMMARY:Raum gebucht: Sitzungszimmer\r\n").count(), 1, "{lea}");
+        assert!(lea.contains("DTSTART;TZID=Europe/Berlin:20270105T140000\r\n"));
+        assert!(!lea.contains("T160000"), "von der Disposition abgesagt");
+        assert!(!lea.contains("T180000") && !lea.contains("Max"), "Buchung von Max");
+        assert!(!lea.to_lowercase().contains("vorsprechen"), "nie der Anlass");
+        let max = ics(&st, max_kal, HEUTE).await;
+        assert!(max.contains("T180000") && !max.contains("T140000"));
+        // Bleibt wie ein Termin noch 30 Tage stehen.
+        assert!(ics(&st, lea_kal, "2027-02-04").await.contains("T140000"));
+        assert!(!ics(&st, lea_kal, "2027-02-05").await.contains("T140000"));
     }
 
     /// "05. 10:00-12:00 Rufname" je Eintrag eines Raums.

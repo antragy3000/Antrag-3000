@@ -630,6 +630,163 @@ export function zusageSendeErgebnis(ergebnis, wert) {
   return { ok: false, text: "Nicht gesendet – keine Verbindung. Deine Antwort bleibt auf diesem Handy; bitte später nochmal senden." };
 }
 
+// ---- Räume buchen (R3) ------------------------------------------------------------
+//
+// Zwei Antworten vom Server (dispo_buchung.rs):
+//  - In der Seite: die EIGENEN Buchungen ab heute (buchungen) und ob es
+//    überhaupt einen buchbaren Raum gibt (raum_buchen). Das steckt auch in der
+//    Kopie für unterwegs.
+//  - Eigene Abfrage „raeume“: wann die freigegebenen Räume belegt sind, samt
+//    den Rufnamen anderer. WARUM getrennt: Das wird nie auf dem Handy
+//    gespeichert – seite.js hält es nur, solange die Karte offen ist.
+// Alle Grenzen (8–22 Uhr, Viertelstunden, vier Stunden, acht Wochen, drei
+// Buchungen) kommen vom Server; hier wird nur gerechnet, was noch frei ist.
+// Ob es wirklich frei ist, entscheidet beim Buchen allein der Server.
+
+/** Wofür – feste Liste wie ANLAESSE im Server (Test vergleicht). */
+export const ANLASS_TEXT = { besprechung: "Besprechung", einzelprobe: "Einzelprobe", vorsprechen: "Vorsprechen", sonstiges: "Sonstiges" };
+/** Art eines Raums wie in Dispo (bestand.js, RAUM_ARTEN – Test vergleicht). */
+export const RAUM_ART_TEXT = { buehne: "Bühne oder Saal", probe: "Proberaum", besprechung: "Besprechungsraum" };
+
+const inMinuten = (z) => +z.slice(0, 2) * 60 + +z.slice(3, 5);
+const alsZeit = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/** Eigene Buchungen aus einer Antwort, ab heute (ältere Kopien haben keine) – nur Gültiges. */
+export const buchungenVon = (d, heute) =>
+  (Array.isArray(d?.buchungen) ? d.buchungen : [])
+    .filter((b) => b && typeof b.id === "string" && ID.test(b.id) && datumOk(b.datum) && b.datum >= heute && zeitOk(b.von) && zeitOk(b.bis) && (b.zustand === "gebucht" || b.zustand === "abgesagt"))
+    .sort((a, b) => (a.datum + a.von + a.id < b.datum + b.von + b.id ? -1 : 1));
+
+/** "Mo 04.01.2027, 10:00–11:00" */
+export const buchungZeit = (b) => `${tagKurz(b.datum)}${b.datum.slice(0, 4)}, ${b.von}–${b.bis}`;
+
+/** Name eines Raums ohne Adresse: "Probebühne, Haupthaus"; null = Raum nicht mehr im Plan. */
+export const raumName = (ort) => (ort ? ortText({ ...ort, adresse: "" }) : "") || "Raum nicht mehr im Plan";
+
+/**
+ * Belegung vom Server prüfen. -> dieselben Daten oder null. Streng: Passt ein
+ * Eintrag nicht, gilt die ganze Antwort als kaputt – ihn wegzulassen hieße,
+ * den Raum als frei zu zeigen.
+ */
+export function raeumeLesen(d) {
+  const zahl = (n, von, bis) => Number.isInteger(n) && n >= von && n <= bis;
+  const gut =
+    d?.format === "dispo-raeume" &&
+    datumOk(d.erster_tag) &&
+    datumOk(d.letzter_tag) &&
+    zeitOk(d.von) &&
+    zeitOk(d.bis) &&
+    zahl(d.schritt_min, 5, 240) &&
+    zahl(d.dauer_max_min, d.schritt_min, 1440) &&
+    zahl(d.offen, 0, 1e6) &&
+    zahl(d.offen_max, 1, 1e6) &&
+    Array.isArray(d.anlaesse) &&
+    Array.isArray(d.raeume) &&
+    d.raeume.every((r) => r && typeof r.id === "string" && r.id && Array.isArray(r.belegt) && r.belegt.every((b) => b && datumOk(b.datum) && zeitOk(b.von) && zeitOk(b.bis)));
+  return gut ? d : null;
+}
+
+/** Buchbare Tage: ab heute auf DIESEM Handy (der Server rechnet in UTC, kurz nach Mitternacht ist dort noch gestern). */
+export const buchTage = (r, heute) => ({ von: r.erster_tag > heute ? r.erster_tag : heute, bis: r.letzter_tag });
+export const buchTagOk = (r, datum, heute) => datumOk(datum) && datum >= buchTage(r, heute).von && datum <= r.letzter_tag;
+
+const belegtAm = (raum, datum) =>
+  raum.belegt
+    .filter((b) => b.datum === datum)
+    .map((b) => ({ a: inMinuten(b.von), e: inMinuten(b.bis), rufname: typeof b.rufname === "string" ? b.rufname : "", eigene: b.eigene === true }))
+    .filter((b) => b.a < b.e)
+    .sort((x, y) => x.a - y.a || x.e - y.e);
+
+/** Ab wann am gewählten Tag: heute ab der laufenden Viertelstunde, sonst vom Beginn der Buchungszeit an. */
+function tagesBeginn(r, datum, jetzt) {
+  const ab = inMinuten(r.von);
+  if (datum !== heuteLokal(jetzt)) return ab;
+  const m = jetzt.getHours() * 60 + jetzt.getMinutes();
+  return Math.max(ab, m - (m % r.schritt_min));
+}
+
+/**
+ * Der Tag als Liste: was belegt ist und die freien Lücken dazwischen.
+ * -> [{ zeit: "10:00–12:00", art: "frei"|"belegt"|"eigene", text }]
+ * text: "frei", "belegt", der Rufname oder "deine Buchung".
+ */
+export function tagesPlan(r, raum, datum, jetzt = new Date()) {
+  const ende = inMinuten(r.bis);
+  let frei = tagesBeginn(r, datum, jetzt); // bis hierher ist alles erklärt
+  const raus = [];
+  const dazu = (a, e, art, text) => raus.push({ zeit: `${alsZeit(a)}–${alsZeit(e)}`, art, text });
+  for (const b of belegtAm(raum, datum)) {
+    if (b.e <= tagesBeginn(r, datum, jetzt)) continue; // heute schon vorbei
+    if (b.a > frei) dazu(frei, b.a, "frei", "frei");
+    dazu(b.a, b.e, b.eigene ? "eigene" : "belegt", b.eigene ? "deine Buchung" : b.rufname.trim() || "belegt");
+    frei = Math.max(frei, b.e);
+  }
+  if (frei < ende) dazu(frei, ende, "frei", "frei");
+  return raus;
+}
+
+/** Mögliche Anfangszeiten an einem Tag ("HH:MM"). */
+export function vonZeiten(r, raum, datum, jetzt = new Date()) {
+  const belegt = belegtAm(raum, datum);
+  const raus = [];
+  const anfang = Math.ceil(tagesBeginn(r, datum, jetzt) / r.schritt_min) * r.schritt_min;
+  for (let m = anfang; m + r.schritt_min <= inMinuten(r.bis); m += r.schritt_min)
+    if (!belegt.some((b) => b.a < m + r.schritt_min && m < b.e)) raus.push(alsZeit(m));
+  return raus;
+}
+
+/** Mögliche Endzeiten zu einem Anfang: bis zur nächsten Belegung, höchstens dauer_max_min. */
+export function bisZeiten(r, raum, datum, von) {
+  if (!zeitOk(von)) return [];
+  const a = inMinuten(von);
+  const grenze = Math.min(inMinuten(r.bis), a + r.dauer_max_min, ...belegtAm(raum, datum).filter((b) => b.e > a).map((b) => b.a));
+  const raus = [];
+  for (let m = a + r.schritt_min; m <= grenze; m += r.schritt_min) raus.push(alsZeit(m));
+  return raus;
+}
+
+/** "45 Min.", "1 Std.", "1 Std. 30 Min." */
+export function dauerText(von, bis) {
+  const m = inMinuten(bis) - inMinuten(von);
+  return [m >= 60 ? `${Math.floor(m / 60)} Std.` : "", m % 60 ? `${m % 60} Min.` : ""].filter(Boolean).join(" ");
+}
+
+/** Belegung nicht bekommen – was dasteht. */
+export function raeumeFehlerText(ergebnis) {
+  if (ergebnis?.status === 404) return "Dein Link gilt gerade nicht. Bitte die Seite neu laden.";
+  if (ergebnis?.status === 429) return "Gerade zu oft abgefragt. Bitte in ein paar Minuten nochmal versuchen.";
+  return "Die freien Zeiten konnten nicht geladen werden. Bitte nochmal versuchen.";
+}
+
+/**
+ * Was nach dem Buchen zu sagen ist. ergebnis = { status, daten } oder { fehler: true }.
+ * neu: "zeiten" = Belegung neu holen, "seite" = alles neu laden.
+ * Ohne Verbindung ist unklar, ob die Buchung noch ankam. Nochmal tippen ist
+ * ungefährlich: Der Server gibt dann dieselbe Buchung zurück.
+ */
+export function buchenErgebnis(ergebnis, offenMax) {
+  const st = ergebnis?.status;
+  const kaputt = { ok: false, text: "Keine Antwort vom Server. Vielleicht kam die Buchung trotzdem an – tippe nochmal auf „Raum buchen“, doppelt gebucht wird nichts." };
+  if (st === 200) return typeof ergebnis.daten?.id === "string" && ID.test(ergebnis.daten.id) ? { ok: true, text: "" } : kaputt;
+  if (st === 409 && ergebnis.daten?.grund === "zu_viele") return { ok: false, neu: "zeiten", text: `Nicht gebucht: Du hast schon ${offenMax} kommende Buchungen, mehr gehen nicht. Sag erst eine ab.` };
+  if (st === 409) return { ok: false, neu: "zeiten", text: "Nicht gebucht: Der Raum ist zu dieser Zeit inzwischen belegt. Bitte eine andere Zeit wählen." };
+  if (st === 410) return { ok: false, neu: "zeiten", text: "Nicht gebucht: Dieser Raum lässt sich gerade nicht mehr buchen." };
+  if (st === 404) return { ok: false, neu: "seite", text: "Nicht gebucht: Dein Link gilt gerade nicht." };
+  if (st === 429) return { ok: false, text: "Nicht gebucht: gerade zu oft versucht. Bitte in ein paar Minuten nochmal." };
+  if (st === 413 || st === 415 || st === 422) return { ok: false, neu: "zeiten", text: "Nicht gebucht: Die Angaben passten nicht. Bitte Tag und Uhrzeit neu wählen." };
+  return kaputt;
+}
+
+/** Was nach dem Absagen zu sagen ist. weg = Buchung gibt es nicht mehr. */
+export function absagenErgebnis(ergebnis) {
+  const st = ergebnis?.status;
+  if (st === 200) return { weg: true, text: "Abgesagt. Der Raum ist wieder frei." };
+  if (st === 410) return { weg: true, text: "Diese Buchung gab es schon nicht mehr." };
+  if (st === 404) return { weg: false, neu: "seite", text: "Nicht abgesagt: Dein Link gilt gerade nicht." };
+  if (st === 429) return { weg: false, text: "Nicht abgesagt: gerade zu oft versucht. Bitte in ein paar Minuten nochmal." };
+  return { weg: false, text: "Keine Antwort vom Server – die Buchung steht vielleicht noch. Bitte nochmal absagen, wenn du wieder Netz hast." };
+}
+
 // ---- Speicher auf dem Handy (nur Daten-Form; das Lesen/Schreiben macht seite.js)
 
 /** Abendberichte je Abend: { [termin_id]: Eintrag } (siehe berichtEintragLesen). */

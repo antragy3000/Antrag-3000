@@ -262,3 +262,40 @@ input[readonly], textarea[readonly] { background: var(--flaeche); }
 .z-kann_nicht[aria-pressed="true"] { background: #fde8e6; border-color: var(--gefahr-text); color: #8f241c; }
 .vorschlag[aria-busy="true"] .zusage-knopf { cursor: progress; }
 .vorschlag .knoepfe { margin: 0 0 4px; }
+
+/* Räume (R3): eigene Buchungen und „Raum buchen“. */
+.raeume h3:first-child { margin-top: 4px; }
+.raeume summary { cursor: pointer; font-weight: 600; color: var(--beere-dunkel); padding: 10px 0; }
+.raeume .buchung { background: var(--flaeche); }
+.raeume .buchung .knopf-2 { margin-top: 8px; }
+.raeume .buchung.abgesagt { border-left-color: var(--gefahr-text); }
+.raeume .buchung.abgesagt .zeit { text-decoration: line-through; }
+.abgesagt-text { color: var(--gefahr-text); font-weight: 600; font-size: 0.92rem; }
+.raeume #rb-tag-titel:empty, .raeume .rb-hinweis:empty, .raeume #rb-stand:empty { display: none; }
+.rb-hinweis { font-weight: 600; color: var(--text-2); }
+.rb-zeiten { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.tag-wechsel .knopf-2 { flex: 1 1 0; }
+.knopf-2[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+select, input[type="date"] {
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--text-leise);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+}
+select[aria-invalid="true"] { border-color: var(--gefahr-text); }
+.belegung { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.belegung li {
+  display: flex;
+  gap: 12px;
+  padding: 6px 10px;
+  border-left: 4px solid var(--rand);
+  background: var(--flaeche-2);
+  overflow-wrap: anywhere;
+}
+.b-zeit { font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+.belegung .b-frei { background: #e3f4ea; border-left-color: #1f7a45; color: #155c33; font-weight: 600; }
+.belegung .b-eigene { background: var(--beere-tint); border-left-color: var(--beere); color: var(--beere-dunkel); }

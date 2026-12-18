@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { createHash } from "node:crypto";
 import * as L from "../../server/mitwirken/logik.js";
 import { TERMIN_ARTEN } from "../src/lib/termine.js";
+import { RAUM_ARTEN } from "../src/lib/bestand.js";
 import * as wl from "../src/lib/weblinks.js";
 import { berichtPruefen as dispoPruefen } from "../src/lib/berichte.js";
 
@@ -817,6 +818,140 @@ test("Vorschläge: Handy passt zum Server (dispo_vorschlag.rs)", () => {
   assert.deepEqual(sicht.sort(), Object.keys(VS).sort());
   // Gleiche Antwort-Wörter.
   assert.ok(rust.includes(`pub const WERTE: [&str; 2] = ["${L.ZUSAGE_WERTE.join('", "')}"];`));
+});
+
+// ---- Räume buchen (R3) -------------------------------------------------------------
+
+const RB_HEUTE = "2027-01-04"; // ein Montag
+const frueh = new Date(2027, 0, 4, 7, 0); // vor Beginn der Buchungszeit
+const RAUM = {
+  id: "sz",
+  ort: { spielstaette: "Haupthaus", raum: "Sitzungszimmer", adresse: "Theaterplatz 1" },
+  art: "besprechung",
+  belegt: [
+    { datum: "2027-01-05", von: "10:00", bis: "12:00", rufname: "", eigene: false },
+    { datum: "2027-01-05", von: "14:00", bis: "15:00", rufname: "Max", eigene: false },
+    { datum: "2027-01-05", von: "20:30", bis: "22:00", rufname: "Lea", eigene: true },
+  ],
+};
+const RB = { format: "dispo-raeume", version: 1, erster_tag: RB_HEUTE, letzter_tag: "2027-03-01", von: "08:00", bis: "22:00", schritt_min: 15, dauer_max_min: 240, offen: 1, offen_max: 3, anlaesse: Object.keys(L.ANLASS_TEXT), raeume: [RAUM] };
+
+test("Räume: Tagesplan mit Lücken, Rufname nur bei Buchungen", () => {
+  assert.deepEqual(
+    L.tagesPlan(RB, RAUM, "2027-01-05", frueh).map((p) => `${p.zeit} ${p.text}`),
+    ["08:00–10:00 frei", "10:00–12:00 belegt", "12:00–14:00 frei", "14:00–15:00 Max", "15:00–20:30 frei", "20:30–22:00 deine Buchung"],
+  );
+  assert.deepEqual(L.tagesPlan(RB, RAUM, "2027-01-06", frueh), [{ zeit: "08:00–22:00", art: "frei", text: "frei" }]);
+  // Ein fester Termin über einer Buchung: beide stehen da, nichts Freies dazwischen erfunden.
+  const doppelt = { ...RAUM, belegt: [{ datum: "2027-01-05", von: "09:00", bis: "13:00", rufname: "" }, { datum: "2027-01-05", von: "10:00", bis: "11:00", rufname: "Max" }] };
+  assert.deepEqual(L.tagesPlan(RB, doppelt, "2027-01-05", frueh).map((p) => p.zeit), ["08:00–09:00", "09:00–13:00", "10:00–11:00", "13:00–22:00"]);
+});
+
+test("Räume: Anfangs- und Endzeiten passen immer in eine Lücke", () => {
+  const von = L.vonZeiten(RB, RAUM, "2027-01-05", frueh);
+  assert.ok(von.includes("09:45") && !von.includes("10:00") && !von.includes("11:45") && von.includes("12:00") && von.at(-1) === "20:15");
+  assert.deepEqual(L.bisZeiten(RB, RAUM, "2027-01-05", "09:30"), ["09:45", "10:00"], "bis zur nächsten Belegung");
+  assert.equal(L.bisZeiten(RB, RAUM, "2027-01-05", "15:00").at(-1), "19:00", "höchstens vier Stunden");
+  assert.equal(L.bisZeiten(RB, RAUM, "2027-01-06", "21:00").at(-1), "22:00", "Ende der Buchungszeit");
+  // Termine beginnen nicht immer auf der Viertelstunde: nie in die Belegung hinein.
+  const krumm = { ...RAUM, belegt: [{ datum: "2027-01-05", von: "10:05", bis: "11:50", rufname: "" }] };
+  assert.ok(!L.vonZeiten(RB, krumm, "2027-01-05", frueh).some((z) => z >= "10:00" && z < "12:00"));
+  assert.equal(L.bisZeiten(RB, krumm, "2027-01-05", "09:00").at(-1), "10:00");
+  // Rechenprobe: Jede angebotene Kombination überschneidet sich mit nichts.
+  for (const r of [RAUM, krumm])
+    for (const v of L.vonZeiten(RB, r, "2027-01-05", frueh)) {
+      const bis = L.bisZeiten(RB, r, "2027-01-05", v);
+      assert.ok(bis.length, v);
+      for (const b of bis) assert.ok(!r.belegt.some((x) => x.von < b && v < x.bis), `${v}–${b}`);
+    }
+});
+
+test("Räume: heute keine vergangenen Stunden, kurz nach Mitternacht kein „gestern“", () => {
+  const leer = { ...RAUM, belegt: [{ datum: RB_HEUTE, von: "08:00", bis: "09:00", rufname: "Max" }] };
+  const zehnNach = new Date(2027, 0, 4, 10, 10);
+  assert.equal(L.vonZeiten(RB, leer, RB_HEUTE, zehnNach)[0], "10:00", "die laufende Viertelstunde geht noch");
+  assert.deepEqual(L.tagesPlan(RB, leer, RB_HEUTE, zehnNach).map((p) => p.zeit), ["10:00–22:00"], "Vorbei ist vorbei");
+  assert.deepEqual(L.vonZeiten(RB, leer, RB_HEUTE, new Date(2027, 0, 4, 22, 30)), []);
+  assert.deepEqual(L.tagesPlan(RB, leer, RB_HEUTE, new Date(2027, 0, 4, 22, 30)), []);
+  // Server noch im alten Tag (UTC): erster_tag ist gestern.
+  assert.deepEqual(L.buchTage(RB, "2027-01-05"), { von: "2027-01-05", bis: "2027-03-01" });
+  assert.ok(!L.buchTagOk(RB, RB_HEUTE, "2027-01-05") && L.buchTagOk(RB, "2027-03-01", "2027-01-05") && !L.buchTagOk(RB, "2027-03-02", RB_HEUTE) && !L.buchTagOk(RB, "", RB_HEUTE));
+});
+
+test("Räume: kaputte Belegung gilt nie als „frei“", () => {
+  assert.equal(L.raeumeLesen(RB), RB);
+  for (const kaputt of [null, {}, { ...RB, format: "x" }, { ...RB, schritt_min: 0 }, { ...RB, raeume: [{ ...RAUM, belegt: [{ datum: "2027-01-05", von: "25:00", bis: "26:00" }] }] }, { ...RB, raeume: [{ id: "sz" }] }]) assert.equal(L.raeumeLesen(kaputt), null);
+});
+
+test("Räume: eigene Buchungen – ab heute, sortiert, robust; ältere Kopien ohne Feld", () => {
+  const b = (id, datum, von, zustand = "gebucht") => ({ id, ort: null, datum, von, bis: "23:00", anlass: "sonstiges", zustand });
+  const d = { buchungen: [b("c", "2027-01-06", "10:00"), b("a", "2027-01-05", "12:00", "abgesagt"), b("alt", "2027-01-03", "10:00"), b("x", "2027-01-05", "kaputt"), null, b("y", "2027-01-05", "10:00", "?")] };
+  assert.deepEqual(L.buchungenVon(d, RB_HEUTE).map((x) => x.id), ["a", "c"]);
+  assert.deepEqual(L.buchungenVon({}, RB_HEUTE), []);
+  assert.deepEqual(L.buchungenVon(null, RB_HEUTE), []);
+  assert.equal(L.buchungZeit({ datum: "2027-01-05", von: "10:00", bis: "11:00" }), "Di 05.01.2027, 10:00–11:00");
+  assert.equal(L.raumName(RAUM.ort), "Sitzungszimmer, Haupthaus");
+  assert.equal(L.raumName({ raum: "", spielstaette: "Halle Nord", adresse: "Weg 1" }), "Halle Nord");
+  assert.equal(L.raumName(null), "Raum nicht mehr im Plan");
+  assert.deepEqual([L.dauerText("10:00", "10:45"), L.dauerText("10:00", "11:00"), L.dauerText("10:00", "11:30")], ["45 Min.", "1 Std.", "1 Std. 30 Min."]);
+});
+
+test("Räume: was die Person nach dem Buchen und Absagen liest", () => {
+  assert.deepEqual(L.buchenErgebnis({ status: 200, daten: { id: "abc" } }, 3), { ok: true, text: "" });
+  assert.equal(L.buchenErgebnis({ status: 200, daten: null }, 3).ok, false, "ohne Kennung nicht als gebucht zeigen");
+  assert.match(L.buchenErgebnis({ status: 409, daten: { grund: "belegt" } }, 3).text, /inzwischen belegt/);
+  assert.match(L.buchenErgebnis({ status: 409, daten: { grund: "zu_viele" } }, 3).text, /schon 3 kommende/);
+  for (const st of [409, 410, 422]) assert.equal(L.buchenErgebnis({ status: st }, 3).neu, "zeiten");
+  assert.equal(L.buchenErgebnis({ status: 404 }, 3).neu, "seite");
+  // Ohne Antwort nie „nicht gebucht“ behaupten.
+  for (const e of [{ fehler: true }, { status: 500 }]) assert.ok(!/Nicht gebucht/.test(L.buchenErgebnis(e, 3).text) && /Vielleicht/.test(L.buchenErgebnis(e, 3).text));
+  assert.ok(L.absagenErgebnis({ status: 200 }).weg && L.absagenErgebnis({ status: 410 }).weg);
+  for (const e of [{ fehler: true }, { status: 429 }, { status: 404 }, { status: 500 }]) assert.equal(L.absagenErgebnis(e).weg, false);
+});
+
+test("Räume: Handy passt zum Server (dispo_buchung.rs)", () => {
+  const rust = readFileSync(new URL("../../server/api/src/dispo_buchung.rs", import.meta.url), "utf8");
+  const felder = (text) => [...text.matchAll(/^\s+(?:pub )?([a-z_]+):/gm)].map((m) => m[1]);
+  const struct = (name) => felder(rust.match(new RegExp(`struct ${name} \\{([\\s\\S]*?)\\r?\\n\\}`))[1]).sort();
+  assert.deepEqual(struct("Raeume"), Object.keys(RB).sort());
+  assert.deepEqual(struct("RaumOeffentlich"), Object.keys(RAUM).sort());
+  assert.deepEqual(struct("Belegt"), Object.keys(RAUM.belegt[0]).sort());
+  assert.deepEqual(struct("EigeneBuchung"), ["anlass", "bis", "datum", "id", "ort", "von", "zustand"]);
+  assert.deepEqual([...rust.match(/pub const ANLAESSE[^=]*= \[([^\]]*)\]/)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]), Object.keys(L.ANLASS_TEXT));
+  assert.deepEqual(L.RAUM_ART_TEXT, Object.fromEntries(RAUM_ARTEN.map((a) => [a.k, a.text])));
+  // Gesendet wird genau, was der Server liest (ein Feld mehr = abgelehnt).
+  assert.ok(rust.includes("Buchen { raum_id: String, datum: String, von: String, bis: String, anlass: String }") && rust.includes("Absagen { buchung_id: String }"));
+  const js = mwText("seite.js");
+  assert.ok(js.includes('raumAnfrage("buchung", s, { aktion: "buchen", ...w })') && /const w = \{ raum_id: [^,]+, datum: [^,]+, von: [^,]+, bis: [^,]+, anlass: [^,]+ \};/.test(js));
+  assert.ok(js.includes('raumAnfrage("buchung", s, { aktion: "absagen", buchung_id: b.id })'));
+});
+
+test("Räume: Rufnamen anderer bleiben nie auf dem Handy, ohne buchbaren Raum passiert nichts", () => {
+  const js = mwText("seite.js");
+  const teil = js.slice(js.indexOf("// ---- Räume: eigene Buchungen"), js.indexOf("// ---- Meldungen aufs Handy (Push B2)"));
+  // Gespeichert wird in diesem Teil nur an einer Stelle: die eigenen Buchungen in der Kopie.
+  assert.equal(teil.split("speicherSchreiben(").length - 1, 1);
+  assert.ok(/function buchungenInKopie\(s, aendern\) \{[^}]*d\.buchungen = aendern\([^}]*speicherSchreiben\(sp\);\s*\}/.test(teil));
+  assert.ok(!/localStorage|caches/.test(teil));
+  // Belegung holen: nur beim Aufklappen, nach einer Änderung oder wenn die Karte offen ist.
+  assert.ok(teil.includes('const darf = netz === "frisch" && daten.raum_buchen === true;') && teil.includes("if (!darf) raumVergessen();"));
+  assert.ok(teil.includes('if (darf && $("raum-buchen").open) raumHolen(link.s);'));
+  assert.ok(/zeigeNur\([\s\S]{0,600}raeumeVerstecken\(\);/.test(js), "weg, sobald die Termine weg sind");
+  assert.ok(teil.includes("if (nr !== raumAbruf || aktuell?.s !== s) return;"), "Antwort für einen anderen Link verwerfen");
+  // Der Helfer merkt sich die Antworten nicht.
+  for (const weg of ["raeume", "buchung"]) assert.ok(!mwText("sw.js").includes(`"${weg}"`), "sw.js fasst sie nicht an");
+  const html = mwText("index.html");
+  assert.match(html, /<section id="raeume"[^>]*hidden>/);
+  assert.match(html, /<details id="raum-buchen" hidden>/);
+  // Vor dem Buchen steht, was andere sehen (CLAUDE.md „Raumbuchung“).
+  assert.ok(html.indexOf("<b>Andere Mitwirkende sehen</b> deinen Rufnamen") > 0 && html.indexOf("<b>Andere Mitwirkende sehen</b>") < html.indexOf('type="submit" class="knopf" aria-describedby="rb-sichtbar"'));
+  assert.ok(html.includes("<b>Räume buchen</b>") && !html.includes("nichts über andere"), "Datenschutz-Text");
+  // Alte index.html + neues seite.js (schlechter Empfang): Termine müssen trotzdem kommen.
+  assert.ok(teil.includes('const raeumeDa = !!$("raeume");') && teil.split("if (!raeumeDa) return;").length === 3 && teil.includes("if (raeumeDa) {\n"));
+  for (const d of ["seite.js", "logik.js"]) assert.ok(!/\.at\(/.test(mwText(d)), "ältere iPhones kennen .at() nicht");
+  // Kein freies Textfeld in der Karte.
+  const karte = html.slice(html.indexOf('<section id="raeume"'), html.indexOf('<section id="termine"'));
+  assert.deepEqual([...karte.matchAll(/<(input|textarea)[^>]*>/g)].map((m) => m[0]), ['<input id="rb-tag" type="date" />']);
 });
 
 console.log(`  ${n} Tests bestanden.`);

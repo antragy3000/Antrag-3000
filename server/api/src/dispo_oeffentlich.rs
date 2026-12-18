@@ -466,7 +466,9 @@ pub async fn kalender_antwort(st: &AppState, headers: &HeaderMap, datei: &str, h
             let s = seite_bauen(&g, heute);
             // Laufende Vorschläge „vorläufig“ dazu – nicht, wenn abgesagt (E2).
             let vorlaeufig = crate::dispo_vorschlag::fuer_kalender(crate::dispo_vorschlag::fuer_person(&st.pool, &g, heute).await);
-            let ics = crate::dispo_ics::kalender(&s.theater, &s.rufname, &s.termine, &vorlaeufig, &g.plan_id, &g.stand);
+            // Eigene Raumbuchungen dazu, ohne den Anlass (R3).
+            let gebucht = crate::dispo_buchung::fuer_kalender(&st.pool, &g, heute).await;
+            let ics = crate::dispo_ics::kalender(&s.theater, &s.rufname, &s.termine, &vorlaeufig, &gebucht, &g.plan_id, &g.stand);
             schuetzen(([(header::CONTENT_TYPE, "text/calendar; charset=utf-8")], ics).into_response())
         }
         None => {

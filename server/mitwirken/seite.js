@@ -85,6 +85,7 @@ function el(tag, klasse, text) {
 function zeigeNur(...ids) {
   for (const id of ["laden", "eingeben", "termine", "kalender", "nochmal-zeile", "warnung"]) $(id).hidden = !ids.includes(id);
   if (!ids.includes("termine")) $("anfragen").hidden = $("berichte").hidden = $("vorschlaege").hidden = true;
+  if (!ids.includes("termine")) raeumeVerstecken();
   // Installations-Hinweis nur zu den eigenen Terminen und nicht in der schon installierten App.
   $("als-app").hidden = !ids.includes("termine") || alsApp();
   // Meldungen: zeigt pushZeigen nur bei frischem Stand vom Server (Schalten braucht Netz).
@@ -879,6 +880,311 @@ function berichteZeigen(daten, link, heute) {
   fuellen($("berichte-liste"), ...abende.map((t) => berichtKarte(t, link, heute, server.get(t.id) ?? null)));
 }
 
+// ---- Räume: eigene Buchungen, buchen, absagen (R3) ------------------------------------
+//
+// Die Belegung (mit Rufnamen anderer) steht NUR in raumStand und auf dem
+// Bildschirm – nie im Handy-Speicher. Sie verschwindet beim Wechsel des Links,
+// ohne Netz und sobald die Termine nicht mehr gezeigt werden. Geholt wird sie
+// erst, wenn jemand „Raum buchen“ aufklappt.
+// Anders als eine Antwort auf eine Anfrage wird eine Buchung nie „für später“
+// gemerkt: Stunden später wäre sie eine böse Überraschung.
+
+// Bei schlechtem Empfang kann der Helfer (sw.js) noch die alte index.html
+// liefern, zusammen mit diesem neuen Programm: Dann gibt es die Karte nicht,
+// und die Termine müssen trotzdem erscheinen.
+const raeumeDa = !!$("raeume");
+let raeumeS = ""; // Schlüssel des Links, dessen Karte gerade gezeigt wird
+let raumStand = null; // { s, r } – die zuletzt geholte Belegung
+let raumAbruf = 0; // zählt Abrufe: eine überholte Antwort wird verworfen
+let raumSendet = false;
+let gezeigteBuchungen = "";
+let meldungHalten = false; // „Gebucht: …“ übersteht genau das eine Neuladen danach
+
+async function raumAnfrage(weg, s, inhalt) {
+  const abbruch = new AbortController();
+  const uhr = setTimeout(() => abbruch.abort(), WARTEN_MS);
+  try {
+    const r = await fetch(weg, {
+      method: inhalt ? "POST" : "GET",
+      headers: inhalt ? { "X-Dispo-Link": s, "Content-Type": "application/json" } : { "X-Dispo-Link": s },
+      body: inhalt ? JSON.stringify(inhalt) : undefined,
+      cache: "no-store",
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: abbruch.signal,
+    });
+    // 409 nennt den Grund (belegt oder zu viele) im Inhalt.
+    const daten = r.status === 200 || r.status === 409 ? await r.json().catch(() => null) : null;
+    return { status: r.status, daten };
+  } catch {
+    return { fehler: true };
+  } finally {
+    clearTimeout(uhr);
+  }
+}
+
+/** Belegung vergessen und die Buchungs-Karte zuklappen. */
+function raumVergessen() {
+  raumAbruf++;
+  raumStand = null;
+  $("raum-buchen").open = false;
+  $("raum-buchen").hidden = true;
+  $("rb-form").hidden = true;
+  $("rb-nochmal-zeile").hidden = true;
+  for (const id of ["rb-raum", "rb-belegung", "rb-von", "rb-bis", "rb-stand", "rb-meldung", "rb-tag-titel"]) $(id).textContent = "";
+  $("rb-tag").value = "";
+}
+
+function raeumeVerstecken() {
+  if (!raeumeDa) return;
+  raumVergessen();
+  $("raeume").hidden = true;
+  $("buchungen-meldung").textContent = "";
+  fuellen($("buchungen-liste"));
+  gezeigteBuchungen = raeumeS = "";
+}
+
+/** netz: "frisch" = Stand eben vom Server, "holt" = Kopie, wird gerade aktualisiert, "ohne" = keine Verbindung. */
+function raeumeZeigen(daten, link, heute, netz) {
+  if (!raeumeDa) return;
+  if (raeumeS !== link.s) {
+    raeumeVerstecken();
+    raeumeS = link.s;
+  }
+  const liste = L.buchungenVon(daten, heute);
+  const kennung = JSON.stringify(liste);
+  if (kennung !== gezeigteBuchungen) {
+    fuellen($("buchungen-liste"), ...liste.map((b) => buchungZeile(b, link.s)));
+    gezeigteBuchungen = kennung;
+  }
+  $("buchungen-box").hidden = !liste.length;
+  if (netz !== "holt") {
+    if (!meldungHalten) $("buchungen-meldung").textContent = "";
+    meldungHalten = false;
+    const darf = netz === "frisch" && daten.raum_buchen === true;
+    if (!darf) raumVergessen();
+    $("raum-buchen").hidden = !darf;
+    if (darf && $("raum-buchen").open) raumHolen(link.s);
+  }
+  // Nutzt das Theater keine Raumbuchung, ist von der ganzen Karte nichts zu sehen.
+  $("raeume").hidden = !liste.length && $("raum-buchen").hidden && !$("buchungen-meldung").textContent;
+}
+
+function buchungZeile(b, s) {
+  const li = el("li", "termin buchung");
+  const abgesagt = b.zustand === "abgesagt";
+  li.append(el("p", "zeit", L.buchungZeit(b)), el("p", "was", L.raumName(b.ort)));
+  if (L.ANLASS_TEXT[b.anlass]) li.append(el("p", "ort", L.ANLASS_TEXT[b.anlass]));
+  if (abgesagt) {
+    li.classList.add("abgesagt");
+    li.append(el("p", "abgesagt-text", "Von der Disposition abgesagt. Fragen? Bitte direkt dort melden."));
+    return li;
+  }
+  const weg = el("button", "knopf-2", "Absagen");
+  weg.type = "button";
+  weg.setAttribute("aria-label", `Buchung absagen: ${L.buchungZeit(b)}, ${L.raumName(b.ort)}`);
+  weg.addEventListener("click", () => buchungAbsagen(b, s));
+  li.append(weg);
+  return li;
+}
+
+/** Eigene Buchungen in der Kopie auf dem Handy ändern (bis der Server neu geantwortet hat). */
+function buchungenInKopie(s, aendern) {
+  const sp = speicherHolen();
+  const d = sp.links[s]?.kopie?.daten;
+  if (!d) return;
+  d.buchungen = aendern(Array.isArray(d.buchungen) ? d.buchungen : []);
+  speicherSchreiben(sp);
+}
+
+/** Nach einer Änderung: Meldung oben in der Karte, Liste neu, Stand vom Server holen. */
+function buchungenNeu(text) {
+  $("buchungen-meldung").textContent = text;
+  meldungHalten = true;
+  laden();
+  $("ra-titel").focus();
+}
+
+async function buchungAbsagen(b, s) {
+  if (raumSendet) return;
+  if (!confirm(`Buchung wirklich absagen?\n${L.buchungZeit(b)}, ${L.raumName(b.ort)}`)) return;
+  raumSendet = true;
+  $("buchungen-meldung").textContent = "Wird abgesagt …";
+  const erg = await raumAnfrage("buchung", s, { aktion: "absagen", buchung_id: b.id });
+  raumSendet = false;
+  const e = L.absagenErgebnis(erg);
+  if (e.weg) buchungenInKopie(s, (l) => l.filter((x) => x?.id !== b.id));
+  if (aktuell?.s !== s) return; // inzwischen anderer Link
+  if (e.weg) return buchungenNeu(e.text);
+  $("buchungen-meldung").textContent = e.text;
+  if (e.neu === "seite") setTimeout(() => laden(), 2500);
+}
+
+async function raumHolen(s) {
+  const nr = ++raumAbruf;
+  $("rb-nochmal-zeile").hidden = true;
+  if (!raumStand) $("rb-stand").textContent = "Freie Zeiten werden geladen …";
+  const erg = await raumAnfrage("raeume", s, null);
+  if (nr !== raumAbruf || aktuell?.s !== s) return; // überholt oder anderer Link
+  const r = erg.status === 200 ? L.raeumeLesen(erg.daten) : null;
+  raumStand = r ? { s, r } : null;
+  $("rb-form").hidden = !r?.raeume.length;
+  $("rb-nochmal-zeile").hidden = !!r;
+  $("rb-stand").textContent = r ? (r.raeume.length ? "" : "Gerade ist kein Raum zum Buchen freigegeben.") : L.raeumeFehlerText(erg);
+  if (r?.raeume.length) raumFormular();
+}
+
+function wahlFuellen(id, werte, bisher) {
+  fuellen(
+    $(id),
+    ...werte.map(([wert, text]) => {
+      const o = el("option", null, text);
+      o.value = wert;
+      return o;
+    }),
+  );
+  if (werte.some(([wert]) => wert === bisher)) $(id).value = bisher;
+}
+
+/** Räume nach ihrer Art gruppiert (als Zwischenüberschrift – im Namen wäre es auf dem Handy zu lang). */
+function raumWahlFuellen(raeume) {
+  const bisher = $("rb-raum").value;
+  wahlFuellen("rb-raum", raeume.map((x) => [x.id, L.raumName(x.ort)]), "");
+  const optionen = [...$("rb-raum").options];
+  for (const [art, text] of [...Object.entries(L.RAUM_ART_TEXT), ["", "Weitere"]]) {
+    const dazu = optionen.filter((o, i) => (L.RAUM_ART_TEXT[raeume[i].art] ? raeume[i].art : "") === art);
+    if (!dazu.length) continue;
+    const gruppe = el("optgroup");
+    gruppe.label = text;
+    gruppe.append(...dazu);
+    $("rb-raum").append(gruppe);
+  }
+  $("rb-raum").value = raeume.some((x) => x.id === bisher) ? bisher : $("rb-raum").options[0].value;
+}
+
+const gewaehlterRaum = () => raumStand?.r.raeume.find((x) => x.id === $("rb-raum").value);
+
+/** Auswahl neu füllen; was schon gewählt war, bleibt, soweit es noch geht. */
+function raumFormular() {
+  const { r } = raumStand;
+  const tage = L.buchTage(r, L.heuteLokal());
+  raumWahlFuellen(r.raeume);
+  wahlFuellen("rb-anlass", [["", "Bitte wählen …"], ...r.anlaesse.filter((a) => L.ANLASS_TEXT[a]).map((a) => [a, L.ANLASS_TEXT[a]])], $("rb-anlass").value);
+  $("rb-tag").min = tage.von;
+  $("rb-tag").max = tage.bis;
+  if (!L.buchTagOk(r, $("rb-tag").value, L.heuteLokal())) {
+    // Nach Feierabend ist heute nichts mehr zu holen: dann gleich morgen zeigen.
+    const heuteFrei = L.vonZeiten(r, gewaehlterRaum(), tage.von).length > 0;
+    $("rb-tag").value = heuteFrei || tage.von >= tage.bis ? tage.von : L.tagPlus(tage.von, 1);
+  }
+  raumTag();
+}
+
+/** Den gewählten Tag im gewählten Raum zeigen. */
+function raumTag() {
+  const raum = gewaehlterRaum();
+  if (!raum) return;
+  const { r } = raumStand;
+  const heute = L.heuteLokal();
+  const datum = $("rb-tag").value;
+  const tage = L.buchTage(r, heute);
+  const ok = L.buchTagOk(r, datum, heute);
+  $("rb-tag-titel").textContent = ok ? `${L.datumLang(datum)}: ${L.raumName(raum.ort)}` : "";
+  fuellen(
+    $("rb-belegung"),
+    ...(ok ? L.tagesPlan(r, raum, datum) : []).map((p) => {
+      const li = el("li", `b-${p.art}`);
+      li.append(el("span", "b-zeit", p.zeit), document.createTextNode(" "), el("span", null, p.text));
+      return li;
+    }),
+  );
+  const zeiten = ok ? L.vonZeiten(r, raum, datum) : [];
+  const voll = r.offen >= r.offen_max;
+  wahlFuellen("rb-von", zeiten.map((z) => [z, z]), $("rb-von").value);
+  raumBis();
+  $("rb-wahl").hidden = voll || !zeiten.length;
+  $("rb-hinweis").textContent = !ok
+    ? `Buchen geht vom ${L.datumKurz(tage.von)} bis ${L.datumKurz(tage.bis)}.`
+    : voll
+      ? `Du hast schon ${r.offen_max} kommende Buchungen, mehr gehen nicht. Sag eine ab, dann kannst du wieder buchen.`
+      : zeiten.length
+        ? ""
+        : "An diesem Tag ist nichts mehr frei.";
+  $("rb-zurueck").setAttribute("aria-disabled", String(!L.buchTagOk(r, ok ? L.tagPlus(datum, -1) : "", heute)));
+  $("rb-weiter").setAttribute("aria-disabled", String(!L.buchTagOk(r, ok ? L.tagPlus(datum, 1) : "", heute)));
+}
+
+function raumBis() {
+  const raum = gewaehlterRaum();
+  const von = $("rb-von").value;
+  const zeiten = raum && von ? L.bisZeiten(raumStand.r, raum, $("rb-tag").value, von) : [];
+  // Vorschlag: eine Stunde (oder bis zur nächsten Belegung).
+  const bisher = zeiten.includes($("rb-bis").value) ? $("rb-bis").value : (zeiten.find((z) => L.dauerText(von, z) === "1 Std.") ?? zeiten[zeiten.length - 1]);
+  wahlFuellen("rb-bis", zeiten.map((z) => [z, `${z} (${L.dauerText(von, z)})`]), bisher);
+}
+
+function tagWechseln(n) {
+  const neu = L.tagPlus($("rb-tag").value || L.heuteLokal(), n);
+  if (!raumStand || !L.buchTagOk(raumStand.r, neu, L.heuteLokal())) return;
+  $("rb-tag").value = neu;
+  $("rb-meldung").textContent = "";
+  raumTag();
+}
+
+function anlassFehler(text) {
+  $("rb-anlass-fehler").textContent = text;
+  $("rb-anlass-fehler").hidden = !text;
+  if (text) $("rb-anlass").setAttribute("aria-invalid", "true");
+  else $("rb-anlass").removeAttribute("aria-invalid");
+}
+
+async function raumBuchen() {
+  const raum = gewaehlterRaum();
+  if (raumSendet || !raum) return;
+  const { s, r } = raumStand;
+  const w = { raum_id: raum.id, datum: $("rb-tag").value, von: $("rb-von").value, bis: $("rb-bis").value, anlass: $("rb-anlass").value };
+  anlassFehler(w.anlass ? "" : "Bitte wählen, wofür du den Raum brauchst.");
+  if (!w.anlass) return $("rb-anlass").focus();
+  if (!w.von || !w.bis) return;
+  raumSendet = true;
+  $("rb-meldung").textContent = "Wird gebucht …";
+  const erg = await raumAnfrage("buchung", s, { aktion: "buchen", ...w });
+  raumSendet = false;
+  const e = L.buchenErgebnis(erg, r.offen_max);
+  if (e.ok) {
+    const neu = { id: erg.daten.id, ort: raum.ort, datum: w.datum, von: w.von, bis: w.bis, anlass: w.anlass, zustand: "gebucht" };
+    buchungenInKopie(s, (l) => [...l.filter((x) => x?.id !== neu.id), neu]);
+    if (aktuell?.s !== s) return;
+    $("rb-meldung").textContent = "";
+    $("rb-anlass").value = "";
+    return buchungenNeu(`Gebucht: ${L.buchungZeit(neu)}, ${L.raumName(neu.ort)}.`);
+  }
+  if (aktuell?.s !== s) return;
+  $("rb-meldung").textContent = e.text;
+  if (e.neu === "zeiten") raumHolen(s);
+  if (e.neu === "seite") setTimeout(() => laden(), 2500);
+}
+
+if (raeumeDa) {
+  $("raum-buchen").addEventListener("toggle", () => {
+    if ($("raum-buchen").open && aktuell) raumHolen(aktuell.s);
+  });
+  $("rb-nochmal").addEventListener("click", () => aktuell && raumHolen(aktuell.s));
+  for (const id of ["rb-raum", "rb-tag"])
+    $(id).addEventListener("change", () => {
+      $("rb-meldung").textContent = "";
+      raumTag();
+    });
+  $("rb-von").addEventListener("change", () => raumBis());
+  $("rb-anlass").addEventListener("change", () => anlassFehler(""));
+  $("rb-zurueck").addEventListener("click", () => tagWechseln(-1));
+  $("rb-weiter").addEventListener("click", () => tagWechseln(1));
+  $("rb-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    raumBuchen();
+  });
+}
+
 // ---- Meldungen aufs Handy (Push B2) -------------------------------------------------
 //
 // Ein Abo (Push-Adresse) gilt für das ganze Handy, gemeldet wird es je Link.
@@ -1122,6 +1428,7 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     vorschlaegeZeigen(z.daten, link, heute, true);
     anfragenZeigen(z.daten, link, heute);
     berichteZeigen(z.daten, link, heute);
+    raeumeZeigen(z.daten, link, heute, "frisch");
     kalenderZeigen(link.k);
     pushZeigen(z.daten, link).catch(() => {});
     meldung(`Stand: ${L.standText(new Date().toISOString())}. Dein Link gilt bis ${L.datumKurz(z.daten.gueltig_bis)}.`);
@@ -1134,6 +1441,7 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     vorschlaegeZeigen(z.daten, link, heute, false);
     anfragenZeigen(z.daten, link, heute);
     berichteZeigen(z.daten, link, heute);
+    raeumeZeigen(z.daten, link, heute, "holt");
     kalenderZeigen(link.k);
     meldung(`Stand vom ${L.standText(z.geholt_am)} – wird aktualisiert …`);
   } else if (z.zustand === "kopie") {
@@ -1143,6 +1451,7 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     vorschlaegeZeigen(z.daten, link, heute, false);
     anfragenZeigen(z.daten, link, heute);
     berichteZeigen(z.daten, link, heute);
+    raeumeZeigen(z.daten, link, heute, "ohne");
     kalenderZeigen(link.k);
     warnung(`Gerade keine Verbindung. Du siehst den Stand vom ${L.standText(z.geholt_am)} – spätere Änderungen fehlen.`);
     meldung("");

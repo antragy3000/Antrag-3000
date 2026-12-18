@@ -131,6 +131,41 @@ pub struct Vorlaeufig {
     pub geaendert_am: String,
 }
 
+/// Eine eigene Raumbuchung für den Kalender (dispo_buchung.rs, R3).
+/// WARUM kein Anlass: Er ist nur für die Disposition und die Person selbst
+/// gedacht, ein Kalender-Abo landet aber oft bei Google oder Apple.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gebucht {
+    pub id: String,
+    pub datum: String,
+    pub von: String,
+    pub bis: String,
+    pub ort: Option<crate::dispo_oeffentlich::Ort>,
+    /// UTC, für DTSTAMP
+    pub angelegt_am: String,
+}
+
+impl Gebucht {
+    /// Als Kalender-Termin. „buchung:“ vor der Kennung: Einen Doppelpunkt hat
+    /// keine Termin-Kennung, so kann nie ein Termin dieselbe UID bekommen.
+    fn als_termin(&self) -> TerminOeffentlich {
+        let raum = self.ort.as_ref().map(|o| if o.raum.trim().is_empty() { o.spielstaette.trim() } else { o.raum.trim() }).unwrap_or("");
+        TerminOeffentlich {
+            id: format!("buchung:{}", self.id),
+            art: "sonstiges".into(),
+            titel: if raum.is_empty() { "Raum gebucht".into() } else { format!("Raum gebucht: {raum}") },
+            datum: self.datum.clone(),
+            von: self.von.clone(),
+            bis: self.bis.clone(),
+            hinweis: String::new(),
+            produktion: String::new(),
+            ort: self.ort.clone(),
+            abendspielleitung: false,
+            abendspielleitung_name: String::new(),
+        }
+    }
+}
+
 /// "2026-12-12" -> "12.12.2026"
 fn datum_de(s: &str) -> String {
     datum_lesen(s).map(|d| format!("{:02}.{:02}.{:04}", d.day(), u8::from(d.month()), d.year())).unwrap_or_default()
@@ -201,7 +236,7 @@ fn termin_zeilen(t: &TerminOeffentlich, plan_id: &str, dtstamp: &str, frist: Opt
 
 /// Die ganze Kalender-Datei. stand = wann der Plan zuletzt geteilt wurde
 /// (macht die Ausgabe bei gleichem Plan Byte für Byte gleich).
-pub fn kalender(theater: &str, rufname: &str, termine: &[TerminOeffentlich], vorlaeufig: &[Vorlaeufig], plan_id: &str, stand: &str) -> String {
+pub fn kalender(theater: &str, rufname: &str, termine: &[TerminOeffentlich], vorlaeufig: &[Vorlaeufig], gebucht: &[Gebucht], plan_id: &str, stand: &str) -> String {
     let dtstamp = zeitstempel(stand);
     let mut z: Vec<String> = vec![
         "BEGIN:VCALENDAR".into(),
@@ -224,6 +259,12 @@ pub fn kalender(theater: &str, rufname: &str, termine: &[TerminOeffentlich], vor
     for v in vorlaeufig {
         let mut termin = Vec::new();
         if termin_zeilen(&v.termin, plan_id, &zeitstempel(&v.geaendert_am), Some(&v.frist), &mut termin).is_some() {
+            z.extend(termin);
+        }
+    }
+    for g in gebucht {
+        let mut termin = Vec::new();
+        if termin_zeilen(&g.als_termin(), plan_id, &zeitstempel(&g.angelegt_am), None, &mut termin).is_some() {
             z.extend(termin);
         }
     }
@@ -275,7 +316,7 @@ mod tests {
     }
 
     fn ics(termine: &[TerminOeffentlich]) -> String {
-        kalender("Freie Bühne", "Lea", termine, &[], "plan-a", "2026-11-29 10:00:00")
+        kalender("Freie Bühne", "Lea", termine, &[], &[], "plan-a", "2026-11-29 10:00:00")
     }
 
     /// Gefaltete Zeilen wieder zusammensetzen.
@@ -387,16 +428,49 @@ mod tests {
         sommer.titel = String::new();
         let nacht = t("nacht", "2027-01-16", "22:00", "01:30");
         let vorschlag = Vorlaeufig { termin: t("vorschlag", "2027-01-13", "10:00", "14:00"), frist: "2027-01-08".into(), geaendert_am: "2026-12-05 09:00:00".into() };
-        let s = kalender("Freie Bühne (Muster)", "Lea", &[t("jan", "2027-01-12", "10:00", "14:00"), lang, ganz, nacht, sommer], &[vorschlag], "plan-muster", "2026-11-29 10:00:00");
+        let s = kalender("Freie Bühne (Muster)", "Lea", &[t("jan", "2027-01-12", "10:00", "14:00"), lang, ganz, nacht, sommer], &[vorschlag], &[gebucht()], "plan-muster", "2026-11-29 10:00:00");
         let ziel = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target").join("dispo-muster.ics");
         std::fs::write(&ziel, s).unwrap();
         println!("geschrieben: {}", ziel.display());
     }
 
+    fn gebucht() -> Gebucht {
+        Gebucht {
+            id: "a1".into(),
+            datum: "2027-01-13".into(),
+            von: "16:00".into(),
+            bis: "17:30".into(),
+            ort: Some(Ort { spielstaette: "Haupthaus".into(), raum: "Sitzungszimmer".into(), adresse: "Theaterplatz 1".into() }),
+            angelegt_am: "2026-12-18 09:00:00".into(),
+        }
+    }
+
+    #[test]
+    fn raumbuchung_steht_ohne_anlass_im_kalender() {
+        let kal = |g: Gebucht| entfaltet(&kalender("Freie Bühne", "Lea", &[], &[], &[g], "plan-a", "2026-11-29 10:00:00"));
+        let s = kal(gebucht());
+        for zeile in [
+            "SUMMARY:Raum gebucht: Sitzungszimmer",
+            "LOCATION:Sitzungszimmer\\, Haupthaus\\, Theaterplatz 1",
+            "DTSTART;TZID=Europe/Berlin:20270113T160000",
+            "DTEND;TZID=Europe/Berlin:20270113T173000",
+            "DTSTAMP:20261218T090000Z",
+            "STATUS:CONFIRMED",
+        ] {
+            assert!(s.contains(&zeile.to_string()), "{zeile}\n{s:#?}");
+        }
+        assert!(!s.iter().any(|z| z.starts_with("DESCRIPTION")), "keine Beschreibung, also auch kein Anlass");
+        assert!(s.contains(&format!("UID:{}", uid("plan-a", "buchung:a1"))) && !s.contains(&format!("UID:{}", uid("plan-a", "a1"))));
+        // Eigener Ort: Raum und Haus heißen gleich, der Raumname ist dann leer.
+        let mut eigen = gebucht();
+        eigen.ort = Some(Ort { spielstaette: "Halle Nord".into(), raum: String::new(), adresse: String::new() });
+        assert!(kal(eigen).contains(&"SUMMARY:Raum gebucht: Halle Nord".to_string()));
+    }
+
     #[test]
     fn vorschlag_ist_vorlaeufig_mit_derselben_uid() {
         let v = Vorlaeufig { termin: t("t1", "2027-01-13", "10:00", "14:00"), frist: "2027-01-08".into(), geaendert_am: "2026-12-05 09:00:00".into() };
-        let s = entfaltet(&kalender("Freie Bühne", "Lea", &[], &[v], "plan-a", "2026-11-29 10:00:00"));
+        let s = entfaltet(&kalender("Freie Bühne", "Lea", &[], &[v], &[], "plan-a", "2026-11-29 10:00:00"));
         assert!(s.contains(&format!("UID:{}", uid("plan-a", "t1"))), "gleiche UID wie der spätere feste Termin");
         assert!(s.contains(&"STATUS:TENTATIVE".to_string()) && !s.contains(&"STATUS:CONFIRMED".to_string()));
         assert!(s.contains(&"SUMMARY:Vorschlag: Szene 4 – Die Möwe".to_string()));
