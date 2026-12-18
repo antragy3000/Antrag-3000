@@ -48,7 +48,10 @@ use crate::{abo_gate_ok, dispo_geraet, tempo_ok, AppState};
 const SCHEMA_TEXT: &str = include_str!("dispo_stufe3_schema.json");
 pub const FORMAT: &str = "dispo-stufe3";
 /// Neueste Paket-Version. 2 = Räume mit Art oder „buchbar“ (13.12.2026); Pakete ohne beides bleiben 1.
-pub const PAKET_VERSION: i64 = 2;
+/// 3 = mit freigegebenem Probenablauf (PP8, 18.12.2026).
+pub const PAKET_VERSION: i64 = 3;
+/// Ab dieser Version darf ein Ablauf (termine[].ablauf) im Paket stehen.
+const ABLAUF_VERSION: i64 = 3;
 /// Größe eines Pakets höchstens (eine volle Spielzeit braucht weit weniger).
 pub const PAKET_MAX_BYTES: usize = 2_000_000;
 /// Längster erlaubter Text in einem Feld (Zeichen).
@@ -165,6 +168,18 @@ pub fn paket_pruefen(paket: &Value) -> Result<(), String> {
         for t in termine {
             if t.get("status").and_then(Value::as_str) != Some("fest") {
                 return Err("termine[].status: nur feste Termine erlaubt.".into());
+            }
+            // Probenablauf (PP8): nur an Proben, und nur ab Version 3. WARUM die
+            // Version: Eine ältere Dispo im Team nähme ein Paket mit kleinerer
+            // Nummer an, ließe den Ablauf weg und löschte ihn beim nächsten
+            // Senden für alle.
+            if t.get("ablauf").is_some() {
+                if !crate::dispo_oeffentlich::ist_probe(t) {
+                    return Err("termine[].ablauf: nur für Proben erlaubt.".into());
+                }
+                if obj.get("version").and_then(Value::as_i64).unwrap_or(0) < ABLAUF_VERSION {
+                    return Err("termine[].ablauf: erst ab Paket-Version 3 erlaubt.".into());
+                }
             }
         }
     }
@@ -634,9 +649,12 @@ mod tests {
         p["format"] = "dispo-organisation".into();
         assert!(paket_pruefen(&p).is_err());
 
-        // Ältere Pakete (Version 1, ohne Raum-Art) gehen weiter.
-        for (version, gut) in [(0, false), (1, true), (2, true), (3, false)] {
+        // Ältere Pakete (Version 1 und 2, ohne Ablauf) gehen weiter.
+        for (version, gut) in [(0, false), (1, true), (2, true), (3, true), (4, false)] {
             let mut p = beispiel();
+            for t in p["termine"].as_array_mut().unwrap() {
+                t.as_object_mut().unwrap().remove("ablauf");
+            }
             p["version"] = version.into();
             assert_eq!(paket_pruefen(&p).is_ok(), gut, "Version {version}");
         }
@@ -679,6 +697,37 @@ mod tests {
         let mut p = beispiel();
         p["raumsperren"][0]["raum_id"] = serde_json::Value::Null;
         assert!(paket_pruefen(&p).is_err());
+    }
+
+    /// Probenablauf (PP8): nur an Proben, nur ab Version 3, nie mit Notiz
+    /// oder unbekannten Feldern.
+    #[test]
+    fn ablauf_nur_an_proben_ab_version_3_und_ohne_notiz() {
+        assert_eq!(beispiel()["termine"][0]["ablauf"]["bloecke"][0]["id"], "k1", "Beispiel enthält einen Ablauf");
+        assert_eq!(beispiel()["version"], 3);
+        let mut p = beispiel();
+        p["version"] = 2.into();
+        assert!(paket_pruefen(&p).unwrap_err().contains("ab Paket-Version 3"));
+        for art in ["vorstellung", "sonstiges", ""] {
+            let mut p = beispiel();
+            p["termine"][0]["art"] = art.into();
+            assert!(paket_pruefen(&p).unwrap_err().contains("nur für Proben"), "{art}");
+        }
+        let mut p = beispiel();
+        p["termine"][0]["art"] = "endprobe".into();
+        assert_eq!(paket_pruefen(&p), Ok(()));
+        let faelle: [(&str, fn(&mut Value)); 4] = [
+            ("termine[].ablauf.bloecke[].notiz", |a| { a["bloecke"][0]["notiz"] = "intern".into(); }),
+            ("termine[].ablauf.bloecke[].szenen[].seiten", |a| { a["bloecke"][3]["szenen"][0]["seiten"] = "12-18".into(); }),
+            ("termine[].ablauf.freigegeben_am", |a| { a["freigegeben_am"] = "2026-12-18".into(); }),
+            ("termine[].ablauf", |a| { *a = serde_json::Value::Null; }),
+        ];
+        for (pfad, aendern) in faelle {
+            let mut p = beispiel();
+            aendern(&mut p["termine"][0]["ablauf"]);
+            let fehler = paket_pruefen(&p).expect_err(pfad);
+            assert!(fehler.starts_with(pfad) && !fehler.contains("intern"), "{pfad}: {fehler}");
+        }
     }
 
     #[test]

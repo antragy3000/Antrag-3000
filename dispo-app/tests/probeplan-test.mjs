@@ -9,6 +9,7 @@ import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import { stufe3Paket, stufe2Paket } from "../src/lib/stufen.js";
 import * as ts from "../src/lib/teamstand.js";
 import * as st from "../src/lib/stufen.js";
+import { DATEIEN, ziel } from "../tools/stufe3-schema.mjs";
 
 let n = 0;
 const test = (titel, fn) => {
@@ -392,6 +393,12 @@ test("Schalter aus (so wird ausgeliefert): Paket wie ohne Ablauf; Version 3 nur 
   assert.deepEqual(stufe3Paket(pp.freigabeSetzen(d, "pr1", false), "2026-12-18", AN), stufe3Paket(nie, "2026-12-18"), "nichts freigegeben: auch mit Schalter dasselbe");
   assert.equal(stufe3Paket(d, "2026-12-18", AN).version, 3);
   assert.ok(stufe3Paket(nie, "2026-12-18", AN).version < 3);
+});
+
+test("Server-Dateien sind aktuell (sonst: npm run stufe3-schema)", () => {
+  // Der Server-Test vergleicht SEINE Anwesenheitszeiten mit den hier
+  // berechneten. Das gilt nur, solange die Dateien zum heutigen Code passen.
+  for (const [pfad, inhalt] of Object.entries(DATEIEN)) assert.equal(readFileSync(ziel(pfad), "utf8").replaceAll("\r\n", "\n"), inhalt, pfad);
 });
 
 test("Team: „ablauf“ wird nie zu Plandaten; wer keine Abläufe sendet, nimmt Version 3 nicht an", () => {

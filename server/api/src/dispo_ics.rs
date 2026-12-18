@@ -21,10 +21,13 @@
 //!    (STATUS:TENTATIVE) drin – mit DERSELBEN UID wie später der feste
 //!    Termin. Macht die Disposition ihn fest, ersetzt der Kalender den
 //!    Vorschlag einfach.
+//!  - Probe mit freigegebenem Ablauf (PP8): Im Kalender steht die eigene
+//!    Anwesenheitszeit statt der ganzen Probe (Nutzer 11.12.2026, F5 a); die
+//!    Gesamtzeit und die eigenen Blöcke stehen in der Beschreibung.
 
 use sha2::{Digest, Sha256};
 
-use crate::dispo_oeffentlich::{datum_lesen, zeit_lesen, TerminOeffentlich};
+use crate::dispo_oeffentlich::{datum_lesen, zeit_lesen, AblaufOeffentlich, TerminOeffentlich};
 
 pub const ZEITZONE: &str = "Europe/Berlin";
 
@@ -162,6 +165,7 @@ impl Gebucht {
             ort: self.ort.clone(),
             abendspielleitung: false,
             abendspielleitung_name: String::new(),
+            ablauf: None,
         }
     }
 }
@@ -171,11 +175,53 @@ fn datum_de(s: &str) -> String {
     datum_lesen(s).map(|d| format!("{:02}.{:02}.{:04}", d.day(), u8::from(d.month()), d.year())).unwrap_or_default()
 }
 
+/// Text in EINER Zeile (Zeilenumbrüche und doppelte Leerzeichen weg).
+fn einzeilig(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Beschreibung einer Probe mit Ablauf: wann die Person da ist, wann die ganze
+/// Probe ist, und ihre Blöcke – je Block eine Zeile.
+fn ablauf_zeilen(t: &TerminOeffentlich, a: &AblaufOeffentlich) -> Vec<String> {
+    let mut raus = Vec::new();
+    if a.ganz {
+        raus.push(format!("Du bist die ganze Probe da: {}–{}", a.von, a.bis));
+    } else {
+        raus.push(format!("Deine Anwesenheitszeit: {}–{}", a.von, a.bis));
+    }
+    if (&a.von, &a.bis) != (&t.von, &t.bis) {
+        raus.push(format!("Probe insgesamt: {}–{}", t.von, t.bis));
+    }
+    for b in &a.bloecke {
+        let mut teile: Vec<String> = Vec::new();
+        if b.art == "pause" {
+            teile.push("Pause".into());
+        }
+        teile.push(einzeilig(&b.szenen.join(", ")));
+        teile.push(einzeilig(&b.inhalt));
+        teile.retain(|s| !s.is_empty());
+        let mut zeile = format!("{}–{} {}", b.von, b.bis, teile.join(" – "));
+        let hinweis = einzeilig(&b.hinweis);
+        if !hinweis.is_empty() {
+            zeile.push_str(&format!(" ({hinweis})"));
+        }
+        raus.push(zeile.trim_end().to_string());
+    }
+    raus
+}
+
 /// frist = Some(..): ein Vorschlag (vorläufig), sonst ein fester Termin.
 fn termin_zeilen(t: &TerminOeffentlich, plan_id: &str, dtstamp: &str, frist: Option<&str>, z: &mut Vec<String>) -> Option<()> {
-    let datum = datum_lesen(&t.datum)?;
-    let von = zeit_lesen(&t.von)?;
-    let bis = zeit_lesen(&t.bis)?;
+    let mut datum = datum_lesen(&t.datum)?;
+    let mut von = zeit_lesen(&t.von)?;
+    let mut bis = zeit_lesen(&t.bis)?;
+    if let Some(a) = &t.ablauf {
+        von = zeit_lesen(&a.von)?;
+        bis = zeit_lesen(&a.bis)?;
+        if a.folgetag {
+            datum = datum.next_day()?;
+        }
+    }
     z.push("BEGIN:VEVENT".into());
     z.push(format!("UID:{}", uid(plan_id, &t.id)));
     z.push(format!("DTSTAMP:{dtstamp}"));
@@ -208,7 +254,8 @@ fn termin_zeilen(t: &TerminOeffentlich, plan_id: &str, dtstamp: &str, frist: Opt
             z.push(format!("LOCATION:{}", maskieren(&ort.join(", "))));
         }
     }
-    // Beschreibung: zuerst, ob diese Person den Abend leitet, dann der Hinweis.
+    // Beschreibung: zuerst, ob diese Person den Abend leitet bzw. wann sie bei
+    // der Probe da ist, dann der Hinweis.
     let mut beschreibung: Vec<&str> = Vec::new();
     let bitte = frist.map(|f| match datum_de(f).as_str() {
         "" => "Vorschlag – noch nicht fest. Bitte auf deiner Dispo-Seite zu- oder absagen.".to_string(),
@@ -223,6 +270,8 @@ fn termin_zeilen(t: &TerminOeffentlich, plan_id: &str, dtstamp: &str, frist: Opt
     } else if !t.abendspielleitung_name.trim().is_empty() {
         beschreibung.push(&leitung);
     }
+    let ablauf = t.ablauf.as_ref().map(|a| ablauf_zeilen(t, a)).unwrap_or_default();
+    beschreibung.extend(ablauf.iter().map(String::as_str));
     if !t.hinweis.trim().is_empty() {
         beschreibung.push(&t.hinweis);
     }
@@ -280,7 +329,7 @@ pub fn kalender(theater: &str, rufname: &str, termine: &[TerminOeffentlich], vor
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dispo_oeffentlich::Ort;
+    use crate::dispo_oeffentlich::{BlockOeffentlich, Ort};
 
     fn t(id: &str, datum: &str, von: &str, bis: &str) -> TerminOeffentlich {
         TerminOeffentlich {
@@ -295,6 +344,7 @@ mod tests {
             ort: Some(Ort { spielstaette: "Haupthaus".into(), raum: "Probebühne".into(), adresse: "Theaterplatz 1\n12345 Stadt".into() }),
             abendspielleitung: false,
             abendspielleitung_name: String::new(),
+            ablauf: None,
         }
     }
 
@@ -478,6 +528,49 @@ mod tests {
         assert!(s.contains(&"DTSTAMP:20261205T090000Z".to_string()));
         // Fester Termin bleibt bestätigt.
         assert!(ics(&[t("a", "2027-01-12", "10:00", "14:00")]).contains("STATUS:CONFIRMED\r\n"));
+    }
+
+    fn block(art: &'static str, von: &str, bis: &str, szene: &str, inhalt: &str, hinweis: &str) -> BlockOeffentlich {
+        let szenen: Vec<String> = [szene].into_iter().filter(|s| !s.is_empty()).map(String::from).collect();
+        BlockOeffentlich { art, von: von.into(), bis: bis.into(), szenen, szenen_ids: vec!["KENNUNG".into()], inhalt: inhalt.into(), hinweis: hinweis.into() }
+    }
+
+    #[test]
+    fn probe_mit_ablauf_steht_mit_der_eigenen_zeit_im_kalender() {
+        let mut p = t("a", "2027-01-12", "10:00", "14:00");
+        p.hinweis = "Probenkleidung".into();
+        p.ablauf = Some(AblaufOeffentlich {
+            von: "12:45".into(),
+            bis: "14:00".into(),
+            folgetag: false,
+            ganz: false,
+            bloecke: vec![block("block", "12:45", "13:15", "Am Hafen", "stellen,\nlangsam", "mit\nKostüm"), block("pause", "13:15", "13:30", "", "", ""), block("block", "13:30", "14:00", "", "Lied", "")],
+        });
+        let s = entfaltet(&ics(&[p.clone()]));
+        for zeile in [
+            "DTSTART;TZID=Europe/Berlin:20270112T124500",
+            "DTEND;TZID=Europe/Berlin:20270112T140000",
+            "SUMMARY:Szene 4 – Die Möwe",
+            "DESCRIPTION:Deine Anwesenheitszeit: 12:45–14:00\\nProbe insgesamt: 10:00–14:00\\n12:45–13:15 Am Hafen – stellen\\, langsam (mit Kostüm)\\n13:15–13:30 Pause\\n13:30–14:00 Lied\\nProbenkleidung",
+        ] {
+            assert!(s.contains(&zeile.to_string()), "{zeile}\n{s:#?}");
+        }
+        assert!(s.contains(&format!("UID:{}", uid("plan-a", "a"))), "gleiche Kennung: der Eintrag wird ersetzt, nicht verdoppelt");
+        assert!(!s.iter().any(|z| z.contains("KENNUNG")));
+        // Die ganze Probe da.
+        p.hinweis = String::new();
+        p.ablauf = Some(AblaufOeffentlich { von: "10:00".into(), bis: "14:00".into(), folgetag: false, ganz: true, bloecke: vec![] });
+        assert!(entfaltet(&ics(&[p])).contains(&"DESCRIPTION:Du bist die ganze Probe da: 10:00–14:00".to_string()));
+    }
+
+    #[test]
+    fn anwesenheit_ueber_und_nach_mitternacht() {
+        let mut p = t("n", "2027-12-31", "22:00", "02:00");
+        p.ablauf = Some(AblaufOeffentlich { von: "00:30".into(), bis: "02:00".into(), folgetag: true, ganz: false, bloecke: vec![] });
+        let s = ics(&[p.clone()]);
+        assert!(s.contains("DTSTART;TZID=Europe/Berlin:20280101T003000\r\nDTEND;TZID=Europe/Berlin:20280101T020000\r\n"), "{s}");
+        p.ablauf = Some(AblaufOeffentlich { von: "22:00".into(), bis: "00:30".into(), folgetag: false, ganz: false, bloecke: vec![] });
+        assert!(ics(&[p]).contains("DTSTART;TZID=Europe/Berlin:20271231T220000\r\nDTEND;TZID=Europe/Berlin:20280101T003000\r\n"));
     }
 
     #[test]

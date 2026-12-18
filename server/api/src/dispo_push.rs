@@ -324,8 +324,17 @@ pub async fn schema_sammeln_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error
 /// soll nicht bei allen Beteiligten eine Meldung auslösen. Der Ort zählt mit
 /// (so, wie die Seite ihn zeigt): Auch eine neue Adresse der Spielstätte ist
 /// für die Person eine Änderung.
+/// Probenablauf (PP8): Es zählt, was sie selbst davon sieht – ihre Zeit und
+/// ihre Blöcke, auch das erste Freigeben. Ändert sich nur ein Block anderer,
+/// bekommt sie nichts. Szenen zählen über ihre Kennung: Umbenennen weckt
+/// niemanden. Wer die ganze Probe da ist und keinen eigenen Block hat, für den
+/// ändert ein Ablauf nichts – er zählt dann wie „kein Ablauf“.
 fn kern(t: &oe::TerminOeffentlich) -> impl PartialEq + '_ {
-    (&t.art, &t.titel, &t.datum, &t.von, &t.bis, &t.hinweis, &t.ort, t.abendspielleitung)
+    let ablauf = t.ablauf.as_ref().filter(|a| !a.ganz || a.bloecke.iter().any(|b| b.art != "pause")).map(|a| {
+        let bloecke: Vec<_> = a.bloecke.iter().map(|b| (b.art, &b.von, &b.bis, &b.szenen_ids, &b.inhalt, &b.hinweis)).collect();
+        (&a.von, &a.bis, a.ganz, bloecke)
+    });
+    (&t.art, &t.titel, &t.datum, &t.von, &t.bis, &t.hinweis, &t.ort, t.abendspielleitung, ablauf)
 }
 
 /// Feste Termine EINER Person vorher/nachher: welche Arten sind neu?
@@ -1438,5 +1447,35 @@ mod tests {
         }
         let angesprochen = tokio::time::timeout(std::time::Duration::from_millis(300), falle.accept()).await;
         assert!(angesprochen.is_err(), "Weiterleitung wurde befolgt");
+    }
+
+    /// Probenablauf (PP8): Meldung nur für die, deren EIGENE Sicht sich ändert.
+    #[test]
+    fn ablauf_aendern_meldet_nur_wen_es_angeht() {
+        let mit: Value = serde_json::from_str(include_str!("testdaten/dispo_stufe3_beispiel.json")).unwrap();
+        let melden = |alt: &Value, neu: &Value| -> Vec<&str> {
+            ["lea", "max", "kim", "ole"].into_iter().filter(|p| termine_vergleichen(alt, neu, p, "2026-12-18") == ["termin_geaendert"]).collect()
+        };
+        assert!(melden(&mit, &mit).is_empty());
+        let um = |f: fn(&mut Value)| {
+            let mut p = mit.clone();
+            f(&mut p["termine"][0]["ablauf"]["bloecke"]);
+            p
+        };
+        assert_eq!(melden(&mit, &um(|b| b[0]["inhalt"] = "neu".into())), ["max"], "Block von Max");
+        assert_eq!(melden(&mit, &um(|b| b[3]["von"] = "12:30".into())), ["lea"], "Lea muss früher da sein");
+        assert!(melden(&mit, &um(|b| b[3]["szenen"][0]["name"] = "Umbenannt".into())).is_empty(), "Szene umbenannt: niemand");
+        assert_eq!(melden(&mit, &um(|b| b[3]["szenen"] = serde_json::json!([]))), ["lea"], "andere Szene");
+        // Kim steht ab jetzt nur noch in einem Block: Das ist neu für sie.
+        let mut kuerzer = mit.clone();
+        kuerzer["termine"][0]["ablauf"]["ganz"] = serde_json::json!(["ole"]);
+        kuerzer["termine"][0]["ablauf"]["bloecke"][5]["personen"] = serde_json::json!(["lea", "max", "kim"]);
+        assert_eq!(melden(&mit, &kuerzer), ["kim"]);
+        // Erstes Freigeben und Zurückziehen: alle mit eigenen Blöcken. Kim und
+        // Ole sind so oder so die ganze Probe da – keine Meldung.
+        let mut ohne = mit.clone();
+        ohne["termine"][0].as_object_mut().unwrap().remove("ablauf");
+        assert_eq!(melden(&ohne, &mit), ["lea", "max"]);
+        assert_eq!(melden(&mit, &ohne), ["lea", "max"]);
     }
 }

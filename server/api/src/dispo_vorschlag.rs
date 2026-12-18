@@ -568,6 +568,7 @@ pub fn fuer_kalender(liste: Vec<VorschlagOeffentlich>) -> Vec<crate::dispo_ics::
                 ort: v.ort,
                 abendspielleitung: false,
                 abendspielleitung_name: String::new(),
+                ablauf: None, // nur feste Proben haben einen
             },
             frist: v.frist,
             geaendert_am: v.geaendert_am,

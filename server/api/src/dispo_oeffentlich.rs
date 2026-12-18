@@ -23,7 +23,8 @@
 //! WARUM die Antwort Feld für Feld neu gebaut wird: Das gespeicherte Paket
 //! enthält Termine ALLER Personen, andere Rufnamen und z. B. die
 //! Ansprechperson für Barrierefreiheit. Die Person bekommt nur ihre eigenen
-//! Termine mit Titel, Zeit, Ort und Hinweis – sonst nichts.
+//! Termine mit Titel, Zeit, Ort und Hinweis – sonst nichts. Bei einer Probe
+//! mit freigegebenem Ablauf dazu ihre eigenen Blöcke und ihre Anwesenheitszeit.
 //!
 //! WARUM die Bremse nur Fehlversuche zählt: Ein Schlüssel hat 128 Bit, Raten
 //! ist aussichtslos. Die Bremse hält trotzdem Dauerfeuer ab – zählt aber nur
@@ -242,6 +243,43 @@ pub struct TerminOeffentlich {
     /// Rufname der Abendspielleitung (für alle Beteiligten des Abends,
     /// Nutzer 30.11.2026) – nur der Rufname, sonst "" .
     pub abendspielleitung_name: String,
+    /// Freigegebener Ablauf einer Probe aus Sicht DIESER Person (PP8). Fehlt
+    /// er, gilt die ganze Probe – die Antwort sieht dann aus wie vor PP8.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ablauf: Option<AblaufOeffentlich>,
+}
+
+/// Wann muss EINE Person bei einer Probe da sein und was macht sie dort
+/// (CLAUDE.md Punkt 4 „Probeplan“)? Nur ihre eigenen Blöcke – nie, dass es
+/// andere gibt, und nie, wer sonst noch dabei ist.
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct AblaufOeffentlich {
+    /// Anwesenheitszeit: Beginn des ersten bis Ende des letzten eigenen Blocks.
+    pub von: String,
+    pub bis: String,
+    /// Beginnt sie erst nach Mitternacht (Probe 22:00–02:00, Block 00:30)?
+    pub folgetag: bool,
+    /// Ist sie die ganze Probe da?
+    pub ganz: bool,
+    /// Eigene Blöcke und die Pausen, die in die Anwesenheitszeit fallen
+    /// (eine Pause gilt für alle), der Zeit nach.
+    pub bloecke: Vec<BlockOeffentlich>,
+}
+
+#[derive(Serialize, Debug, PartialEq, Clone)]
+pub struct BlockOeffentlich {
+    /// "block" oder "pause"
+    pub art: &'static str,
+    pub von: String,
+    pub bis: String,
+    /// Namen der Szenen
+    pub szenen: Vec<String>,
+    /// Kennungen dazu – nur für den Vergleich der Meldungen (dispo_push.rs),
+    /// gehen nie ans Handy.
+    #[serde(skip)]
+    pub szenen_ids: Vec<String>,
+    pub inhalt: String,
+    pub hinweis: String,
 }
 
 #[derive(Serialize, Debug, PartialEq, Clone)]
@@ -252,6 +290,77 @@ pub struct Ort {
 }
 
 pub const SEITE_FORMAT: &str = "dispo-mitwirken";
+
+/// Nur Proben haben einen Ablauf (wie istProbe in probeplan.js).
+pub fn ist_probe(t: &Value) -> bool {
+    matches!(t["art"].as_str(), Some("probe" | "endprobe"))
+}
+
+/// Ablauf eines Termins aus Sicht EINER Person – None: keiner freigegeben,
+/// die Person kommt darin nicht vor, oder eine Uhrzeit ist kaputt. Dann gilt
+/// die ganze Probe: lieber zu früh da als zu einer falschen Zeit.
+///
+/// Gerechnet wie abruf() in probeplan.js; ein Test vergleicht beide
+/// (testdaten/dispo_ablauf_erwartet.json).
+fn ablauf_von(t: &Value, person_id: &str) -> Option<AblaufOeffentlich> {
+    let a = t["ablauf"].as_object()?;
+    if !ist_probe(t) {
+        return None;
+    }
+    let minuten = |v: &Value| -> Option<i32> {
+        let (h, m) = zeit_lesen(v.as_str()?)??;
+        Some(i32::from(h) * 60 + i32::from(m))
+    };
+    const TAG: i32 = 24 * 60;
+    // Minuten seit Mitternacht des Probentags; nach Mitternacht über 1440.
+    let probe_von = minuten(&t["von"])?;
+    let mut probe_bis = minuten(&t["bis"])?;
+    let ueber_nacht = probe_bis <= probe_von;
+    if ueber_nacht {
+        probe_bis += TAG;
+    }
+    let steht_in = |v: &Value| liste(v).iter().any(|p| p.as_str() == Some(person_id));
+    let ganz = a.get("ganz").is_some_and(|g| steht_in(g));
+    let mut spanne: Option<(i32, i32)> = ganz.then_some((probe_von, probe_bis));
+    let mut bloecke: Vec<(i32, i32, BlockOeffentlich)> = Vec::new();
+    for b in a.get("bloecke").map(liste).unwrap_or(&[]) {
+        let mut von = minuten(&b["von"])?;
+        let mut bis = minuten(&b["bis"])?;
+        if von < probe_von && ueber_nacht {
+            von += TAG;
+        }
+        while bis <= von {
+            bis += TAG;
+        }
+        let pause = b["art"].as_str() == Some("pause");
+        if !pause {
+            if !steht_in(&b["personen"]) {
+                continue;
+            }
+            spanne = Some(spanne.map_or((von, bis), |(v, e)| (v.min(von), e.max(bis))));
+        }
+        bloecke.push((
+            von,
+            bis,
+            BlockOeffentlich {
+                art: if pause { "pause" } else { "block" },
+                von: text(&b["von"]),
+                bis: text(&b["bis"]),
+                szenen: liste(&b["szenen"]).iter().map(|s| text(&s["name"])).collect(),
+                szenen_ids: liste(&b["szenen"]).iter().map(|s| text(&s["id"])).collect(),
+                inhalt: text(&b["inhalt"]),
+                hinweis: text(&b["hinweis"]),
+            },
+        ));
+    }
+    let (von, bis) = spanne?;
+    // Eine Pause vor dem eigenen Beginn oder nach dem eigenen Ende geht die
+    // Person nichts an.
+    bloecke.retain(|(v, e, b)| b.art != "pause" || (*v >= von && *e <= bis));
+    bloecke.sort_by_key(|(v, e, _)| (*v, *e));
+    let hhmm = |m: i32| format!("{:02}:{:02}", m.rem_euclid(TAG) / 60, m.rem_euclid(TAG) % 60);
+    Some(AblaufOeffentlich { von: hhmm(von), bis: hhmm(bis), folgetag: von >= TAG, ganz, bloecke: bloecke.into_iter().map(|(_, _, b)| b).collect() })
+}
 
 /// Die Termine EINER Person, Feld für Feld neu gebaut, ab heute minus
 /// TAGE_ZURUECK, sortiert. Termine mit kaputten Angaben werden übersprungen.
@@ -290,6 +399,7 @@ pub fn termine_von(paket: &Value, person_id: &str, heute: &str) -> Vec<TerminOef
                 ort: ort_von(paket, t["raum_id"].as_str()),
                 abendspielleitung: t["art"].as_str() == Some("vorstellung") && t["abendspielleitung_id"].as_str() == Some(person_id),
                 abendspielleitung_name: if t["art"].as_str() == Some("vorstellung") { rufname(paket, t["abendspielleitung_id"].as_str()) } else { String::new() },
+                ablauf: ablauf_von(t, person_id),
             })
         })
         .collect();
@@ -618,6 +728,106 @@ mod tests {
         assert_eq!(v["termine"][0]["abendspielleitung_name"], "", "Probe: keine Abendspielleitung");
         assert_eq!(v["termine"][0]["abendspielleitung"], false, "Probe: nie Abendspielleitung");
         assert!(!text.contains("abendspielleitung_id"));
+    }
+
+    /// Beispielpaket aus Dispo (tools/stufe3-schema.mjs) mit zwei Abläufen.
+    fn mit_ablauf() -> Value {
+        serde_json::from_str(include_str!("testdaten/dispo_stufe3_beispiel.json")).unwrap()
+    }
+    fn ablauf(p: &Value, termin: &str, person: &str) -> Option<AblaufOeffentlich> {
+        termine_von(p, person, HEUTE).into_iter().find(|t| t.id == termin).unwrap().ablauf
+    }
+
+    /// Dispo (JavaScript) und Server (Rust) rechnen die Anwesenheitszeit je
+    /// für sich. Hier steht, was Dispo ausrechnet – beides muss gleich sein,
+    /// sonst zeigt der Aushang eine andere Zeit als das Handy.
+    #[test]
+    fn anwesenheitszeiten_wie_in_dispo() {
+        let erwartet: Value = serde_json::from_str(include_str!("testdaten/dispo_ablauf_erwartet.json")).unwrap();
+        let mut geprueft = 0;
+        for (termin, leute) in erwartet.as_object().unwrap() {
+            for (person, soll) in leute.as_object().unwrap() {
+                let a = ablauf(&mit_ablauf(), termin, person).unwrap();
+                let bloecke: Vec<String> = a.bloecke.iter().filter(|b| b.art != "pause").map(|b| format!("{}–{}", b.von, b.bis)).collect();
+                assert_eq!(json!({"von": a.von, "bis": a.bis, "ganz": a.ganz, "bloecke": bloecke}), *soll, "{termin} / {person}");
+                geprueft += 1;
+            }
+        }
+        assert_eq!(geprueft, 7);
+        assert!(ablauf(&mit_ablauf(), "n", "lea").unwrap().folgetag, "Block nach Mitternacht");
+        assert!(!ablauf(&mit_ablauf(), "n", "max").unwrap().folgetag);
+    }
+
+    /// CLAUDE.md: „Jede Person sieht … nur ihre EIGENEN Blöcke und ihre
+    /// Abrufzeit, nie die Blöcke oder Namen anderer.“ – Seite UND Kalender.
+    #[tokio::test]
+    async fn ablauf_nur_eigene_bloecke_nie_fremde() {
+        let st = zwei_teams().await;
+        let mut p = mit_ablauf();
+        // Alles am fremden Block markieren.
+        let fremd = &mut p["termine"][0]["ablauf"]["bloecke"][0];
+        assert_eq!(fremd["personen"], json!(["max"]));
+        fremd["inhalt"] = "FREMD-Inhalt".into();
+        fremd["hinweis"] = "FREMD-Hinweis".into();
+        fremd["szenen"] = json!([{"id": "FREMD-Id", "name": "FREMD-Szene"}]);
+        plan(&st, 1, "plan-a", &p).await;
+        let personen = [("lea", "A", "B"), ("max", "C", "D"), ("kim", "E", "F"), ("ole", "G", "H")];
+        for (person, seite, kal) in personen {
+            let (seite, kal) = (seite.repeat(22), kal.repeat(22));
+            link(&st, 1, &format!("wl-{person}"), person, &seite, &kal, "2027-07-31").await;
+            let (_, _, body) = roh(seite_antwort(&st, &mit_schluessel(&seite), HEUTE).await).await;
+            let antwort = String::from_utf8(body).unwrap();
+            let (_, _, body) = roh(kalender_antwort(&st, &mit_schluessel(""), &format!("{kal}.ics"), HEUTE).await).await;
+            let kalender = String::from_utf8(body).unwrap().replace("\r\n ", "");
+            for (wo, text) in [("Seite", &antwort), ("Kalender", &kalender)] {
+                assert_eq!(text.contains("FREMD-Inhalt"), person == "max", "{wo} {person}");
+                for geheim in ["personen", "FREMD-Id", "sz1", "k1", "Max", "Kim", "Ole"].into_iter().filter(|g| !(person == g.to_lowercase())) {
+                    assert!(!text.contains(geheim), "{wo} von {person}: {geheim}\n{text}");
+                }
+            }
+            let v: Value = serde_json::from_str(&antwort).unwrap();
+            let t = v["termine"].as_array().unwrap().iter().find(|t| t["id"] == "a").unwrap();
+            assert_eq!(t["von"], "10:00", "die Zeit der ganzen Probe bleibt stehen");
+            let a = &t["ablauf"];
+            assert_eq!(a.as_object().unwrap().keys().collect::<Vec<_>>(), ["bis", "bloecke", "folgetag", "ganz", "von"]);
+            if person == "lea" {
+                assert_eq!(a["bloecke"], json!([
+                    {"art": "block", "von": "12:45", "bis": "13:15", "szenen": ["Am Hafen"], "inhalt": "", "hinweis": "Kostüm"},
+                    {"art": "pause", "von": "13:15", "bis": "13:30", "szenen": [], "inhalt": "", "hinweis": ""},
+                    {"art": "block", "von": "13:30", "bis": "14:00", "szenen": [], "inhalt": "Lied", "hinweis": ""}
+                ]), "eigene Blöcke und nur die Pause dazwischen");
+            }
+            if person == "kim" || person == "ole" {
+                assert_eq!(a["ganz"], true);
+                assert!(a["bloecke"].as_array().unwrap().iter().all(|b| b["art"] == "pause"), "ganze Probe: keine fremden Blöcke");
+            }
+        }
+    }
+
+    #[test]
+    fn ohne_ablauf_oder_mit_kaputtem_gilt_die_ganze_probe() {
+        // Älteres Paket: in der Antwort steht das Feld gar nicht.
+        let alt = serde_json::to_string(&termine_von(&paket(), "lea", HEUTE)).unwrap();
+        assert!(!alt.contains("ablauf"));
+        let aendern = |f: fn(&mut Value)| {
+            let mut p = mit_ablauf();
+            f(&mut p["termine"][0]);
+            p
+        };
+        assert!(ablauf(&mit_ablauf(), "a", "lea").is_some());
+        for (warum, p) in [
+            ("kaputte Uhrzeit in einem Block", aendern(|t| t["ablauf"]["bloecke"][3]["von"] = "25:00".into())),
+            ("leere Uhrzeit", aendern(|t| t["ablauf"]["bloecke"][0]["bis"] = "".into())),
+            ("Probe ohne Ende", aendern(|t| t["bis"] = "".into())),
+            ("keine Probe", aendern(|t| t["art"] = "vorstellung".into())),
+            ("kein Objekt", aendern(|t| t["ablauf"] = json!([1]))),
+            ("kommt nicht vor", aendern(|t| t["ablauf"] = json!({"ganz": ["kim"], "bloecke": []}))),
+        ] {
+            assert_eq!(ablauf(&p, "a", "lea"), None, "{warum}");
+        }
+        // Nicht (mehr) bei der Probe: der Termin fehlt ganz, auch wenn sie im Block steht.
+        let p = aendern(|t| t["personen"] = json!(["max"]));
+        assert!(!termine_von(&p, "lea", HEUTE).iter().any(|t| t.id == "a"));
     }
 
     #[test]
