@@ -598,6 +598,19 @@ test("Der Server prüft gegen dieselbe Liste (dispo_stufe3_schema.json)", () => 
   assert.deepEqual([...Object.keys(st.stufe3Paket(beispiel())), "raumsperren"].sort(), Object.keys(st.STUFE3_SCHEMA).sort());
 });
 
+test("Freigegebener Ablauf (PP7): nur die Felder aus CLAUDE.md – auch mit unbekannten Feldern und ohne Notiz", () => {
+  const voll = unbekannteFelder(beispiel());
+  const paket = st.stufe3Paket(voll, "2026-12-18", { mitAblauf: true });
+  const a = paket.termine.find((t) => t.id === "fest1").ablauf;
+  assert.deepEqual(Object.keys(a).sort(), ["bloecke", "ganz"]);
+  assert.deepEqual(Object.keys(a.bloecke[0]).sort(), ["art", "bis", "hinweis", "id", "inhalt", "personen", "szenen", "von"]);
+  assert.deepEqual(a.bloecke[0].szenen, [{ id: "sz1", name: "Am Hafen" }]);
+  const s = JSON.stringify(paket);
+  for (const g of ["NEU-GEHEIM", "neu_", "Text sitzt nicht", "12–18"]) assert.ok(!s.includes(g), g + " im Paket");
+  assert.ok(paket.produktionen.every((p) => !("szenen" in p)), "die Szenen-Liste der Produktion bleibt Stufe 2");
+  assert.ok(!JSON.stringify(st.stufe3Paket(voll)).includes('"ablauf"'), "Schalter aus: kein Ablauf");
+});
+
 test("Stufe 3: je fester Termin die Kennungen der Beteiligten (für den Link einer Person)", () => {
   const d = beispiel();
   const p = st.stufe3Paket(d);

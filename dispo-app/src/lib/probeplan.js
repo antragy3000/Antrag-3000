@@ -34,6 +34,20 @@ export const INHALT_MAX = 200;
 export const HINWEIS_MAX = 300;
 export const NOTIZ_MAX = 500;
 
+/**
+ * Schickt Dispo freigegebene Abläufe lesbar an den Server (PP7)? Noch nicht:
+ * Der Server, der heute läuft, kennt sie nicht und würde die GANZE Sendung
+ * ablehnen – dann käme gar kein Termin mehr an. Auf true erst, wenn der
+ * Server-Teil (PP8) läuft. Bis dahin ist das Paket dasselbe wie vorher.
+ */
+export const ABLAUF_SENDEN = false;
+
+/**
+ * Den Freigabe-Knopf gibt es vorerst nur beim Entwickeln und in der
+ * Testversion (tauri dev), nicht im fertigen Programm.
+ */
+export const FREIGABE_SICHTBAR = ABLAUF_SENDEN || import.meta.env?.DEV === true;
+
 /** Kann dieser Termin einen Probeplan haben? (Probe oder Endprobe) */
 export const istProbe = (t) => PROBEN_ARTEN.includes(t?.art);
 
@@ -224,6 +238,17 @@ export function abruf(daten, termin, plan) {
   return { personen, ohne };
 }
 
+/**
+ * Wer die ganze Probe da ist: die bei „die ganze Probe da“ (plan.ganz) und
+ * alle Beteiligten, die in keinem Block stehen (Nutzer 12.12.2026). Aushang
+ * und Handy nutzen dieselbe Regel. -> { personen: [Person], offen: ["Rolle"] }
+ */
+export function immerDa(daten, termin, plan) {
+  const g = ganzPersonen(daten, plan);
+  const ohne = abruf(daten, termin, plan).ohne.filter((p) => !g.personen.some((q) => q.id === p.id));
+  return { personen: [...g.personen, ...ohne], offen: g.offen };
+}
+
 /** Abruf EINER Person (oder null, wenn sie in keinem Block steht). */
 export const abrufVon = (daten, termin, plan, personId) => abruf(daten, termin, plan).personen.find((x) => x.person.id === personId) ?? null;
 
@@ -295,11 +320,16 @@ export function hinweise(daten, termin, plan) {
  * Geprüften Probeplan speichern. Personen aus Blöcken, die nicht bei der
  * Probe sind, kommen als einzelne Personen zu den Beteiligten der Probe
  * (Nutzer 11.12.2026). Ein leerer, nie freigegebener Plan wird entfernt.
+ * Ob der Ablauf freigegeben ist, gilt immer so, wie es GESPEICHERT ist – nie
+ * wie im Entwurf auf dem Bildschirm. WARUM: Gibt jemand anderes im Team
+ * inzwischen frei oder zieht zurück, würde der ältere Entwurf das sonst still
+ * rückgängig machen. Ändern geht nur über freigabeSetzen().
  * -> { daten, dazu: [Person] }
  */
-export function speichern(daten, plan, jetzt) {
-  const termin = terminFinden(daten, plan.termin_id);
+export function speichern(daten, entwurf, jetzt) {
+  const termin = terminFinden(daten, entwurf.termin_id);
   if (!termin) throw new Error("Diese Probe gibt es nicht (mehr).");
+  const plan = { ...entwurf, freigegeben_am: probeplanFinden(daten, entwurf.termin_id)?.freigegeben_am || null };
   const andere = (daten.probeplaene ?? []).filter((p) => p.termin_id !== plan.termin_id);
   if (!plan.bloecke.length && !(plan.ganz ?? []).length && !plan.freigegeben_am) return { daten: { ...daten, probeplaene: andere }, dazu: [] };
   const dazu = fehlendeBeteiligte(daten, termin, plan);
@@ -311,9 +341,64 @@ export function speichern(daten, plan, jetzt) {
 /** Probeplan einer Probe entfernen. */
 export const entfernen = (daten, terminId) => ({ ...daten, probeplaene: (daten.probeplaene ?? []).filter((p) => p.termin_id !== terminId) });
 
-/** Für Mitwirkende freigeben (danach gehen Änderungen automatisch mit, ab Block C). */
-export const freigeben = (plan, jetzt) => ({ ...plan, freigegeben_am: plan.freigegeben_am || jetzt });
-export const freigabeZurueck = (plan) => ({ ...plan, freigegeben_am: null });
+// ---- Freigabe für Mitwirkende (PP7) ----------------------------------------------
+
+const echteBloecke = (plan) => (plan?.bloecke ?? []).filter((b) => b && b.art !== "pause" && zeitGueltig(b.von) && zeitGueltig(b.bis));
+
+/** Freigeben lohnt erst mit einem Block – ohne sagt der Termin selbst schon alles. */
+export const freigabeMoeglich = (plan) => echteBloecke(plan).length > 0;
+
+/**
+ * Gespeicherten Ablauf freigeben (an = true) oder die Freigabe zurückziehen.
+ * Einmal freigegeben, gehen spätere Änderungen beim Speichern automatisch mit
+ * (Nutzer 11.12.2026). Das erste Datum bleibt stehen.
+ */
+export function freigabeSetzen(daten, terminId, an, jetzt) {
+  const plan = probeplanFinden(daten, terminId);
+  if (!plan) throw new Error("Diese Probe hat noch keinen gespeicherten Ablauf.");
+  if (an && !freigabeMoeglich(plan)) throw new Error("Zum Freigeben braucht der Ablauf mindestens einen Block.");
+  // Ein leerer Plan bestand nur noch wegen der Freigabe.
+  if (!an && !plan.bloecke.length && !(plan.ganz ?? []).length) return entfernen(daten, terminId);
+  return { ...daten, probeplaene: daten.probeplaene.map((p) => (p === plan ? { ...p, freigegeben_am: an ? p.freigegeben_am || jetzt : null } : p)) };
+}
+
+/**
+ * Was der Server vom Ablauf EINER Probe sehen darf (Stufe 3, CLAUDE.md
+ * Punkt 4 „Probeplan“) – oder null. Nur: Probe fest, Ablauf freigegeben,
+ * mindestens ein Block. Feld für Feld gebaut; die interne Notiz fehlt immer.
+ * Personen sind schon aufgelöst (nur Kennungen) und nur solche, die auch bei
+ * der Probe stehen – alle anderen bekämen die Probe ohnehin nicht zu sehen.
+ *
+ * Wurde die Probe verschoben und stehen die Blöcke noch auf der alten Zeit,
+ * geht nichts hinaus: Lieber sieht jemand nur die Probe als eine falsche
+ * Anwesenheitszeit. Nach „Blöcke mitverschieben“ ist der Ablauf wieder da.
+ */
+export function ablaufFuerServer(daten, termin) {
+  if (!istProbe(termin) || termin.status !== "fest") return null;
+  if (!datumGueltig(termin.datum) || !zeitGueltig(termin.von) || !zeitGueltig(termin.bis)) return null;
+  const plan = probeplanFinden(daten, termin.id);
+  if (!plan?.freigegeben_am || !freigabeMoeglich(plan) || versatz(termin, plan)) return null;
+  const dabei = new Set(beteiligteAufloesen(daten, termin.beteiligte ?? []).personen.map((p) => p.id));
+  const ids = (personen) => [...new Set(personen.map((p) => p.id))].filter((id) => dabei.has(id));
+  const szenen = szenenVon(daten, termin.produktion_id);
+  return {
+    ganz: ids(immerDa(daten, termin, plan).personen),
+    bloecke: plan.bloecke
+      .filter((b) => b && zeitGueltig(b.von) && zeitGueltig(b.bis))
+      .map((b) => ({ b, s: blockSpanne(termin, b) }))
+      .sort((x, y) => x.s.beginn - y.s.beginn || x.s.ende - y.s.ende)
+      .map(({ b }) => ({
+        id: b.id,
+        art: b.art === "pause" ? "pause" : "block",
+        von: b.von,
+        bis: b.bis,
+        szenen: (b.szenen ?? []).map((id) => szenen.find((s) => s.id === id)).filter(Boolean).map((s) => ({ id: s.id, name: s.name })),
+        inhalt: b.inhalt ?? "",
+        hinweis: b.hinweis ?? "",
+        personen: ids(blockPersonen(daten, termin, b).personen),
+      })),
+  };
+}
 
 // ---- Verschieben und Übernehmen -------------------------------------------------------
 

@@ -35,6 +35,7 @@
  */
 import { beteiligteAufloesen, sperreGueltig } from "./termine.js";
 import * as vs from "./vorschlaege.js";
+import { ABLAUF_SENDEN, ablaufFuerServer } from "./probeplan.js";
 
 const einfach = (v) => v === null || ["string", "number", "boolean"].includes(typeof v);
 
@@ -84,12 +85,25 @@ const TERMIN = {
 };
 
 /**
+ * Der freigegebene Ablauf einer festen Probe (PP7; freigegeben vom Nutzer am
+ * 11.12./13.12.2026, CLAUDE.md Punkt 4 „Probeplan“). Die interne Notiz eines
+ * Blocks fehlt mit Absicht. Szenen stehen NUR hier, im Block, der sie braucht
+ * – die Szenen-Liste der Produktion bleibt Stufe 2. Gebaut in probeplan.js
+ * (ablaufFuerServer). Der Server zeigt jeder Person nur ihre eigenen Blöcke.
+ */
+const ABLAUF_3 = {
+  ganz: true,
+  bloecke: [{ id: true, art: true, von: true, bis: true, szenen: [{ id: true, name: true }], inhalt: true, hinweis: true, personen: true }],
+};
+
+/**
  * Termin im Stufe-3-Paket: zusätzlich `personen` = Kennungen aller Personen,
  * die dabei sind (aus Besetzung, Gruppen, Abteilungen aufgelöst – hier in
  * Dispo, damit der Server diese Regeln nicht nachbauen muss). Daraus baut der
  * Server später die Ansicht EINER Person für ihren Link.
+ * `ablauf` = freigegebener Probeplan (sonst fehlt das Feld).
  */
-const TERMIN_3 = { ...TERMIN, personen: true };
+const TERMIN_3 = { ...TERMIN, personen: true, ablauf: ABLAUF_3 };
 
 const PERSON_3 = {
   id: true,
@@ -154,15 +168,26 @@ export const STUFE3_SCHEMA = {
 export const STUFE3_FORMAT = "dispo-stufe3";
 export const STUFE2_FORMAT = "dispo-stufe2";
 export const PAKET_VERSION = 2;
+/**
+ * Version eines Stufe-3-Pakets mit freigegebenem Ablauf (PP7). Eigene Zahl
+ * neben PAKET_VERSION: Eine Dispo, die selbst keine Abläufe sendet
+ * (ABLAUF_SENDEN aus, auch 0.2.0), darf so ein Paket nicht annehmen – beim
+ * nächsten Senden fehlten die Abläufe sonst auf allen Handys. Die 3 ist in
+ * Stufe 3 damit vergeben; andere neue Stufe-3-Angaben brauchen die 4.
+ */
+const ABLAUF_VERSION = 3;
 
 /**
  * Welche Version ein Stufe-3-Paket trägt: die kleinste, die alles darin
  * versteht. Erst wenn ein Raum eine Art hat oder buchbar ist, ist es 2 – eine
  * ältere Dispo im Team nimmt so ein Paket nicht an (sie würde die Angabe sonst
  * beim nächsten Senden für alle löschen) und bittet um die Aktualisierung.
+ * Steht ein freigegebener Ablauf darin, ist es ABLAUF_VERSION.
  */
-const stufe3Version = (daten) =>
-  (daten?.spielstaetten ?? []).some((s) => Array.isArray(s?.raeume) && s.raeume.some((r) => r && (Object.hasOwn(r, "art") || Object.hasOwn(r, "buchbar")))) ? 2 : 1;
+function stufe3Version(daten, termine) {
+  if (termine.some((t) => t.ablauf)) return ABLAUF_VERSION;
+  return (daten?.spielstaetten ?? []).some((s) => Array.isArray(s?.raeume) && s.raeume.some((r) => r && (Object.hasOwn(r, "art") || Object.hasOwn(r, "buchbar")))) ? 2 : 1;
+}
 
 const heuteLokal = () => {
   const d = new Date();
@@ -186,24 +211,42 @@ function sperrenFuerServer(daten, heute) {
 /**
  * Stufe-3-Paket: alles, was der Server lesen darf. Termine NUR aus dem
  * gültigen Plan und NUR mit Status „fest“ – Entwürfe, Abgesagtes und alles
- * aus Versionen bleibt draußen.
+ * aus Versionen bleibt draußen. Freigegebene Abläufe nur mit
+ * mitAblauf (Vorgabe: der Schalter ABLAUF_SENDEN; die Tests prüfen beides).
  */
-export function stufe3Paket(daten, heute = heuteLokal()) {
+export function stufe3Paket(daten, heute = heuteLokal(), { mitAblauf = ABLAUF_SENDEN } = {}) {
   const raumsperren = sperrenFuerServer(daten, heute);
+  const termine = alle(
+    (daten?.termine ?? []).filter((t) => t?.status === "fest").map((t) => terminFuerServer(daten, t, mitAblauf)),
+    TERMIN_3,
+  );
   return {
     format: STUFE3_FORMAT,
-    version: stufe3Version(daten),
+    version: stufe3Version(daten, termine),
     name: typeof daten?.name === "string" ? daten.name : "",
     personen: alle(daten?.personen, PERSON_3),
     spielstaetten: alle(daten?.spielstaetten, SPIELSTAETTE_3),
     produktionen: alle(daten?.produktionen, PRODUKTION_3),
-    termine: alle(
-      (daten?.termine ?? []).filter((t) => t?.status === "fest").map((t) => ({ ...t, personen: beteiligtePersonen(daten, t) })),
-      TERMIN_3,
-    ),
+    termine,
     // Nur, wenn es welche gibt (sonst bleibt das Paket, wie es vorher war).
     ...(raumsperren.length ? { raumsperren } : {}),
   };
+}
+
+/**
+ * Fester Termin mit den hier berechneten Teilen. „ablauf“ und „personen“
+ * kommen immer aus der Berechnung, nie vom Termin selbst: Ein Feld dieses
+ * Namens am Termin wäre nicht freigegeben.
+ */
+function terminFuerServer(daten, t, mitAblauf) {
+  const { ablauf: _weg, ...rest } = t;
+  let ablauf = null;
+  try {
+    ablauf = mitAblauf ? ablaufFuerServer(daten, t) : null;
+  } catch {
+    // kaputter Ablauf: dann ohne – der Termin selbst geht trotzdem mit
+  }
+  return { ...rest, personen: beteiligtePersonen(daten, t), ...(ablauf ? { ablauf } : {}) };
 }
 
 /** Kennungen der beteiligten Personen eines Termins (kaputte Daten -> leer). */
@@ -350,7 +393,7 @@ const EINGANG_2 = {
 // Freigegeben vom Nutzer am 11.12.2026, „ganz“ (die ganze Probe da) am
 // 13.12.2026 (CLAUDE.md Punkt 4, „Probeplan“). Die interne Notiz eines Blocks
 // (bloecke[].notiz) fehlt hier mit Absicht: Stufe 1. Der Teil für die Handys
-// (Stufe 3) kommt erst mit PP7.
+// (Stufe 3) steht oben: ABLAUF_3.
 const BETEILIGTE = TERMIN.beteiligte;
 const PROBEPLAN_2 = {
   id: true,
@@ -655,12 +698,15 @@ export function geteilterStand(daten) {
  * zusätzlich schickt, fällt weg.
  * -> { org, listen, ohne?: [neue Listen und „liste.feld“, die im Paket gar nicht stehen] }
  */
-export function ausPaketen(p3, p2) {
+export function ausPaketen(p3, p2, { mitAblauf = ABLAUF_SENDEN } = {}) {
   if (p3?.format !== STUFE3_FORMAT || p2?.format !== STUFE2_FORMAT) throw new Error("Unbekanntes Paket-Format.");
   // WARUM: Eine ältere Dispo würde Felder einer neueren nicht kennen, still
   // weglassen und beim nächsten Senden für alle löschen. Darum lieber gar
   // nicht übernehmen. (Wer neue Felder teilt, erhöht PAKET_VERSION.)
-  if (!Number.isInteger(p3.version) || !Number.isInteger(p2.version) || p3.version > PAKET_VERSION || p2.version > PAKET_VERSION) {
+  // Stufe 3 zählt für sich: Wird PAKET_VERSION für neue Stufe-2-Angaben
+  // erhöht, darf eine Dispo ohne Abläufe deren Pakete trotzdem nicht annehmen.
+  const hoechste3 = mitAblauf ? ABLAUF_VERSION : ABLAUF_VERSION - 1;
+  if (!Number.isInteger(p3.version) || !Number.isInteger(p2.version) || p3.version > hoechste3 || p2.version > PAKET_VERSION) {
     throw new Error("Der Team-Stand stammt aus einer neueren Dispo-Version. Bitte Dispo 3000 aktualisieren.");
   }
   // Jeder Teil nur mit SEINER Liste – ein Stufe-2-Teil kann so keine
@@ -676,7 +722,7 @@ export function ausPaketen(p3, p2) {
     personen: sammeln([p3.personen, PERSON_3], [p2.personen, PERSON_2]),
     spielstaetten: sammeln([p3.spielstaetten, SPIELSTAETTE_3], [p2.spielstaetten, SPIELSTAETTE_2]),
     produktionen: sammeln([p3.produktionen, PRODUKTION_3], [p2.produktionen, PRODUKTION_2]).map((p) => ({ ...p, szenen: p.szenen ?? [] })),
-    // Termine: feste aus Stufe 3 (ohne die dort berechneten „personen“, mit
+    // Termine: feste aus Stufe 3 (ohne die dort berechneten „personen“ und „ablauf“, mit
     // ihrer Serie aus Stufe 2), alle anderen aus Stufe 2.
     termine: sammeln([(Array.isArray(p3.termine) ? p3.termine : []).filter((t) => t?.status === "fest"), TERMIN], [(Array.isArray(p2.termine) ? p2.termine : []).filter((t) => t?.status !== "fest"), TERMIN_2]).map((t) =>
       serien.has(t.id) && t.status === "fest" ? { ...t, serie: serien.get(t.id) } : t,

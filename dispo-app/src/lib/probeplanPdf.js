@@ -65,17 +65,6 @@ function probeUeberschrift(daten, x, mitProduktion) {
   return { zellen: [teile.filter(Boolean).join(" · ")], gruppe: true };
 }
 
-/**
- * Wer die ganze Probe da ist: die bei „die ganze Probe da“ (plan.ganz) und
- * alle Beteiligten, die in keinem Block stehen. Sie stehen in JEDEM Block
- * mit – eine eigene Zeile „die ganze Probe da“ gibt es nicht (Nutzer 12.12.2026).
- */
-function immerDa(daten, x, plan) {
-  const g = pp.ganzPersonen(daten, plan);
-  const ohne = pp.abruf(daten, x, plan).ohne.filter((p) => !g.personen.some((q) => q.id === p.id));
-  return { personen: [...g.personen, ...ohne], offen: g.offen };
-}
-
 const nachRufname = (p, q) => p.rufname.localeCompare(q.rufname, "de");
 
 /** Eine Zeile je Block – NUR die freigegebenen Felder (nie b.notiz). Dazu alle, die immer da sind. */
@@ -137,7 +126,9 @@ export function probeZeilen(daten, x, mitProduktion = true) {
   if (x.status === "abgesagt") return [...zeilen, { zellen: ["", "Fällt aus", alle(), ""] }];
   const bloecke = bloeckeSortiert(x, plan);
   if (!bloecke.some((b) => b.art !== "pause")) zeilen.push({ zellen: ["", "Noch kein Ablauf in Blöcken –\nalle die ganze Probe da", alle(), ""] });
-  const immer = immerDa(daten, x, plan);
+  // Wer die ganze Probe da ist, steht in JEDEM Block mit – eine eigene Zeile
+  // „die ganze Probe da“ gibt es nicht (Nutzer 12.12.2026).
+  const immer = pp.immerDa(daten, x, plan);
   zeilen.push(...bloecke.map((b) => blockZeile(daten, x, b, immer)));
   // Anwesenheitszeiten nur, wenn es Blöcke gibt – sonst sagt die Zeile oben alles.
   const anw = bloecke.some((b) => b.art !== "pause") ? abrufZeile(daten, x, plan) : null;

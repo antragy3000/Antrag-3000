@@ -17,6 +17,7 @@
   import * as pp from "./probeplan.js";
   import * as vs from "./vorschlaege.js";
   import * as pm from "./probeplanMerker.js";
+  import { datumDeutsch } from "./bestand.js";
   import TerminFenster from "./TerminFenster.svelte";
   import ProbeplanUebernehmen from "./ProbeplanUebernehmen.svelte";
   import DispoPdfFenster from "./DispoPdfFenster.svelte";
@@ -64,6 +65,11 @@
   let pdfMeldung = $state("");
   let pdfHinweis = $state(false); // „erst speichern“ – verschwindet, sobald gespeichert/verworfen ist
 
+  // Zeitpunkt (ISO, Weltzeit) -> Datum, wie es hier auf der Uhr steht.
+  const tagLokal = (iso) => {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
   const kopie = (x) => JSON.parse(JSON.stringify(x));
   const gespeichert = (id) => pp.probeplanFinden(daten, id);
   function entwurfVon(id) {
@@ -211,6 +217,11 @@
     entwurf = { ...pp.verschieben(entwurf, n), probe_von: termin.von };
     if (await speichern()) meldung = `Alle Blöcke um ${Math.abs(n)} Minuten ${n > 0 ? "nach hinten" : "nach vorn"} verschoben. ${meldung}`;
   }
+  // Die Blöcke stimmen noch (z. B. beginnt die Probe nur früher): Speichern
+  // merkt sich den neuen Beginn, der Hinweis verschwindet.
+  async function zeitenLassen() {
+    if (await speichern()) meldung = "Die Blöcke bleiben bei ihren Zeiten.";
+  }
   async function ablaufLoeschen() {
     try {
       await aendern((d) => pp.entfernen(d, termin.id));
@@ -221,6 +232,39 @@
     laden(termin.id);
     meldung = "Ablauf gelöscht. Mit Strg+Z holst du ihn zurück.";
   }
+
+  // ---- Freigeben für Mitwirkende (PP7) ---------------------------------------------
+  // Einmal freigeben, danach gehen Änderungen beim Speichern automatisch mit
+  // (Nutzer 11.12.2026). Freigegeben wird immer der GESPEICHERTE Ablauf –
+  // Ungespeichertes speichert der Knopf zuerst.
+  let gespeicherterPlan = $derived(termin ? gespeichert(termin.id) : null);
+  let freigegeben = $derived(gespeicherterPlan?.freigegeben_am ?? null);
+  async function freigabe(an) {
+    if (an && geaendert && !(await speichern())) return;
+    const id = termin.id;
+    try {
+      await aendern((d) => pp.freigabeSetzen(d, id, an, new Date().toISOString()));
+    } catch (e) {
+      meldung = e?.message ?? String(e);
+      return;
+    }
+    if (!geaendert) laden(id);
+    meldung = an ? "Ablauf freigegeben." : "Freigabe zurückgezogen. Die Mitwirkenden sehen nur noch die Probe, ohne Ablauf.";
+    // Der gedrückte Knopf verschwindet – der Tastatur-Fokus soll nicht verloren gehen.
+    await tick();
+    document.getElementById("pp-freigabe")?.focus();
+  }
+  // Was sehen die Mitwirkenden gerade? Ein Satz je Lage.
+  let freigabeText = $derived.by(() => {
+    if (!termin) return "";
+    if (!freigegeben) return "Noch nicht freigegeben. Nach der Freigabe sieht jede Person am Handy ihre eigenen Blöcke und wann sie da sein muss – nie die der anderen.";
+    const seit = `Freigegeben am ${datumDeutsch(tagLokal(freigegeben))}.`;
+    if (termin.status === "abgesagt") return `${seit} Die Probe ist abgesagt – den Ablauf sieht niemand.`;
+    if (termin.status !== "fest") return `${seit} Sichtbar wird der Ablauf, sobald die Probe „fest“ ist.`;
+    if (!pp.freigabeMoeglich(gespeicherterPlan)) return `${seit} Ohne Block sehen die Mitwirkenden nur die Probe.`;
+    if (versatz) return `${seit} Die Probe wurde verschoben: Bis du die Blöcke angepasst hast, sehen die Mitwirkenden nur die Probe ohne Ablauf.`;
+    return `${seit} Änderungen gehen beim Speichern automatisch mit.`;
+  });
 
   // ---- Woche / Tag blättern ----------------------------------------------------------
   const wocheUm = (n) => umschalten(() => (start = t.tagPlus(start, 7 * n)));
@@ -331,7 +375,7 @@
             <button type="button" class="probe" class:an={x.id === gewaehltId} class:abgesagt={x.status === "abgesagt"} aria-current={x.id === gewaehltId ? "true" : undefined} onclick={() => waehlen(x.id)}>
               <b>{t.tagText(x.datum)} · {t.zeitText(x)}</b>
               <span>{t.artText(x.art)} · {t.statusText(x.status)}{#if t.raumText(daten, x.raum_id)}&nbsp;· {t.raumText(daten, x.raum_id)}{/if}</span>
-              <span class="leise-text">{pp.planKurz(plan)}</span>
+              <span class="leise-text">{pp.planKurz(plan)}{pp.FREIGABE_SICHTBAR && plan?.freigegeben_am ? " · freigegeben" : ""}</span>
             </button>
           </li>
         {/each}
@@ -369,6 +413,7 @@
           <div class="hinweis zeile">
             <span>Die Probe beginnt jetzt um {termin.von} statt um {gespeichert(termin.id).probe_von}.</span>
             <button type="button" class="knopf-2 klein-knopf" onclick={mitverschieben}>Blöcke mitverschieben ({versatz > 0 ? "+" : "−"}{Math.abs(versatz)} Min.)</button>
+            <button type="button" class="knopf-2 klein-knopf" onclick={zeitenLassen}>Zeiten so lassen</button>
           </div>
         {/if}
 
@@ -462,6 +507,21 @@
           <button type="button" class="knopf" disabled={!geaendert} onclick={speichern}>Speichern</button>
         </div>
         <p class="meldung" role="status" aria-live="polite">{meldung}{#if geaendert && !meldung}Noch nicht gespeichert.{/if}</p>
+
+        {#if pp.FREIGABE_SICHTBAR && (freigegeben || pp.freigabeMoeglich(entwurf))}
+          <div class="freigabe" class:frei={!!freigegeben} id="pp-freigabe" tabindex="-1" role="group" aria-labelledby="pp-freigabe-t">
+            <div>
+              <h3 id="pp-freigabe-t">Für Mitwirkende</h3>
+              <p>{freigabeText}</p>
+              {#if !pp.ABLAUF_SENDEN}<p class="leise-text">Testversion: Abläufe gehen noch nicht ans Handy – dafür fehlt der Server-Teil.</p>{/if}
+            </div>
+            {#if freigegeben}
+              <button type="button" class="knopf-2" onclick={() => freigabe(false)}>Freigabe zurückziehen</button>
+            {:else}
+              <button type="button" class="knopf-2" onclick={() => freigabe(true)}>{geaendert ? "Speichern und freigeben" : "Ablauf an Mitwirkende freigeben"}</button>
+            {/if}
+          </div>
+        {/if}
 
         {#if abruf.personen.length}
           <h3>Anwesenheitszeiten</h3>
@@ -566,6 +626,13 @@
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:0 0 12px;overflow-wrap:anywhere}
   .meldung{min-height:1.4em;margin:6px 0 0;font-size:var(--fs-sm);color:var(--n-text-2)}
   h3{font-size:var(--fs-sm);margin:14px 0 6px}
+  .freigabe{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;border:1px solid var(--n-rand);border-radius:var(--radius);padding:10px 12px;margin-top:12px;font-size:var(--fs-sm)}
+  .freigabe.frei{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-color:transparent}
+  .freigabe.frei .leise-text{color:inherit}
+  .freigabe > div{flex:1 1 320px}
+  .freigabe h3{margin:0 0 2px}
+  .freigabe p{margin:0}
+  .freigabe p + p{margin-top:4px}
   .abruf{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px}
   .abruf li{border:1px solid var(--n-rand);border-radius:var(--radius);padding:6px 8px;font-size:var(--fs-sm)}
   .balken{display:block;height:6px;background:var(--n-flaeche-3);border-radius:3px;position:relative;margin-top:5px}

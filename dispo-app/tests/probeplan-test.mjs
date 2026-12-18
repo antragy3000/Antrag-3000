@@ -1,6 +1,7 @@
 // Tests für den Probeplan (src/lib/probeplan.js) und die Szenen an der
 // Produktion (bestand.js). Start: npm test
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as pp from "../src/lib/probeplan.js";
 import * as t from "../src/lib/termine.js";
 import * as b from "../src/lib/bestand.js";
@@ -303,13 +304,108 @@ test("Speichern: Personen aus Blöcken kommen zur Probe dazu; leerer Plan wird e
   assert.throws(() => pp.speichern(d, { ...plan, termin_id: "gibtsnicht" }, "x"), /gibt es nicht/);
 });
 
-test("Freigeben: einmal gesetzt bleibt das erste Datum; ein freigegebener leerer Plan bleibt", () => {
-  const d = beispiel();
-  const tr = termin(d, "pr1");
-  const plan = pp.freigeben(pp.leerProbeplan("p", tr), "2026-12-11");
-  assert.equal(pp.freigeben(plan, "2026-12-12").freigegeben_am, "2026-12-11");
-  assert.equal(pp.freigabeZurueck(plan).freigegeben_am, null);
-  assert.equal(pp.speichern(d, plan, "jetzt").daten.probeplaene.length, 1);
+test("Freigeben: erstes Datum bleibt; nur mit Block; leerer Plan bleibt, solange er freigegeben ist", () => {
+  let d = beispiel();
+  const plan = pp.probeplanPruefen(ablauf(d), d, termin(d, "pr1")).wert;
+  assert.throws(() => pp.freigabeSetzen(d, "pr1", true, "x"), /noch keinen gespeicherten Ablauf/);
+  const nurGanz = pp.speichern(d, { ...plan, bloecke: [], ganz: [{ typ: "person", person_id: "ana" }] }, "x").daten;
+  assert.throws(() => pp.freigabeSetzen(nurGanz, "pr1", true, "x"), /mindestens einen Block/);
+  d = pp.freigabeSetzen(pp.speichern(d, plan, "x").daten, "pr1", true, "2026-12-11");
+  assert.equal(pp.probeplanFinden(pp.freigabeSetzen(d, "pr1", true, "2026-12-12"), "pr1").freigegeben_am, "2026-12-11");
+  const leer = pp.speichern(d, { ...plan, bloecke: [] }, "y").daten;
+  assert.equal(pp.probeplanFinden(leer, "pr1").freigegeben_am, "2026-12-11");
+  assert.equal(pp.freigabeSetzen(leer, "pr1", false).probeplaene.length, 0, "leer und zurückgezogen: weg");
+  assert.equal(pp.probeplanFinden(pp.freigabeSetzen(d, "pr1", false), "pr1").freigegeben_am, null);
+});
+
+test("Speichern ändert die Freigabe nie – ein älterer Entwurf nimmt sie nicht zurück und gibt nichts frei", () => {
+  let d = beispiel();
+  const plan = pp.probeplanPruefen(ablauf(d), d, termin(d, "pr1")).wert;
+  d = pp.speichern(d, { ...plan, freigegeben_am: "2026-12-01" }, "x").daten;
+  assert.equal(pp.probeplanFinden(d, "pr1").freigegeben_am, null, "Entwurf kann nicht freigeben");
+  const frei = pp.freigabeSetzen(d, "pr1", true, "2026-12-11");
+  assert.equal(pp.probeplanFinden(pp.speichern(frei, { ...plan, freigegeben_am: null }, "y").daten, "pr1").freigegeben_am, "2026-12-11");
+  assert.equal(pp.probeplanFinden(pp.speichern(d, { ...plan, freigegeben_am: "2026-12-11" }, "y").daten, "pr1").freigegeben_am, null, "im Team zurückgezogen bleibt zurückgezogen");
+});
+
+// ---- Was der Server vom Ablauf sieht (PP7, Stufe 3) ------------------------------------
+
+/** Fester Plan zum Nachrechnen: pr1 mit Szene 3, Pause und einem freien Block. */
+function freigegeben(um = {}) {
+  let d = beispiel();
+  d = { ...d, termine: d.termine.map((x) => (x.id === "pr1" ? { ...x, beteiligte: [...x.beteiligte, { typ: "person", person_id: "kim" }] } : x)) };
+  const plan = {
+    ...pp.leerProbeplan("pl", termin(d, "pr1")),
+    bloecke: [
+      B("k2", "12:00", "14:00", { inhalt: "Kampf", beteiligte: [{ typ: "person", person_id: "ben" }], hinweis: "mit Schuhen", notiz: "GEHEIM-Notiz" }),
+      B("pa", "11:30", "12:00", { art: "pause" }),
+      B("k1", "10:00", "11:30", { szenen: ["s3", "gibtsnicht"] }),
+    ],
+  };
+  d = pp.freigabeSetzen(pp.speichern(d, plan, "x").daten, "pr1", true, "2026-12-11T10:00:00Z");
+  return { ...d, termine: d.termine.map((x) => (x.id === "pr1" ? { ...x, ...um } : x)) };
+}
+const AN = { mitAblauf: true };
+const paketTermin = (d, id = "pr1", an = AN) => stufe3Paket(d, "2026-12-18", an).termine.find((x) => x.id === id);
+
+test("Stufe 3: freigegebener Ablauf einer festen Probe – genau diese Felder, Personen nur als Kennung", () => {
+  assert.deepEqual(paketTermin(freigegeben()).ablauf, {
+    ganz: ["kim"], // bei der Probe, aber in keinem Block
+    bloecke: [
+      { id: "k1", art: "block", von: "10:00", bis: "11:30", szenen: [{ id: "s3", name: "Szene 3 – Am Hafen" }], inhalt: "", hinweis: "", personen: ["ana", "ben", "cem"] },
+      { id: "pa", art: "pause", von: "11:30", bis: "12:00", szenen: [], inhalt: "", hinweis: "", personen: [] },
+      { id: "k2", art: "block", von: "12:00", bis: "14:00", szenen: [], inhalt: "Kampf", hinweis: "mit Schuhen", personen: ["ben"] },
+    ],
+  });
+  const s = JSON.stringify(stufe3Paket(freigegeben(), "2026-12-18", AN));
+  for (const g of ["GEHEIM-Notiz", "Szene 5", "12–18", "freigegeben_am", "probe_von"]) assert.ok(!s.includes(g), g + " im Stufe-3-Paket");
+});
+
+test("Stufe 3: ohne Freigabe, als Entwurf, abgesagt, keine Probe, verschoben oder ohne Block – kein Ablauf", () => {
+  const ohne = (d, was) => assert.ok(!JSON.stringify(stufe3Paket(d, "2026-12-18", AN)).includes('"ablauf"'), was);
+  ohne(pp.freigabeSetzen(freigegeben(), "pr1", false), "nicht freigegeben");
+  for (const status of ["entwurf", "abgesagt"]) ohne(freigegeben({ status }), status);
+  ohne(freigegeben({ art: "vorstellung" }), "keine Probe mehr");
+  ohne(freigegeben({ von: "11:00", bis: "15:00" }), "verschoben, Blöcke noch auf der alten Zeit");
+  assert.ok(paketTermin(freigegeben({ datum: "2027-01-25" })).ablauf, "anderer Tag, gleiche Uhrzeit: Blöcke gehen mit");
+  ohne(freigegeben({ ablauf: { bloecke: [{ id: "x", inhalt: "y" }] }, status: "entwurf" }), "fremdes Feld am Termin");
+  const fremd = freigegeben({ ablauf: { ganz: [], bloecke: [{ id: "x", inhalt: "FREMD" }] } });
+  assert.ok(!JSON.stringify([stufe3Paket(fremd, "2026-12-18", AN), stufe3Paket(fremd, "2026-12-18"), stufe2Paket(fremd)]).includes("FREMD"), "Feld am Termin zählt nie");
+  const d = freigegeben();
+  const pausen = { ...d, probeplaene: d.probeplaene.map((p) => ({ ...p, bloecke: p.bloecke.filter((b) => b.art === "pause") })) };
+  ohne(pausen, "nur eine Pause");
+});
+
+test("Stufe 3: Wer nicht (mehr) bei der Probe steht, fehlt auch in den Blöcken", () => {
+  const d = freigegeben({ beteiligte: [{ typ: "person", person_id: "ana" }] });
+  const a = paketTermin(d).ablauf;
+  assert.deepEqual(a.bloecke.map((b) => b.personen), [["ana"], [], []]);
+  assert.deepEqual(a.ganz, []);
+});
+
+test("Schalter aus (so wird ausgeliefert): Paket wie ohne Ablauf; Version 3 nur mit Ablauf", () => {
+  assert.equal(pp.ABLAUF_SENDEN, false, "erst mit dem Server-Teil (PP8) einschalten");
+  assert.equal(pp.FREIGABE_SICHTBAR, false, "im fertigen Programm kein Knopf");
+  const d = freigegeben();
+  const nie = { ...d, probeplaene: [] };
+  assert.deepEqual(stufe3Paket(d, "2026-12-18"), stufe3Paket(nie, "2026-12-18"));
+  assert.deepEqual(stufe3Paket(pp.freigabeSetzen(d, "pr1", false), "2026-12-18", AN), stufe3Paket(nie, "2026-12-18"), "nichts freigegeben: auch mit Schalter dasselbe");
+  assert.equal(stufe3Paket(d, "2026-12-18", AN).version, 3);
+  assert.ok(stufe3Paket(nie, "2026-12-18", AN).version < 3);
+});
+
+test("Team: „ablauf“ wird nie zu Plandaten; wer keine Abläufe sendet, nimmt Version 3 nicht an", () => {
+  const d = freigegeben();
+  const p3 = JSON.parse(JSON.stringify(stufe3Paket(d, "2026-12-18", AN)));
+  const p2 = JSON.parse(JSON.stringify(stufe2Paket(d)));
+  assert.throws(() => st.ausPaketen(p3, p2), /neueren Dispo/);
+  // … auch dann nicht, wenn PAKET_VERSION (Stufe 2) später auf 3 steigt: Die Grenzen sind getrennt.
+  const quelle = readFileSync(new URL("../src/lib/stufen.js", import.meta.url), "utf8");
+  assert.ok(quelle.includes("const hoechste3 = mitAblauf ? ABLAUF_VERSION : ABLAUF_VERSION - 1;") && quelle.includes("const ABLAUF_VERSION = 3;"));
+  const team = st.ausPaketen(p3, p2, AN);
+  assert.ok(team.listen.termine.every((x) => !("ablauf" in x) && !("personen" in x)));
+  assert.deepEqual(team.listen, st.geteilterStand(d).listen, "Runde ergibt denselben gemeinsamen Stand");
+  assert.equal(team.listen.produktionen.find((p) => p.id === "p").szenen.length, 2, "Szenen-Liste bleibt vollständig");
 });
 
 test("Termin löschen nimmt den Probeplan mit; Serie: Tage mit Probeplan sind „wichtig“", () => {

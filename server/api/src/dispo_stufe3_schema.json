@@ -103,7 +103,27 @@
         "uebertitel": true,
         "tastfuehrung": true
       },
-      "personen": true
+      "personen": true,
+      "ablauf": {
+        "ganz": true,
+        "bloecke": [
+          {
+            "id": true,
+            "art": true,
+            "von": true,
+            "bis": true,
+            "szenen": [
+              {
+                "id": true,
+                "name": true
+              }
+            ],
+            "inhalt": true,
+            "hinweis": true,
+            "personen": true
+          }
+        ]
+      }
     }
   ],
   "raumsperren": [
