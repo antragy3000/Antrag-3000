@@ -81,6 +81,58 @@ export function zeitText(t) {
   return `${t.von}–${t.bis}` + (t.bis < t.von ? " (bis zum nächsten Tag)" : "");
 }
 
+const uhrOk = (s) => typeof s === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
+const textVon = (s) => (typeof s === "string" ? s.trim() : "");
+
+/**
+ * Probenablauf aus Sicht dieser Person (PP9) – oder null: keiner freigegeben,
+ * ältere Kopie, kein Probentermin oder etwas daran ist kaputt. Dann zeigt die
+ * Seite die ganze Probe wie früher.
+ *
+ * Die Anwesenheitszeit rechnet der SERVER aus (dispo_oeffentlich.rs) und
+ * schickt nur die eigenen Blöcke. Hier wird nur geprüft und angezeigt.
+ */
+export function ablaufVon(t) {
+  const a = t?.ablauf;
+  if (!a || typeof a !== "object" || !["probe", "endprobe"].includes(t.art)) return null;
+  if (!uhrOk(a.von) || !uhrOk(a.bis) || !Array.isArray(a.bloecke)) return null;
+  const bloecke = [];
+  for (const b of a.bloecke) {
+    if (!b || !uhrOk(b.von) || !uhrOk(b.bis)) return null;
+    const szenen = (Array.isArray(b.szenen) ? b.szenen : []).map(textVon).filter(Boolean);
+    const pause = b.art === "pause";
+    const was = [pause ? "Pause" : "", szenen.join(", "), textVon(b.inhalt)].filter(Boolean).join(" – ");
+    bloecke.push({ zeit: `${b.von}–${b.bis}`, pause, was: was || "Probe", hinweis: textVon(b.hinweis) });
+  }
+  return { von: a.von, bis: a.bis, folgetag: a.folgetag === true, ganz: a.ganz === true, bloecke };
+}
+
+/** Wann muss ICH da sein? Bei Proben mit Ablauf die eigene Zeit, sonst die des Termins. */
+export function eigeneZeitText(t) {
+  const a = ablaufVon(t);
+  if (!a) return zeitText(t);
+  // Der Termin steht unter dem Tag, an dem die Probe beginnt – wer erst nach
+  // Mitternacht dran ist, muss das lesen können.
+  return a.folgetag ? `${a.von}–${a.bis} (nach Mitternacht)` : zeitText(a);
+}
+
+/**
+ * Zeilen unter der eigenen Zeit: gleiche Worte wie im Kalender-Abo
+ * (dispo_ics.rs). -> { text, gesamt } (gesamt "" = wie die eigene) oder null.
+ */
+export function anwesenheit(t) {
+  const a = ablaufVon(t);
+  if (!a) return null;
+  if (a.ganz) return { text: "Du bist die ganze Probe da.", gesamt: "" };
+  return { text: "Deine Anwesenheitszeit", gesamt: a.von === t.von && a.bis === t.bis ? "" : `Probe insgesamt: ${zeitText(t)}` };
+}
+
+/** Zum Sortieren innerhalb eines Tages: eigener Beginn, nach Mitternacht zuletzt. */
+function beginn(t) {
+  const a = ablaufVon(t);
+  return a ? (a.folgetag ? "1" : "0") + a.von : "0" + (t.von || "");
+}
+
 /** Überschrift eines Termins: Titel (sonst Art), dazu die Produktion. */
 export function titelText(t) {
   const grund = String(t.titel ?? "").trim() || artText(t.art);
@@ -125,7 +177,7 @@ export function nachTagen(termine, heute) {
     .map((datum) => ({
       datum,
       titel: (datum === heute ? "Heute · " : "") + datumLang(datum),
-      termine: [...tage.get(datum)].sort((a, b) => (a.von || "").localeCompare(b.von || "")),
+      termine: [...tage.get(datum)].sort((a, b) => beginn(a).localeCompare(beginn(b))),
     }));
   return { kommend: liste.filter((g) => g.datum >= heute), frueher: liste.filter((g) => g.datum < heute).reverse() };
 }

@@ -99,6 +99,65 @@ test("Nach Tagen: heute zuerst markiert, Frühere getrennt und neueste oben", ()
   assert.deepEqual(g.frueher.map((x) => x.datum), ["2027-01-10", "2027-01-05"]);
 });
 
+// ---- Probenablauf (PP9) ---------------------------------------------------------
+
+const probeMit = (ablauf, rest = {}) => ({ id: "a", art: "probe", titel: "Szene 4", datum: "2027-01-12", von: "10:00", bis: "14:00", ...rest, ablauf });
+const blk = (von, bis, rest = {}) => ({ art: "block", von, bis, szenen: [], inhalt: "", hinweis: "", ...rest });
+
+test("Probenablauf: eigene Zeit groß, Gesamtzeit im Satz, eigene Blöcke", () => {
+  const t = probeMit({ von: "12:45", bis: "14:00", folgetag: false, ganz: false, bloecke: [
+    blk("12:45", "13:15", { szenen: ["Am Hafen", "Der Brief"], inhalt: " Stellen ", hinweis: "Kostüm" }), { ...blk("13:15", "13:30"), art: "pause" }, blk("13:30", "14:00")] });
+  assert.equal(L.eigeneZeitText(t), "12:45–14:00");
+  assert.deepEqual(L.anwesenheit(t), { text: "Deine Anwesenheitszeit", gesamt: "Probe insgesamt: 10:00–14:00" });
+  assert.deepEqual(L.ablaufVon(t).bloecke, [
+    { zeit: "12:45–13:15", pause: false, was: "Am Hafen, Der Brief – Stellen", hinweis: "Kostüm" },
+    { zeit: "13:15–13:30", pause: true, was: "Pause", hinweis: "" },
+    { zeit: "13:30–14:00", pause: false, was: "Probe", hinweis: "" },
+  ]);
+  const gleich = probeMit({ von: "10:00", bis: "14:00", folgetag: false, ganz: false, bloecke: [blk("10:00", "14:00")] });
+  assert.equal(L.anwesenheit(gleich).gesamt, "", "Gesamtzeit nur, wenn sie anders ist");
+  const ganz = probeMit({ von: "10:00", bis: "14:00", folgetag: false, ganz: true, bloecke: [] });
+  assert.equal(L.eigeneZeitText(ganz), "10:00–14:00");
+  assert.deepEqual(L.anwesenheit(ganz), { text: "Du bist die ganze Probe da.", gesamt: "" });
+});
+
+test("Probenablauf über Mitternacht: es steht dabei, sortiert nach der eigenen Zeit", () => {
+  const nacht = { von: "22:00", bis: "02:00", art: "endprobe" };
+  const spaet = probeMit({ von: "00:30", bis: "02:00", folgetag: true, ganz: false, bloecke: [blk("00:30", "02:00")] }, { ...nacht, id: "spaet" });
+  const frueh = probeMit({ von: "22:00", bis: "00:30", folgetag: false, ganz: false, bloecke: [blk("22:00", "00:30")] }, { ...nacht, id: "frueh" });
+  assert.equal(L.eigeneZeitText(spaet), "00:30–02:00 (nach Mitternacht)");
+  assert.equal(L.eigeneZeitText(frueh), "22:00–00:30 (bis zum nächsten Tag)");
+  assert.equal(L.anwesenheit(spaet).gesamt, "Probe insgesamt: 22:00–02:00 (bis zum nächsten Tag)");
+  // Probe ab 10:00, selbst erst 12:45 dran: steht nach der Besprechung um 11:00.
+  const mittag = probeMit({ von: "12:45", bis: "14:00", folgetag: false, ganz: false, bloecke: [blk("12:45", "14:00")] }, { id: "mittag" });
+  const besprechung = { id: "elf", art: "besprechung", datum: "2027-01-12", von: "11:00", bis: "11:30" };
+  const g = L.nachTagen([spaet, mittag, frueh, besprechung], "2027-01-12");
+  assert.deepEqual(g.kommend[0].termine.map((x) => x.id), ["elf", "mittag", "frueh", "spaet"]);
+});
+
+test("Probenablauf fehlt oder ist kaputt: alles wie früher, ganze Probe", () => {
+  const gut = { von: "12:45", bis: "14:00", folgetag: false, ganz: false, bloecke: [blk("12:45", "14:00")] };
+  assert.ok(L.ablaufVon(probeMit(gut)));
+  for (const t of [
+    { ...probeMit(gut), ablauf: undefined },
+    probeMit(null),
+    probeMit("x"),
+    probeMit([]),
+    probeMit({ ...gut, von: "25:00" }),
+    probeMit({ ...gut, bis: "" }),
+    probeMit({ ...gut, bloecke: null }),
+    probeMit({ ...gut, bloecke: [blk("12:45", "7 Uhr")] }),
+    probeMit({ ...gut, bloecke: [null] }),
+    probeMit(gut, { art: "vorstellung" }),
+  ]) {
+    assert.equal(L.ablaufVon(t), null, JSON.stringify(t.ablauf));
+    assert.equal(L.eigeneZeitText(t), "10:00–14:00");
+    assert.equal(L.anwesenheit(t), null);
+  }
+  assert.equal(L.ablaufVon(null), null);
+  assert.equal(L.eigeneZeitText({ von: "", bis: "" }), "ganztägig");
+});
+
 test("Kalender-Adressen: webcal öffnet die Kalender-App, https zum Kopieren", () => {
   assert.deepEqual(L.kalenderAdressen("https://sync.antrag3000.de", K), {
     https: `https://sync.antrag3000.de/kalender/${K}.ics`,
@@ -925,6 +984,23 @@ test("Räume: Handy passt zum Server (dispo_buchung.rs)", () => {
   const js = mwText("seite.js");
   assert.ok(js.includes('raumAnfrage("buchung", s, { aktion: "buchen", ...w })') && /const w = \{ raum_id: [^,]+, datum: [^,]+, von: [^,]+, bis: [^,]+, anlass: [^,]+ \};/.test(js));
   assert.ok(js.includes('raumAnfrage("buchung", s, { aktion: "absagen", buchung_id: b.id })'));
+});
+
+test("Probenablauf: Handy passt zum Server (dispo_oeffentlich.rs, dispo_ics.rs)", () => {
+  const rust = readFileSync(new URL("../../server/api/src/dispo_oeffentlich.rs", import.meta.url), "utf8");
+  const felder = (name) => {
+    const rumpf = rust.match(new RegExp(`pub struct ${name} \\{([^}]*)\\}`))[1];
+    return [...rumpf.matchAll(/(#\[serde\(skip\)\]\s*)?pub (\w+):/g)].filter((m) => !m[1]).map((m) => m[2]);
+  };
+  assert.deepEqual(felder("AblaufOeffentlich"), ["von", "bis", "folgetag", "ganz", "bloecke"]);
+  assert.deepEqual(felder("BlockOeffentlich"), ["art", "von", "bis", "szenen", "inhalt", "hinweis"]);
+  const ics = readFileSync(new URL("../../server/api/src/dispo_ics.rs", import.meta.url), "utf8");
+  for (const wort of ["Du bist die ganze Probe da", "Deine Anwesenheitszeit", "Probe insgesamt: "]) {
+    assert.ok(ics.includes(wort), `Kalender: ${wort}`);
+    assert.ok(mwText("logik.js").includes(wort), `Handy: ${wort}`);
+  }
+  // Texte vom Server nie als HTML.
+  assert.ok(!/innerHTML|insertAdjacentHTML|outerHTML/.test(mwText("seite.js")));
 });
 
 test("Räume: Rufnamen anderer bleiben nie auf dem Handy, ohne buchbaren Raum passiert nichts", () => {

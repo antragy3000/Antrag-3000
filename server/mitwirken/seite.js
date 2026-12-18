@@ -111,19 +111,40 @@ function tagListe(gruppen) {
     const ul = el("ul", "termine");
     for (const t of g.termine) {
       const li = el("li", "termin");
-      li.append(el("p", "zeit", L.zeitText(t)));
+      li.append(el("p", "zeit", L.eigeneZeitText(t)));
+      const anwesend = L.anwesenheit(t);
+      if (anwesend) li.append(el("p", "anwesend", anwesend.text));
+      if (anwesend?.gesamt) li.append(el("p", "gesamt", anwesend.gesamt));
       li.append(el("p", "was", L.titelText(t)));
       const leitung = L.leitung(t);
       if (leitung) li.append(el("p", leitung.ich ? "leitung" : "leitung-andere", leitung.text));
       const ort = L.ortText(t.ort);
       if (ort) li.append(el("p", "ort", ort));
       if (String(t.hinweis ?? "").trim()) li.append(el("p", "hinweis", t.hinweis));
+      const bloecke = L.ablaufVon(t)?.bloecke ?? [];
+      if (bloecke.length) li.append(ablaufListe(bloecke));
       ul.append(li);
     }
     tag.append(ul);
     box.append(tag);
   }
   return box;
+}
+
+/** Die eigenen Blöcke einer Probe (PP9) – nur, was der Server dieser Person schickt. */
+function ablaufListe(bloecke) {
+  const ol = el("ol", "ablauf");
+  ol.setAttribute("aria-label", "Dein Ablauf");
+  ol.setAttribute("role", "list"); // ohne Punkte davor sagt VoiceOver sonst keine Liste an
+  for (const b of bloecke) {
+    const li = el("li", b.pause ? "pause" : null);
+    const was = el("span", "ablauf-was", b.was);
+    if (b.hinweis) was.append(el("span", "ablauf-hinweis", b.hinweis));
+    // Leerzeichen: sonst liest das Vorleseprogramm Zeit und Text als ein Wort.
+    li.append(el("span", "ablauf-zeit", b.zeit), " ", was);
+    ol.append(li);
+  }
+  return ol;
 }
 
 function termineZeigen(daten, heute) {
@@ -212,7 +233,7 @@ async function antwortSenden(s, a, karte) {
 
 /** Eigene feste Termine an einem Tag – als kurze Hilfe („schon eingeplant“). */
 function termineAm(daten, tag) {
-  return (daten.termine ?? []).filter((t) => t.datum === tag).map((t) => `${L.zeitText(t)} ${L.titelText(t)}`);
+  return (daten.termine ?? []).filter((t) => t.datum === tag).map((t) => `${L.eigeneZeitText(t)} ${L.titelText(t)}`);
 }
 
 function anfrageKarte(a, daten, link, heute) {
@@ -372,7 +393,7 @@ function anfrageKarte(a, daten, link, heute) {
   return box;
 }
 
-const anfragenKennung = (s, anfragen, daten) => JSON.stringify([s, anfragen, (daten.termine ?? []).map((t) => [t.datum, t.von, t.bis, t.titel])]);
+const anfragenKennung = (s, anfragen, daten) => JSON.stringify([s, anfragen, (daten.termine ?? []).map((t) => [t.datum, L.eigeneZeitText(t), t.titel])]);
 let anStand = null; // { daten, link, heute, anfragen } – zum Umsortieren nach dem Senden
 
 /** Offene oben, beantwortete unten (zugeklappt). Danach Fokus und Meldung. */

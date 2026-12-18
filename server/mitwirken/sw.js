@@ -31,7 +31,9 @@
 // Bewusst ein einfaches Skript ohne Nachladen anderer Dateien – läuft auch
 // auf älteren iPhones.
 
-const ABLAGE = "dispo-mitwirken-huelle-1";
+// Die Zahl hochzählen, wenn sich die Seite ändert: Dann holt das Handy alle
+// Dateien auf einmal neu, statt alte und neue zu mischen. (2 = Probenablauf, PP9)
+const ABLAGE = "dispo-mitwirken-huelle-2";
 const HUELLE = [
   "./",
   "stil.css",

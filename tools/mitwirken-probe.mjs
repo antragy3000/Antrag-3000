@@ -15,6 +15,7 @@
 //   Terminvorschläge: POST /mitwirken/zusage (Modus 410 = Vorschlag beendet)
 //   Räume (R3): GET /mitwirken/raeume und POST /mitwirken/buchung. Modi zum Buchen:
 //           belegt | zu_viele (409), 410, 422, 429, stumm (gespeichert, aber die Antwort geht verloren)
+//   /__ablauf?an=0|1 = Probenabläufe (PP9) aus der Antwort nehmen / wieder zeigen
 //   /__absagen  = „Die Disposition hat die erste Buchung abgesagt“
 //   /__raeume?an=0|1 = Theater gibt keine Räume frei / wieder frei
 //   Meldungen (Push B2): POST /mitwirken/push – merkt an/aus nur im Arbeitsspeicher
@@ -40,6 +41,17 @@ const DATEN = {
     { id: "gestern", art: "vorstellung", titel: "", datum: tag(-1), von: "19:30", bis: "21:45", hinweis: "", produktion: "Die Möwe", ort: null, abendspielleitung: true, abendspielleitung_name: "Lea" },
     { id: "f", art: "probe", titel: "Szene 2", datum: tag(-3), von: "10:00", bis: "13:00", hinweis: "", produktion: "Die Möwe", ort: null },
     { id: "h", art: "probe", titel: "Szene 4", datum: heute, von: "10:00", bis: "14:00", hinweis: "Bitte Textbuch mitbringen.", produktion: "Die Möwe", ort: { spielstaette: "Haupthaus", raum: "Probebühne", adresse: "Theaterplatz 1\n12345 Stadt" } },
+    // Probenabläufe (PP9): eigene Blöcke, ganze Probe, nach Mitternacht.
+    { id: "pa", art: "probe", titel: "Szene 4 und 5", datum: tag(1), von: "10:00", bis: "14:00", hinweis: "Bitte Textbuch mitbringen.", produktion: "Die Möwe", ort: { spielstaette: "Haupthaus", raum: "Probebühne", adresse: "Theaterplatz 1" },
+      ablauf: { von: "12:45", bis: "14:00", folgetag: false, ganz: false, bloecke: [
+        { art: "block", von: "12:45", bis: "13:15", szenen: ["Am Hafen", "Der Brief"], inhalt: "Stellen, langsam <b>nicht fett</b>", hinweis: "Kostüm und Stiefel" },
+        { art: "pause", von: "13:15", bis: "13:30", szenen: [], inhalt: "", hinweis: "" },
+        { art: "block", von: "13:30", bis: "14:00", szenen: [], inhalt: "Lied", hinweis: "" }] } },
+    { id: "pf", art: "besprechung", titel: "Kostüm", datum: tag(1), von: "11:00", bis: "11:30", hinweis: "", produktion: "", ort: null },
+    { id: "pg", art: "probe", titel: "Durchlauf", datum: tag(2), von: "10:00", bis: "14:00", hinweis: "", produktion: "Die Möwe", ort: null,
+      ablauf: { von: "10:00", bis: "14:00", folgetag: false, ganz: true, bloecke: [{ art: "pause", von: "11:30", bis: "11:45", szenen: [], inhalt: "", hinweis: "" }] } },
+    { id: "pn", art: "endprobe", titel: "Nachtprobe", datum: tag(4), von: "22:00", bis: "02:00", hinweis: "", produktion: "Die Möwe", ort: null,
+      ablauf: { von: "00:30", bis: "02:00", folgetag: true, ganz: false, bloecke: [{ art: "block", von: "00:30", bis: "02:00", szenen: ["Schluss"], inhalt: "", hinweis: "" }] } },
     { id: "v", art: "vorstellung", titel: "", datum: tag(5), von: "19:30", bis: "22:00", hinweis: "Maske 18:00 <b>nicht fett</b>", produktion: "Die Möwe", ort: { spielstaette: "Haupthaus", raum: "Großer Saal", adresse: "Theaterplatz 1" }, abendspielleitung: true, abendspielleitung_name: "Lea" },
     { id: "v2", art: "vorstellung", titel: "", datum: tag(6), von: "19:30", bis: "22:00", hinweis: "", produktion: "Die Möwe", ort: null, abendspielleitung: false, abendspielleitung_name: "Pia" },
     { id: "r", art: "reise", titel: "", datum: tag(9), von: "", bis: "", hinweis: "", produktion: "", ort: null },
@@ -55,6 +67,8 @@ const DATEN = {
     { id: "vs-2", termin_id: "tv-2", art: "besprechung", titel: "", datum: tag(10), von: "", bis: "", hinweis: "", produktion: "", ort: null, frist: tag(-1), ansprechperson: "", fassung: `${tag(10)}|||`, antwort: "kann_nicht", frueher: "", gespeichert_am: "2026-12-04 08:00:00" },
   ],
 };
+
+let ablaufAn = true;
 
 // Räume (R3): nachgestellt, Regeln grob wie server/api/src/dispo_buchung.rs.
 const HAUS = { spielstaette: "Haupthaus", adresse: "Theaterplatz 1" };
@@ -131,6 +145,11 @@ createServer((req, res) => {
     v.fassung = `${v.datum}|${v.von}|${v.bis}|r1`;
     if (v.antwort) [v.frueher, v.antwort] = [v.antwort, ""];
     res.end("verschoben: " + v.fassung);
+    return;
+  }
+  if (url.pathname === "/__ablauf") {
+    ablaufAn = url.searchParams.get("an") !== "0";
+    res.end("ablauf=" + ablaufAn);
     return;
   }
   if (url.pathname === "/__absagen") {
@@ -316,7 +335,7 @@ createServer((req, res) => {
       return res.end();
     }
     res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
-    return res.end(JSON.stringify(DATEN));
+    return res.end(JSON.stringify(ablaufAn ? DATEN : { ...DATEN, termine: DATEN.termine.map(({ ablauf, ...t }) => t) }));
   }
   if (url.pathname.startsWith("/mitwirken/")) {
     const datei = url.pathname.slice("/mitwirken/".length) || "index.html";
