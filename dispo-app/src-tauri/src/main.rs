@@ -84,7 +84,7 @@ fn main() {
         .setup(|app| {
             // Klick auf eine Meldung: Fenster nach vorn, Seite öffnen (Push A2).
             benachrichtigung::klick_einrichten(app.handle());
-            // Alte Dateien aus „Verschicken“ und „Anzeigen“ wegräumen (7 Tage).
+            // Alte Dateien aus „Verschicken“ und „Anzeigen“ wegräumen (7 Tage, interne sofort).
             versand::beim_start_aufraeumen(app.handle());
             Ok(())
         })

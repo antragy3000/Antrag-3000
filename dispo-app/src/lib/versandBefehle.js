@@ -28,4 +28,10 @@ export const ersatzwegOeffnen = (dok, name, mailto = null) => invoke("ersatzweg_
  * öffnen – nichts speichern, nichts verschicken. Die Datei liegt im
  * Versand-Ordner und wird nach 7 Tagen gelöscht.
  */
-export const pdfAnzeigen = (dok, name) => invoke("pdf_anzeigen", { dok: JSON.stringify(dok), name });
+export const pdfAnzeigen = (dok, name) => invoke("pdf_anzeigen", { dok: JSON.stringify(dok), name, intern: false });
+
+/**
+ * „Anzeigen“ für die internen Übersichten (H4, Honorare und Zuschauerzahlen):
+ * dieselbe Kopie, aber Rust löscht sie schon beim nächsten Start.
+ */
+export const internAnzeigen = (dok, name) => invoke("pdf_anzeigen", { dok: JSON.stringify(dok), name, intern: true });

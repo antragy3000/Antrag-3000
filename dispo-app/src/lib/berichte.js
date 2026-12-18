@@ -16,7 +16,7 @@
 //   Abwesenheit sind laut Konzept besonders geschützt (Stufe 2) und
 //   gehören nicht in einen Bericht.
 import { text, mehrzeilig, datumGueltig } from "./bestand.js";
-import { zeitGueltig, beteiligteAufloesen, sortiert } from "./termine.js";
+import { zeitGueltig, beteiligteAufloesen, sortiert, tagPlus } from "./termine.js";
 
 export const BERICHT_ARTEN = [
   { wert: "probe", text: "Probenbericht" },
@@ -199,6 +199,20 @@ export function berichtKurz(b) {
   if (spaeter) teile.push(`${spaeter} kam${spaeter === 1 ? "" : "en"} später`);
   if (offen) teile.push(`${offen} ${offen === 1 ? "offener Punkt" : "offene Punkte"}`);
   return teile.join(" · ") || "alle da";
+}
+
+/** Zeiträume zur Auswahl: ohne Archivierte, der Zeit nach. */
+export const berichtZeitraeume = (daten) => (daten.zeitraeume ?? []).filter((z) => !z.archiviert).toSorted((a, b) => (a.von < b.von ? -1 : 1));
+
+/**
+ * Vorschlag für Seite „Berichte“ und Zuschauer-Übersicht: der Zeitraum, in dem
+ * heute liegt, sonst der zuletzt begonnene, sonst die letzten 3 Monate.
+ * -> { wahl: Kennung | "frei", von, bis }
+ */
+export function zeitraumVorschlag(daten, heute) {
+  const liste = berichtZeitraeume(daten);
+  const z = liste.find((x) => x.von <= heute && x.bis >= heute) ?? liste.findLast((x) => x.von <= heute);
+  return z ? { wahl: z.id, von: z.von, bis: z.bis } : { wahl: "frei", von: tagPlus(heute, -90), bis: heute };
 }
 
 /**

@@ -25,6 +25,8 @@
 // Derselbe Ordner dient „Anzeigen“ (H2a): ein Blatt ansehen, ohne es zu
 // speichern oder zu verschicken. Sie enthalten Mailadressen (Stufe 2) im
 // Klartext – das Mail-Programm legt den Entwurf ohnehin selbst ab.
+// Interne Übersichten (Honorare, H4) gehen früher: beim nächsten Start, und
+// vor jedem neuen Ordner, sobald sie eine Stunde alt sind.
 // ============================================================
 
 use crate::ausgabe::dateiname_mit;
@@ -35,6 +37,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::Manager;
 
 const AUFHEBEN: Duration = Duration::from_secs(7 * 24 * 3600);
+/// Endung der Ordner mit internen Übersichten (Honorare = Stufe 1).
+const INTERN: &str = "-intern";
+const INTERN_AUFHEBEN: Duration = Duration::from_secs(3600);
 const BETREFF_MAX: usize = 200;
 const TEXT_MAX: usize = 5000;
 const ADRESSEN_MAX: usize = 500;
@@ -198,12 +203,14 @@ fn versand_ordner(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(basis.join("versand"))
 }
 
-/// Alte Unterordner (älter als 7 Tage) löschen. Fehler sind egal – dann eben
-/// beim nächsten Mal.
-fn aufraeumen(ordner: &Path, jetzt: SystemTime) {
+/// Alte Unterordner löschen: älter als 7 Tage, interne schon älter als
+/// `intern_ab`. Fehler sind egal (z. B. PDF noch offen) – dann eben beim
+/// nächsten Mal.
+fn aufraeumen(ordner: &Path, jetzt: SystemTime, intern_ab: Duration) {
     let Ok(eintraege) = std::fs::read_dir(ordner) else { return };
     for e in eintraege.flatten() {
-        let alt = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| jetzt.duration_since(t).ok()).is_some_and(|d| d > AUFHEBEN);
+        let grenze = if e.file_name().to_string_lossy().ends_with(INTERN) { intern_ab } else { AUFHEBEN };
+        let alt = e.metadata().and_then(|m| m.modified()).ok().and_then(|t| jetzt.duration_since(t).ok()).is_some_and(|d| d > grenze);
         if alt && e.path().is_dir() {
             let _ = std::fs::remove_dir_all(e.path());
         }
@@ -211,24 +218,25 @@ fn aufraeumen(ordner: &Path, jetzt: SystemTime) {
 }
 
 /// Neuer Unterordner je Versand (Zeit + Zufall), damit nichts überschrieben wird.
-fn neuer_ordner(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+/// `intern`: interne Übersicht, wird früher gelöscht.
+fn neuer_ordner(app: &tauri::AppHandle, intern: bool) -> Result<PathBuf, String> {
     let ordner = versand_ordner(app)?;
     let jetzt = SystemTime::now();
-    aufraeumen(&ordner, jetzt);
+    aufraeumen(&ordner, jetzt, INTERN_AUFHEBEN);
     let mut zufall = [0u8; 4];
     getrandom::fill(&mut zufall).map_err(|_| "Kein Zufall vom Betriebssystem verfügbar.".to_string())?;
     let sek = jetzt.duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let ziel = ordner.join(format!("{sek}-{}", zufall.iter().map(|b| format!("{b:02x}")).collect::<String>()));
+    let ziel = ordner.join(format!("{sek}-{}{}", zufall.iter().map(|b| format!("{b:02x}")).collect::<String>(), if intern { INTERN } else { "" }));
     std::fs::create_dir_all(&ziel).map_err(|e| format!("Ordner für den Versand nicht anlegbar: {e}"))?;
     Ok(ziel)
 }
 
-/// Beim Start: alte Ordner (älter als 7 Tage) löschen – auch wenn danach nie
+/// Beim Start: alte Ordner (älter als 7 Tage, interne alle) löschen – auch wenn danach nie
 /// wieder etwas verschickt oder angezeigt wird. Im Hintergrund, damit der
 /// Start nicht wartet.
 pub fn beim_start_aufraeumen(app: &tauri::AppHandle) {
     let Ok(ordner) = versand_ordner(app) else { return };
-    std::thread::spawn(move || aufraeumen(&ordner, SystemTime::now()));
+    std::thread::spawn(move || aufraeumen(&ordner, SystemTime::now(), Duration::ZERO));
 }
 
 async fn pdf_zeichnen(dok: String) -> Result<Vec<u8>, String> {
@@ -245,7 +253,7 @@ pub async fn mail_entwurf_oeffnen(app: tauri::AppHandle, dok: String, name: Stri
     let pdf_name = dateiname_mit(&name, "pdf");
     let jetzt = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let eml = eml_bauen(&bcc, &betreff, &text, &pdf_name, &pdf, jetzt)?;
-    let ordner = neuer_ordner(&app)?;
+    let ordner = neuer_ordner(&app, false)?;
     let pdf_pfad = ordner.join(&pdf_name);
     let eml_pfad = ordner.join(dateiname_mit(&name, "eml"));
     std::fs::write(&pdf_pfad, &pdf).map_err(|e| format!("PDF nicht speicherbar: {e}"))?;
@@ -265,7 +273,7 @@ pub async fn ersatzweg_oeffnen(app: tauri::AppHandle, dok: String, name: String,
         }
     }
     let pdf = pdf_zeichnen(dok).await?;
-    let ordner = neuer_ordner(&app)?;
+    let ordner = neuer_ordner(&app, false)?;
     let pdf_pfad = ordner.join(dateiname_mit(&name, "pdf"));
     std::fs::write(&pdf_pfad, &pdf).map_err(|e| format!("PDF nicht speicherbar: {e}"))?;
     if let Some(url) = mailto {
@@ -278,11 +286,12 @@ pub async fn ersatzweg_oeffnen(app: tauri::AppHandle, dok: String, name: String,
 /// „Anzeigen“ (Nutzer 07.12.2026): das Blatt als PDF zeichnen, in einen
 /// eigenen Unterordner legen (wird nach 7 Tagen gelöscht) und mit dem
 /// Standard-PDF-Programm öffnen. Nichts wird verschickt, und nichts landet
-/// dort, wo der Nutzer sonst seine Dateien speichert.
+/// dort, wo der Nutzer sonst seine Dateien speichert. `intern` (H4): Honorar-
+/// und Zuschauer-Übersicht – die Kopie wird schon beim nächsten Start gelöscht.
 #[tauri::command]
-pub async fn pdf_anzeigen(app: tauri::AppHandle, dok: String, name: String) -> Result<(), String> {
+pub async fn pdf_anzeigen(app: tauri::AppHandle, dok: String, name: String, intern: bool) -> Result<(), String> {
     let pdf = pdf_zeichnen(dok).await?;
-    let ordner = neuer_ordner(&app)?;
+    let ordner = neuer_ordner(&app, intern)?;
     let pfad = ordner.join(dateiname_mit(&name, "pdf"));
     std::fs::write(&pfad, &pdf).map_err(|e| format!("PDF nicht speicherbar: {e}"))?;
     tauri_plugin_opener::open_path(&pfad, None::<&str>).map_err(|e| format!("Kein Programm zum Anzeigen von PDFs gefunden ({e})."))?;
@@ -463,11 +472,17 @@ mod tests {
         let basis = std::env::temp_dir().join(format!("dispo-versand-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&basis);
         std::fs::create_dir_all(basis.join("neu")).unwrap();
+        std::fs::create_dir_all(basis.join("1-ab-intern")).unwrap();
         std::fs::write(basis.join("datei.txt"), "x").unwrap();
         // „Jetzt“ 8 Tage in der Zukunft: dann ist der Ordner alt.
-        aufraeumen(&basis, SystemTime::now());
+        aufraeumen(&basis, SystemTime::now(), INTERN_AUFHEBEN);
         assert!(basis.join("neu").exists());
-        aufraeumen(&basis, SystemTime::now() + Duration::from_secs(8 * 24 * 3600));
+        assert!(basis.join("1-ab-intern").exists(), "eben geöffnet: bleibt");
+        // Beim Start (ZERO) gehen interne sofort, die anderen bleiben.
+        aufraeumen(&basis, SystemTime::now() + Duration::from_secs(5), Duration::ZERO);
+        assert!(!basis.join("1-ab-intern").exists());
+        assert!(basis.join("neu").exists());
+        aufraeumen(&basis, SystemTime::now() + Duration::from_secs(8 * 24 * 3600), INTERN_AUFHEBEN);
         assert!(!basis.join("neu").exists());
         assert!(basis.join("datei.txt").exists(), "Dateien bleiben, nur Ordner gehen");
         let _ = std::fs::remove_dir_all(&basis);

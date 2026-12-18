@@ -464,8 +464,9 @@
   });
   // Sprung zu „Pläne & Versand“, dort gleich mit dem passenden Fenster (H1,
   // verallgemeinert in H2b). Gilt nur für diesen einen Seitenwechsel.
-  // ziel: { art: "dispo", woche: Montag }, { art: "mappe", gastspielId }
-  // oder { art: "spielplan", auswahl }.
+  // ziel: { art: "dispo", woche: Montag }, { art: "mappe", gastspielId },
+  // { art: "spielplan", auswahl }, { art: "zuschauer", auswahl } oder
+  // { art: "honorare", produktionId }.
   let versandZiel = $state(null);
   function zuVersand(ziel) {
     versandZiel = ziel;
@@ -794,7 +795,7 @@
         {:else if seite === "gastspiele"}
           <SeiteGastspiele {daten} aendern={speichern} heute={tresor.heute()} {zuVersand} />
         {:else if seite === "berichte"}
-          <SeiteBerichte {daten} aendern={speichern} heute={tresor.heute()} />
+          <SeiteBerichte {daten} aendern={speichern} heute={tresor.heute()} {zuVersand} />
         {:else if seite === "eingang"}
           <SeiteEingang {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "versand"}
@@ -802,7 +803,7 @@
         {:else if seite === "links"}
           <SeiteLinks {daten} aendern={speichern} heute={tresor.heute()} />
         {:else if seite === "honorare"}
-          <SeiteHonorare {daten} aendern={speichern} heute={tresor.heute()} />
+          <SeiteHonorare {daten} aendern={speichern} heute={tresor.heute()} {zuVersand} />
         {:else if seite === "sicherung"}
           <SeiteSicherung org={{ id: aktiv.id, name: daten.name }} eintraege={orgEintraege} warten={() => warteschlange} einlesen={sicherungEinlesen} />
         {:else if seite === "einstellungen"}

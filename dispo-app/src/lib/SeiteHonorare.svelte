@@ -1,7 +1,8 @@
 <script>
   // Seite "Honorare" (Etappe D2e-1): Vereinbarungen je Person und
   // Produktion, Summen und Vertragsstand. Nur dieser Rechner (Stufe 1).
-  // D2e-2: Gagen der Gastspiele (bekommen / zahlen) und alles als PDF.
+  // D2e-2: Gagen der Gastspiele (bekommen / zahlen). Das PDF dazu entsteht
+  // seit H4 auf „Pläne & Versand“ (nur intern, nie per Mail).
   // D5-9: Abgerechnete Vereinbarungen zeigen den eingefrorenen Betrag
   // (honorare.js uebersicht entscheidet, was gilt – Zeile und Summe gleich).
   import * as b from "./bestand.js";
@@ -9,9 +10,9 @@
   import HonorarFenster from "./HonorarFenster.svelte";
   import * as ga from "./gagen.js";
   import * as hp from "./honorarPdf.js";
-  import { pdfSpeichern } from "./tresor.js";
 
-  let { daten, aendern, heute } = $props();
+  // zuVersand(ziel): Sprung zu „Pläne & Versand“, Honorar-Übersicht mit dieser Produktion offen.
+  let { daten, aendern, heute, zuVersand } = $props();
 
   let produktionId = $state(null);
   let mitArchiv = $state(false);
@@ -27,32 +28,12 @@
   // Gagen (D2e-2) – eingetragen werden sie beim Gastspiel.
   let gagen = $derived(hp.geldModell(daten, { produktionId, stand: heute }).gagen);
 
-  let meldung = $state("");
-  let fehler = $state("");
-  let arbeitet = $state(false);
-  async function alsPdf() {
-    meldung = "";
-    fehler = "";
-    arbeitet = true;
-    try {
-      const m = hp.geldModell(daten, { produktionId, stand: heute });
-      const pfad = await pdfSpeichern(hp.geldDok(m), hp.geldDateiname(m, heute));
-      if (pfad) meldung = `PDF gespeichert: ${pfad}`;
-    } catch (e) {
-      fehler = e?.message ?? String(e);
-    } finally {
-      arbeitet = false;
-    }
-  }
   const zeitraum = (r) => (r.von && r.bis ? (r.von === r.bis ? b.datumDeutsch(r.von) : `${b.datumDeutsch(r.von)} – ${b.datumDeutsch(r.bis)}`) : "–");
 </script>
 
 <div class="seitenkopf">
   <h1 tabindex="-1">Honorare <span class="datenstufe">nur dieser Rechner</span></h1>
-  <div class="kopf-knoepfe">
-    <button class="knopf-2" disabled={arbeitet} onclick={alsPdf}>Übersicht als PDF …</button>
-    <button class="knopf" onclick={() => neu()}>+ Vereinbarung</button>
-  </div>
+  <button class="knopf" onclick={() => neu()}>+ Vereinbarung</button>
 </div>
 <p class="einl leise">
   Je Person und Produktion eine Vereinbarung – aus Posten wie „Pauschale“ oder „je Vorstellung“. Tage, Vorstellungen und Stunden zählt Dispo aus den festen
@@ -70,8 +51,9 @@
   <label class="haken"><input type="checkbox" bind:checked={mitArchiv} /> <span>Archivierte Produktionen zeigen</span></label>
 </div>
 
-<p class="meldung-text" role="status">{meldung}</p>
-{#if fehler}<p class="fehlertext" role="alert">{fehler}</p>{/if}
+{#if gruppen.some((g) => g.zeilen.length) || gagen.length}
+  <p class="sprung">Übersicht als PDF: <button class="textknopf" onclick={() => zuVersand({ art: "honorare", produktionId })}>Pläne &amp; Versand</button> – nur intern, nie per Mail.</p>
+{/if}
 
 {#if gruppen.length}
   <p class="stand" role="status">
@@ -144,9 +126,7 @@
 
 <style>
   .einl{max-width:760px;margin:0 0 14px}
-  .kopf-knoepfe{display:flex;gap:8px;flex-wrap:wrap}
-  .meldung-text{font-size:var(--fs-sm);color:var(--n-text-2);margin:4px 0}
-  .meldung-text:empty{margin:0}
+  .sprung{font-size:var(--fs-sm);color:var(--n-text-2);margin:0 0 10px}
   .filter{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:flex-end;max-width:900px}
   .filter .feld{min-width:240px}
   .haken{display:flex;align-items:center;gap:8px;margin-bottom:12px}

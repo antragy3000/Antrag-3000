@@ -10,15 +10,14 @@
   import * as bp from "./berichtPdf.js";
   import { pdfSpeichern } from "./tresor.js";
 
-  let { daten, aendern, heute } = $props();
+  // zuVersand(ziel): Sprung zu „Pläne & Versand“, Zuschauer-Übersicht mit diesem Zeitraum offen.
+  let { daten, aendern, heute, zuVersand } = $props();
 
-  // Vorschlag: der Zeitraum, in dem heute liegt, sonst der zuletzt begonnene,
-  // sonst die letzten 3 Monate.
-  const zeitraeume = daten.zeitraeume.filter((z) => !z.archiviert).toSorted((a, b) => (a.von < b.von ? -1 : 1));
-  const start = zeitraeume.find((z) => z.von <= heute && z.bis >= heute) ?? zeitraeume.findLast((z) => z.von <= heute) ?? null;
-  let wahl = $state(start?.id ?? "frei");
-  let von = $state(start?.von ?? t.tagPlus(heute, -90));
-  let bis = $state(start?.bis ?? heute);
+  const zeitraeume = r.berichtZeitraeume(daten);
+  const start = r.zeitraumVorschlag(daten, heute);
+  let wahl = $state(start.wahl);
+  let von = $state(start.von);
+  let bis = $state(start.bis);
   let art = $state("alle");
   let nurFehlende = $state(false);
   let offen = $state(null); // Termin, dessen Bericht gerade bearbeitet wird
@@ -36,7 +35,8 @@
   let alle = $derived(gueltig ? r.berichtListe(daten, { von, bis, heute, art }) : []);
   let fehlen = $derived(alle.filter((z) => !z.bericht).length);
   let summe = $derived(gueltig ? r.zuschauerSumme(daten, von, bis) : null);
-  // PDF speichern (D2c-2): ein Bericht oder die Zuschauer-Übersicht.
+  // PDF speichern (D2c-2): ein einzelner Bericht. Die Zuschauer-Übersicht
+  // entsteht seit H4 auf „Pläne & Versand“.
   let meldung = $state("");
   let fehler = $state("");
   let arbeitet = $state(false);
@@ -57,15 +57,11 @@
     const m = bp.berichtModell(daten, termin.id, { stand: heute });
     if (m) pdf(bp.berichtDok(m), `${m.artText} ${termin.datum} ${t.terminTitel(daten, termin)}`);
   }
-  function uebersichtPdf() {
-    pdf(bp.uebersichtDok(bp.uebersichtModell(daten, { von, bis, heute, stand: heute })), `Zuschauer-Übersicht ${von} bis ${bis}`);
-  }
   const zahl = (n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`;
 </script>
 
 <div class="seitenkopf">
   <h1 tabindex="-1">Berichte</h1>
-  <button class="knopf-2" disabled={!gueltig || arbeitet} onclick={uebersichtPdf}>Zuschauer-Übersicht als PDF …</button>
 </div>
 <p class="einl">Nach jeder Probe und Vorstellung kurz festhalten, was war: Proben- und Abendberichte. Probenberichte bleiben nur auf diesem Rechner. Abendberichte bekommen auch die anderen Planungsrechner deines Teams, verschlüsselt.</p>
 
@@ -107,6 +103,7 @@
   </p>
 {/if}
 
+<p class="sprung">Zuschauer-Übersicht als PDF: <button class="textknopf" disabled={!gueltig} onclick={() => zuVersand({ art: "zuschauer", auswahl: { wahl, von, bis } })}>Pläne &amp; Versand</button></p>
 <p class="meldung-text" role="status">{meldung}</p>
 {#if fehler}<p class="fehlertext" role="alert">{fehler}</p>{/if}
 
@@ -155,6 +152,7 @@
   .filter{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 12px;max-width:900px}
   .stand{font-size:var(--fs-sm);color:var(--n-text-2);margin:0 0 10px}
   .stand:empty{margin:0}
+  .sprung{font-size:var(--fs-sm);color:var(--n-text-2);margin:0 0 10px}
   .fehlt{color:var(--sig-warnung-text);font-weight:600;font-size:var(--fs-sm)}
   .aktion{text-align:right;white-space:nowrap}
   .aktion button + button{margin-left:6px}

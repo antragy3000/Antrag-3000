@@ -5,32 +5,38 @@
   // gegliedert nach „für wen“ (PS7a). Das ist zugleich die Datenschutz-
   // Grenze: Jede Gruppe darf etwas anderes sehen.
   //
-  // Stand H3c: Tages-/Wochendispo, Probeplan, Gastspiel-Mappe und Spielplan
-  // sind hier zu Hause. Die internen Übersichten wohnen noch auf ihren Seiten –
-  // hier steht ein Sprung dorthin. Sie ziehen in H4 um; erst dann
-  // verschwinden ihre alten Knöpfe (es fehlt nie etwas zwischendurch).
+  // Seit H4 ist alles hier zu Hause: Tages-/Wochendispo, Probeplan, Gastspiel-
+  // Mappe, Spielplan und – nur intern, NIE mit Verschicken – die Zuschauer-
+  // und die Honorar-Übersicht (internPdf.js).
   // Darunter „Zuletzt verschickt“ (S4, versandListe.js): was wann an wen ging
   // und ob es sich seitdem geändert hat. Nur auf diesem Rechner (Stufe 1).
   import { onMount, untrack } from "svelte";
   import DispoPdfFenster from "./DispoPdfFenster.svelte";
   import MappeFenster from "./MappeFenster.svelte";
   import SpielplanFenster from "./SpielplanFenster.svelte";
+  import ZuschauerFenster from "./ZuschauerFenster.svelte";
+  import HonorarUebersichtFenster from "./HonorarUebersichtFenster.svelte";
+  import * as ip from "./internPdf.js";
+  import { zeitraumVorschlag } from "./berichte.js";
   import * as sp from "./spielplan.js";
   import * as g from "./gastspiele.js";
   import * as gp from "./gastspielPdf.js";
+  import { datumDeutsch } from "./bestand.js";
   import * as bst from "./bausteine.js";
   import * as wl from "./weblinks.js";
   import { wochenStart, kalenderwoche } from "./plan.js";
   import * as a from "./ausgabe.js";
   import * as v from "./versand.js";
   import * as vl from "./versandListe.js";
-  import { pdfAnzeigen } from "./versandBefehle.js";
+  import { pdfAnzeigen, internAnzeigen } from "./versandBefehle.js";
 
   // gehe(seite): zu einer anderen Seite springen.
   // ziel: Sprung von einer anderen Seite – das passende Fenster ist gleich
   // offen. { art: "dispo", woche: Montag } (Wochenplan),
-  // { art: "mappe", gastspielId } (Seite Gastspiele) oder
-  // { art: "spielplan", auswahl } (Seite Spielplan).
+  // { art: "mappe", gastspielId } (Seite Gastspiele),
+  // { art: "spielplan", auswahl } (Seite Spielplan),
+  // { art: "zuschauer", auswahl } (Seite Berichte) oder
+  // { art: "honorare", produktionId } (Seite Honorare).
   // ungespeicherterAblauf: Auf der Seite „Probeplan“ wartet noch ein
   // ungespeicherter Ablauf (probeplanMerker) – das Probeplan-Blatt zeigt ihn nicht.
   // aendern(fn, wie): Daten speichern (App.svelte) – hier nur für die Vermerke.
@@ -38,11 +44,12 @@
 
   let dispoOffen = $state(null); // null oder { start, art?, produktionId?, vorgabe? }
   let meldung = $state("");
-  let meldungBei = $state("oben"); // "oben", "mappe" oder "spielplan": beim Plan, um den es geht
+  let meldungBei = $state("oben"); // "oben", "mappe", "spielplan" oder "intern": beim Plan, um den es geht
 
   onMount(() => {
     if (ziel?.art === "dispo") dispoOffen = { start: ziel.woche };
     if (ziel?.art === "spielplan") spielplanOffen = { start: ziel.auswahl };
+    if (ziel?.art === "zuschauer" || ziel?.art === "honorare") internOffen = { art: ziel.art, start: ziel.auswahl ?? ziel.produktionId ?? null };
     if (ziel?.art === "mappe" && gastspiel?.id === ziel.gastspielId) mappeOffen = { gastspielId: gastspiel.id };
   });
 
@@ -172,6 +179,35 @@
     }
   }
 
+  // ---- Nur intern (H4): anzeigen und speichern, nie verschicken ----
+  let internOffen = $state(null); // null oder { art: "zuschauer" | "honorare", start }
+  let internZeigtAn = $state(""); // welche Übersicht gerade aufgeht
+  let internFehler = $state("");
+  let zuschauerStart = $derived(zeitraumVorschlag(daten, heute));
+  async function uebersichtAnzeigen(art) {
+    internFehler = meldung = "";
+    internZeigtAn = art;
+    try {
+      const b = art === "honorare" ? ip.honorarBlatt(daten, null, heute) : ip.zuschauerBlatt(daten, zuschauerStart, heute);
+      await internAnzeigen(b.dok, b.name);
+    } catch (x) {
+      internFehler = x?.message ?? String(x);
+    } finally {
+      internZeigtAn = "";
+    }
+  }
+  const uebersichtOeffnen = (art) => {
+    internFehler = meldung = "";
+    internOffen = { art, start: null };
+  };
+  function internGespeichert(pfad) {
+    // frisch weg: „Ist verschickt“ einer Mail von vorhin gehört nicht neben
+    // diese Meldung (unter „Zuletzt verschickt“ steht der Knopf weiter).
+    internOffen = frisch = null;
+    meldungBei = "intern";
+    meldung = `PDF gespeichert: ${pfad}`;
+  }
+
   const sichtbar = (seite) => bst.seiteSichtbar(daten, seite);
   let aktiveLinks = $derived(wl.aktiveLinks(daten, heute).length);
 </script>
@@ -299,21 +335,30 @@
         <li>
           <div>
             <h3>Zuschauer-Übersicht</h3>
-            <p class="leise-text">Zahlen aus den Abendberichten. Noch auf der Seite Berichte.</p>
+            <p class="leise-text">Alle festen Vorstellungen mit den Zahlen aus den Abendberichten. „Anzeigen“ zeigt {datumDeutsch(zuschauerStart.von)} – {datumDeutsch(zuschauerStart.bis)}.</p>
           </div>
-          <button class="knopf-2" onclick={() => gehe("berichte")}>Zu „Berichte“</button>
+          <div class="knoepfe">
+            <button class="knopf-2" disabled={!!internZeigtAn} aria-describedby="pv-intern-h" onclick={() => uebersichtAnzeigen("zuschauer")}>{internZeigtAn === "zuschauer" ? "Bitte warten …" : "Zuschauer-Übersicht anzeigen"}</button>
+            <button class="knopf-2" onclick={() => uebersichtOeffnen("zuschauer")}>Zuschauer-Übersicht erstellen …</button>
+          </div>
         </li>
       {/if}
       {#if sichtbar("honorare")}
         <li>
           <div>
             <h3>Honorar-Übersicht</h3>
-            <p class="leise-text">Honorare und Gagen bleiben auf diesem Computer – dafür gibt es nie einen Mail-Knopf. Noch auf der Seite Honorare.</p>
+            <p class="leise-text">Honorare und Gagen aller Produktionen oder einer einzelnen. Sie bleiben auf diesem Computer – dafür gibt es nie einen Mail-Knopf.</p>
           </div>
-          <button class="knopf-2" onclick={() => gehe("honorare")}>Zu „Honorare“</button>
+          <div class="knoepfe">
+            <button class="knopf-2" disabled={!!internZeigtAn} aria-describedby="pv-intern-h" onclick={() => uebersichtAnzeigen("honorare")}>{internZeigtAn === "honorare" ? "Bitte warten …" : "Honorar-Übersicht anzeigen"}</button>
+            <button class="knopf-2" onclick={() => uebersichtOeffnen("honorare")}>Honorar-Übersicht erstellen …</button>
+          </div>
         </li>
       {/if}
     </ul>
+    <p class="leise-text nach" id="pv-intern-h">{ip.KOPIE_HINWEIS}</p>
+    {#if internFehler}<p class="fehler" role="alert">{internFehler}</p>{/if}
+    {#if meldung && meldungBei === "intern"}{@render erfolg()}{/if}
   </section>
 {/if}
 
@@ -377,6 +422,11 @@
     gespeichert={(pfad, satz, vermerk) => vorbereitet(pfad, satz, vermerk, "spielplan")}
   />
 {/if}
+{#if internOffen?.art === "zuschauer"}
+  <ZuschauerFenster {daten} {heute} start={internOffen.start} schliessen={() => (internOffen = null)} gespeichert={internGespeichert} />
+{:else if internOffen?.art === "honorare"}
+  <HonorarUebersichtFenster {daten} {heute} start={internOffen.start} schliessen={() => (internOffen = null)} gespeichert={internGespeichert} />
+{/if}
 {#if mappeGastspiel}
   <MappeFenster
     {daten}
@@ -410,6 +460,7 @@
   div.erfolg p{margin:0;flex:1 1 300px}
   .schild.warn{color:var(--sig-warnung-text);background:var(--sig-warnung-bg);border-color:var(--sig-warnung-rand)}
   .unter{margin:0 0 8px}
+  .nach{margin:8px 0}
   details{margin-top:4px}
   summary{cursor:pointer;width:fit-content}
   .mehr{margin-top:8px}
