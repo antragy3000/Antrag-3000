@@ -4,6 +4,7 @@
   // (Zusagen einholen, V4 – angelegt werden sie im Termin-Fenster). Abgeholt wird beim Öffnen der Seite und
   // mit „Antworten abholen“. Teil des Plans werden sie erst nach
   // „Übernehmen“ (W4b-2) – bis dahin ändern sie nichts.
+  // Dazu Raumbuchungen vom Handy ansehen und absagen (R4, buchungen.js).
   //
   // Ist Dispo mit einem Team verbunden, geht jede Änderung sofort an den
   // Server (stufen.js: anfrageMeldung – Zeitraum, Frist, Kennungen; kein
@@ -25,6 +26,9 @@
   import { datumDeutsch } from "./bestand.js";
   import { tagPlus, terminTitel, tagText, zeitText } from "./termine.js";
   import * as eingang from "./berichtEingang.js";
+  import * as bu from "./buchungen.js";
+  import * as kf from "./konflikte.js";
+  import BuchungFenster from "./BuchungFenster.svelte";
   import { linkVon, status as linkStatus } from "./weblinks.js";
 
   let { daten, aendern, heute } = $props();
@@ -153,9 +157,12 @@
   // ---- Antworten abholen (W4b) ----
   let hole = $state(false);
   let holFehler = $state("");
+  // In dieser Sitzung zuletzt geholt: zählt auch, wenn es nur Raumbuchungen gibt.
+  let geholtUm = $state("");
   let abgeholt = $derived(
     [...(daten.anfragen ?? []), ...(daten.vorschlaege ?? [])]
       .map((a) => a.abgeholt_am ?? "")
+      .concat(geholtUm)
       .sort()
       .at(-1) ?? "",
   );
@@ -168,6 +175,7 @@
     let stand = daten;
     try {
       stand = await tm.meldungenAbholen(daten, invoke, speichern);
+      geholtUm = new Date().toISOString();
     } catch (e) {
       const text = String(e?.message ?? e);
       holFehler = /\b404\b/.test(text)
@@ -247,6 +255,21 @@
     vsMeldung = vsFehler = "";
     entwurf = null;
     fenster = { art, v };
+  }
+
+  // ---- Raumbuchungen vom Handy (R4) ----
+  let buMoeglich = $derived(bu.moeglich(daten));
+  let buKommende = $derived(bu.kommende(daten, heute));
+  let buAbgesagte = $derived(bu.abgesagte(daten, heute));
+  // Buchungen, auf deren Zeit auch ein Termin liegt (offene Warnung).
+  let buTermin = $derived(new Set(kf.offene(kf.konflikte(daten)).map((w) => w.buchung_id).filter(Boolean)));
+  let buFenster = $state(null);
+  let buMeldung = $state("");
+  async function buFertig(text) {
+    buFenster = null;
+    buMeldung = text;
+    await tick(); // der Knopf ist weg: Fokus auf die Überschrift
+    document.getElementById("er-titel")?.focus();
   }
 
   // ---- Abendberichte vom Handy (W5-4) ----
@@ -546,6 +569,48 @@
   {/if}
 </section>
 
+{#if buMoeglich}
+  <section aria-labelledby="er-titel" class="abschnitt">
+    <h2 id="er-titel" tabindex="-1">Raumbuchungen vom Handy</h2>
+    <p class="text">
+      Räume mit dem Häkchen „buchbar“ (Seite Spielstätten &amp; Räume) buchen Mitwirkende selbst. Eine Buchung gilt sofort, du musst nichts
+      bestätigen. Absagen kannst du sie jederzeit. Im Wochenplan stehen sie in der Zeile des Raums.
+    </p>
+    {#if !geteilt}<p class="text klein">Der Plan ist auf diesem Computer gerade nicht geteilt – ohne geteilten Plan kann niemand buchen.</p>{/if}
+    <div role="status">{#if buMeldung}<p class="erfolg">{buMeldung}</p>{/if}</div>
+    {#if !buKommende.length}
+      <div class="leer"><p>Keine kommende Raumbuchung.</p></div>
+    {:else}
+      <ul class="liste">
+        {#each buKommende as g (g.id)}
+          <li>
+            <div class="kopf">
+              <div>
+                <b>{bu.kurzText(daten, g)}</b>
+                <p class="stand">{bu.personName(daten, g)} · {bu.anlassText(g)}{#if zeitpunkt(g.angelegt_am)}{` · gebucht am ${zeitpunkt(g.angelegt_am)}`}{/if}</p>
+              </div>
+              <div class="knoepfe">
+                <button class="knopf-2" aria-label={`Buchung ${bu.kurzText(daten, g)} von ${bu.personName(daten, g)} absagen`} onclick={() => { buMeldung = ""; buFenster = g; }}>Absagen …</button>
+              </div>
+            </div>
+            {#if buTermin.has(g.id)}<p class="stand alt">Zur selben Zeit ist in diesem Raum ein Termin geplant (siehe Warnungen im Wochenplan).</p>{/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if buAbgesagte.length}
+      <details class="beendet">
+        <summary>Von der Disposition abgesagt ({buAbgesagte.length})</summary>
+        <ul class="liste">
+          {#each buAbgesagte as g (g.id)}
+            <li><b>{bu.kurzText(daten, g)}</b><p class="stand">{bu.personName(daten, g)} · {bu.anlassText(g)}</p></li>
+          {/each}
+        </ul>
+      </details>
+    {/if}
+  </section>
+{/if}
+
 {#snippet ruecklauf(v, laufend)}
   {@const r = vs.rueckmeldung(daten, v)}
   <div class="antworten">
@@ -741,6 +806,10 @@
     </details>
   {/if}
 </section>
+
+{#if buFenster}
+  <BuchungFenster {daten} buchung={buFenster} {aendern} schliessen={() => (buFenster = null)} fertig={buFertig} />
+{/if}
 
 {#if fenster}
   <Dialog titel={TITEL[fenster.art]} speichern={ausfuehren} {schliessen} knopf={KNOPF[fenster.art]} breit={!!entwurf || fenster.art === "vergleich"}>

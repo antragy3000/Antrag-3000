@@ -139,6 +139,7 @@ fn main() {
             team::anfragen_abgleichen,
             team::vorschlaege_abgleichen,
             team::meldungen_holen,
+            team::buchungen_absagen,
             team::berichte_holen,
             team::berichte_abgeholt,
             briefkasten::briefkasten_neu,

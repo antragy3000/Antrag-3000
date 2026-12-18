@@ -103,7 +103,6 @@
       {/each}
     </div>
   </fieldset>
-  {#if ra.RAUMBUCHUNG_SICHTBAR || warBuchbar}
   <fieldset class="feld">
     <legend>Buchen am Handy</legend>
     <div class="haken-liste">
@@ -112,7 +111,6 @@
     <p class="leise klein eng" id="ra-buch-h">{ra.BUCHBAR_HILFE}</p>
     {#if warBuchbar && !f.buchbar}<p class="hinweis eng" role="status">{ra.BUCHBAR_AUS}</p>{/if}
   </fieldset>
-  {/if}
   <Raumsperren bind:sperren bind:ff raeume={[{ id: f.id, text: f.name, buchbar: f.buchbar }]} />
 </Dialog>
 

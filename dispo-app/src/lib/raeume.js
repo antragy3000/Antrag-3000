@@ -94,18 +94,9 @@ export function raumBelegung(daten, termin) {
 
 export const buchbar = (r) => r?.buchbar === true;
 
-/**
- * Das Häkchen ist vorerst nur beim Entwickeln und in der Testversion zu sehen
- * (tauri dev), nicht im fertigen Programm. WARUM: Die Handy-Karte (R3) und das
- * Abholen und Absagen in Dispo (R4) fehlen noch. Gäbe jemand jetzt einen Raum
- * frei, könnten Buchungen entstehen, die in Dispo niemand sieht.
- * Mit R4: diese Zeile und ihre Abfragen in den beiden Fenstern entfernen.
- */
-export const RAUMBUCHUNG_SICHTBAR = import.meta.env?.DEV === true;
-
 /** Erklärung in beiden Fenstern. Die Uhrzeiten legt der Server fest (dispo_buchung.rs). */
 export const BUCHBAR_HILFE =
-  "Wer einen persönlichen Link hat, sieht dann am Handy, wann der Raum frei ist, und bucht ihn selbst (8–22 Uhr). Bei einer Buchung sehen die anderen Uhrzeit und Rufnamen, sonst nur „belegt“.";
+  "Wer einen persönlichen Link hat, sieht dann am Handy, wann der Raum frei ist, und bucht ihn selbst (8–22 Uhr). Bei einer Buchung sehen die anderen Uhrzeit und Rufnamen, sonst nur „belegt“. Absagen könnt ihr eine Buchung jederzeit (Seite Eingang).";
 export const BUCHBAR_AUS = "Bestehende Buchungen bleiben gültig, bis jemand sie absagt. Neue sind nicht mehr möglich.";
 
 // ---- Raumsperren (RL2): Räume, die zeitweise nicht nutzbar sind ----

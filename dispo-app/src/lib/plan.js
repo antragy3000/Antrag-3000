@@ -14,6 +14,7 @@
 // für Warnungen, Honorare und PDF gehört ein Termin weiter zum Starttag).
 import { datumDeutsch, sichtbar } from "./bestand.js";
 import { tagNummer, tagPlus, wochentag, sortiert, raumFinden, beteiligteAufloesen, sperrenAm, sperrenTag, ueberNacht, zeitGueltig, zeitspanne, WOCHENTAGE } from "./termine.js";
+import { gebuchte, amTag } from "./buchungen.js";
 
 // Zeilen der Woche. „Personen“ hat seine eigene Seite (Personenplan, Paket 3c).
 export const MODI = [
@@ -67,13 +68,15 @@ export function kwText(start, anzahl = 7) {
 /**
  * Das Raster einer Woche.
  * opt: { entwuerfe: true, abgesagte: false, tage: 7,
+ *        buchungen: true – bei "raeume": je Zeile zusätzlich buchungen
+ *             [7 × [Raumbuchungen vom Handy]] (R4), nur zum Ansehen,
  *        wer: null | ein Beteiligten-Eintrag (nur Personenplan: z. B.
  *             {typ:"besetzung", produktion_id} – nur diese Personen zeigen) }
  * -> { tage: [7 Daten], zeilen: [{ schluessel, titel, untertitel, zellen: [7 × [Termine]], fortsetzungen: [7 × [Termine vom Vortag]] }] }
  * Archivierte Räume/Produktionen/Personen erscheinen nur, wenn sie in dieser
  * Woche vorkommen (sonst wären Termine unsichtbar).
  */
-export function raster(daten, start, modus, { entwuerfe = true, abgesagte = false, tage: anzahl = 7, wer: auswahl = null } = {}) {
+export function raster(daten, start, modus, { entwuerfe = true, abgesagte = false, tage: anzahl = 7, wer: auswahl = null, buchungen: mitBuchungen = true } = {}) {
   const tage = wocheTage(start, anzahl);
   const letzter = tage[tage.length - 1];
   // Ab dem Vortag: Ein Termin von Sonntagnacht reicht in den Montag hinein.
@@ -107,17 +110,19 @@ export function raster(daten, start, modus, { entwuerfe = true, abgesagte = fals
     zeilen.push({ schluessel: "", titel: "Ohne Produktion", untertitel: "", passt: (t) => !ids.has(t.produktion_id) });
   } else {
     const gesperrt = new Map();
+    const gebucht = mitBuchungen ? gebuchte(daten).filter((b) => b.datum >= tage[0] && b.datum <= letzter) : [];
     for (const s of daten.raumsperren ?? []) gesperrt.set(s.raum_id, [...(gesperrt.get(s.raum_id) ?? []), s]);
     for (const s of sichtbar(daten.spielstaetten, true)) {
       for (const r of s.raeume) {
         const aktiv = !r.archiviert && !s.archiviert;
-        if (!aktiv && !termine.some((t) => t.raum_id === r.id)) continue;
+        if (!aktiv && !termine.some((t) => t.raum_id === r.id) && !gebucht.some((b) => b.raum_id === r.id)) continue;
         const plaetze = Number.isInteger(r.kapazitaet) ? ` · ${r.kapazitaet} Plätze` : "";
         zeilen.push({ schluessel: r.id, titel: r.name, untertitel: r.name === s.name ? plaetze.replace(" · ", "") : `${s.name}${plaetze}`, passt: (t) => t.raum_id === r.id,
           // Raumsperren je Tag (RL2), dieselbe Form wie Sperrtermine im Personenplan –
           // dazu die Gründe (nur für Planende; der Wochenplan ist nur für sie).
           sperren: tage.map((d) => sperrenTag(gesperrt.get(r.id), d).map((x) => x.text)),
           gruende: tage.map((d) => [...new Set(sperrenTag(gesperrt.get(r.id), d).map((x) => x.sperre.grund).filter(Boolean))]),
+          buchungen: tage.map((d) => amTag(gebucht, d, r.id)),
         });
       }
     }

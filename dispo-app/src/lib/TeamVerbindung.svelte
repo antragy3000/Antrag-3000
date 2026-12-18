@@ -25,6 +25,7 @@
   import * as wl from "./weblinks.js";
   import * as anf from "./anfragen.js";
   import * as vs from "./vorschlaege.js";
+  import { leeren as buchungenLeeren, kommende as kommendeBuchungen } from "./buchungen.js";
   import * as eingang from "./berichtEingang.js";
   import { stufe3Paket } from "./stufen.js";
   import { statusText } from "./mitlaufen.js";
@@ -65,7 +66,7 @@
   const verbindungSetzen = (neu) =>
     aendern(
       (d) => {
-        const n = vs.alleUngemeldet(anf.alleUngemeldet(wl.alleUngemeldet(d)));
+        const n = buchungenLeeren(vs.alleUngemeldet(anf.alleUngemeldet(wl.alleUngemeldet(d))));
         if (neu) n.team = neu;
         else delete n.team;
         return n;
@@ -275,7 +276,8 @@
     }
     await teamSetzen(await tm.planZurueckziehen(stand, invoke));
     // Der Server hat auch die Anfragen und Vorschläge gelöscht: beim nächsten Teilen neu melden.
-    await aendern((d) => vs.alleUngemeldet(anf.alleUngemeldet(d)), { verlauf: false });
+    // Die Raumbuchungen sind dort endgültig weg – die Kopie hier auch.
+    await aendern((d) => buchungenLeeren(vs.alleUngemeldet(anf.alleUngemeldet(d))), { verlauf: false });
     fenster = null;
     meldung = "Plan vom Server genommen. Die Verbindung zum Team bleibt.";
     // Was dieser Computer nicht öffnen konnte (Link eines anderen Planungsrechners), ist jetzt auch weg – sagen.
@@ -386,14 +388,15 @@
   </Dialog>
 {:else if fenster === "zurueckziehen"}
   <Dialog titel="Plan zurückziehen?" speichern={zurueckziehen} {schliessen} knopf="Ja, zurückziehen">
-    <p class="text">Der geteilte Plan wird vom Server gelöscht – auch für die anderen Geräte im Team –, ebenso alle Verfügbarkeits-Anfragen samt Antworten und die Abendberichte im Briefkasten. Die Links für Mitwirkende zeigen dann nichts mehr. Hier auf diesem Computer bleibt alles, wie es ist.</p>
+    <p class="text">Der geteilte Plan wird vom Server gelöscht – auch für die anderen Geräte im Team –, ebenso alle Verfügbarkeits-Anfragen samt Antworten, die Abendberichte im Briefkasten und die Raumbuchungen vom Handy. Die Links für Mitwirkende zeigen dann nichts mehr. Deine Planung auf diesem Computer bleibt, wie sie ist.</p>
+    {#if kommendeBuchungen(daten, heute).length}<p class="hinweis"><b>Raumbuchungen:</b> {kommendeBuchungen(daten, heute).length === 1 ? "Eine kommende Buchung fällt" : `${kommendeBuchungen(daten, heute).length} kommende Buchungen fallen`} damit weg, auch in Dispo – und kommen beim nächsten Teilen nicht wieder. Sag den Leuten am besten Bescheid.</p>{/if}
     <p class="text">Die Antworten und Abendberichte holt Dispo vorher noch ab (Berichte, die nur ein anderer Planungsrechner öffnen kann, gehen dabei verloren). Teilst du den Plan später wieder, gehen die offenen Anfragen neu hinaus und fangen ohne Antworten an – was noch nicht übernommen ist, ist dann hier weg.</p>
   </Dialog>
 {:else if fenster === "trennen"}
   <Dialog titel="Verbindung trennen?" speichern={trennen} {schliessen} knopf="Ja, trennen">
     <p class="text">Der Geräte-Ausweis wird aus dieser Planung gelöscht. Wieder verbinden geht nur mit einer neuen Einladung.</p>
     {#if team?.eigentuemer}<p class="hinweis"><b>Achtung:</b> Dieses Gerät hat das Team gegründet und ist das einzige, das Einladungen ausstellen kann. Nach dem Trennen kann niemand mehr ein Gerät in dieses Team einladen – auch dieses nicht.</p>{/if}
-    {#if team?.geteilt_am}<p class="hinweis">Der geteilte Plan bleibt auf dem Server. Wenn er weg soll: vorher „Plan zurückziehen“.</p>{/if}
+    {#if team?.geteilt_am}<p class="hinweis">Der geteilte Plan bleibt auf dem Server. Wenn er weg soll: vorher „Plan zurückziehen“.{#if kommendeBuchungen(daten, heute).length} Raumbuchungen vom Handy gelten dort weiter, dieses Gerät zeigt sie dann aber nicht mehr.{/if}</p>{/if}
     {#if wl.sperreOffen(daten).length}
       <div class="warnung" role="alert">
         <b>Sperre noch nicht beim Server:</b> {wl.namenVon(daten, wl.sperreOffen(daten))}. Dispo versucht sie beim Trennen noch zu melden. Klappt das nicht,

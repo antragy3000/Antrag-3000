@@ -15,6 +15,7 @@ import { verbindungenNormalisieren } from "./verbindungen.js";
 import { eingangNormalisieren, verknuepfungPruefen } from "./antragEingang.js";
 import { fristenNormalisieren } from "./fristen.js";
 import { normalisieren as benachrichtigungenNormalisieren } from "./benachrichtigung.js";
+import { normalisieren as buchungenNormalisieren } from "./buchungen.js";
 import { umstellen as briefkastenUmstellen } from "./briefkastenListe.js";
 
 export const FORMAT = "dispo-organisation";
@@ -26,7 +27,7 @@ export const FORMAT = "dispo-organisation";
 // "gastspiele", D2e die Listen "honorare" und "gagen", D2f die Liste "versionen" – alle ebenfalls ohne). Ältere Daten
 // werden beim Öffnen ergänzt.
 export const FORMAT_VERSION = 3;
-const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare", "gagen", "versionen", "weblinks", "briefkaesten", "anfragen", "berichte_eingang", "vorschlaege", "probeplaene", "versand", "personengruppen", "raumsperren"];
+const LISTEN = ["zeitraeume", "personen", "spielstaetten", "produktionen", "termine", "serien", "quittungen", "berichte", "gastspiele", "honorare", "gagen", "versionen", "weblinks", "briefkaesten", "anfragen", "berichte_eingang", "vorschlaege", "probeplaene", "versand", "personengruppen", "raumsperren", "buchungen"];
 export const NAME_MAX = 80;
 
 /** Name bereinigen: Leerraum zusammenfassen, Laenge begrenzen. */
@@ -68,6 +69,7 @@ export function neueOrganisation(name, jetzt, appVersion) {
     versand: [], // „Zuletzt verschickt“ (S4, versandListe.js) – Stufe 1
     personengruppen: [], // eigene Gruppen fürs Verschicken (H3a, personengruppen.js) – Stufe 1
     raumsperren: [], // Räume, die zeitweise nicht nutzbar sind (RL2, raeume.js) – Stufe 2
+    buchungen: [], // Raumbuchungen vom Handy (R4, buchungen.js) – Kopie vom Server, bleibt auf diesem Computer
     foerderfristen: [], // Fristen aus Antrag 3000 (D5-6a, fristen.js) – abgeleitet
   };
 }
@@ -107,6 +109,7 @@ export function normalisieren(daten) {
     }),
   );
   neu.raumsperren = neu.raumsperren.filter((s) => s && typeof s === "object" && ["id", "raum_id", "von_datum", "bis_datum"].every((f) => typeof s[f] === "string")); // ab RL2
+  neu.buchungen = buchungenNormalisieren(neu.buchungen); // ab R4
   neu.produktionen = neu.produktionen.map((p) => ({
     ...p,
     besetzung: (Array.isArray(p.besetzung) ? p.besetzung : []).map((z) => ({ ...z, art: besetzungArt(z, neu.personen) })), // art ab Paket 4

@@ -53,6 +53,7 @@ test("Neue Organisation hat Format, Version und Zeitpunkt", () => {
     versand: [],
     personengruppen: [],
     raumsperren: [],
+    buchungen: [],
     foerderfristen: [],
   });
 });

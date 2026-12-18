@@ -8,6 +8,8 @@
   import * as k from "./konflikte.js";
   import * as t from "./termine.js";
   import RegelnFenster from "./RegelnFenster.svelte";
+  import BuchungFenster from "./BuchungFenster.svelte";
+  import * as bu from "./buchungen.js";
 
   let { daten, liste, aendern, heute, oeffnen = null, ueberschrift = "Warnungen", leer = "" } = $props();
 
@@ -57,6 +59,14 @@
       fehler = e?.message ?? String(e);
     }
   }
+  // Raum am Handy gebucht (R4): Buchung gleich hier absagen.
+  let absage = $state(null); // Buchung, deren Absage-Fenster offen ist
+  let absageText = $state("");
+  function abgesagt(text) {
+    absage = null;
+    absageText = text;
+    fokusKopf(); // mit der Warnung ist auch der Knopf weg
+  }
   let rg = $derived(k.regeln(daten));
   let regelnOffen = $state(false);
   let regelnKnopf = $state(null);
@@ -72,11 +82,12 @@
   };
 </script>
 
-{#if offen.length || bestaetigt.length || leer}
+{#if offen.length || bestaetigt.length || leer || absageText}
   <section class="warnungen" aria-label={ueberschrift} bind:this={rahmen}>
     <h2 class="kopf" tabindex="-1" bind:this={kopf}>
       {#if offen.length}<span class="zeichen" aria-hidden="true">⚠</span> {offen.length === 1 ? "1 Warnung" : `${offen.length} Warnungen`}{:else}{ueberschrift}{/if}
     </h2>
+    <div role="status">{#if absageText}<p>{absageText}</p>{/if}</div>
     {#if !offen.length && leer}<p class="leise-text">{leer}</p>{/if}
     {#if fehler}<p class="fehlertext" role="alert">{fehler}</p>{/if}
     {#if offen.length}
@@ -100,6 +111,7 @@
                     {#if termin(id)}<button class="textknopf" onclick={() => oeffnen(id)}>{oeffnenText(id)} öffnen</button>{/if}
                   {/each}
                 {/if}
+                {#if w.buchung_id && bu.finden(daten, w.buchung_id)}<button class="knopf-2 klein" onclick={() => { absageText = ""; absage = bu.finden(daten, w.buchung_id); }}>Buchung absagen …<span class="nur-vorleser"> – {bu.kurzText(daten, bu.finden(daten, w.buchung_id))}</span></button>{/if}
                 <button class="knopf-2 klein" data-bewusst={w.schluessel} onclick={() => fragen(w)}>Bewusst so …<span class="nur-vorleser"> – {w.kurz}</span></button>
               </div>
             {/if}
@@ -127,6 +139,9 @@
       <span class="leise-text">(auch unter Einstellungen)</span>
     </p>
   </section>
+{/if}
+{#if absage}
+  <BuchungFenster {daten} buchung={absage} {aendern} schliessen={() => (absage = null)} fertig={abgesagt} />
 {/if}
 {#if regelnOffen}
   <RegelnFenster {daten} {aendern} schliessen={regelnZu} />

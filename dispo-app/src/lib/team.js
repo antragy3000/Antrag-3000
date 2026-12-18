@@ -27,6 +27,7 @@ import * as ta from "./teamabgleich.js";
 import { ungemeldet, stand, abgleichAnwenden } from "./weblinks.js";
 import * as anf from "./anfragen.js";
 import * as vs from "./vorschlaege.js";
+import * as bu from "./buchungen.js";
 
 /** Eingebaute Adressen (gehostet). */
 export const STANDARD = { teamUrl: "https://sync.antrag3000.de", adresse: "team.antrag3000.de:8443" };
@@ -316,7 +317,8 @@ const dieselbe = (a, b) => !!a?.ausweis_pem && !!b?.ausweis_pem && a.plan_id ===
 export function zurueckgezogenMerken(daten) {
   const t = daten?.team;
   if (!t) return daten;
-  return { ...daten, team: { ...t, version: null, geteilt_am: null } };
+  // Die Raumbuchungen hat der Server mit dem Plan gelöscht: Kopie auch weg.
+  return { ...bu.leeren(daten), team: { ...t, version: null, geteilt_am: null } };
 }
 
 /**
@@ -608,14 +610,62 @@ function ortsDatum(jetzt) {
 
 /**
  * Abholen und einarbeiten: Antworten auf Anfragen (anfragen.meldungenAnwenden)
- * und Zu-/Absagen auf Terminvorschläge (vorschlaege.zusagenAnwenden) in EINEM
- * Speichern. -> Daten danach. Wirft offline.
+ * Zu-/Absagen auf Terminvorschläge (vorschlaege.zusagenAnwenden) und
+ * Raumbuchungen (buchungen.anwenden) in EINEM Speichern. -> Daten danach.
+ * Wirft offline.
  */
 export async function meldungenAbholen(daten, aufruf, speichern, jetzt = new Date().toISOString()) {
   const r = await meldungenHolen(daten, aufruf);
   if (!r) return daten;
   const heute = ortsDatum(jetzt);
-  return speichern((d) => vs.zusagenAnwenden(anf.meldungenAnwenden(d, r, jetzt, heute), r, jetzt, heute));
+  return speichern((d) => bu.anwenden(vs.zusagenAnwenden(anf.meldungenAnwenden(d, r, jetzt, heute), r, jetzt, heute), r));
+}
+
+// ---- Raumbuchungen vom Handy (R4, buchungen.js) --------------------------------
+
+/**
+ * Lohnt es sich, Raumbuchungen abzuholen? Plan geteilt und das Häkchen
+ * „buchbar“ war an einem Raum schon einmal gesetzt. Fragt der Takt der
+ * Automatik (mitlaufen.js) – sonst käme die Warnung „Raum gebucht“ erst, wenn
+ * jemand den Eingang öffnet.
+ */
+export const buchungenHolenNoetig = (daten) => mitwirkendeErlaubt(daten?.team) && bu.moeglich(daten);
+
+/**
+ * Nur die Raumbuchungen abholen. Gespeichert wird nur, wenn sich etwas
+ * geändert hat. WARUM: Buchbar ist ein Raum oft monatelang – sonst schriebe
+ * der Takt alle zwei Minuten den ganzen Tresor neu, für nichts.
+ * -> Daten danach. Wirft offline.
+ */
+export async function buchungenAbholen(daten, aufruf, speichern) {
+  const r = await meldungenHolen(daten, aufruf);
+  if (!r || bu.anwenden(daten, r) === daten) return daten;
+  return speichern((d) => bu.anwenden(d, r));
+}
+
+/**
+ * Eine Raumbuchung absagen. Erst der Server, dann die eigene Kopie – nie
+ * umgekehrt (siehe Kopf von buchungen.js). -> { daten, ergebnis }: "ok" oder
+ * "fehlt" (gibt es beim Server nicht mehr, meist hat die Person selbst
+ * abgesagt). Wirft offline; dann ist nichts abgesagt.
+ */
+export async function buchungAbsagen(daten, aufruf, id, speichern) {
+  const team = daten?.team;
+  if (!mitwirkendeErlaubt(team)) throw new Error("Der Plan ist gerade nicht geteilt – es gibt nichts abzusagen.");
+  let text;
+  try {
+    text = await aufruf("buchungen_absagen", { ...ausweis(team), planId: team.plan_id, absagen: [id] });
+  } catch (e) {
+    throw new Error(`Nicht abgesagt, die Buchung gilt weiter: ${e?.message ?? e}`);
+  }
+  let ergebnis = null;
+  try {
+    ergebnis = JSON.parse(text)?.ergebnisse?.find((e) => e?.buchung_id === id)?.ergebnis ?? null;
+  } catch {
+    // unten: unklar
+  }
+  if (ergebnis !== "ok" && ergebnis !== "fehlt") throw new Error("Die Antwort des Servers war nicht lesbar. Bitte im Eingang neu abholen und nachsehen, ob die Buchung abgesagt ist.");
+  return { daten: await speichern((d) => bu.absageAnwenden(d, id, ergebnis)), ergebnis };
 }
 
 // ---- Terminvorschläge (Zusagen einholen, V4) ----------------------------------

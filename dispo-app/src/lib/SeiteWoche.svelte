@@ -26,6 +26,7 @@
   import * as p from "./plan.js";
   import * as k from "./konflikte.js";
   import * as fr from "./fristen.js";
+  import * as bu from "./buchungen.js";
   import { wochenStand } from "./versandListe.js";
   import TerminFenster from "./TerminFenster.svelte";
   import Warnungen from "./Warnungen.svelte";
@@ -50,6 +51,12 @@
   // eigenes Aussehen, eigener Eintrag in der Legende, ein- und ausblendbar.
   let fristenZeigen = $state(true);
   let personenplan = $derived(modus === "personen");
+  // Raumbuchungen vom Handy (R4): in den Raum-Zeilen und im Zeitstrahl, nur
+  // zum Ansehen (kein Termin). Abgesagt wird auf der Seite Eingang oder an der
+  // Warnung „Raum am Handy gebucht“ – in einer Version darum gar nicht.
+  let buchungenZeigen = $state(true);
+  let hatBuchungen = $derived(!personenplan && (zeitstrahl || modus === "raeume") && bu.gebuchte(daten).length > 0);
+  const buchungText = (g) => `${bu.personName(daten, g)} · ${bu.anlassText(g)}`;
   let anzahl = $derived(personenplan ? p.PERSONENPLAN_TAGE : 7);
 
   // Ging die Dispo dieser Woche schon raus, und stimmt sie noch? (S4)
@@ -72,7 +79,7 @@
   );
   let werProduktionen = $derived(daten.produktionen.filter((x) => !x.archiviert && x.besetzung?.length));
   let werAbteilungen = $derived([...new Set(daten.personen.filter((x) => !x.archiviert).flatMap((x) => x.abteilungen ?? []))].sort((a, c) => a.localeCompare(c, "de")));
-  let r = $derived(p.raster(daten, start, modus, { entwuerfe, abgesagte, tage: anzahl, wer: personenplan ? werEintrag : null }));
+  let r = $derived(p.raster(daten, start, modus, { entwuerfe, abgesagte, tage: anzahl, wer: personenplan ? werEintrag : null, buchungen: buchungenZeigen }));
   // Förderfristen aus Antrag 3000 (D5-6a): eigene Zeile unter dem Tageskopf.
   // Keine Termine – nur ein Hinweis, darum nicht anklickbar und nie im PDF.
   let hatFristen = $derived((daten.foerderfristen ?? []).length > 0);
@@ -304,8 +311,9 @@
   <label class="archiv-schalter"><input type="checkbox" bind:checked={entwuerfe} /> Entwürfe zeigen</label>
   <label class="archiv-schalter"><input type="checkbox" bind:checked={abgesagte} /> Abgesagte zeigen</label>
   {#if hatFristen}<label class="archiv-schalter"><input type="checkbox" bind:checked={fristenZeigen} /> Fristen aus Antrag 3000 zeigen</label>{/if}
+  {#if hatBuchungen}<label class="archiv-schalter"><input type="checkbox" bind:checked={buchungenZeigen} /> Raumbuchungen vom Handy zeigen</label>{/if}
   <div class="legende" aria-hidden="true">
-    <span><i></i>Probe</span><span><i class="vor"></i>Vorstellung</span><span><i class="tech"></i>Technik &amp; Aufbau</span><span><i class="reise"></i>Reise</span><span><i class="entwurf"></i>Entwurf</span>{#if version}<span><i class="plan"></i>Gültiger Plan (nur ansehen)</span>{/if}{#if hatFristen && fristenZeigen}<span><i class="frist"></i>Frist (aus Antrag 3000)</span>{/if}
+    <span><i></i>Probe</span><span><i class="vor"></i>Vorstellung</span><span><i class="tech"></i>Technik &amp; Aufbau</span><span><i class="reise"></i>Reise</span><span><i class="entwurf"></i>Entwurf</span>{#if version}<span><i class="plan"></i>Gültiger Plan (nur ansehen)</span>{/if}{#if hatFristen && fristenZeigen}<span><i class="frist"></i>Frist (aus Antrag 3000)</span>{/if}{#if hatBuchungen && buchungenZeigen}<span><i class="gebucht"></i>Am Handy gebucht</span>{/if}
   </div>
   {#if version}<p class="nur-vorleser">Termine des gültigen Plans stehen zum Vergleich mit im Kalender, sind aber nur zum Ansehen.</p>{/if}
 </div>
@@ -317,6 +325,7 @@
     {entwuerfe}
     {abgesagte}
     fristen={fristenZeigen}
+    buchungen={buchungenZeigen}
     {heute}
     warnungen={(termin) => marken.get(termin.id) ?? null}
     {beschreibung}
@@ -373,9 +382,11 @@
               {@const gesperrt = zeile.sperren?.[s] ?? []}
               {@const vielleicht = zeile.vielleicht?.[s] ?? []}
               {@const fort = zeile.fortsetzungen?.[s] ?? []}
+              {@const gebucht = zeile.buchungen?.[s] ?? []}
               <td class:heute={r.tage[s] === heute} class:gesperrt={gesperrt.length} class:vielleicht={!gesperrt.length && vielleicht.length} class:ziel={ziehen && darfAblegen(z)} ondragover={(e) => darfAblegen(z) && e.preventDefault()} ondrop={(e) => ablegen(e, z, s)}>
                 {#if gesperrt.length}<span class="sperr">{personenplan ? "nicht verfügbar" : "gesperrt"}{gesperrt[0] === "ganztägig" ? "" : `, ${gesperrt.join(", ")}`}{#if zeile.gruende?.[s]?.length}<span class="sperrgrund">{zeile.gruende[s].join(", ")}</span>{/if}</span>{/if}
                 {#if vielleicht.length}<span class="sperr">vielleicht verfügbar{vielleicht[0] === "ganztägig" ? "" : `, ${vielleicht.join(", ")}`}</span>{/if}
+                {#each gebucht as g (g.id)}<span class="gebucht"><b>{bu.zeitText(g)} gebucht</b><span>{buchungText(g)}</span></span>{/each}
                 {#each fort as termin (termin.id)}
                   {@const ks = p.zielSchluessel(termin, z, s, true)}
                   <button
@@ -442,7 +453,7 @@
                     class:fuellt={!personenplan}
                     data-k={ks}
                     tabindex={aktivGueltig === ks ? 0 : -1}
-                    aria-label={`${zeile.titel}, ${p.tagLang(r.tage[s])}: ${[gesperrt.length ? `${personenplan ? "nicht verfügbar" : "gesperrt"} (${[...gesperrt, ...(zeile.gruende?.[s] ?? [])].join(", ")})` : "", vielleicht.length ? `vielleicht verfügbar (${vielleicht.join(", ")})` : ""].filter(Boolean).join(", ") || (personenplan ? "frei" : "nichts geplant")} – Enter legt einen Termin an`}
+                    aria-label={`${zeile.titel}, ${p.tagLang(r.tage[s])}: ${[gesperrt.length ? `${personenplan ? "nicht verfügbar" : "gesperrt"} (${[...gesperrt, ...(zeile.gruende?.[s] ?? [])].join(", ")})` : "", vielleicht.length ? `vielleicht verfügbar (${vielleicht.join(", ")})` : "", ...gebucht.map((g) => `am Handy gebucht ${bu.zeitText(g)} von ${bu.personName(daten, g)}`)].filter(Boolean).join(", ") || (personenplan ? "frei" : "nichts geplant")} – Enter legt einen Termin an`}
                     onfocus={() => (aktiv = ks)}
                     onclick={() => neuIn(z, s)}
                     onkeydown={(e) => taste(e, { schluessel: ks, z, s, id: null })}
@@ -514,6 +525,10 @@
   .raster td.vielleicht{background:var(--n-flaeche-2)}
   .sperrgrund{display:block;font-weight:400;overflow-wrap:anywhere}
   .sperr{display:block;margin-bottom:5px;font-size:var(--fs-xs);font-weight:600;color:var(--n-text-2)}
+  /* Raumbuchung vom Handy: gestrichelte Kante statt Termin-Kachel – man kann sie nicht anklicken. */
+  .gebucht{display:block;margin-bottom:5px;padding:3px 6px;border:1px dashed var(--n-muted);border-left:3px solid var(--n-text-2);border-radius:4px;background:var(--n-flaeche-2);color:var(--n-text);font-size:var(--fs-xs);line-height:1.3;overflow-wrap:anywhere}
+  .gebucht span{display:block;color:var(--n-text-2)}
+  .legende i.gebucht{margin:0;padding:0;border:1px dashed var(--n-muted);border-left:3px solid var(--n-text-2);background:var(--n-flaeche-2)}
   .raster td.ziel{outline:2px dashed var(--n-muted);outline-offset:-3px}
   .t{display:flex;flex-direction:column;gap:1px;width:100%;margin-bottom:5px;padding:5px 7px;border-radius:6px;border:1px solid var(--n-muted);background:#fff;font:inherit;font-size:var(--fs-xs);line-height:1.3;color:var(--n-text);text-align:left;cursor:pointer}
   .t:last-child{margin-bottom:0}

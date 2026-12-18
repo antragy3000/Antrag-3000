@@ -48,7 +48,8 @@
 //    einmal raus (sonst liefe es alle 10 Sekunden); klappt es nicht (offline),
 //    wird mit wachsendem Abstand neu versucht, wie beim Plan.
 //    Der Takt (abfragen) holt außerdem die Zu- und Absagen ab, solange ein
-//    Vorschlag läuft – damit eine Absage als Warnung erscheint (V4b).
+//    Vorschlag läuft – damit eine Absage als Warnung erscheint (V4b) – und
+//    die Raumbuchungen, sobald ein Raum buchbar ist oder war (R4).
 import * as tm from "./team.js";
 import { teamstandVon } from "./teamabgleich.js";
 import * as bn from "./benachrichtigung.js";
@@ -371,15 +372,19 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
 
   /**
    * Zu- und Absagen abholen, solange ein Vorschlag läuft (V4b) – und
-   * Antworten auf Anfragen, wenn die Meldung dafür an ist (Push A2). Beides
-   * kommt in EINER Antwort des Servers. Wirft nie.
+   * Antworten auf Anfragen, wenn die Meldung dafür an ist (Push A2) – und
+   * Raumbuchungen (R4). Alles kommt in EINER Antwort des Servers. Wirft nie.
    */
   async function zusagenHolen(id) {
     const e = eintrag(id);
     const daten = lesen(id);
     if (e.halten || e.laeuft || !daten) return;
     const h = heute();
-    if (!tm.zusagenHolenNoetig(daten, h) && !(bn.an(daten, "anfragen") && tm.anfrageAntwortenNoetig(daten, h))) return;
+    if (!tm.zusagenHolenNoetig(daten, h) && !(bn.an(daten, "anfragen") && tm.anfrageAntwortenNoetig(daten, h))) {
+      // Nur Raumbuchungen: speichert nur, wenn sich etwas geändert hat.
+      if (tm.buchungenHolenNoetig(daten)) await tm.buchungenAbholen(daten, aufruf, (fn) => speichern(id, fn)).catch(() => {}); // offline: beim nächsten Takt
+      return;
+    }
     const zaehlung = { wert: null };
     try {
       await tm.meldungenAbholen(daten, aufruf, zaehlendSpeichern(id, zaehlung), jetzt());

@@ -400,7 +400,8 @@ test("Abendbericht senden: was die Person danach liest", () => {
 
 // ---- Als App auf den Startbildschirm (W3 Schritt 2) ---------------------------
 const MW = new URL("../../server/mitwirken/", import.meta.url);
-const mwText = (datei) => readFileSync(new URL(datei, MW), "utf8");
+// Frisch ausgecheckt haben die Dateien unter Windows \r\n – für die Textproben egal.
+const mwText = (datei) => readFileSync(new URL(datei, MW), "utf8").replaceAll("\r\n", "\n");
 /** Breite/Höhe aus dem PNG-Kopf (IHDR) – ohne Bild-Bibliothek. */
 function pngGroesse(datei) {
   const b = readFileSync(new URL(datei, MW));

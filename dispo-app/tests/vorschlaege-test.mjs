@@ -242,7 +242,7 @@ test("Die App benutzt Strg+Z-Schutz und Neu-Melden (App, Team-Verbindung, Sicher
   assert.ok(lies("../src/App.svelte").includes("mitAktuellenVorschlaegen(mitAktuellenAnfragen("), "Strg+Z");
   const tv = lies("../src/lib/TeamVerbindung.svelte");
   assert.ok(tv.includes("vs.alleUngemeldet(anf.alleUngemeldet(wl.alleUngemeldet(d)))"), "neue Verbindung");
-  assert.ok(tv.includes("aendern((d) => vs.alleUngemeldet(anf.alleUngemeldet(d))"), "Plan zurückgezogen");
+  assert.ok(tv.includes("aendern((d) => buchungenLeeren(vs.alleUngemeldet(anf.alleUngemeldet(d)))"), "Plan zurückgezogen");
   assert.ok(lies("../src/lib/tresor.js").includes("vorschlaegeUngemeldet(anfragenUngemeldet("), "Sicherung");
 });
 

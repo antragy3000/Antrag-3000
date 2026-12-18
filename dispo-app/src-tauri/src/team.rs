@@ -767,6 +767,46 @@ pub async fn meldungen_holen(zugang_adresse: String, ausweis_pem: String, ca_pem
     holen_begrenzt(&zugang_adresse, &ausweis_pem, &ca_pem, &format!("/api/dispo/{plan_id}/meldungen"), MELDUNGEN_MAX_BYTES).await
 }
 
+// ---- Raumbuchungen vom Handy (R4) -----------------------------------------------
+
+/// Höchstens so viele Absagen in einem Aufruf (Server: ABSAGEN_MAX).
+const ABSAGEN_MAX: usize = 100;
+
+/// Baut den Text für den Server: nur Kennungen. WARUM kein Grund und kein
+/// Text: Der Server soll von der Disposition nichts Freies erfahren.
+fn absagen_text(absagen: &[String]) -> Result<String, String> {
+    if absagen.is_empty() || absagen.len() > ABSAGEN_MAX {
+        return Err("Keine oder zu viele Buchungen – nichts gesendet.".into());
+    }
+    if absagen.iter().any(|id| !plan_id_ok(id)) {
+        return Err("Ungültige Buchungs-Kennung – nichts gesendet.".into());
+    }
+    serde_json::to_string(&serde_json::json!({ "absagen": absagen })).map_err(|e| e.to_string())
+}
+
+/// Raumbuchungen absagen. Antwort roh (JSON: ergebnisse[{buchung_id, ergebnis}],
+/// ergebnis = "ok" | "fehlt"). Abgeholt werden Buchungen mit meldungen_holen.
+#[tauri::command]
+pub async fn buchungen_absagen(zugang_adresse: String, ausweis_pem: String, ca_pem: String, plan_id: String, absagen: Vec<String>) -> Result<String, String> {
+    let body = absagen_text(&absagen)?;
+    if !plan_id_ok(&plan_id) {
+        return Err("Ungültige Plan-Kennung.".into());
+    }
+    let r = client_team(&ausweis_pem, &ca_pem)?
+        .post(format!("{}/api/dispo/{plan_id}/buchungen", basis_url(&zugang_adresse)?))
+        .header("content-type", "application/json")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))?;
+    let status = r.status().as_u16();
+    let text = r.text().await.unwrap_or_default();
+    if !(200..300).contains(&status) {
+        return Err(status_text(status, &text));
+    }
+    Ok(text)
+}
+
 /// GET über mTLS, Antwort höchstens `max` Byte (stückweise gelesen, Abbruch,
 /// sobald es zu viel wird). -> Text der Antwort
 async fn holen_begrenzt(zugang_adresse: &str, ausweis_pem: &str, ca_pem: &str, pfad: &str, max: usize) -> Result<String, String> {
@@ -1118,6 +1158,19 @@ mod tests {
         assert!(vorschlaege_text(gut, &["a b".into()]).is_err());
         assert!(vorschlaege_text("kaputt", &[]).is_err());
         assert!(vorschlaege_text("[]", &vec!["x".to_string(); VORSCHLAEGE_ABGLEICH_MAX + 1]).is_err());
+    }
+
+    #[test]
+    fn absagen_nur_kennungen() {
+        // So vergibt der Server die Kennung: lower(hex(randomblob(16))).
+        let id = "0f3a9c7e5b2d4816a0c1e2f394857667";
+        let v: serde_json::Value = serde_json::from_str(&absagen_text(&[id.into()]).unwrap()).unwrap();
+        assert_eq!(v, serde_json::json!({ "absagen": [id] }));
+        assert!(absagen_text(&[]).is_err(), "leer");
+        assert!(absagen_text(&["../plan".into()]).is_err());
+        assert!(absagen_text(&["krank, sorry".into()]).is_err(), "kein Freitext");
+        assert!(absagen_text(&vec!["x".to_string(); ABSAGEN_MAX + 1]).is_err());
+        assert!(absagen_text(&vec!["x".to_string(); ABSAGEN_MAX]).is_ok());
     }
 
     #[test]

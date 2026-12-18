@@ -24,13 +24,16 @@
   import * as t from "./termine.js";
   import * as k from "./konflikte.js";
   import * as fr from "./fristen.js";
+  import * as bu from "./buchungen.js";
 
   // fristen: Förderfristen aus Antrag 3000 im Tageskopf zeigen (D5-6a).
-  let { daten, start, entwuerfe, abgesagte, fristen = true, heute, warnungen, beschreibung, fortBeschreibung, artKlasse, oeffnen, neuAm, verschieben, melden, blass = () => false } = $props();
+  // buchungen: Raumbuchungen vom Handy im Tageskopf zeigen (R4, nur ansehen).
+  let { daten, start, entwuerfe, abgesagte, fristen = true, buchungen = true, heute, warnungen, beschreibung, fortBeschreibung, artKlasse, oeffnen, neuAm, verschieben, melden, blass = () => false } = $props();
 
   const H = 40; // Pixel je Stunde
   let z = $derived(p.zeitstrahl(daten, start, { entwuerfe, abgesagte }));
   let liste = $derived(p.zeitZiele(z));
+  let gebucht = $derived(buchungen ? bu.gebuchte(daten) : []);
   let stunden = $derived(Array.from({ length: z.bisStunde - z.vonStunde }, (_, i) => z.vonStunde + i));
   // Tage mit vielen gleichzeitigen Terminen werden breiter (mind. 76 px je
   // Spur), damit jeder Block lesbar bleibt – notfalls scrollt man seitlich.
@@ -199,6 +202,7 @@
         <button class="plus" aria-label={`Termin am ${p.tagLang(d)} anlegen`} onclick={() => neuAm(s, null)}>+</button>
         <!-- Förderfristen aus Antrag 3000 (D5-6a): nur Hinweis, kein Termin. -->
         {#if fristen}{#each fr.fristenAm(daten, d) as f (f.id)}<span class="frist">{fr.fristText(f)}</span>{/each}{/if}
+        {#each bu.amTag(gebucht, d) as g (g.id)}<span class="gebucht">{bu.zeitText(g)} {bu.raumName(daten, g)}: gebucht von {bu.personName(daten, g)}</span>{/each}
       </div>
     {/each}
 
@@ -275,6 +279,7 @@
   .tag-kopf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 6px;font-weight:600;color:var(--n-text-2);border-left:1px solid var(--n-flaeche-3)}
   .tag-kopf.heute{color:var(--marke-beere-dunkel)}
   .frist{flex-basis:100%;padding:2px 6px;border-left:3px solid var(--marke-tuerkis-knopf);background:var(--marke-tuerkis-tint);color:var(--marke-tuerkis-tief);border-radius:4px;font-size:var(--fs-xs);line-height:1.3;overflow-wrap:anywhere}
+  .gebucht{flex-basis:100%;padding:2px 6px;border:1px dashed var(--n-muted);border-left:3px solid var(--n-text-2);background:var(--n-flaeche-2);color:var(--n-text);border-radius:4px;font-size:var(--fs-xs);font-weight:400;line-height:1.3;overflow-wrap:anywhere}
   .plus{margin-left:auto;width:26px;height:26px;border:1px solid var(--n-rand);border-radius:6px;background:#fff;color:var(--n-text-2);font:inherit;font-size:16px;line-height:1;cursor:pointer}
   .plus:hover{border-color:var(--n-muted);color:var(--n-text)}
   .achse{position:sticky;left:0;z-index:3;background:#fff;border-right:1px solid var(--n-flaeche-3)}

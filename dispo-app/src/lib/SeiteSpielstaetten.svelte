@@ -234,7 +234,7 @@
       <p class="leise klein">Rollstuhl- und Begleitplätze gibt es bei Bühnen und Sälen; sie sind in der Platzzahl schon enthalten. Verschiedene Bestuhlungen je Raum kommen mit der pretix-Anbindung.</p>
     </fieldset>
 
-    {#if entwurf.raeume.length && (ra.RAUMBUCHUNG_SICHTBAR || warBuchbar.length)}
+    {#if entwurf.raeume.length}
       <fieldset class="feld">
         <legend>Buchen am Handy</legend>
         <p class="unterkopf" id="sp-buch-k">Diese Räume dürfen Mitwirkende buchen:</p>

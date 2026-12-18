@@ -131,11 +131,13 @@ test("Team: Gibt jemand anderes einen Raum frei, kommt das Häkchen ohne Konflik
   assert.equal(ort(e.daten, "halle").name, "Halle Nord");
 });
 
-test("Im fertigen Programm ist das Häkchen noch nicht zu sehen (bis R4)", () => {
-  assert.equal(ra.RAUMBUCHUNG_SICHTBAR, false, "außerhalb von „tauri dev“");
+test("Das Häkchen „buchbar“ ist in beiden Fenstern zu sehen (seit R4, vorher nur unter „tauri dev“)", () => {
+  assert.ok(!("RAUMBUCHUNG_SICHTBAR" in ra));
+  assert.match(ra.BUCHBAR_HILFE, /Absagen könnt ihr eine Buchung jederzeit/);
   for (const f of ["RaumFenster", "SeiteSpielstaetten"]) {
     const s = readFileSync(new URL(`../src/lib/${f}.svelte`, import.meta.url), "utf8");
-    assert.match(s, /\{#if [^}]*ra\.RAUMBUCHUNG_SICHTBAR \|\| warBuchbar[^}]*\}\s*<fieldset class="feld">\s*<legend>Buchen am Handy/, f);
+    assert.match(s, /<legend>Buchen am Handy/, f);
+    assert.ok(!s.includes("SICHTBAR"), f);
   }
 });
 

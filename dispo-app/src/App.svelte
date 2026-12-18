@@ -15,6 +15,7 @@
   import { mitAktuellenAnfragen } from "./lib/anfragen.js";
   import { mitAktuellenVorschlaegen } from "./lib/vorschlaege.js";
   import { mitAktuellemVersand } from "./lib/versandListe.js";
+  import { mitAktuellenBuchungen } from "./lib/buchungen.js";
   import * as briefkasten from "./lib/briefkasten.js";
   import * as eingang from "./lib/berichtEingang.js";
   import { mitAktuellemTeamstand, rueckgaengigErlaubt, RUECKGAENGIG_GESPERRT } from "./lib/teamabgleich.js";
@@ -414,7 +415,8 @@
       // Mitwirkende, Verfügbarkeits-Anfragen, Briefkasten, die Kopplung
       // mit Antrag 3000 (verbindungen), die zuletzt von dort gelesenen
       // Projekte (antrag_eingang), die daraus abgeleiteten Förderfristen und
-      // „Zuletzt verschickt“ (versand) bleiben aktuell.
+      // „Zuletzt verschickt“ (versand) bleiben aktuell, ebenso die
+      // abgeholten Raumbuchungen (buchungen).
       // Nie über ein Einarbeiten vom Team hinweg (teamabgleich.js) – geprüft
       // erst hier, in der Warteschlange: Ein Abgleich kann gerade davor laufen.
       await aendern(
@@ -424,7 +426,7 @@
             gesperrt = true;
             throw new Error(RUECKGAENGIG_GESPERRT);
           }
-          return mitAktuellemVersand(bn.mitAktuellenBenachrichtigungen(fr.mitAktuellenFristen(ae.mitAktuellemAntragEingang(vb.mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenVorschlaegen(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
+          return mitAktuellenBuchungen(mitAktuellemVersand(bn.mitAktuellenBenachrichtigungen(fr.mitAktuellenFristen(ae.mitAktuellemAntragEingang(vb.mitAktuellenVerbindungen(bst.mitAktuellerAnzeige(mitAktuellemTeamstand(eingang.mitAktuellemEingang(briefkasten.mitAktuellemBriefkasten(mitAktuellenVorschlaegen(mitAktuellenAnfragen(mitAktuellenLinks(mitAktuellemTeam(vorher, aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell), aktuell);
         },
         { rueck: true },
       );

@@ -19,6 +19,10 @@
 // - Raum doppelt belegt: zwei Termine gleichzeitig im selben Raum.
 // - Raum gesperrt (RL2): Termin fällt in eine Sperre seines Raums (Reparatur,
 //   Bühnenbild steht …).
+// - Raum am Handy gebucht (R4): Termin überschneidet die Buchung einer
+//   Mitwirkenden im selben Raum. Der Server verhindert das nur andersherum
+//   (Buchen auf einen festen Termin); Entwürfe kennt er nicht, und geplant
+//   wird auch nach dem Buchen. Wer Vorrang hat, entscheidet die Disposition.
 // - Ruhezeit: weniger als 11 Std. zwischen dem Ende eines Tages und dem
 //   Beginn des nächsten. Gemeint ist die Pause ZWISCHEN den Tagen – eine
 //   Mittagspause zwischen zwei Proben am selben Tag zählt nicht.
@@ -41,6 +45,7 @@
 import { datumGueltig, mehrzeilig } from "./bestand.js";
 import * as t from "./termine.js";
 import { rueckmeldung, fassung, terminVon } from "./vorschlaege.js";
+import * as bu from "./buchungen.js";
 
 // reise_puffer_min: so viel Zeit soll zwischen Ankunft und Aufbau liegen (0 = nur „zu spät“ warnen).
 export const REGELN_STANDARD = { ruhezeit_h: 11, langer_tag_h: 10, tage_am_stueck: 6, reise_puffer_min: 60 };
@@ -52,6 +57,7 @@ export const ARTEN = {
   person: "Doppelbelegung",
   raum: "Raum doppelt belegt",
   raumsperre: "Raum gesperrt",
+  buchung: "Raum am Handy gebucht",
   ruhe: "Ruhezeit zu kurz",
   lang: "Langer Tag",
   frei: "Kein freier Tag",
@@ -140,7 +146,8 @@ const nachBeginn = (a, b) => a.beginn - b.beginn || a.ende - b.ende || a.t.id.lo
 /**
  * Alle Warnungen.
  * -> [{ schluessel, art, kurz, text, datum, termine: [ids], personen: [ids],
- *       raum_id, wert, quittung: {grund, am} | null, schlimmer: bool }]
+ *       raum_id, wert, quittung: {grund, am} | null, schlimmer: bool,
+ *       buchung_id? (nur bei art "buchung") }]
  * schluessel: bleibt gleich, solange es um dieselben Termine/Personen geht –
  *   daran hängt die Bestätigung „bewusst so“.
  * wert: die gemessene Größe (Minuten bzw. Tage). Wird es schlimmer als beim
@@ -190,6 +197,25 @@ export function konflikte(daten) {
         personen: [],
         raum_id: s.raum_id,
         wert: min,
+      });
+    }
+  }
+
+  for (const g of bu.gebuchte(daten)) {
+    const sp = t.zeitspanne(g);
+    for (const e of jeRaum.get(g.raum_id) ?? []) {
+      const min = Math.min(e.ende, sp.ende) - Math.max(e.beginn, sp.beginn);
+      if (min <= 0) continue;
+      liste.push({
+        schluessel: `buchung|${g.id}|${e.t.id}`,
+        art: "buchung",
+        text: `${bu.raumName(daten, g)} ist am ${t.tagText(g.datum)} (${bu.zeitText(g)}) von ${bu.personName(daten, g)} am Handy gebucht (${bu.anlassText(g)}), aber für „${titel(e.t)}“ (${t.zeitText(e.t)}) eingeplant.`,
+        datum: e.t.datum,
+        termine: [e.t.id],
+        personen: [],
+        raum_id: g.raum_id,
+        wert: min,
+        buchung_id: g.id,
       });
     }
   }
