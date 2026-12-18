@@ -16,8 +16,14 @@
 // meldet Dispo dem Server nur „abgeholt“ (Kennungen + Fassung).
 //
 // Regeln:
-// - Erst sicher im Tresor, DANN „abgeholt“ melden (dann löscht der Server
-//   den Zeichensalat und das Handy seine Kopie).
+// - Abholen darf jeder Planungsrechner (D3b-5d). „Abgeholt“ meldet er erst,
+//   wenn der Bericht im TEAM-STAND auf dem Server liegt (imTeamStand). WARUM:
+//   „Abgeholt“ löscht den Zeichensalat dort, und das Handy wirft seine Kopie
+//   weg. Läge der Bericht dann nur auf diesem einen Computer und der ginge
+//   kaputt, wäre er für alle verloren.
+// - Solange die Kopie noch beim Server liegt, trägt der Eintrag den Merker
+//   beim_server (nur dieser Computer, nie geteilt). Die Automatik (mitlaufen.js)
+//   meldet nach dem nächsten geglückten Senden (abgeholtNachmelden).
 // - Ein Bericht ist (Abend, Person, eingegangen_am, Fassung). WARUM nicht nur
 //   die Fassung: Nach „Plan zurückziehen“ und neu teilen fängt sie wieder bei 1
 //   an. WARUM nicht nur der Zeitpunkt: Der ist sekundengenau – zwei Sendungen
@@ -41,7 +47,8 @@ import { berichtFinden, berichtPruefen, berichtSetzen, leerBericht, MAX_ZUSCHAUE
 import { vonB64u } from "./briefkasten.js";
 import { aeltester, zumOeffnen } from "./briefkastenListe.js";
 import { abgeholtMeldung } from "./stufen.js";
-import { ausweis, gruender, sha256Hex } from "./team.js";
+import { ausweis, mitwirkendeErlaubt, sha256Hex } from "./team.js";
+import { teamstandVon } from "./teamabgleich.js";
 import { eingangSchluessel as schluessel, neuerAls } from "./teamMitwirkende.js";
 
 /** Erledigte Berichte bleiben so lange sichtbar (dann weg; im Plan steht ja der übernommene). */
@@ -174,18 +181,28 @@ export function einarbeiten(daten, neu, jetzt) {
     // Ist der offene schon neuer (sollte nicht vorkommen): der bleibt.
     if (ersetzt.some((e) => neuerAls(e, n))) continue;
     eingang = eingang.filter((e) => !ersetzt.includes(e));
-    eingang.push({ ...n, geholt_am: jetzt, erledigt: "", erledigt_am: "" });
+    eingang.push({ ...n, geholt_am: jetzt, erledigt: "", erledigt_am: "", beim_server: true });
   }
   return { ...daten, berichte_eingang: eingang };
 }
 
 /**
+ * Die Berichte, die sicher im Team-Stand auf dem Server liegen: im zuletzt
+ * gesendeten oder geholten gemeinsamen Stand (teamstand.basis) – nicht nur
+ * hier im Tresor. -> Set von Schlüsseln
+ */
+function imTeamStand(daten) {
+  const l = teamstandVon(daten).basis?.listen?.berichte_eingang;
+  return new Set((Array.isArray(l) ? l : []).map(schluessel));
+}
+
+/**
  * Was darf dem Server als „abgeholt“ gemeldet werden? Alles, was er gerade
- * geliefert hat UND schon im Eingang liegt (auch von einem früheren Abholen,
- * dessen Meldung nicht geklappt hat). -> Listen zu höchstens 200 (stufen.js)
+ * geliefert hat UND was im Team-Stand liegt – egal, welcher Computer es geholt
+ * hat. -> Listen zu höchstens 200 (stufen.js)
  */
 export function abgeholtListen(daten, antwort) {
-  const da = new Set(liste(daten).map(schluessel));
+  const da = imTeamStand(daten);
   const zeilen = serverZeilen(antwort).filter((z) => da.has(schluessel(z)));
   const meldung = abgeholtMeldung(zeilen);
   const teile = [];
@@ -193,42 +210,93 @@ export function abgeholtListen(daten, antwort) {
   return teile;
 }
 
+/** Was noch im Briefkasten liegt. Ändert auf dem Server nichts. Wirft offline. */
+async function briefkastenLesen(team, aufruf) {
+  const text = await aufruf("berichte_holen", { ...ausweis(team), planId: team.plan_id });
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("Die Antwort des Servers war nicht lesbar.");
+  }
+}
+
+/** Merker beim_server nachziehen: genau die Einträge, deren Kopie noch dort liegt. */
+function beimServerSetzen(daten, noch) {
+  if (liste(daten).every((e) => !!e.beim_server === noch.has(schluessel(e)))) return daten;
+  return {
+    ...daten,
+    berichte_eingang: liste(daten).map((e) => {
+      const { beim_server: _, ...rest } = e;
+      return noch.has(schluessel(e)) ? { ...rest, beim_server: true } : rest;
+    }),
+  };
+}
+
 /**
- * Abholen (Netz über Rust, mTLS): holen, öffnen, sicher speichern, DANN
- * „abgeholt“ melden. speichern(fn) = aendern ohne Strg+Z-Verlauf, wartet
- * auf den Tresor.
+ * Von dem, was der Server gerade geliefert hat (antwort), alles als „abgeholt“
+ * melden, was im Team-Stand liegt; danach die Merker nachziehen.
+ * -> { daten, meldeFehler }
+ */
+async function abgeholtMelden(daten, antwort, aufruf, speichern) {
+  const team = daten.team;
+  const noch = new Set(serverZeilen(antwort).map(schluessel));
+  const jeMeldung = new Map(serverZeilen(antwort).map((z) => [`${z.termin_id}|${z.person_id}|${z.fassung}`, schluessel(z)]));
+  let meldeFehler = "";
+  for (const teil of abgeholtListen(daten, antwort)) {
+    try {
+      await aufruf("berichte_abgeholt", { ...ausweis(team), planId: team.plan_id, abgeholtJson: JSON.stringify(teil) });
+      for (const x of teil) noch.delete(jeMeldung.get(`${x.termin_id}|${x.person_id}|${x.fassung}`));
+    } catch (e) {
+      // Nicht schlimm: Der Merker bleibt, die Automatik versucht es wieder.
+      meldeFehler = String(e?.message ?? e);
+    }
+  }
+  const nachher = beimServerSetzen(daten, noch) === daten ? daten : await speichern((d) => beimServerSetzen(d, noch));
+  return { daten: nachher, meldeFehler };
+}
+
+/**
+ * Abholen (Netz über Rust, mTLS): holen, öffnen, sicher speichern. „Abgeholt“
+ * meldet dieser Aufruf nur, was schon im Team-Stand liegt – was neu ist, erst
+ * nach dem nächsten Senden (abgeholtNachmelden, über die Automatik).
+ * speichern(fn) = aendern ohne Strg+Z-Verlauf, wartet auf den Tresor.
  * -> null (Plan nicht geteilt) oder { daten, neu, nichtZuOeffnen, kaputt, meldeFehler }
  * Wirft, wenn Holen oder Speichern nicht klappt (dann wurde nichts gemeldet).
  */
 export async function abholen(daten, aufruf, speichern, jetzt = new Date().toISOString()) {
   const team = daten?.team;
-  // Nur der Gründer-Rechner (bis D3b-5): „abgeholt“ löscht die Berichte auf
-  // dem Server, und den Briefkasten-Schlüssel hat bisher nur er.
-  if (!team?.ausweis_pem || !team.geteilt_am || !gruender(team)) return null;
-  const text = await aufruf("berichte_holen", { ...ausweis(team), planId: team.plan_id });
-  let antwort;
-  try {
-    antwort = JSON.parse(text);
-  } catch {
-    throw new Error("Die Antwort des Servers war nicht lesbar.");
-  }
+  if (!mitwirkendeErlaubt(team)) return null;
+  const antwort = await briefkastenLesen(team, aufruf);
   const g = await oeffnenAlle(daten, antwort, aufruf);
-  const nachher = g.neu.length ? await speichern((d) => einarbeiten(d, g.neu, jetzt)) : daten;
-  let meldeFehler = "";
-  for (const teil of abgeholtListen(nachher, antwort)) {
-    try {
-      await aufruf("berichte_abgeholt", { ...ausweis(team), planId: team.plan_id, abgeholtJson: JSON.stringify(teil) });
-    } catch (e) {
-      // Nicht schlimm: Beim nächsten Abholen kommt er wieder und wird dann gemeldet.
-      meldeFehler = String(e?.message ?? e);
-    }
-  }
-  return { daten: nachher, neu: g.neu.length, nichtZuOeffnen: g.nichtZuOeffnen, kaputt: g.kaputt, meldeFehler };
+  const gespeichert = g.neu.length ? await speichern((d) => einarbeiten(d, g.neu, jetzt)) : daten;
+  const r = await abgeholtMelden(gespeichert, antwort, aufruf, speichern);
+  return { daten: r.daten, neu: g.neu.length, nichtZuOeffnen: g.nichtZuOeffnen, kaputt: g.kaputt, meldeFehler: r.meldeFehler };
+}
+
+/** Liegt ein Bericht im Team-Stand, dessen Kopie der Server noch hat? Fragt die Automatik nach dem Senden. */
+export function abgeholtNoetig(daten) {
+  if (!mitwirkendeErlaubt(daten?.team) || !liste(daten).some((e) => e.beim_server)) return false;
+  const da = imTeamStand(daten);
+  return liste(daten).some((e) => e.beim_server && da.has(schluessel(e)));
 }
 
 /**
- * Lohnt es sich, von selbst nach Abendberichten zu sehen (Push A2)? Nur auf
- * dem Gründer-Rechner mit Briefkasten, und nur, wenn eine feste Vorstellung
+ * Nach dem Senden: „abgeholt“ melden. WARUM vorher noch einmal nachsehen,
+ * statt einfach die gemerkten Fassungen zu melden: Wurde der Plan inzwischen
+ * zurückgezogen und neu geteilt, zählt der Server die Fassungen wieder ab 1 –
+ * die alte Meldung löschte dann einen NEUEN Bericht, den noch niemand hat.
+ * Wirft, wenn es nicht klappt.
+ */
+export async function abgeholtNachmelden(daten, aufruf, speichern) {
+  if (!abgeholtNoetig(daten)) return daten;
+  const r = await abgeholtMelden(daten, await briefkastenLesen(daten.team, aufruf), aufruf, speichern);
+  if (r.meldeFehler) throw new Error(r.meldeFehler);
+  return r.daten;
+}
+
+/**
+ * Lohnt es sich, von selbst nach Abendberichten zu sehen (Push A2)? Nur mit
+ * Briefkasten, und nur, wenn eine feste Vorstellung
  * mit Abendspielleitung in den letzten Tagen war (oder heute ist).
  * WARUM HOLEN_TAGE = 8: Der Server nimmt Berichte bis EINSCHLIESSLICH 7 Tage
  * nach der Vorstellung an (dispo_bericht.rs, EINWURF_TAGE) – einen Tag mehr,
@@ -236,8 +304,7 @@ export async function abholen(daten, aufruf, speichern, jetzt = new Date().toISO
  */
 export const HOLEN_TAGE = 8;
 export function holenNoetig(daten, heute) {
-  const team = daten?.team;
-  if (!team?.ausweis_pem || !team.geteilt_am || !gruender(team) || !aeltester(daten)) return false;
+  if (!mitwirkendeErlaubt(daten?.team) || !aeltester(daten)) return false;
   const ab = tagPlus(heute, -HOLEN_TAGE);
   return (daten.termine ?? []).some((t) => t?.art === "vorstellung" && t.status === "fest" && !!t.abendspielleitung_id && t.datum >= ab && t.datum <= heute);
 }

@@ -81,16 +81,42 @@ export const sendenErlaubt = (team) => !!team && (team.plan_urheber === true || 
 
 /**
  * Gründer-Rechner = hat den Plan angelegt (oder ältere Verbindung: das Team
- * gegründet). Bis zum nächsten Schritt (D3b-5) darf NUR er Links für
- * Mitwirkende anmelden, Anfragen melden, Antworten und Abendberichte abholen
- * und den Plan zurückziehen. WARUM: Die Daten dazu haben seit D3b-5c alle
- * Planungsrechner – die Abläufe mit dem Server aber noch nicht: „abgeholt“
- * löscht einen Bericht dort und darf erst gemeldet werden, wenn er im
- * Team-Stand liegt (D3b-5d). Zurückziehen bleibt für immer beim Gründer.
+ * gegründet). Nur er zieht den Plan zurück oder legt ihn (neu) an – das
+ * bleibt so (Nutzer 05.12.2026). Auch Terminvorschläge laufen nur über ihn,
+ * solange sie nicht geteilt sind (D3b-5e). Alles andere für Mitwirkende darf
+ * jeder Planungsrechner (mitwirkendeErlaubt).
  */
 export const gruender = (team) => !!team && (team.plan_urheber === true || team.eigentuemer === true);
 
-export const NUR_GRUENDER = "Das geht vorerst nur auf dem Computer, der das Team gegründet hat. Für alle Planungsrechner kommt es in einem der nächsten Schritte.";
+export const NUR_GRUENDER = "Das geht nur auf dem Computer, der das Team gegründet hat.";
+
+/**
+ * Darf dieser Computer mit dem Server über Mitwirkende sprechen (D3b-5d):
+ * Links anmelden, Anfragen melden, Antworten und Abendberichte abholen?
+ * Jeder Planungsrechner – sobald der Plan geteilt ist und er den Team-Stand
+ * einmal bekommen hat (sendenErlaubt). WARUM das Zweite: Ein gerade
+ * beigetretener Computer kennt die Links und Anfragen der anderen noch nicht.
+ */
+export const mitwirkendeErlaubt = (team) => !!team?.ausweis_pem && !!team.geteilt_am && sendenErlaubt(team);
+
+/**
+ * Kennt dieser Computer den neuesten Team-Stand? Fragt nur die Nummer ab.
+ * Plan weg (zurückgezogen) = nein. Wirft offline.
+ */
+async function standNeuester(daten, aufruf) {
+  const version = await planVersion(daten, aufruf);
+  const bekannt = ta.teamstandVon(daten).version;
+  return version !== null && bekannt !== null && version <= bekannt;
+}
+
+/** Schlüssel für „genau diesen Stand hat der Server nicht angenommen“. */
+const standKey = (g) => `${g.id}|${g.stand}`;
+/** Was der Server nicht angenommen (oder gar nicht beantwortet) hat, in `abgelehnt` (Set) merken. */
+function abgelehntMerken(abgelehnt, r, feld, angenommen) {
+  if (!abgelehnt) return;
+  const gut = new Set(r.ergebnisse.filter((e) => angenommen.includes(e?.ergebnis)).map((e) => e[feld]));
+  for (const g of r.gesendet) if (!gut.has(g.id)) abgelehnt.add(standKey(g));
+}
 
 export const NOCH_NICHT_SENDEN = "Dieser Computer ist neu im Team und hat den gemeinsamen Plan noch nicht bekommen. Bis dahin sendet er nichts – sonst würde er den Plan aller mit einer leeren Planung überschreiben.";
 
@@ -435,8 +461,8 @@ export function ausweisUebernehmen(daten, neu) {
 export async function planZurueckziehen(daten, aufruf) {
   const team = daten?.team;
   if (!team?.ausweis_pem) throw new Error("Diese Planung ist mit keinem Team verbunden.");
-  // Zurückziehen löscht den Plan ALLER (samt Anfragen und Berichten) – bis
-  // D3b-5 nur der Gründer-Rechner.
+  // Zurückziehen löscht den Plan ALLER (samt Anfragen und Berichten) – das
+  // darf nur der Gründer-Rechner (Nutzer 05.12.2026, endgültig).
   if (!gruender(team)) throw new Error(NUR_GRUENDER);
   await aufruf("plan_zurueckziehen", { ...ausweis(team), planId: team.plan_id });
   return { ...team, version: null, geteilt_am: null };
@@ -449,20 +475,34 @@ export async function sha256Hex(text) {
 }
 
 /**
+ * Welche Links fehlen dem Server (soweit dieser Computer weiß)? Neue meldet
+ * jeder Planungsrechner, der den Team-Stand kennt. SPERREN geht immer: Ein
+ * gesperrter Link soll sofort nicht mehr gelten. WARUM Links auch mit
+ * veraltetem Team-Stand gemeldet werden dürfen: Gesperrt bleibt auf dem
+ * Server gesperrt, Schlüssel ersetzt er nie, und ein altes „gültig bis“
+ * berichtigt der nächste Abgleich (das Einarbeiten setzt „gemeldet“ zurück).
+ * abgelehnt = Stände, die der Server schon nicht angenommen hat (nur die
+ * Automatik merkt sich das; von Hand wird immer neu versucht).
+ */
+const linksOffen = (daten, abgelehnt = null) => {
+  const erlaubt = sendenErlaubt(daten?.team);
+  return ungemeldet(daten).filter((l) => (erlaubt || l.gesperrt_am) && !abgelehnt?.has(standKey({ id: l.id, stand: stand(l) })));
+};
+
+/** Muss die Automatik (mitlaufen.js) Links melden? */
+export const linksNoetig = (daten, abgelehnt = null) => mitwirkendeErlaubt(daten?.team) && linksOffen(daten, abgelehnt).length > 0;
+
+/**
  * Links für Mitwirkende beim Server an- und abmelden (W2): alle Einträge, die
  * dem Server noch fehlen, in EINEM Aufruf. An den Server gehen nur
  * Fingerabdrücke der Schlüssel, nie die Schlüssel selbst.
  * -> null (nichts zu tun) oder { gesendet: [{id, stand}], ergebnisse }
  *    (anwenden mit weblinks.abgleichAnwenden).
  */
-export async function linksMelden(daten, aufruf) {
+export async function linksMelden(daten, aufruf, { abgelehnt = null } = {}) {
   const team = daten?.team;
   if (!team?.ausweis_pem) return null;
-  // Nur der Gründer-Rechner meldet neue Links an (bis D3b-5) – SPERREN geht
-  // aber immer: Ein gesperrter Link soll sofort nicht mehr gelten.
-  const offen = ungemeldet(daten)
-    .filter((l) => gruender(team) || l.gesperrt_am)
-    .slice(0, 500);
+  const offen = linksOffen(daten, abgelehnt).slice(0, 500);
   if (!offen.length) return null;
   const { melden, sperren } = await linkMeldung(offen, sha256Hex); // gebaut in stufen.js (Wächter)
   const text = await aufruf("links_abgleichen", { ...ausweis(team), planId: team.plan_id, meldenJson: JSON.stringify(melden), sperren });
@@ -475,28 +515,30 @@ export async function linksMelden(daten, aufruf) {
  * (z. B. aendern mit verlauf:false). -> Daten danach (oder daten, wenn
  * nichts zu tun war). Wirft, wenn der Server nicht erreichbar ist.
  */
-export async function linksAbgleichen(daten, aufruf, heute, speichern) {
-  const r = await linksMelden(daten, aufruf);
+export async function linksAbgleichen(daten, aufruf, heute, speichern, { abgelehnt = null } = {}) {
+  const r = await linksMelden(daten, aufruf, { abgelehnt });
   if (!r) return daten;
+  abgelehntMerken(abgelehnt, r, "link_id", ["ok", "gesperrt"]);
   return speichern((d) => abgleichAnwenden(d, r.gesendet, r.ergebnisse, heute));
 }
+
+const anfragenOffen = (daten, abgelehnt = null) => anf.ungemeldet(daten).filter((a) => !abgelehnt?.has(standKey({ id: a.id, stand: anf.stand(a) })));
+
+/** Muss die Automatik (mitlaufen.js) Anfragen melden? */
+export const anfragenNoetig = (daten, abgelehnt = null) => mitwirkendeErlaubt(daten?.team) && anfragenOffen(daten, abgelehnt).length > 0;
 
 /**
  * Verfügbarkeits-Anfragen (W4) beim Server an- und abmelden: alle, die dem
  * Server noch fehlen, in EINEM Aufruf (gebaut in stufen.js: anfrageMeldung).
  * -> null (nichts zu tun) oder { gesendet: [{id, stand}], ergebnisse }
  */
-export async function anfragenMelden(daten, aufruf, { mitEntfernen = true } = {}) {
+export async function anfragenMelden(daten, aufruf, { mitEntfernen = true, mitMelden = true, abgelehnt = null } = {}) {
   const team = daten?.team;
-  if (!team?.ausweis_pem) return null;
   // Erst nach „Plan teilen“: sonst kämen Anfragen nach „Plan zurückziehen“
-  // gleich wieder auf den Server. teilen() meldet sie danach selbst.
-  // Und nur der Gründer-Rechner (bis D3b-5): Beenden löscht Antworten auf
-  // dem Server, und die Anfragen liegen nur bei ihm.
-  if (!team.geteilt_am || !gruender(team)) return null;
-  const offen = anf
-    .ungemeldet(daten)
-    .filter((a) => mitEntfernen || !a.beendet_am)
+  // gleich wieder auf den Server. Nach dem Teilen meldet sie die Automatik.
+  if (!mitwirkendeErlaubt(team)) return null;
+  const offen = anfragenOffen(daten, abgelehnt)
+    .filter((a) => (a.beendet_am ? mitEntfernen : mitMelden))
     .slice(0, 100);
   if (!offen.length) return null;
   const { melden, entfernen } = anfrageMeldung(offen);
@@ -506,31 +548,50 @@ export async function anfragenMelden(daten, aufruf, { mitEntfernen = true } = {}
 }
 
 /**
- * Wie linksAbgleichen, für die Anfragen. -> Daten danach. Wirft offline.
- * WARUM vor dem Beenden erst abholen: Beim Beenden löscht der Server alle
- * Antworten. Was seit dem letzten Abholen dazukam, wäre sonst weg, ohne dass
- * es je hier ankam. Klappt das Abholen nicht, wartet das Beenden.
+ * Wie linksAbgleichen, für die Anfragen. -> Daten danach. Wirft offline –
+ * und (nachdem der Rest erledigt ist), wenn etwas warten muss:
+ * - ANTWORTEN_WARTEN: Beim Beenden löscht der Server alle Antworten. Was seit
+ *   dem letzten Abholen dazukam, wäre sonst weg, ohne dass es je hier ankam.
+ *   Darum erst abholen; klappt das nicht, wartet das Beenden.
+ * - ERST_HOLEN: Eine ANGELEGTE oder GEÄNDERTE Anfrage geht nur mit dem
+ *   neuesten Team-Stand raus. WARUM: Der Server wirft Antworten weg, die nicht
+ *   zum gemeldeten Zeitraum passen. Hätte ein anderer Computer den Zeitraum
+ *   inzwischen verlängert, löschte ein alter Stand von hier echte Antworten.
+ *   Beenden darf immer (beendet ist endgültig).
  */
-export async function anfragenAbgleichen(daten, aufruf, speichern, jetzt = new Date().toISOString()) {
+export async function anfragenAbgleichen(daten, aufruf, speichern, jetzt = new Date().toISOString(), { abgelehnt = null } = {}) {
+  if (!anfragenNoetig(daten, abgelehnt)) return daten;
   let stand = daten;
   let mitEntfernen = true;
-  if (anf.ungemeldet(daten).some((a) => a.beendet_am)) {
+  if (anfragenOffen(daten, abgelehnt).some((a) => a.beendet_am)) {
     try {
-      stand = await meldungenAbholen(daten, aufruf, speichern, jetzt);
+      stand = await meldungenAbholen(daten, aufruf, (fn) => speichern((d) => anf.vollstaendigMerken(fn(d), jetzt)), jetzt);
     } catch {
       mitEntfernen = false;
     }
   }
-  const r = await anfragenMelden(stand, aufruf, { mitEntfernen });
-  if (!r) return stand;
-  return speichern((d) => anf.abgleichAnwenden(d, r.gesendet, r.ergebnisse, ortsDatum(jetzt)));
+  let mitMelden = true;
+  let fehler = null; // offline beim Nachfragen: Das Beenden geht trotzdem raus
+  if (anfragenOffen(stand, abgelehnt).some((a) => !a.beendet_am)) {
+    mitMelden = await standNeuester(stand, aufruf).catch((e) => ((fehler = e), false));
+  }
+  const r = await anfragenMelden(stand, aufruf, { mitEntfernen, mitMelden, abgelehnt });
+  if (r) {
+    abgelehntMerken(abgelehnt, r, "anfrage_id", ["ok", "beendet"]);
+    stand = await speichern((d) => anf.abgleichAnwenden(d, r.gesendet, r.ergebnisse, ortsDatum(jetzt)));
+  }
+  if (!mitEntfernen) throw new Error(ANTWORTEN_WARTEN);
+  if (!mitMelden) throw fehler ?? new Error(ERST_HOLEN);
+  return stand;
 }
+
+export const ANTWORTEN_WARTEN = "Beendete Anfragen sind noch nicht beim Server gelöscht: Vorher müssen die Antworten abgeholt werden, und das hat nicht geklappt.";
+export const ERST_HOLEN = "Ein anderer Planungsrechner hat inzwischen etwas geändert. Dispo holt das zuerst und meldet dann von selbst.";
 
 /** Antworten der Mitwirkenden vom Server holen (W4b). -> null (nicht geteilt) oder Server-Antwort. */
 export async function meldungenHolen(daten, aufruf) {
   const team = daten?.team;
-  // Nur der Gründer-Rechner (bis D3b-5): die Freigabe für alle kommt mit D3b-5d.
-  if (!team?.ausweis_pem || !team.geteilt_am || !gruender(team)) return null;
+  if (!mitwirkendeErlaubt(team)) return null;
   const text = await aufruf("meldungen_holen", { ...ausweis(team), planId: team.plan_id });
   try {
     return JSON.parse(text);
@@ -561,8 +622,8 @@ export async function meldungenAbholen(daten, aufruf, speichern, jetzt = new Dat
 
 /**
  * Müssen Terminvorschläge zum Server? Gleiche Regeln wie bei den Anfragen:
- * erst nach „Plan teilen“ und (bis D3b-5) nur vom Gründer-Rechner – nur er
- * hat die Vorschläge (Stufe 1). Fragt auch die Automatik (mitlaufen.js).
+ * erst nach „Plan teilen“ – und (bis D3b-5e) nur vom Gründer-Rechner, denn
+ * Vorschläge sind noch nicht geteilt. Fragt auch die Automatik (mitlaufen.js).
  */
 export const vorschlaegeNoetig = (daten, heute) => {
   const team = daten?.team;
@@ -587,14 +648,11 @@ export const zusagenHolenNoetig = (daten, heute) => {
 
 /**
  * Lohnt es sich, Antworten auf Verfügbarkeitsanfragen abzuholen (Push A2)?
- * Nur Gründer-Rechner, Plan geteilt, und eine Anfrage ist beim Server
- * angemeldet und noch nicht vorbei. (Ob die Meldung dafür an ist, fragt
+ * Plan geteilt, und eine Anfrage ist beim Server angemeldet und noch nicht
+ * vorbei. Jeder Planungsrechner holt selbst (die Antworten bleiben lokal). (Ob die Meldung dafür an ist, fragt
  * mitlaufen.js – ohne Meldung holt erst der Eingang.)
  */
-export const anfrageAntwortenNoetig = (daten, heute) => {
-  const team = daten?.team;
-  return !!team?.ausweis_pem && !!team.geteilt_am && gruender(team) && anf.offeneAnfragen(daten).some((a) => a.gemeldet && anf.zustand(a, heute) !== "vorbei");
-};
+export const anfrageAntwortenNoetig = (daten, heute) => mitwirkendeErlaubt(daten?.team) && anf.offeneAnfragen(daten).some((a) => a.gemeldet && anf.zustand(a, heute) !== "vorbei");
 
 /**
  * Terminvorschläge an- und abmelden (gebaut in stufen.js: vorschlagMeldung).

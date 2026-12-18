@@ -15,6 +15,7 @@ import * as bkl from "../src/lib/briefkastenListe.js";
 import { MITWIRKENDE_LISTEN } from "../src/lib/teamMitwirkende.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import { teamServer, computer } from "./teamserver.mjs";
+import { mitlaufen } from "../src/lib/mitlaufen.js";
 
 let n = 0;
 const test = async (titel, fn) => {
@@ -436,6 +437,195 @@ await test("200 zufällige Abläufe mit drei Computern: immer Ruhe, immer dersel
       assert.ok(k.every((x) => !MITWIRKENDE_LISTEN.has(x.liste) || x.liste === "anfragen"), `Lauf ${lauf}: Konflikt mit Geheimnis`);
       assert.equal(new Set(k.map(ta.konfliktSchluessel)).size, k.length, `Lauf ${lauf}: doppelte Konflikt-Kennung`);
     }
+  }
+});
+
+// ---- Melden und Abholen von jedem Computer (D3b-5d) ------------------------------------
+
+/** Die echte Automatik (mitlaufen.js) auf einem Computer. Wecker laufen nicht; gesendet wird mit senden(). */
+function automatik(c) {
+  const m = mitlaufen({ lesen: () => c.daten, speichern: (_id, fn) => c.speichern(fn), aufruf: c.aufruf, heute: () => HEUTE, uhr: { setTimeout: () => 1, clearTimeout: () => {} }, jetzt: () => "2027-01-02T10:00:00.000Z" });
+  c.senden = async () => {
+    const r = await m.teilen("x").catch((e) => ({ art: "fehler", text: e.message }));
+    await m.leerlauf();
+    return r;
+  };
+  c.takt = async () => {
+    await m.abfragen("x");
+    await m.leerlauf();
+  };
+  return c;
+}
+/** Das Handy schickt einen Abendbericht (nächste Fassung). */
+function vomHandy(server, zuschauer, minute) {
+  const alt = server.berichte.get("v1|lea");
+  const inhalt = { format: "dispo-abendbericht", version: 1, termin_id: "v1", einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:00", zuschauer, rollstuhl: null, keine_vorkommnisse: true, vorkommnisse: "", geschrieben_am: "" };
+  const b = { termin_id: "v1", person_id: "lea", link_id: "wl-lea", fassung: (alt?.fassung ?? 0) + 1, enc: "QUFB", text: Buffer.from(JSON.stringify(inhalt)).toString("base64url"), eingegangen_am: `2027-01-01 22:${String(minute).padStart(2, "0")}:00` };
+  server.berichte.set("v1|lea", b);
+  return b;
+}
+/** Antworten aller Personen als vergleichbarer Text. */
+const kurzAntworten = (m) => JSON.stringify(Object.entries(m ?? {}).map(([p, x]) => [p, x.antworten]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+async function mitHandy(anzahl) {
+  const server = teamServer();
+  const d = aendern(grund(), "termine", "v1", { datum: "2027-01-01" });
+  const alle = [automatik(computer(server, "A", { ...d, weblinks: d.weblinks.map((l) => ({ ...l, gemeldet: false })), anfragen: d.anfragen.map((a) => ({ ...a, gemeldet: false })) }))];
+  assert.equal((await alle[0].senden()).art, "gesendet");
+  for (let i = 1; i < anzahl; i++) {
+    const leer = neueOrganisation("Rechner " + i, "2027-01-02T00:00:00.000Z", "0.3.0");
+    const neu = tm.beigetreteneOrganisation(leer, { einladung: { plan_id: "plan-1" }, team_schluessel: SCHLUESSEL }, { adresse: "team.antrag3000.de:8443", geraet_name: "R" + i, ausweis_pem: ZERT }, HEUTE);
+    const c = automatik(computer(server, "BCD"[i - 1], neu));
+    await c.senden();
+    alle.push(c);
+  }
+  // „Abgeholt“ löscht die Kopie: Der Bericht MUSS dann im verschlossenen Block liegen.
+  // Verstöße sammeln statt werfen: Einen Fehler hielte die Automatik für „offline“.
+  server.verstoesse = [];
+  server.beobachten.abgeholt = (wer, b) => {
+    const da = server.zeile().stufe2.berichte_eingang.some((e) => e.termin_id === b.termin_id && e.person_id === b.person_id && e.fassung === b.fassung && e.eingegangen_am === b.eingegangen_am);
+    if (!da) server.verstoesse.push(`${wer} lässt einen Bericht löschen, der nicht im Team-Stand liegt`);
+  };
+  // Beenden löscht Antworten: Wer beendet, muss sie alle haben.
+  server.geloescht = new Map(); // Anfrage -> Antworten beim Löschen
+  server.beobachten.beenden = (wer, id, antworten) => {
+    if (server.anfragen.has(id)) server.geloescht.set(id, kurzAntworten(Object.fromEntries(antworten)));
+    const hier = finde(alle.find((_, i) => "ABCD"[i] === wer).daten, "anfragen", id);
+    for (const [p, x] of antworten) if (JSON.stringify(hier?.meldungen?.[p]?.antworten) !== JSON.stringify(x.antworten)) server.verstoesse.push(`${wer} lässt Antworten löschen, die es nicht hat`);
+  };
+  return [server, ...alle];
+}
+
+await test("B legt einen Link an und sperrt einen: Die Automatik von B meldet beides, ohne den Gründer-Rechner", async () => {
+  const [server, , b] = await mitHandy(2);
+  await b.speichern((d) => wl.linkAnlegen(wl.linkSperren(d, "wl-lea", HEUTE), "max", HEUTE, "2027-06-30"));
+  await b.senden();
+  assert.equal(server.links.get("wl-lea").gesperrt, true);
+  assert.equal(server.links.get(wl.linkVon(b.daten, "max").id).gesperrt, false);
+  assert.equal(wl.ungemeldet(b.daten).length, 0);
+  assert.deepEqual([...new Set(server.log.filter((x) => x.befehl === "links_abgleichen").map((x) => x.wer))], ["A", "B"]);
+});
+
+await test("B holt einen Abendbericht: erst ans Team, dann „abgeholt“ – A hat ihn danach auch, niemand doppelt", async () => {
+  const [server, a, b] = await mitHandy(2);
+  vomHandy(server, 80, 1);
+  await b.takt();
+  assert.equal(b.daten.berichte_eingang[0].inhalt.zuschauer, 80);
+  assert.ok(server.berichte.get("v1|lea").text, "der Server hat seine Kopie noch");
+  await b.senden();
+  assert.equal(server.berichte.get("v1|lea").text, null, "jetzt darf er löschen");
+  assert.deepEqual(server.verstoesse, []);
+  await a.senden();
+  assert.deepEqual(a.daten.berichte_eingang.map((e) => e.inhalt.zuschauer), [80]);
+  // Beide holen gleichzeitig: ein Eintrag.
+  vomHandy(server, 90, 2);
+  await Promise.all([a.takt(), b.takt()]);
+  await a.senden(); await b.senden(); await a.senden();
+  for (const c of [a, b]) assert.deepEqual(c.daten.berichte_eingang.filter((e) => !e.erledigt).map((e) => e.inhalt.zuschauer), [90]);
+});
+
+await test("B beendet As Anfrage: B holt vorher die Antworten; A sieht „anderswo beendet“ und überschreibt nichts", async () => {
+  const [server, a, b] = await mitHandy(2);
+  const antwort = (...tage) => ({ antworten: tage.map((tag) => ({ tag, teil: "", wert: "kann_nicht" })), geaendert_am: "2027-01-01 10:00:00" });
+  server.anfragen.get("an1").antworten.set("lea", antwort("2027-02-01"));
+  await a.takt(); // A hat den ersten Stand
+  server.anfragen.get("an1").antworten.set("lea", antwort("2027-02-01", "2027-02-05"));
+  await b.speichern((d) => anf.anfrageBeenden(d, "an1", HEUTE));
+  await b.senden();
+  assert.ok(server.grab.has("an1"));
+  assert.deepEqual(server.verstoesse, []);
+  assert.equal(anf.uebernahmeStand(b.daten, finde(b.daten, "anfragen", "an1"), "lea"), "neu");
+  await b.speichern((d) => anf.alleUebernehmen(d, "an1"));
+  await b.senden();
+  await a.senden();
+  const hier = finde(a.daten, "anfragen", "an1");
+  assert.equal(anf.uebernahmeStand(a.daten, hier, "lea"), "anderswo");
+  assert.equal(finde(a.daten, "personen", "lea").sperrtermine.length, 2);
+  // Entfernen geht von jedem Computer – für alle.
+  await a.speichern((d) => anf.anfrageEntfernen(d, "an1", true));
+  await a.senden();
+  await b.senden();
+  assert.deepEqual([a.daten.anfragen, b.daten.anfragen], [[], []]);
+});
+
+await test("Zwei legen gleichzeitig einen Link für Max an: einer gilt, die Sperre des anderen erreicht den Server", async () => {
+  const [server, a, b] = await mitHandy(2);
+  for (const c of [a, b]) {
+    await c.speichern((d) => wl.linkAnlegen(d, "max", HEUTE, "2027-06-30"));
+    await c.speichern(() => c.daten);
+  }
+  await a.senden(); await b.senden(); await a.senden(); await b.senden();
+  const gueltig = a.daten.weblinks.filter((l) => l.person_id === "max" && !l.gesperrt_am);
+  assert.equal(gueltig.length, 1);
+  assert.deepEqual([...server.links].filter(([id, l]) => id !== "wl-lea" && !l.gesperrt).map(([id]) => id), [gueltig[0].id]);
+});
+
+await test("150 zufällige Abläufe mit drei Computern, Handys und Aussetzern: nichts geht verloren, der Server passt am Ende", async () => {
+  for (let lauf = 1; lauf <= 150; lauf++) {
+    const w = zufall(lauf * 104729);
+    const [server, ...alle] = await mitHandy(3);
+    let offline = true;
+    const fehlversuch = new Set(); // Löschen kam nicht an, gleich nach dem Abholen
+    for (const c of alle) {
+      const echt = c.aufruf;
+      const wackelig = async (befehl, args) => {
+        const aus = offline && befehl !== "bericht_oeffnen" ? w(16) : 9;
+        if (aus < 2) {
+          // Manchmal kommt der Aufruf an, aber die Antwort geht verloren.
+          if (aus === 1 && befehl !== "plan_teilen") await echt(befehl, args);
+          else if (befehl === "anfragen_abgleichen") for (const id of args.entfernen) fehlversuch.add(`${alle.indexOf(c)}|${id}`);
+          throw new Error("Server nicht erreichbar");
+        }
+        return echt(befehl, args);
+      };
+      c.aufruf = wackelig;
+      automatik(c);
+    }
+    let letzte = null;
+    let minute = 0;
+    const gesperrt = new Set();
+    const beendet = new Set();
+    const tun = [
+      (d) => { const p = ["max", "kim"][w(2)]; return wl.linkVon(d, p) ? d : wl.linkAnlegen(d, p, HEUTE, "2027-06-30"); },
+      (d) => { const l = wl.linkVon(d, ["max", "kim"][w(2)]); if (!l) return d; gesperrt.add(l.id); return wl.linkSperren(d, l.id, HEUTE); },
+      (d) => { const l = wl.linkVon(d, "lea"); return l ? wl.ablaufSetzen(d, l.id, ["2027-03-01", "2027-04-01", "2027-05-01"][w(3)], HEUTE) : d; },
+      (d) => { const a = anf.offeneAnfragen(d)[0]; if (!a || w(3)) return d; beendet.add(a.id); return anf.anfrageBeenden(d, a.id, HEUTE); },
+      (d) => { const a = anf.offeneAnfragen(d)[0]; return a ? aendern(d, "anfragen", a.id, { frist: "2027-01-2" + w(9), gemeldet: false }) : d; },
+      (d) => anf.anfrageAnlegen(d, { von_datum: "2027-02-01", bis_datum: "2027-02-10", frist: "2027-01-20", halbtage: false, person_ids: ["lea", "max"], ansprech_id: "" }, HEUTE, `an-${lauf}-${d.anfragen.length}-${w(1e6)}`),
+      (d) => ({ ...d, berichte_eingang: d.berichte_eingang.map((e) => (e.erledigt ? e : { ...e, erledigt: "uebernommen", erledigt_am: "2027-01-02T09:00:00.000Z" })) }),
+    ];
+    for (let i = 0; i < 25; i++) {
+      const c = alle[w(3)];
+      const was = w(6);
+      if (was === 0) letzte = vomHandy(server, 10 + i, ++minute);
+      else if (was === 1) for (const a of server.anfragen.values()) a.antworten.set(["lea", "max"][w(2)], { antworten: [{ tag: "2027-02-0" + (1 + w(9)), teil: "", wert: ["kann", "kann_nicht"][w(2)] }], geaendert_am: "2027-01-01 10:00:" + (10 + i) });
+      else if (was === 2) await c.takt();
+      else if (was === 3) await c.senden();
+      else await c.speichern(tun[w(tun.length)]);
+    }
+    offline = false;
+    const zeile = `Lauf ${lauf}`;
+    for (let i = 0; i < 6; i++) for (const c of alle) { await c.takt(); await c.senden(); }
+    assert.deepEqual(server.verstoesse, [], zeile);
+    const vorher = server.log.length;
+    for (const c of alle) assert.equal((await c.senden()).art, "aktuell", `${zeile}: keine Ruhe`);
+    assert.ok(server.log.slice(vorher).every((x) => x.befehl === "plan_holen"), `${zeile}: es wird immer weiter gemeldet`);
+    for (const c of alle) {
+      const d = c.daten;
+      assert.equal(stand(d), stand(alle[0].daten), zeile);
+      assert.deepEqual([wl.ungemeldet(d).length, anf.ungemeldet(d).length, d.berichte_eingang.filter((e) => e.beim_server).length], [0, 0, 0], zeile);
+      if (letzte) assert.ok(d.berichte_eingang.some((e) => e.eingegangen_am === letzte.eingegangen_am), `${zeile}: letzter Bericht fehlt`);
+      for (const l of d.weblinks) assert.deepEqual([server.links.get(l.id).gesperrt, l.gesperrt_am ? null : server.links.get(l.id).gueltig_bis], [!!l.gesperrt_am, l.gesperrt_am ? null : l.gueltig_bis], `${zeile}: ${l.id}`);
+      for (const a of d.anfragen) assert.equal(server.anfragen.get(a.id)?.meldung.frist ?? null, a.beendet_am ? null : a.frist, `${zeile}: ${a.id}`);
+    }
+    // Übernehmen darf nur, wer genau die letzten Antworten hat – und irgendwer darf es immer.
+    for (const [id, antworten] of server.geloescht) {
+      const frei = alle.filter((c) => !finde(c.daten, "anfragen", id).antworten_anderswo);
+      assert.ok(frei.some((c) => kurzAntworten(finde(c.daten, "anfragen", id).meldungen) === antworten), `${zeile}: niemand kann ${id} übernehmen`);
+      for (const c of frei) if (!fehlversuch.has(`${alle.indexOf(c)}|${id}`)) assert.equal(kurzAntworten(finde(c.daten, "anfragen", id).meldungen), antworten, `${zeile}: ${"ABC"[alle.indexOf(c)]} übernimmt ältere Antworten`);
+    }
+    for (const id of gesperrt) assert.ok(server.links.get(id)?.gesperrt !== false, `${zeile}: ${id} beim Server noch gültig`);
+    for (const id of beendet) assert.ok(!server.anfragen.has(id), `${zeile}: ${id} beim Server noch offen`);
+    assert.ok([...server.berichte.values()].every((b) => !b.text), `${zeile}: Kopie liegt noch beim Server`);
   }
 });
 

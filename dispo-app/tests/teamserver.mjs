@@ -3,6 +3,9 @@
 // server/api/src/dispo.rs + dispo-app/src-tauri/src/team.rs zusammen:
 //   - plan_teilen: Versionsvergleich (Konflikt), Version ohne Plan -> Konflikt,
 //     fremder Schlüssel -> Fehler (409), Zähler läuft nach Zurückziehen weiter.
+//   - Mitwirkende (D3b-5d): links_abgleichen (gesperrt = endgültig),
+//     anfragen_abgleichen (Grabsteine, Beenden löscht Antworten),
+//     meldungen_holen, berichte_holen/_abgeholt (löscht die Kopie).
 //   - plan_holen: die vier Ausgänge (nichts / ohne_block / geoeffnet / nicht_zu_oeffnen).
 // „Verschlossen“ wird hier nicht – geprüft wird nur, ob der Schlüssel passt
 // (die echte Verschlüsselung testet cargo test).
@@ -30,8 +33,64 @@ export function teamServer() {
     zeile = { version, stufe3: kopie(stufe3), stufe2: null, schluessel: null };
   }
 
-  function behandeln(befehl, args) {
+  // Mitwirkende. beobachten.* = Rückrufe, bevor etwas gelöscht/geändert wird.
+  const links = new Map(); // id -> { gesperrt, gueltig_bis }
+  const anfragen = new Map(); // id -> { meldung, antworten: Map(person -> Text) }
+  const grab = new Set();
+  const berichte = new Map(); // "termin|person" -> Zeile (text fehlt, wenn abgeholt)
+  const beobachten = {};
+
+  function behandeln(befehl, args, wer) {
     switch (befehl) {
+      case "links_abgleichen": {
+        const ergebnisse = [];
+        for (const id of args.sperren) {
+          links.set(id, { ...links.get(id), gesperrt: true });
+          ergebnisse.push({ link_id: id, ergebnis: "ok" });
+        }
+        for (const m of JSON.parse(args.meldenJson)) {
+          const weg = links.get(m.link_id)?.gesperrt;
+          if (!weg) links.set(m.link_id, { gesperrt: false, gueltig_bis: m.gueltig_bis });
+          ergebnisse.push({ link_id: m.link_id, ergebnis: weg ? "gesperrt" : "ok" });
+        }
+        return JSON.stringify({ ergebnisse });
+      }
+      case "anfragen_abgleichen": {
+        if (!zeile) throw new Error("404");
+        const ergebnisse = [];
+        for (const id of args.entfernen) {
+          beobachten.beenden?.(wer, id, anfragen.get(id)?.antworten ?? new Map());
+          grab.add(id);
+          anfragen.delete(id);
+          ergebnisse.push({ anfrage_id: id, ergebnis: "ok" });
+        }
+        for (const m of JSON.parse(args.meldenJson)) {
+          if (!grab.has(m.anfrage_id)) {
+            beobachten.anfrage?.(wer, m);
+            anfragen.set(m.anfrage_id, { meldung: m, antworten: anfragen.get(m.anfrage_id)?.antworten ?? new Map() });
+          }
+          ergebnisse.push({ anfrage_id: m.anfrage_id, ergebnis: grab.has(m.anfrage_id) ? "beendet" : "ok" });
+        }
+        return JSON.stringify({ ergebnisse });
+      }
+      case "meldungen_holen":
+        return JSON.stringify({
+          anfragen: [...anfragen.keys()],
+          meldungen: [...anfragen].flatMap(([anfrage_id, a]) => [...a.antworten].map(([person_id, x]) => ({ anfrage_id, person_id, ...x }))),
+          anfragen_beendet: [...grab],
+        });
+      case "berichte_holen":
+        return JSON.stringify({ berichte: [...berichte.values()].filter((b) => b.text) });
+      case "berichte_abgeholt":
+        for (const x of JSON.parse(args.abgeholtJson)) {
+          const b = berichte.get(`${x.termin_id}|${x.person_id}`);
+          if (b?.fassung !== x.fassung || !b.text) continue;
+          beobachten.abgeholt?.(wer, b);
+          berichte.set(`${x.termin_id}|${x.person_id}`, { ...b, text: null });
+        }
+        return JSON.stringify({ ergebnisse: [] });
+      case "bericht_oeffnen": // „verschlossen“ ist hier nur verpackt
+        return new TextDecoder().decode(Uint8Array.from(args.text));
       case "plan_holen": {
         if (!zeile) return { art: "nichts" };
         if (!zeile.stufe2) return { art: "ohne_block", version: zeile.version };
@@ -72,12 +131,12 @@ export function teamServer() {
         if (a instanceof Error) throw a;
         return typeof a === "function" ? a(args) : a;
       }
-      return behandeln(befehl, args);
+      return behandeln(befehl, args, wer);
     };
   }
 
   const gesendet = (wer) => log.filter((x) => x.befehl === "plan_teilen" && (!wer || x.wer === wer));
-  return { rechner, vorDem, altZeile, log, gesendet, zeile: () => zeile };
+  return { rechner, vorDem, altZeile, log, gesendet, zeile: () => zeile, links, anfragen, grab, berichte, beobachten };
 }
 
 /**

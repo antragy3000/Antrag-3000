@@ -9,6 +9,7 @@ import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import * as vs from "../src/lib/vorschlaege.js";
 import * as anf from "../src/lib/anfragen.js";
 import * as bn from "../src/lib/benachrichtigung.js";
+import * as wl from "../src/lib/weblinks.js";
 
 let n = 0;
 const test = async (titel, fn) => {
@@ -924,6 +925,76 @@ await test("Benachrichtigung geht schief (wirft oder Promise lehnt ab): der Takt
     assert.deepEqual(b.befehle(), ["meldungen_holen", "plan_abfragen"]);
     assert.equal(b.gemeldet.length, 1);
   }
+});
+
+// ---- Links und Anfragen nachmelden (D3b-5d) ----
+
+/** Server-Attrappe: antwort(befehl) -> Ergebnis je Kennung oder wirft. */
+const nachServer = (antwort = () => "ok") => (befehl, args) => {
+  const e = antwort(befehl);
+  const melden = args.meldenJson ? JSON.parse(args.meldenJson) : [];
+  if (befehl === "links_abgleichen") return JSON.stringify({ ergebnisse: [...melden.map((m) => m.link_id), ...args.sperren].map((link_id) => ({ link_id, ergebnis: e })) });
+  if (befehl === "anfragen_abgleichen") return JSON.stringify({ ergebnisse: [...melden.map((m) => m.anfrage_id), ...args.entfernen].map((anfrage_id) => ({ anfrage_id, ergebnis: e })) });
+  throw new Error("unerwartet: " + befehl);
+};
+const mitBeidem = (d) => {
+  const x = mitAnfrage(wl.linkAnlegen(d, "lea", HEUTE, "2027-06-30"));
+  return { ...x, anfragen: x.anfragen.map((a) => ({ ...a, gemeldet: false })) };
+};
+
+await test("Neuer Link und neue Anfrage: erst der Plan, dann beides – danach Ruhe", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(a.orgs.A, undefined, { sonst: nachServer() });
+  await b.aendern(mitBeidem);
+  assert.deepEqual(b.uhr.offen(), [WARTEN_MS]);
+  await b.uhr.los();
+  assert.deepEqual(b.befehle(), ["plan_teilen", "links_abgleichen", "plan_abfragen", "anfragen_abgleichen"]);
+  assert.deepEqual([wl.ungemeldet(b.orgs.A).length, anf.ungemeldet(b.orgs.A).length], [0, 0]);
+  assert.deepEqual(b.uhr.offen(), []);
+});
+
+await test("Server nimmt Link und Anfrage nicht an: kein Hin und Her – „Senden und holen“ versucht es neu", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  let e = "fehler";
+  const b = aufbau(a.orgs.A, undefined, { sonst: nachServer(() => e) });
+  await b.aendern(mitBeidem);
+  await b.uhr.los();
+  assert.deepEqual(b.uhr.offen(), []);
+  b.m.pruefen("A");
+  await ruhe();
+  assert.deepEqual(b.uhr.offen(), []);
+  const vorher = b.befehle().length;
+  e = "ok";
+  const r = await b.m.teilen("A");
+  assert.deepEqual(b.befehle().slice(vorher), ["links_abgleichen", "plan_abfragen", "anfragen_abgleichen"]);
+  assert.equal(wl.ungemeldet(r.daten).length, 0, "das Ergebnis enthält schon das Nachgemeldete");
+});
+
+await test("Offline beim Nachmelden: Anfragen gehen trotz Fehler bei den Links raus; wachsende Pausen", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  let klappt = false;
+  const b = aufbau(a.orgs.A, undefined, { sonst: nachServer((befehl) => { if (!klappt && befehl === "links_abgleichen") throw new Error("offline"); return "ok"; }) });
+  await b.aendern(mitBeidem);
+  await b.uhr.los();
+  assert.equal(b.status.A.art, "aktuell");
+  assert.equal(anf.ungemeldet(b.orgs.A).length, 0);
+  assert.deepEqual(b.uhr.offen(), [NOCHMAL_MS[0]]);
+  await b.uhr.los();
+  assert.deepEqual(b.uhr.offen(), [NOCHMAL_MS[1]]);
+  klappt = true;
+  await b.uhr.los();
+  assert.deepEqual([b.uhr.offen(), wl.ungemeldet(b.orgs.A).length], [[], 0]);
+});
+
+await test("Festgehalten oder nicht geteilt: Links und Anfragen gehen nicht von selbst raus", async () => {
+  const a = await aufbauAktuell({}, undefined);
+  const b = aufbau(a.orgs.A, undefined, { sonst: nachServer() });
+  await b.m.anhalten("A");
+  await b.aendern(mitBeidem);
+  assert.deepEqual([b.uhr.offen(), b.befehle()], [[], []]);
+  const c = aufbau(beispiel({ version: null, geteilt_am: null }), undefined, { sonst: nachServer() });
+  await c.aendern(mitBeidem);
+  assert.deepEqual([c.uhr.offen(), c.befehle()], [[], []]);
 });
 
 console.log(`  ${n} Tests bestanden.`);

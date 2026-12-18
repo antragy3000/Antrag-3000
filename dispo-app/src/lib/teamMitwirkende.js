@@ -191,6 +191,9 @@ export function listeEinarbeiten(liste, { lokal, B, M, T, einsetzen, gleich, heu
     // beendet beendet) – „schon gemeldet“ anzunehmen könnte eine Sperre verlieren.
     const st = { weblinks: linkStand, anfragen: anfrageStand }[liste];
     if (st && (!m || st(m) !== st(neu))) x.gemeldet = false;
+    // Beendet hat es jemand anders: Hier fehlen vielleicht Antworten. Löscht
+    // dann doch dieser Computer beim Server, fällt der Merker weg (anfragen.js).
+    if (liste === "anfragen" && neu.beendet_am && !m?.beendet_am) x.antworten_anderswo = true;
     if (liste === "berichte_eingang" && !alt) x.geholt_am = "";
     return x;
   };

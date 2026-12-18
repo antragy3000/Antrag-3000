@@ -136,13 +136,14 @@ function beispiel() {
   // 06.12.2026) – nie in Stufe 3 und nie in einer Meldung an den Server.
   d.weblinks = [{ id: "wl-1", person_id: "lea", seite_schluessel: "SEITE", kalender_schluessel: "KAL", seite_fp: "FP", angelegt_am: "2026-11-29", gueltig_bis: "2027-07-31", gesperrt_am: "2027-01-02", gemeldet: true, briefkasten_id: "BK-KENNUNG" }];
   // Anfragen: geteilt ohne die Merker und Antworten, die jeder Computer selbst holt.
-  d.anfragen = [{ id: "an-1", von_datum: "2027-01-12", bis_datum: "2027-01-20", frist: "2027-01-05", halbtage: true, person_ids: ["lea"], ansprech_id: "lea", angelegt_am: "2026-12-01", beendet_am: "2027-01-21", gemeldet: true, klaeren: ["lea"], abgeholt_am: "2027-01-06", meldungen: { lea: { antworten: [{ tag: "2027-01-12", teil: "v", wert: "kann_nicht" }], geaendert_am: "2027-01-04" } } }];
+  // (antworten_* und beim_server sind echt true – hier Text, weil markieren() nur Texte markiert.)
+  d.anfragen = [{ id: "an-1", von_datum: "2027-01-12", bis_datum: "2027-01-20", frist: "2027-01-05", halbtage: true, person_ids: ["lea"], ansprech_id: "lea", angelegt_am: "2026-12-01", beendet_am: "2027-01-21", gemeldet: true, klaeren: ["lea"], abgeholt_am: "2027-01-06", antworten_voll: "ja", antworten_anderswo: "ja", meldungen: { lea: { antworten: [{ tag: "2027-01-12", teil: "v", wert: "kann_nicht" }], geaendert_am: "2027-01-04" } } }];
   // Probeplan (PP6): geteilt ohne die interne Notiz der Blöcke.
   d.probeplaene = [{ id: "pp1", termin_id: "fest1", probe_von: "10:00", ganz: [{ typ: "abteilung", abteilung: "Regie" }], bloecke: [{ id: "bl1", art: "block", von: "10:00", bis: "11:30", szenen: ["sz1"], inhalt: "Auftritt", beteiligte: [{ typ: "abteilung", abteilung: "Technik" }], hinweis: "Schuhe", notiz: "Text sitzt nicht" }], freigegeben_am: "2027-01-10T08:00:00.000Z", geaendert_am: "2027-01-09T08:00:00.000Z" }];
   // Briefkasten für Abendberichte (W5): die ganze Schlüsselliste, Stufe 2.
   d.briefkaesten = [{ id: "BK-KENNUNG", privat: "PRIVAT", oeffentlich: "OEFFENTLICH", angelegt_am: "2026-11-30" }];
   // Geöffnete Abendberichte vom Handy (W5-4): Stufe 2 (ohne „geholt_am“).
-  d.berichte_eingang = [{ id: "be1", termin_id: "vor1", person_id: "lea", link_id: "wl-1", fassung: 2, eingegangen_am: "2026-11-30 21:40:00", geholt_am: "2026-11-30T22:00:00.000Z", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:45", zuschauer: 123456, rollstuhl: 2, keine_vorkommnisse: false, vorkommnisse: "Licht", geschrieben_am: "2026-11-30T21:39:00.000Z" }, erledigt: "verworfen", erledigt_am: "2026-12-01" }];
+  d.berichte_eingang = [{ id: "be1", termin_id: "vor1", person_id: "lea", link_id: "wl-1", fassung: 2, eingegangen_am: "2026-11-30 21:40:00", geholt_am: "2026-11-30T22:00:00.000Z", beim_server: "ja", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:45", zuschauer: 123456, rollstuhl: 2, keine_vorkommnisse: false, vorkommnisse: "Licht", geschrieben_am: "2026-11-30T21:39:00.000Z" }, erledigt: "verworfen", erledigt_am: "2026-12-01" }];
   // „Zuletzt verschickt“ (S4): Stufe 1, bis S4b freigegeben ist.
   d.versand = [{ id: "vs1", art: "woche", datum: "2027-01-11", optionen: { entwuerfe: false, abgesagte: true }, fingerabdruck: "FINGER", empfaenger: ["lea"], ohne_adresse: ["kim"], gruppen: ["pg1"], weg: "mail", vorbereitet_am: "2027-01-11T08:00:00.000Z", verschickt_am: "2027-01-11T09:00:00.000Z" },
     { id: "vs2", art: "mappe", datum: "2027-01-14", optionen: { entwuerfe: false, abgesagte: true, gastspiel_id: "gx", telefon: true }, fingerabdruck: "FINGER2", empfaenger: ["lea"], ohne_adresse: ["kim"], gruppen: [], gastgeber: true, weg: "mail", vorbereitet_am: "2027-01-11T08:00:00.000Z", verschickt_am: "2027-01-11T09:00:00.000Z" },
@@ -393,9 +394,12 @@ const STUFE_1 = [
   // Team-Schlüssel (D3b): verschließt Stufe 2 – darf selbst nie mit. (Die
   // Kennung ist kein Geheimnis – sie steht im Kopf jedes Blocks.)
   "team.team_schluessel.wert",
-  // Merker und Antworten, die jeder Computer selbst holt (D3b-5c).
+  // Merker und Antworten, die jeder Computer selbst holt (D3b-5c, 5d).
   "berichte_eingang[].geholt_am",
+  "berichte_eingang[].beim_server",
   "anfragen[].abgeholt_am",
+  "anfragen[].antworten_voll",
+  "anfragen[].antworten_anderswo",
   "anfragen[].meldungen.lea.antworten[].tag",
   "anfragen[].meldungen.lea.antworten[].wert",
   "anfragen[].meldungen.lea.geaendert_am",

@@ -5,7 +5,9 @@
   // Ist Dispo mit einem Team verbunden, meldet die Seite jede Änderung sofort
   // beim Server an (nur Fingerabdrücke, team.js). Klappt das nicht (offline),
   // bleibt sie sichtbar „offen“ – bei einer Sperre mit deutlicher Warnung,
-  // denn bis dahin funktioniert der alte Link dort noch.
+  // denn bis dahin funktioniert der alte Link dort noch. Bei geteiltem Plan
+  // holt die Automatik (mitlaufen.js) es nach; jeder Planungsrechner darf
+  // melden (D3b-5d).
   // Die Handy-Seite selbst kommt erst in W2b/W3 – darum der Hinweis oben.
   //
   // Änderungen hier kommen nicht in den Strg+Z-Verlauf (verlauf: false):
@@ -51,8 +53,8 @@
     meldeFehler = "";
     try {
       const nachher = await tm.linksAbgleichen(stand, invoke, heute, speichern);
-      // Bis D3b-5 meldet nur der Gründer-Rechner neue Links; Sperren gehen immer.
-      const rest = tm.gruender(nachher.team) ? wl.ungemeldet(nachher).length : wl.sperreOffen(nachher).length;
+      // Ein gerade beigetretener Computer meldet noch keine neuen Links (team.js); Sperren gehen immer.
+      const rest = tm.sendenErlaubt(nachher.team) ? wl.ungemeldet(nachher).length : wl.sperreOffen(nachher).length;
       if (rest) meldeFehler = `${rest === 1 ? "Eine Änderung" : `${rest} Änderungen`} hat der Server nicht angenommen. Bitte später nochmal „Jetzt melden“.`;
     } catch (e) {
       meldeFehler = `Noch nicht beim Server gemeldet: ${e?.message ?? e}`;
@@ -133,29 +135,23 @@
 
 {#if !verbunden}
   <p class="text leise klein">Dispo ist mit keinem Team verbunden. Die Links werden beim Server angemeldet, sobald du unter Einstellungen › Team verbunden bist – beim nächsten „Plan teilen“ oder bei der nächsten Änderung hier.</p>
-{:else if !tm.gruender(daten.team)}
-  <p class="text klein">Links für Mitwirkende meldet vorerst nur der Computer, der das Team gegründet hat, beim Server an (für alle Planungsrechner kommt das in einem der nächsten Schritte). Du siehst hier dieselben Links wie dort und kannst sie kopieren. Ein hier erstellter oder geänderter Link gilt erst, wenn er auf jenem Computer angekommen ist und dort auf dieser Seite „Jetzt melden“ gedrückt wurde. Sperren geht von hier aus sofort.</p>
+{:else if !tm.sendenErlaubt(daten.team)}
+  <p class="text klein">Dieser Computer ist neu im Team und hat den gemeinsamen Plan noch nicht bekommen. Links, die du hier anlegst, gelten erst, wenn der Plan angekommen ist.</p>
 {:else}
-  <p class="text leise klein">Dispo ist mit dem Team verbunden: Jede Änderung hier geht sofort an den Server – lesbar sind dort je Link nur Person, „gültig bis“ und ein Fingerabdruck. Der Link selbst liegt dort nur verschlossen, für die Planungsrechner deines Teams.</p>
+  <p class="text leise klein">Dispo ist mit dem Team verbunden. Alle Planungsrechner deines Teams sehen dieselben Links. Jede Änderung hier geht sofort an den Server – lesbar sind dort je Link nur Person, „gültig bis“ und ein Fingerabdruck. Der Link selbst liegt dort nur verschlossen, für die Planungsrechner deines Teams.</p>
 {/if}
 
 {#if offeneSperren.length}
   <div class="warnung" role="alert">
-    {#if tm.gruender(daten.team)}
-      <b>Sperre noch nicht beim Server angekommen:</b>
-      {wl.namenVon(daten, offeneSperren)}.
-      Bis dahin funktioniert der alte Link noch.
-    {:else}
-      <!-- „gemeldet“ merkt sich jeder Computer selbst: Vielleicht hat ein anderer die Sperre längst gemeldet. -->
-      <b>Gesperrte Links:</b>
-      {wl.namenVon(daten, offeneSperren)}.
-      Ob der Server diese Sperren schon kennt, weiß dieser Computer noch nicht. „Jetzt melden“ stellt es sicher.
-    {/if}
+    <!-- „gemeldet“ merkt sich jeder Computer selbst: Vielleicht hat ein anderer die Sperre längst gemeldet. -->
+    <b>Sperre noch nicht vom Server bestätigt:</b>
+    {wl.namenVon(daten, offeneSperren)}.
+    Bis dahin kann der alte Link noch funktionieren.{#if tm.mitwirkendeErlaubt(daten.team)}{" Dispo meldet sie von selbst, sobald der Server erreichbar ist."}{/if}
     <button class="knopf-2" onclick={() => melden()} disabled={melde}>{melde ? "Bitte warten …" : "Jetzt melden"}</button>
   </div>
-{:else if verbunden && tm.gruender(daten.team) && wl.ungemeldet(daten).length}
+{:else if verbunden && tm.sendenErlaubt(daten.team) && wl.ungemeldet(daten).length}
   <p class="text klein">
-    {wl.ungemeldet(daten).length} {wl.ungemeldet(daten).length === 1 ? "Änderung ist" : "Änderungen sind"} noch nicht beim Server.
+    {wl.ungemeldet(daten).length} {wl.ungemeldet(daten).length === 1 ? "Link ist" : "Links sind"} noch nicht auf dem neuesten Stand beim Server{tm.mitwirkendeErlaubt(daten.team) ? " – Dispo meldet von selbst" : ""}.
     <button class="textknopf" onclick={() => melden()} disabled={melde}>{melde ? "Bitte warten …" : "Jetzt melden"}</button>
   </p>
 {/if}
@@ -176,7 +172,7 @@
           <div>
             <b>{z.p.rufname}</b>{#if z.p.name}<span class="leise">{` · ${z.p.name}`}</span>{/if}
             <p class="stand" class:alt={z.status === "abgelaufen" || z.status === "archiviert"}>
-              {wl.statusText(daten, z.link, heute, z.p.id)}{#if verbunden && tm.gruender(daten.team) && z.link && !z.link.gemeldet}{" · noch nicht beim Server"}{/if}
+              {wl.statusText(daten, z.link, heute, z.p.id)}{#if verbunden && z.link && !z.link.gemeldet}{" · noch nicht beim Server"}{/if}
             </p>
           </div>
           <div class="knoepfe">

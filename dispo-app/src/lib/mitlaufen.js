@@ -32,16 +32,21 @@
 //    30 Schreibvorgänge pro Minute).
 //  - Je Organisation läuft höchstens eine Sendung; eine Änderung währenddessen
 //    führt danach zu genau einer Nachprüfung.
-//  - Links für Mitwirkende und Anfragen meldet diese Datei NICHT (das tun ihre
-//    Seiten sofort): Das Abgleichen der Anfragen kann auf dem Server löschen.
-//  - AUSNAHME Terminvorschläge (Zusagen einholen, V4): Die meldet sie nach
-//    jedem geglückten Abgleich mit (team.vorschlaegeAbgleichen). WARUM hier:
-//    Ein Vorschlag ändert sich mit seinem Termin – und der ändert sich an
-//    vielen Stellen ohne eigenes Fenster (Wochenplan ziehen, Strg+Z, ein
-//    anderer Planungsrechner verschiebt den Entwurf, Festmachen). Das Löschen
-//    ist abgesichert: vorher werden die Zu- und Absagen abgeholt. Ein vom
-//    Server abgelehnter Stand geht nicht noch einmal raus; klappt es nicht
-//    (offline), wird mit wachsendem Abstand neu versucht, wie beim Plan.
+//  - Nach jedem GEGLÜCKTEN Abgleich wird nachgemeldet, was den Mitwirkenden
+//    noch fehlt (nachziehen): „abgeholt“ für Abendberichte, Links, Anfragen,
+//    Terminvorschläge. WARUM erst danach: Dann kennt dieser Computer den
+//    neuesten Team-Stand (eine veraltete Anfrage könnte auf dem Server
+//    Antworten löschen), und die Berichte liegen sicher im Team-Stand, bevor
+//    der Server seine Kopie löscht (D3b-5d). Links und Anfragen melden ihre
+//    Seiten außerdem sofort; hier kommt an, was offline war, was ein anderer
+//    Planungsrechner angelegt oder was das Zusammenführen geändert hat.
+//  - Terminvorschläge ändern sich mit ihrem Termin – und der an vielen Stellen
+//    ohne eigenes Fenster (Wochenplan ziehen, Strg+Z, ein anderer
+//    Planungsrechner verschiebt den Entwurf, Festmachen).
+//  - Löschen auf dem Server ist abgesichert: vorher werden Antworten bzw. Zu-
+//    und Absagen abgeholt. Was der Server ablehnt, geht nicht von selbst noch
+//    einmal raus (sonst liefe es alle 10 Sekunden); klappt es nicht (offline),
+//    wird mit wachsendem Abstand neu versucht, wie beim Plan.
 //    Der Takt (abfragen) holt außerdem die Zu- und Absagen ab, solange ein
 //    Vorschlag läuft – damit eine Absage als Warnung erscheint (V4b).
 import * as tm from "./team.js";
@@ -84,7 +89,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
   const staende = new WeakMap(); // Daten-Objekt -> Fingerabdruck (nicht jedes Mal neu rechnen)
 
   const eintrag = (id) => {
-    if (!je.has(id)) je.set(id, { timer: null, geplant: null, laeuft: null, nochmal: false, fehlversuche: 0, pausiert: false, halten: 0, hinweis: null, fehlVersion: null, vsFehlversuche: 0 });
+    if (!je.has(id)) je.set(id, { timer: null, geplant: null, laeuft: null, nochmal: false, fehlversuche: 0, pausiert: false, halten: 0, hinweis: null, fehlVersion: null, nachFehlversuche: 0, abgelehnt: new Set() });
     return je.get(id);
   };
 
@@ -131,6 +136,17 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     return still;
   }
 
+  // Was nach einem geglückten Abgleich nachgemeldet wird, der Reihe nach.
+  // e.abgelehnt: Stände von Links und Anfragen, die der Server nicht
+  // angenommen hat – nur im Arbeitsspeicher, „Senden und holen“ leert es.
+  const NACH = [
+    { noetig: (d) => eingang.abgeholtNoetig(d), tun: (d, e, sp) => eingang.abgeholtNachmelden(d, aufruf, sp) },
+    { noetig: (d, e) => tm.linksNoetig(d, e.abgelehnt), tun: (d, e, sp) => tm.linksAbgleichen(d, aufruf, heute(), sp, { abgelehnt: e.abgelehnt }) },
+    { noetig: (d, e) => tm.anfragenNoetig(d, e.abgelehnt), tun: (d, e, sp) => tm.anfragenAbgleichen(d, aufruf, sp, jetzt(), { abgelehnt: e.abgelehnt }) },
+    { noetig: (d) => tm.vorschlaegeNoetig(d, heute()), tun: (d, e, sp) => tm.vorschlaegeAbgleichen(d, aufruf, sp, heute(), jetzt()) },
+  ];
+  const nachNoetig = (d, e) => NACH.some((s) => s.noetig(d, e));
+
   /** Nach jeder Änderung (auch an anderen Dingen) aufrufen. Wirft nie. */
   const pruefen = (id) => verfolgen(pruefenJetzt(id));
 
@@ -163,7 +179,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     daten = lesen(id); // nach dem Warten neu lesen: inzwischen getrennt?
     if (!daten || !aktiv(daten.team) || e.laeuft || e.pausiert || e.halten) return;
     if ((await stand(daten)) !== s) return pruefenJetzt(id); // inzwischen wieder geändert
-    const noetig = s !== daten.team.geteilt_stand || tm.erneuernNoetig(daten.team, heute()) || tm.vorschlaegeNoetig(daten, heute());
+    const noetig = s !== daten.team.geteilt_stand || tm.erneuernNoetig(daten.team, heute()) || nachNoetig(daten, e);
     if (!noetig) {
       weckerAus(id);
       e.fehlversuche = 0;
@@ -171,8 +187,8 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
       return;
     }
     // derselbe Stand wartet schon / Pause nach Fehler läuft (nach einem Fehler
-    // bei den Vorschlägen nur, solange am Plan selbst nichts Neues ist)
-    if (e.timer && (e.geplant === s || e.fehlversuche > 0 || (e.vsFehlversuche > 0 && s === daten.team.geteilt_stand))) return;
+    // beim Nachmelden nur, solange am Plan selbst nichts Neues ist)
+    if (e.timer && (e.geplant === s || e.fehlversuche > 0 || (e.nachFehlversuche > 0 && s === daten.team.geteilt_stand))) return;
     wecker(id, warten, s);
     setzen(id, { art: "wartet" });
   }
@@ -190,7 +206,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
       if (art === "auto") {
         if (!aktiv(daten.team) || e.pausiert || e.halten) return null;
         // Inzwischen wieder auf dem gesendeten Stand (z. B. Strg+Z)? Dann nichts senden.
-        if ((await stand(daten)) === daten.team.geteilt_stand && !tm.erneuernNoetig(daten.team, heute()) && !tm.vorschlaegeNoetig(daten, heute())) {
+        if ((await stand(daten)) === daten.team.geteilt_stand && !tm.erneuernNoetig(daten.team, heute()) && !nachNoetig(daten, e)) {
           e.fehlversuche = 0;
           setzen(id, { art: "aktuell", um: daten.team.gesendet_um ?? null });
           return null;
@@ -233,7 +249,10 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
           default: // getrennt, kein_plan, ohne_schluessel
             setzen(id, null);
         }
-        if (r.art === "gesendet" || r.art === "aktuell") await vorschlaegeNachziehen(id, e);
+        if (r.art === "gesendet" || r.art === "aktuell") {
+          await nachziehen(id, e);
+          if (r.daten) r.daten = lesen(id) ?? r.daten; // samt dem, was dabei gespeichert wurde
+        }
         return r;
       } catch (err) {
         e.fehlversuche++;
@@ -259,23 +278,28 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
   }
 
   /**
-   * Terminvorschläge nach einem geglückten Abgleich melden (siehe Kopf der
-   * Datei). Ein Fehler hier stört die Anzeige des Plans nicht; er stellt nur
-   * einen Wecker mit wachsendem Abstand. Wirft nie.
+   * Nach einem geglückten Abgleich nachmelden (siehe Kopf der Datei). Ein
+   * Fehler hier stört weder die Anzeige des Plans noch die übrigen Schritte;
+   * er stellt nur einen Wecker mit wachsendem Abstand. Wirft nie.
    */
-  async function vorschlaegeNachziehen(id, e) {
-    const daten = lesen(id);
-    if (e.halten || !tm.vorschlaegeNoetig(daten, heute())) {
-      e.vsFehlversuche = 0;
+  async function nachziehen(id, e) {
+    let fehler = false;
+    for (const schritt of NACH) {
+      const daten = lesen(id); // jedes Mal neu: der Schritt davor hat vielleicht gespeichert
+      if (e.halten || !aktiv(daten?.team)) break;
+      if (!schritt.noetig(daten, e)) continue;
+      try {
+        await schritt.tun(daten, e, (fn) => speichern(id, fn));
+      } catch {
+        fehler = true;
+      }
+    }
+    if (!fehler) {
+      e.nachFehlversuche = 0;
       return;
     }
-    try {
-      await tm.vorschlaegeAbgleichen(daten, aufruf, (fn) => speichern(id, fn), heute(), jetzt());
-      e.vsFehlversuche = 0;
-    } catch {
-      e.vsFehlversuche++;
-      if (aktiv(lesen(id)?.team) && !e.halten) wecker(id, nochmalMs[Math.min(e.vsFehlversuche, nochmalMs.length) - 1], null);
-    }
+    e.nachFehlversuche++;
+    if (aktiv(lesen(id)?.team) && !e.halten) wecker(id, nochmalMs[Math.min(e.nachFehlversuche, nochmalMs.length) - 1], null);
   }
 
   /**
@@ -289,6 +313,7 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     while (e.laeuft) await e.laeuft.catch(() => {});
     e.pausiert = false;
     e.fehlversuche = 0;
+    e.abgelehnt.clear(); // von Hand: alles noch einmal versuchen
     return starten(id, "hand");
   }
 
@@ -366,8 +391,9 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
 
   /**
    * Abendberichte abholen (Push A2), wenn die Meldung dafür an ist und eine
-   * Vorstellung in den letzten Tagen war. Wie das Abholen im Eingang:
-   * danach liegen sie im Eingang und der Server löscht sie. Wirft nie.
+   * Vorstellung in den letzten Tagen war. Wie das Abholen im Eingang: danach
+   * liegen sie im Eingang; der Server löscht seine Kopie nach dem Senden
+   * (nachziehen). Wirft nie.
    */
   async function berichteHolen(id) {
     const e = eintrag(id);

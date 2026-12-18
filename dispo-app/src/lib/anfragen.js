@@ -15,9 +15,11 @@
 //   beendet_am  – „Anfrage beenden“: Der Server löscht sie samt Antworten.
 //   gemeldet    – der Server kennt den aktuellen Stand (wie bei den Links).
 //                 Nur ein Merker dieses Computers.
+//   antworten_anderswo, antworten_voll – wer nach dem Ende die letzten
+//                 Antworten hat (Merker dieses Computers, siehe „Anderswo“ unten).
 //
 // Die Anfragen sind Stufe 2 (D3b-5c, Nutzer 06.12.2026): Alle Planungsrechner
-// sehen dieselben. Nicht geteilt werden „gemeldet“ und die abgeholten Antworten.
+// sehen dieselben. Nicht geteilt werden die Merker und die abgeholten Antworten.
 //
 // WAS an den Server geht, steht in stufen.js (anfrageMeldung, Wächter-Test):
 // Zeitraum, Frist, ganze Tage/Halbtage und Kennungen – kein Freitext, keine
@@ -115,7 +117,7 @@ export function anfrageBeenden(daten, id, heute) {
 export function anfrageEntfernen(daten, id, verbunden) {
   const a = liste(daten).find((x) => x.id === id);
   if (!a?.beendet_am) throw new Error("Nur beendete Anfragen lassen sich entfernen.");
-  if (verbunden && !a.gemeldet) throw new Error("Die Anfrage ist noch nicht beim Server gelöscht. Bitte erst „Jetzt melden“.");
+  if (verbunden && !a.gemeldet) throw new Error("Die Anfrage ist noch nicht beim Server gelöscht. Das holt Dispo von selbst nach – oder „Jetzt melden“.");
   return { ...daten, anfragen: liste(daten).filter((x) => x.id !== id) };
 }
 
@@ -177,7 +179,7 @@ export const stand = (a) =>
  * Beendet ist endgültig: Auch eine Änderung, die gerade unterwegs war, ändert
  * daran nichts mehr.
  */
-const alsBeendet = (a, heute) => (a.beendet_am && a.gemeldet ? a : { ...a, beendet_am: a.beendet_am || heute, gemeldet: true });
+const alsBeendet = (a, heute) => (a.beendet_am && a.gemeldet ? a : { ...a, beendet_am: a.beendet_am || heute, gemeldet: true, ...(a.antworten_voll ? {} : { antworten_anderswo: true }) });
 
 /**
  * Antwort des Servers übernehmen (gesendet = [{id, stand}], ergebnisse =
@@ -294,6 +296,23 @@ export function meldungenAnwenden(daten, antwort, jetzt, heute) {
   };
 }
 
+/**
+ * Direkt vor dem Löschen beim Server: Was dieser Abruf (jetzt) gerade noch
+ * von dort bekommen hat, ist hier vollständig – egal, wer die Anfrage beendet
+ * hat. WARUM schon vor dem Löschen merken: Geht die Antwort darauf verloren,
+ * sagt der Server beim nächsten Mal nur noch „beendet“, nicht durch wen.
+ */
+export function vollstaendigMerken(daten, jetzt) {
+  return {
+    ...daten,
+    anfragen: liste(daten).map((a) => {
+      if (!a.beendet_am || a.gemeldet || a.abgeholt_am !== jetzt) return a;
+      const { antworten_anderswo: _, ...rest } = a;
+      return { ...rest, antworten_voll: true };
+    }),
+  };
+}
+
 /** „Klären“ an/aus – nur eine Markierung, ändert nichts am Plan. */
 export function klaerenUmschalten(daten, anfrageId, personId) {
   return {
@@ -404,11 +423,23 @@ export const istSperren = (person, a) => (person?.sperrtermine ?? []).filter((s)
 const sperrSchluessel = (s) => [s.id, s.von_datum, s.bis_datum, s.ganztags !== false ? 1 : 0, s.von, s.bis, s.weich ? 1 : 0].join("|");
 const gleicheSperren = (x, y) => x.map(sperrSchluessel).sort().join("\n") === y.map(sperrSchluessel).sort().join("\n");
 
+// ---- Anderswo (D3b-5d) ---------------------------------------------------------
+//
+// Jeder Planungsrechner holt die Antworten selbst. Nach dem Beenden holt EINER
+// sie ein letztes Mal, dann löscht der Server sie. Auf den ANDEREN liegt
+// danach vielleicht nur ein älterer Teil. Würde dort jemand „Übernehmen“
+// drücken, ersetzte der ältere Teil die Sperrtermine aus den vollständigen
+// Antworten. Darum geht das Übernehmen dann nur auf dem, der sie zuletzt
+// geholt hat (antworten_voll). Meist ist das der, auf dem beendet wurde – war
+// der gerade offline, hat es ein anderer erledigt.
+export const ANDERSWO = "Die letzten Antworten hat ein anderer Planungsrechner abgeholt. Übernehmen geht nur dort.";
+
 /**
  * Stand des Übernehmens für eine Person:
  * "nichts" (nichts zu übernehmen, z. B. überall „kann“), "uebernommen",
  * "neu" (noch nie übernommen), "geaendert" (Antworten haben sich geändert),
- * "ohne_antworten" (übernommene Sperren da, aber gerade keine Antworten).
+ * "ohne_antworten" (übernommene Sperren da, aber gerade keine Antworten),
+ * "anderswo" (die letzten Antworten hat ein anderer Planungsrechner, siehe oben).
  *
  * WARUM „ohne_antworten“ eigens: Antworten können hier verschwinden, ohne
  * dass die Person es sich anders überlegt hat (Plan zurückgezogen und neu
@@ -417,6 +448,7 @@ const gleicheSperren = (x, y) => x.map(sperrSchluessel).sort().join("\n") === y.
  * eigenen, ausdrücklichen Knopf „Übernommene Sperren entfernen“.
  */
 export function uebernahmeStand(daten, a, personId) {
+  if (a.antworten_anderswo) return "anderswo";
   const soll = sollSperren(a, personId);
   const ist = istSperren(person(daten, personId), a);
   if (!antwortenVon(a, personId).length && ist.length) return "ohne_antworten";
@@ -430,10 +462,17 @@ export const UEBERNAHME_TEXT = {
   neu: "noch nicht übernommen",
   geaendert: "geändert – neu übernehmen",
   ohne_antworten: "Sperren übernommen, aber keine Antworten mehr da",
+  anderswo: "",
 };
 
-/** Personen mit übernommenen Sperren dieser Anfrage, aber ohne passende Antworten (auch nicht mehr Gefragte). */
+/**
+ * Personen mit übernommenen Sperren dieser Anfrage, aber ohne passende
+ * Antworten (auch nicht mehr Gefragte). Nur, wenn dieser Computer die
+ * Antworten überhaupt hat: Die Sperrtermine kommen auch vom Team, die
+ * Antworten nicht – „keine Antworten“ hieße dann nur „hier nicht abgeholt“.
+ */
 export function ohneAntworten(daten, a) {
+  if (!a.abgeholt_am || a.antworten_anderswo) return [];
   return personen(daten).filter((p) => istSperren(p, a).length && !antwortenVon(a, p.id).length);
 }
 
@@ -452,6 +491,7 @@ export function uebernommeneEntfernen(daten, anfrageId, personId) {
 export function uebernehmen(daten, anfrageId, personId) {
   const a = liste(daten).find((x) => x.id === anfrageId);
   if (!a) throw new Error("Diese Anfrage gibt es nicht mehr.");
+  if (a.antworten_anderswo) throw new Error(ANDERSWO);
   if (!person(daten, personId)) throw new Error("Diese Person gibt es nicht mehr.");
   const quelle = quelleVon(a);
   const neu = sollSperren(a, personId);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as anf from "../src/lib/anfragen.js";
 import * as wl from "../src/lib/weblinks.js";
 import * as tm from "../src/lib/team.js";
-import { anfrageMeldung, ANFRAGE_MELDUNG } from "../src/lib/stufen.js";
+import { anfrageMeldung, ANFRAGE_MELDUNG, stufe2Paket, stufe3Paket } from "../src/lib/stufen.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { personPruefen } from "../src/lib/bestand.js";
@@ -30,6 +30,7 @@ function beispiel(team = true) {
     person("mia", "Mia"),
   ];
   if (team) d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: AUSWEIS, ca_pem: "", ausweis_am: HEUTE, plan_id: "plan-abc", version: 3, geteilt_am: HEUTE, plan_urheber: true };
+  if (team) d.teamstand = { version: 3 }; // kennt den neuesten Team-Stand
   return normalisieren(d);
 }
 const januar = (extra = {}) => ({ von_datum: "2027-01-01", bis_datum: "2027-01-31", frist: "2026-12-15", halbtage: false, person_ids: ["lea", "max"], ansprech_id: "mia", ...extra });
@@ -126,22 +127,22 @@ await test("Melden über team.js: vor dem Beenden erst abholen, dann ein Aufruf"
   const aufrufe = [];
   const aufruf = async (befehl, args) => {
     aufrufe.push({ befehl, args });
+    if (befehl === "plan_abfragen") return 3;
     if (befehl === "meldungen_holen") return JSON.stringify({ anfragen: ["an-2"], meldungen: [{ anfrage_id: "an-2", person_id: "lea", antworten: [{ tag: "2027-01-07", teil: "", wert: "kann_nicht" }], geaendert_am: "2026-11-29 12:00:00" }] });
     const melden = JSON.parse(args.meldenJson);
     return JSON.stringify({ ergebnisse: [...args.entfernen.map((id) => ({ anfrage_id: id, ergebnis: "ok" })), ...melden.map((x) => ({ anfrage_id: x.anfrage_id, ergebnis: "ok" }))] });
   };
   const speichern = async (fn) => (d = fn(d));
   await tm.anfragenAbgleichen(d, aufruf, speichern, "2026-11-29T12:30:00.000Z");
-  assert.deepEqual(aufrufe.map((a) => a.befehl), ["meldungen_holen", "anfragen_abgleichen"]);
-  assert.equal(aufrufe[0].args.planId, "plan-abc");
-  assert.equal(aufrufe[1].args.planId, "plan-abc");
-  assert.deepEqual(aufrufe[1].args.entfernen, ["an-2"]);
-  assert.ok(!JSON.stringify(aufrufe[1].args.meldenJson).includes("Arzt"));
+  assert.deepEqual(aufrufe.map((a) => a.befehl), ["meldungen_holen", "plan_abfragen", "anfragen_abgleichen"]);
+  assert.ok(aufrufe.every((a) => a.args.planId === "plan-abc"));
+  assert.deepEqual(aufrufe[2].args.entfernen, ["an-2"]);
+  assert.ok(!JSON.stringify(aufrufe[2].args.meldenJson).includes("Arzt"));
   assert.equal(anf.ungemeldet(d).length, 0);
   assert.deepEqual(anf.antwortenVon(d.anfragen[1], "lea").map((x) => x.wert), ["kann_nicht"], "die letzte Antwort ist vor dem Löschen hier angekommen");
   // Nichts offen: kein Aufruf.
   await tm.anfragenAbgleichen(d, aufruf, speichern);
-  assert.equal(aufrufe.length, 2);
+  assert.equal(aufrufe.length, 3);
   // Ohne Team: nichts.
   assert.equal(await tm.anfragenMelden(anf.anfrageAnlegen(beispiel(false), januar(), HEUTE), aufruf), null);
   assert.equal(await tm.meldungenHolen(beispiel(false), aufruf), null);
@@ -150,11 +151,29 @@ await test("Melden über team.js: vor dem Beenden erst abholen, dann ein Aufruf"
   zurueck.team = { ...zurueck.team, version: null, geteilt_am: null };
   assert.equal(await tm.anfragenMelden(zurueck, aufruf), null);
   assert.equal(await tm.meldungenHolen(zurueck, aufruf), null);
-  assert.equal(aufrufe.length, 2);
+  assert.equal(aufrufe.length, 3);
   // Die Seite zeigt das und meldet dann nicht.
   const seite = readFileSync(new URL("../src/lib/SeiteEingang.svelte", import.meta.url), "utf8");
   assert.ok(seite.includes("Der Plan ist gerade nicht geteilt"));
-  assert.ok(seite.includes("!stand.team?.geteilt_am"));
+  assert.ok(seite.includes("if (!tm.anfragenNoetig(stand)) return;"));
+  assert.equal(tm.anfragenNoetig(zurueck), false);
+});
+
+await test("Veralteter Team-Stand: Geändertes wartet aufs Holen, Beenden geht trotzdem; Plan weg: nichts Neues", async () => {
+  for (const version of [4, null]) {
+    let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
+    d = anf.anfrageBeenden(anf.anfrageAnlegen(d, januar(), HEUTE, "an-2"), "an-2", HEUTE);
+    const gesendet = [];
+    const aufruf = async (befehl, args) => {
+      if (befehl === "plan_abfragen") return version; // hier bekannt: 3
+      if (befehl === "meldungen_holen") return JSON.stringify({ anfragen: ["an-2"], meldungen: [] });
+      gesendet.push(args);
+      return JSON.stringify({ ergebnisse: args.entfernen.map((id) => ({ anfrage_id: id, ergebnis: "ok" })) });
+    };
+    await assert.rejects(tm.anfragenAbgleichen(d, aufruf, async (fn) => (d = fn(d))), (e) => e.message === tm.ERST_HOLEN);
+    assert.deepEqual(gesendet.map((a) => [a.meldenJson, a.entfernen]), [["[]", ["an-2"]]]);
+    assert.deepEqual(anf.ungemeldet(d).map((a) => a.id), ["an-1"]);
+  }
 });
 
 await test("Abholen klappt nicht: das Beenden wartet, Änderungen gehen trotzdem raus", async () => {
@@ -164,11 +183,12 @@ await test("Abholen klappt nicht: das Beenden wartet, Änderungen gehen trotzdem
   const aufruf = async (befehl, args) => {
     aufrufe.push({ befehl, args });
     if (befehl === "meldungen_holen") throw new Error("Server nicht erreichbar");
+    if (befehl === "plan_abfragen") return 3;
     return JSON.stringify({ ergebnisse: JSON.parse(args.meldenJson).map((x) => ({ anfrage_id: x.anfrage_id, ergebnis: "ok" })) });
   };
   const speichern = async (fn) => (d = fn(d));
-  await tm.anfragenAbgleichen(d, aufruf, speichern);
-  assert.deepEqual(aufrufe[1].args.entfernen, [], "kein Löschen ohne vorheriges Abholen");
+  await assert.rejects(tm.anfragenAbgleichen(d, aufruf, speichern), (e) => e.message === tm.ANTWORTEN_WARTEN);
+  assert.deepEqual(aufrufe.at(-1).args.entfernen, [], "kein Löschen ohne vorheriges Abholen");
   assert.deepEqual(anf.ungemeldet(d).map((a) => a.id), ["an-2"]);
 });
 
@@ -312,6 +332,7 @@ await test("Über team.js: meldet ein alter Stand eine beendete Anfrage, trägt 
   let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
   let aufrufe = 0;
   const aufruf = async (befehl) => {
+    if (befehl === "plan_abfragen") return 3;
     assert.equal(befehl, "anfragen_abgleichen");
     aufrufe++;
     return JSON.stringify({ ergebnisse: [{ anfrage_id: "an-1", ergebnis: "beendet" }] });
@@ -478,6 +499,36 @@ await test("Warnungen: übernommenes „kann nicht“ hart, „vielleicht“ wei
   assert.equal(art.t2.schluessel, "vielleicht|max|an-1-max-2027-01-08|t2");
   assert.equal(ARTEN.vielleicht, "Vielleicht verfügbar");
 });
+await test("Anderswo beendet: hier kein Übernehmen und kein „Sperren entfernen“; nie abgeholt heißt nicht „keine Antworten“", () => {
+  let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
+  d = anf.meldungenAnwenden(d, meldung("an-1", "lea", [A("2027-01-07", "kann_nicht")]), "x", HEUTE);
+  // Ein anderer Rechner hat neuere Antworten übernommen (Sperren kommen vom Team) und beendet.
+  const neuer = anf.alleUebernehmen(anf.meldungenAnwenden(d, meldung("an-1", "lea", [A("2027-01-07", "kann_nicht"), A("2027-01-08", "kann_nicht")]), "y", HEUTE), "an-1");
+  d = { ...d, personen: neuer.personen };
+  assert.equal(anf.uebernahmeStand(d, d.anfragen[0], "lea"), "geaendert", "solange offen: beim nächsten Abholen klärt es sich");
+  const weg = anf.meldungenAnwenden(d, { anfragen: [], meldungen: [], anfragen_beendet: ["an-1"] }, "z", HEUTE);
+  const a = weg.anfragen[0];
+  assert.equal(a.antworten_anderswo, true);
+  assert.equal(anf.uebernahmeStand(weg, a, "lea"), "anderswo");
+  assert.deepEqual([anf.nochZuUebernehmen(weg, a), anf.ohneAntworten(weg, a)], [[], []]);
+  assert.throws(() => anf.uebernehmen(weg, "an-1", "lea"), /anderer Planungsrechner/);
+  assert.equal(anf.alleUebernehmen(weg, "an-1"), weg, "der ältere Stand überschreibt die neueren Sperren nicht");
+  // Hier beendet, aber ein anderer hat vorher geholt und gelöscht: auch hier nicht.
+  const zuspaet = anf.meldungenAnwenden(anf.anfrageBeenden(d, "an-1", HEUTE), { anfragen: [], anfragen_beendet: ["an-1"] }, "z", HEUTE);
+  assert.equal(zuspaet.anfragen[0].antworten_anderswo, true);
+  // Hier geholt und gelöscht (auch wenn die Bestätigung verloren ging): Übernehmen bleibt.
+  const geholt = anf.vollstaendigMerken(anf.meldungenAnwenden(anf.anfrageBeenden(d, "an-1", HEUTE), meldung("an-1", "lea", [A("2027-01-07", "kann_nicht")]), "y", HEUTE), "y");
+  const selbst = anf.meldungenAnwenden(geholt, { anfragen: [], anfragen_beendet: ["an-1"] }, "z", HEUTE);
+  assert.ok(!selbst.anfragen[0].antworten_anderswo && selbst.anfragen[0].gemeldet);
+  assert.equal(anf.uebernahmeStand(selbst, selbst.anfragen[0], "lea"), "geaendert");
+  // Nie abgeholt: Die Sperren vom Team sind richtig – kein Knopf zum Entfernen.
+  const { abgeholt_am: _1, meldungen: _2, ...ohne } = d.anfragen[0];
+  assert.deepEqual(anf.ohneAntworten({ ...d, anfragen: [ohne] }, ohne), []);
+  // Der Merker bleibt auf diesem Computer.
+  assert.ok(!JSON.stringify([stufe2Paket(weg), stufe3Paket(weg), anfrageMeldung(weg.anfragen)]).includes("antworten_anderswo"));
+  assert.ok(!JSON.stringify([stufe2Paket(geholt), stufe3Paket(geholt), anfrageMeldung(geholt.anfragen)]).includes("antworten_voll"));
+});
+
 await test("Antworten weg (z. B. Plan neu geteilt): „Alle übernehmen“ löscht übernommene Sperren NICHT", () => {
   let d = anf.anfrageAnlegen(beispiel(), januar(), HEUTE, "an-1");
   const beide = meldung("an-1", "lea", [A("2027-01-07", "kann_nicht")]);

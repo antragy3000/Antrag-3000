@@ -279,7 +279,7 @@ await test("Strg+Z dreht den Team-Schlüssel nicht zurück", () => {
   assert.deepEqual(tm.mitAktuellemTeam(vorher, jetzt).team.team_schluessel, SCHLUESSEL);
 });
 
-await test("Sende-Sperre gilt für ALLE Wege: Links, Anfragen, Vorschläge, Berichte, Zurückziehen – nur Sperren geht durch", async () => {
+await test("Sende-Sperre gilt für ALLE Wege: neu beigetreten nichts; mit Team-Stand alles außer Vorschlägen und Zurückziehen; Sperren immer", async () => {
   const wl = await import("../src/lib/weblinks.js");
   const vs = await import("../src/lib/vorschlaege.js");
   const anf = await import("../src/lib/anfragen.js");
@@ -292,9 +292,9 @@ await test("Sende-Sperre gilt für ALLE Wege: Links, Anfragen, Vorschläge, Beri
     berichte_holen: JSON.stringify({ berichte: [] }),
     plan_zurueckziehen: null,
   });
-  // c) beigetreten UND Team-Stand schon eingearbeitet (darf den Plan senden –
-  // aber Links, Anfragen, Berichte und Zurückziehen bleiben bis D3b-5 beim
-  // Gründer-Rechner). Hergestellt über den echten Ablauf, nicht von Hand.
+  // c) beigetreten UND Team-Stand schon eingearbeitet: darf seit D3b-5d alles
+  // wie der Gründer-Rechner – außer Zurückziehen (immer) und Vorschlägen (bis
+  // D3b-5e). Hergestellt über den echten Ablauf, nicht von Hand.
   const server = teamServer();
   const gruenderRechner = computer(server, "A", beispiel());
   assert.equal((await gruenderRechner.abgleichen({ teilen: true })).art, "gesendet");
@@ -310,17 +310,29 @@ await test("Sende-Sperre gilt für ALLE Wege: Links, Anfragen, Vorschläge, Beri
     d.personen.push({ id: "max", rufname: "Max", name: "", abteilungen: [], kontakt: {}, sperrtermine: [], archiviert: false });
     d = wl.linkAnlegen(wl.linkAnlegen(d, "lea", "2026-11-29"), "max", "2026-11-29");
     d = anf.anfrageAnlegen(d, { von_datum: "2027-01-01", bis_datum: "2027-01-31", frist: "2026-12-15", halbtage: false, person_ids: ["lea"], ansprech_id: "" }, "2026-11-29");
-    // Neuer Link: wird NICHT angemeldet.
-    assert.equal(await tm.linksMelden(d, zaehler.aufruf), null);
-    assert.equal(await tm.anfragenMelden(d, zaehler.aufruf), null);
+    const mitTeamStand = !!extra.stand_uebernommen_am;
+    assert.deepEqual([tm.linksNoetig(d), tm.anfragenNoetig(d), tm.mitwirkendeErlaubt(d.team)], Array(3).fill(mitTeamStand));
+    if (mitTeamStand) {
+      assert.equal((await tm.linksMelden(d, zaehler.aufruf)).gesendet.length, 2);
+      assert.equal((await tm.anfragenMelden(d, zaehler.aufruf)).gesendet.length, 1);
+      assert.ok(await tm.meldungenHolen(d, zaehler.aufruf));
+      assert.equal((await eingang.abholen(d, zaehler.aufruf, async (fn) => fn(d))).neu, 0);
+      assert.deepEqual(zaehler.aufrufe.map((a) => a.befehl), ["links_abgleichen", "anfragen_abgleichen", "meldungen_holen", "berichte_holen"]);
+      zaehler.aufrufe.length = 0;
+    } else {
+      // Neuer Link: wird NICHT angemeldet.
+      assert.equal(await tm.linksMelden(d, zaehler.aufruf), null);
+      assert.equal(await tm.anfragenMelden(d, zaehler.aufruf), null);
+      assert.equal(await eingang.abholen(d, zaehler.aufruf, async (fn) => fn(d)), null);
+      assert.equal(await tm.meldungenHolen(d, zaehler.aufruf), null);
+    }
     const mitVs = vs.vorschlagAnlegen(d, "b", { frist: "2026-12-15", person_ids: ["lea"], ansprech_id: "" }, "2026-11-29");
     assert.equal(await tm.vorschlaegeMelden(mitVs, zaehler.aufruf, "2026-11-29"), null);
     assert.equal(await tm.vorschlaegeAbgleichen(mitVs, zaehler.aufruf, async (fn) => fn(mitVs), "2026-11-29"), mitVs);
-    assert.equal(await eingang.abholen(d, zaehler.aufruf, async (fn) => fn(d)), null);
-    assert.equal(await tm.meldungenHolen(d, zaehler.aufruf), null);
     await assert.rejects(() => tm.planZurueckziehen(d, zaehler.aufruf), /gegründet hat/);
     assert.deepEqual(zaehler.aufrufe, [], "nichts gesendet");
-    // Sperren geht durch – und nur die Sperre.
+    // Sperren geht immer durch – und beim neuen Computer nur die Sperre.
+    if (mitTeamStand) continue;
     d = wl.linkSperren(d, wl.linkVon(d, "max").id, "2026-11-29");
     const r = await tm.linksMelden(d, zaehler.aufruf);
     assert.equal(zaehler.aufrufe.length, 1);

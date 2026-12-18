@@ -7,7 +7,12 @@
   //
   // Ist Dispo mit einem Team verbunden, geht jede Änderung sofort an den
   // Server (stufen.js: anfrageMeldung – Zeitraum, Frist, Kennungen; kein
-  // Freitext). Klappt das nicht (offline), bleibt sie sichtbar „offen“.
+  // Freitext). Klappt das nicht (offline), bleibt sie sichtbar „offen“ und die
+  // Automatik (mitlaufen.js) holt es nach.
+  //
+  // Jeder Planungsrechner meldet und holt selbst (D3b-5d). Die Antworten liegen
+  // darum nur dort, wo sie abgeholt wurden – die Seite sagt dazu, wenn hier
+  // noch keine sind. Nur Terminvorschläge laufen noch über den Gründer (D3b-5e).
   //
   // Änderungen hier kommen nicht in den Strg+Z-Verlauf (verlauf: false):
   // Eine Anfrage, die schon am Handy steht, soll nicht still verschwinden.
@@ -34,9 +39,10 @@
   let produktionen = $derived((daten.produktionen ?? []).filter((p) => !p.archiviert && (p.besetzung ?? []).some((b) => b.person_id)));
   let hatLink = $derived(new Set(personen.filter((p) => linkStatus(daten, linkVon(daten, p.id), heute) === "aktiv").map((p) => p.id)));
   // Anfragen gehen erst nach „Plan teilen“ an den Server (team.js).
-  // Bis D3b-5 meldet und holt nur der Gründer-Rechner (team.js, gruender).
-  let nurGruender = $derived(verbunden && !tm.gruender(daten.team));
-  let geteilt = $derived(verbunden && !!daten.team?.geteilt_am && !nurGruender);
+  let geteilt = $derived(tm.mitwirkendeErlaubt(daten.team));
+  // Terminvorschläge: bis D3b-5e nur der Gründer-Rechner (team.js, vorschlaegeNoetig).
+  let vsNurGruender = $derived(verbunden && !tm.gruender(daten.team));
+  let vsGeteilt = $derived(geteilt && !vsNurGruender);
   let ungemeldet = $derived(geteilt ? anf.ungemeldet(daten) : []);
 
   let fenster = $state(null); // { art: "neu"|"aendern"|"beenden"|"entfernen", a }
@@ -80,19 +86,13 @@
 
   /** Offene Änderungen beim Server melden (wenn verbunden). */
   async function melden(stand = daten) {
-    if (!tm.verbunden(stand) || !stand.team?.geteilt_am || !tm.gruender(stand.team) || !anf.ungemeldet(stand).length) return;
+    if (!tm.anfragenNoetig(stand)) return;
     melde = true;
     meldeFehler = "";
     try {
       const nachher = await tm.anfragenAbgleichen(stand, invoke, speichern);
-      const offen = anf.ungemeldet(nachher);
-      const wartet = offen.filter((a) => a.beendet_am).length;
-      const rest = offen.length - wartet;
-      const saetze = [];
-      if (rest) saetze.push(`${rest === 1 ? "Eine Änderung" : `${rest} Änderungen`} hat der Server nicht angenommen.`);
-      // Beenden geht erst, wenn die Antworten vorher abgeholt sind (team.js).
-      if (wartet) saetze.push(`„Beenden“ ist noch nicht beim Server – vorher müssen die Antworten abgeholt werden, das hat nicht geklappt.`);
-      if (saetze.length) meldeFehler = `${saetze.join(" ")} Bitte später nochmal „Jetzt melden“.`;
+      const rest = anf.ungemeldet(nachher).length;
+      if (rest) meldeFehler = `${rest === 1 ? "Eine Änderung" : `${rest} Änderungen`} hat der Server nicht angenommen. Bitte später nochmal „Jetzt melden“.`;
     } catch (e) {
       meldeFehler = `Noch nicht beim Server gemeldet: ${e?.message ?? e}`;
     } finally {
@@ -161,7 +161,7 @@
   );
 
   async function abholen() {
-    if (!tm.verbunden(daten) || !daten.team?.geteilt_am || !tm.gruender(daten.team)) return;
+    if (!geteilt) return;
     hole = true;
     holFehler = "";
     berichtHinweis = "";
@@ -174,7 +174,7 @@
         ? "Der Server kann noch keine Antworten liefern (die neue Server-Version ist noch nicht aufgespielt)."
         : `Antworten nicht abgeholt: ${text}`;
     }
-    // Abendberichte (W5-4): erst sicher im Tresor, dann meldet Dispo „abgeholt“.
+    // Abendberichte (W5-4): erst in den Tresor, dann ans Team, dann meldet die Automatik „abgeholt“.
     try {
       const r = await eingang.abholen(stand, invoke, speichern);
       if (r) berichtHinweis = berichtHinweisText(r);
@@ -195,8 +195,8 @@
   const nachTermin = (v) => vs.terminVon(daten, v)?.datum ?? "9999";
   let vsLaufend = $derived((daten.vorschlaege ?? []).filter((v) => vs.laeuft(vs.zustand(daten, v, heute))).toSorted((a, b) => nachTermin(a).localeCompare(nachTermin(b))));
   let vsBeendet = $derived((daten.vorschlaege ?? []).filter((v) => !vs.laeuft(vs.zustand(daten, v, heute))).toSorted((a, b) => nachTermin(b).localeCompare(nachTermin(a))));
-  let vsZuMelden = $derived(geteilt ? vs.zuMelden(daten, heute) : []);
-  let vsAbgelehnt = $derived(geteilt ? (daten.vorschlaege ?? []).filter((v) => vs.abgelehnt(daten, v, heute)) : []);
+  let vsZuMelden = $derived(vsGeteilt ? vs.zuMelden(daten, heute) : []);
+  let vsAbgelehnt = $derived(vsGeteilt ? (daten.vorschlaege ?? []).filter((v) => vs.abgelehnt(daten, v, heute)) : []);
   let vsMeldung = $state("");
   let vsFehler = $state("");
   let vsMelde = $state(false);
@@ -264,7 +264,7 @@
         `${r.nichtZuOeffnen === 1 ? "Ein Abendbericht lässt" : `${r.nichtZuOeffnen} Abendberichte lassen`} sich auf diesem Computer nicht öffnen – vermutlich fehlt hier noch der Stand eines anderen Planungsrechners, der den Link ausgestellt hat. Er bleibt auf dem Server (höchstens etwa zwei Monate).`,
       );
     if (r.kaputt) saetze.push(`${r.kaputt === 1 ? "Ein Abendbericht war beschädigt und wurde" : `${r.kaputt} Abendberichte waren beschädigt und wurden`} nicht in den Eingang gelegt.`);
-    if (r.meldeFehler) saetze.push(`Dem Server konnte noch nicht gemeldet werden, dass die Berichte hier sind (${r.meldeFehler}). Das holt Dispo beim nächsten Abholen nach.`);
+    if (r.meldeFehler) saetze.push(`Dem Server konnte noch nicht gemeldet werden, dass die Berichte hier sind (${r.meldeFehler}). Das holt Dispo von selbst nach.`);
     return saetze.join(" ");
   }
 
@@ -395,8 +395,8 @@
   {#if holFehler}<div class="fehler" role="alert">{holFehler}</div>{/if}
 {/if}
 
-<!-- Antworten holt bis D3b-5d nur der Gründer-Rechner. Auf den anderen darf dieser Teil nicht stehen:
-     „0 haben geantwortet“ wäre falsch, und „Übernommene Sperren entfernen“ würde richtige Sperrtermine löschen. -->
+<!-- Antworten holt jeder Planungsrechner selbst. Hat dieser hier noch keine, darf nicht „0 haben geantwortet“
+     dastehen; hat ein anderer die Anfrage beendet, geht das Übernehmen nur dort (anfragen.js, ANDERSWO). -->
 {#snippet antworten(a, beendetSchon)}
   {@const u = anf.uebersicht(daten, a, heute)}
   {@const alle = u.geantwortet.length + u.fehlt.length + u.keinLink.length}
@@ -404,12 +404,15 @@
   <div class="antworten" id={`antw-${a.id}`} tabindex="-1">
     <div class="person-kopf">
       <p class="stand">
-        <b>{u.geantwortet.length} von {alle}</b> {alle === 1 ? "hat" : "haben"} geantwortet{#if !beendetSchon && u.fehlt.length}{` · fehlt noch: ${anf.namen(u.fehlt)}`}{/if}
+        {#if !a.abgeholt_am}
+          {a.antworten_anderswo ? "Auf diesem Computer wurden dazu keine Antworten abgeholt." : "Auf diesem Computer noch keine Antworten abgeholt."}
+        {:else}<b>{u.geantwortet.length} von {alle}</b> {alle === 1 ? "hat" : "haben"} geantwortet{#if !beendetSchon && u.fehlt.length}{` · fehlt noch: ${anf.namen(u.fehlt)}`}{/if}{/if}
       </p>
       {#if offenZahl > 1}
         <button class="knopf-2" onclick={() => alleUebernehmen(a)}>Alle übernehmen ({offenZahl})</button>
       {/if}
     </div>
+    {#if a.antworten_anderswo}<p class="stand">{anf.ANDERSWO}{#if a.abgeholt_am}{` Hier steht, was dieser Computer am ${zeitpunkt(a.abgeholt_am)} zuletzt abgeholt hat.`}{/if}</p>{/if}
     {#if !beendetSchon && u.keinLink.length}
       <p class="stand alt">Ohne gültigen Link (können nicht antworten): {anf.namen(u.keinLink)}</p>
     {/if}
@@ -417,8 +420,8 @@
       <!-- Übernommene Sperren ohne passende Antworten: nie still löschen, nur auf ausdrücklichen Wunsch. -->
       <div class="ohne-antworten">
         <p class="stand alt">
-          Schon übernommen, aber hier gerade keine Antworten (mehr) – z. B. nach „Plan zurückziehen“ oder wenn die Person nicht mehr gefragt
-          ist. Die Sperrtermine bleiben, bis du sie entfernst:
+          Schon übernommen, aber hier gerade keine Antworten (mehr) – z. B. nach „Plan zurückziehen“, wenn die Person nicht mehr gefragt
+          ist oder ihre Antworten zurückgenommen hat. Die Sperrtermine bleiben, bis du sie entfernst:
         </p>
         <ul class="knopfliste">
           {#each u.ohneAntworten as p (p.id)}
@@ -441,7 +444,7 @@
                 <span class="leise klein">
                   {` · ${g.zaehlung.kann} kann · ${g.zaehlung.vielleicht} vielleicht · ${g.zaehlung.kann_nicht} kann nicht`}{#if g.zaehlung.leer}{` · ${g.zaehlung.leer} leer`}{/if}{#if g.geaendert_am}{` · ${zeitpunkt(g.geaendert_am)}`}{/if}
                 </span>
-                <span class="uebernahme" class:offen={g.uebernahme === "neu" || g.uebernahme === "geaendert"}>{anf.UEBERNAHME_TEXT[g.uebernahme]}</span>
+                {#if anf.UEBERNAHME_TEXT[g.uebernahme]}<span class="uebernahme" class:offen={g.uebernahme === "neu" || g.uebernahme === "geaendert"}>{anf.UEBERNAHME_TEXT[g.uebernahme]}</span>{/if}
               </div>
               <div class="knoepfe">
                 {#if g.uebernahme === "neu" || g.uebernahme === "geaendert"}
@@ -569,7 +572,7 @@
   </p>
   {#if !verbunden}
     <p class="text leise klein">Dispo ist mit keinem Team verbunden. Vorschläge bleiben auf diesem Computer, bis du unter Einstellungen › Team verbunden bist.</p>
-  {:else if nurGruender}
+  {:else if vsNurGruender}
     <p class="text klein">Terminvorschläge laufen vorerst nur über den Computer, der das Team gegründet hat. Von hier aus erreichen sie niemanden.</p>
   {:else if !geteilt}
     <p class="text klein">Der Plan ist gerade nicht geteilt. Vorschläge erreichen niemanden, bis du unter Einstellungen › Team „Plan teilen“ drückst.</p>
@@ -602,7 +605,7 @@
             <div>
               <b>{vsTitel(v)}</b>{#if vsZeit(t)}<span class="leise">{` · ${vsZeit(t)}`}</span>{/if}
               <p class="stand" class:alt={vs.zustand(daten, v, heute) === "frist_vorbei"}>
-                {vs.zustandText(daten, v, heute)} · {v.person_ids.length} {v.person_ids.length === 1 ? "Person" : "Personen"} gefragt{#if geteilt && v.gemeldet_stand !== vs.stand(daten, v, heute)}{vs.abgelehnt(daten, v, heute) ? " · vom Server nicht angenommen" : " · noch nicht beim Server"}{/if}
+                {vs.zustandText(daten, v, heute)} · {v.person_ids.length} {v.person_ids.length === 1 ? "Person" : "Personen"} gefragt{#if vsGeteilt && v.gemeldet_stand !== vs.stand(daten, v, heute)}{vs.abgelehnt(daten, v, heute) ? " · vom Server nicht angenommen" : " · noch nicht beim Server"}{/if}
               </p>
             </div>
             <div class="knoepfe">
@@ -665,20 +668,22 @@
 
   {#if !verbunden}
     <p class="text leise klein">Dispo ist mit keinem Team verbunden. Anfragen erreichen erst jemanden, wenn du unter Einstellungen › Team verbunden bist.</p>
-  {:else if nurGruender}
-    <p class="text klein">Anfragen, Antworten und Abendberichte vom Handy laufen vorerst nur über den Computer, der das Team gegründet hat (für alle Planungsrechner kommt das in einem der nächsten Schritte). Anfragen und Abendberichte von dort siehst du auch hier; die Antworten auf Anfragen nur dort.</p>
   {:else if !geteilt}
     <p class="text klein">
-      Der Plan ist gerade nicht geteilt. Anfragen erreichen niemanden, bis du unter Einstellungen › Team „Plan teilen“ drückst – dann gehen sie
-      mit.
+      {vsNurGruender
+        ? "Auf diesem Computer ist gerade kein geteilter Plan da. Anfragen erreichen niemanden, bis der Computer, der das Team gegründet hat, den Plan teilt und Dispo ihn geholt hat – dann gehen sie mit."
+        : "Der Plan ist gerade nicht geteilt. Anfragen erreichen niemanden, bis du unter Einstellungen › Team „Plan teilen“ drückst – dann gehen sie mit."}
     </p>
   {:else}
-    <p class="text leise klein">Jede Änderung hier geht sofort an den Server: Zeitraum, Frist und wer gefragt ist – keine Sperrtermine, keine Gründe.</p>
+    <p class="text leise klein">
+      Jede Änderung hier geht sofort an den Server: Zeitraum, Frist und wer gefragt ist – keine Sperrtermine, keine Gründe. Alle
+      Planungsrechner deines Teams sehen dieselben Anfragen; die Antworten holt jeder selbst ab.
+    </p>
   {/if}
 
   {#if ungemeldet.length}
     <p class="text klein">
-      {ungemeldet.length} {ungemeldet.length === 1 ? "Änderung ist" : "Änderungen sind"} noch nicht beim Server.
+      {ungemeldet.length} {ungemeldet.length === 1 ? "Anfrage ist" : "Anfragen sind"} noch nicht auf dem neuesten Stand beim Server – Dispo meldet von selbst.
       <button class="textknopf" onclick={() => melden()} disabled={melde}>{melde ? "Bitte warten …" : "Jetzt melden"}</button>
     </p>
   {/if}
@@ -708,7 +713,7 @@
               <button class="knopf-2" onclick={() => oeffnen("beenden", a)}>Beenden …</button>
             </div>
           </div>
-          {#if !nurGruender}{@render antworten(a, false)}{/if}
+          {@render antworten(a, false)}
         </li>
       {/each}
     </ul>
@@ -723,13 +728,13 @@
             <div class="kopf">
               <div>
                 <b>{anf.zeitraumText(a)}</b>
-                <p class="stand">{anf.zustandText(a, heute)}{#if verbunden && !nurGruender && !a.gemeldet}{" · beim Server noch nicht gelöscht"}{:else if nurGruender}{" · entfernen geht auf dem Computer, der das Team gegründet hat"}{/if}</p>
+                <p class="stand">{anf.zustandText(a, heute)}{#if verbunden && !a.gemeldet}{" · beim Server noch nicht gelöscht"}{/if}</p>
               </div>
               <div class="knoepfe">
                 <button class="knopf-2" onclick={() => oeffnen("entfernen", a)} disabled={verbunden && !a.gemeldet}>Entfernen …</button>
               </div>
             </div>
-            {#if anf.uebersicht(daten, a, heute).geantwortet.length || anf.ohneAntworten(daten, a).length}{#if !nurGruender}{@render antworten(a, true)}{/if}{/if}
+            {#if a.antworten_anderswo || anf.uebersicht(daten, a, heute).geantwortet.length || anf.ohneAntworten(daten, a).length}{@render antworten(a, true)}{/if}
           </li>
         {/each}
       </ul>
@@ -848,12 +853,20 @@
         Die Anfrage für {anf.zeitraumText(fenster.a)} verschwindet von den Handy-Seiten, und der Server löscht alle Antworten dazu. Vorher holt
         Dispo die Antworten noch einmal ab – sie bleiben hier sichtbar. Was du schon in den Plan übernommen hast, bleibt.
       </p>
+      {#if geteilt}
+        <p class="leise klein">Auch die anderen Planungsrechner deines Teams sehen sie dann als beendet. Übernehmen lassen sich die Antworten danach nur noch auf dem Computer, der sie zuletzt abgeholt hat – in der Regel auf diesem.</p>
+      {/if}
     {:else}
       {@const offenZahl = anf.nochZuUebernehmen(daten, fenster.a).length}
       <p class="text">
         Die beendete Anfrage für {anf.zeitraumText(fenster.a)} wird aus dieser Liste genommen{#if anf.uebersicht(daten, fenster.a, heute).geantwortet.length}
           {" – samt den Antworten, die hier noch stehen"}{/if}. Schon übernommene Sperrtermine bleiben bei den Personen.
       </p>
+      {#if geteilt}
+        <p class="text">
+          Sie verschwindet damit auch auf den anderen Planungsrechnern deines Teams{#if fenster.a.antworten_anderswo}{" – "}<b>samt den Antworten, die dort vielleicht noch niemand übernommen hat</b>. Die letzten Antworten liegen auf einem anderen Computer; frag im Zweifel dort nach{/if}.
+        </p>
+      {/if}
       {#if offenZahl}
         <p class="hinweis">
           <b>Achtung:</b> Von {offenZahl === 1 ? "einer Person sind die Antworten" : `${offenZahl} Personen sind die Antworten`} noch nicht übernommen.

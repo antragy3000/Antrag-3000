@@ -214,9 +214,9 @@
           : `Plan ${erstesMal ? "geteilt" : "gesendet"}: ${anzahl} ${anzahl === 1 ? "fester Termin" : "feste Termine"}.`) +
         vomTeam +
         (erstesMal ? " Ab jetzt hält Dispo den Plan auf dem Server automatisch aktuell." : "");
-      // Links und Anfragen meldet bis D3b-5 nur der Gründer-Rechner.
-      if (!tm.gruender(neu.team)) return;
-      // Links für Mitwirkende gleich mit anmelden (Fehler hier stoppen das Teilen nicht).
+      // Links und Anfragen hat die Automatik schon mitgemeldet. Blieb etwas
+      // offen: noch ein Versuch, damit hier steht, woran es liegt (Fehler hier
+      // stoppen das Teilen nicht).
       try {
         const nachher = await tm.linksAbgleichen(neu, invoke, heute, (fn) => aendern(fn, { verlauf: false }));
         const rest = wl.ungemeldet(nachher).length;
@@ -337,7 +337,7 @@
       <p class="text klein">
         <!-- Nach dem Zurückziehen sagt das schon die Zeile darüber – nicht doppelt. -->
         {team.geteilt_am ? "Dieser Computer plant mit: Er holt die Änderungen der anderen und sendet seine eigenen." : automatik?.status?.art === "zurueckgezogen" ? "" : "Teilt der Computer, der das Team gegründet hat, den Plan, holt Dispo ihn von selbst."}
-        Links für Mitwirkende, Verfügbarkeits-Anfragen, Abendberichte vom Handy und „Plan zurückziehen“ laufen vorerst nur über den Computer, der das Team gegründet hat.
+        Links für Mitwirkende, Verfügbarkeits-Anfragen und Abendberichte vom Handy gehen auch von hier aus. „Plan zurückziehen“ geht nur auf dem Computer, der das Team gegründet hat; Terminvorschläge laufen vorerst auch nur über ihn.
       </p>
     {/if}
     <div class="zeile">

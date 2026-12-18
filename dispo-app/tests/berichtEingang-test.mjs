@@ -11,6 +11,8 @@ import { zuB64u, vonB64u } from "../src/lib/briefkasten.js";
 import { dazulegen } from "../src/lib/briefkastenListe.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import { berichtFinden } from "../src/lib/berichte.js";
+import { sendeStand, nachSenden, teamstandVon } from "../src/lib/teamabgleich.js";
+import { stufe2Paket } from "../src/lib/stufen.js";
 
 let n = 0;
 const test = async (titel, fn) => {
@@ -81,13 +83,16 @@ function ablage(d) {
   return box;
 }
 
+/** Der Plan wurde gerade erfolgreich gesendet: Der jetzige Stand liegt beim Team. */
+const gesendet = (d) => nachSenden(d, JSON.parse(JSON.stringify(sendeStand(d))), (teamstandVon(d).version ?? 0) + 1);
+
 await test("Bindung in Dispo genau wie auf dem Handy; base64url hin und zurück", () => {
   assert.equal(E.bindung("vor1", FP), B.bindungText("vor1", FP));
   assert.deepEqual(Array.from(vonB64u(zuB64u([0, 255, 62, 63, 1]))), [0, 255, 62, 63, 1]);
   assert.throws(() => vonB64u("a+b"));
 });
 
-await test("Abholen: öffnen, sicher ablegen, DANN nur Kennungen als „abgeholt“ melden", async () => {
+await test("Abholen: öffnen, sicher ablegen, ans Team senden, DANN nur Kennungen als „abgeholt“ melden", async () => {
   const server = { berichte: [await vomHandy({ einlass: "19:00", zuschauer: "98", rollstuhl: "3", vorkommnisse: "Licht fiel aus – „Ä“ 🎭" })] };
   const box = ablage(grund());
   const { aufruf, gemeldet } = aufrufVon(server);
@@ -96,7 +101,18 @@ await test("Abholen: öffnen, sicher ablegen, DANN nur Kennungen als „abgeholt
   assert.equal(box.gespeichert, 1);
   const [e] = E.offene(box.daten);
   assert.deepEqual(e.inhalt, { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "22:00", zuschauer: 98, rollstuhl: 3, keine_vorkommnisse: false, vorkommnisse: "Licht fiel aus – „Ä“ 🎭", geschrieben_am: "2027-01-20T21:39:00.000Z" });
+  // Der Bericht liegt erst hier, noch nicht beim Team: Der Server behält seine Kopie.
+  assert.deepEqual(gemeldet, []);
+  assert.equal(e.beim_server, true);
+  assert.equal(E.abgeholtNoetig(box.daten), false, "noch nicht gesendet");
+  assert.equal(await E.abgeholtNachmelden(box.daten, () => { throw new Error("darf nicht"); }, box.speichern), box.daten);
+  // Gesendet: jetzt melden – und danach ist Ruhe.
+  box.daten = gesendet(box.daten);
+  assert.ok(E.abgeholtNoetig(box.daten));
+  await E.abgeholtNachmelden(box.daten, aufruf, box.speichern);
   assert.deepEqual(gemeldet, [{ termin_id: "vor1", person_id: "lea", fassung: 1 }]);
+  assert.ok(!E.abgeholtNoetig(box.daten) && !("beim_server" in E.offene(box.daten)[0]));
+  assert.ok(!JSON.stringify(stufe2Paket({ ...box.daten, berichte_eingang: [e] })).includes("beim_server"), "der Merker bleibt hier");
   assert.equal(E.kurz(e), "98 Zuschauer:innen · Vorkommnisse");
 });
 
@@ -110,13 +126,40 @@ await test("Speichern klappt nicht: nichts als „abgeholt“ gemeldet", async (
 await test("Melden schlägt fehl: beim nächsten Abholen kein Doppel, aber neue Meldung", async () => {
   const server = { berichte: [await vomHandy({ zuschauer: "5" })] };
   const box = ablage(grund());
+  await E.abholen(box.daten, aufrufVon(server).aufruf, box.speichern, JETZT);
+  box.daten = gesendet(box.daten);
   const r1 = await E.abholen(box.daten, aufrufVon(server, { abgeholtKlappt: false }).aufruf, box.speichern, JETZT);
   assert.match(r1.meldeFehler, /nicht erreichbar/);
+  await assert.rejects(E.abgeholtNachmelden(box.daten, aufrufVon(server, { abgeholtKlappt: false }).aufruf, box.speichern), /nicht erreichbar/);
+  assert.ok(E.abgeholtNoetig(box.daten), "bleibt offen");
   const zweit = aufrufVon(server);
   const r2 = await E.abholen(box.daten, zweit.aufruf, box.speichern, JETZT);
   assert.equal(r2.neu, 0);
   assert.equal(E.offene(box.daten).length, 1);
   assert.deepEqual(zweit.gemeldet, [{ termin_id: "vor1", person_id: "lea", fassung: 1 }]);
+});
+
+await test("Ein anderer Rechner hat den Bericht geholt, kam aber nicht mehr zum Melden: Dieser hier meldet ihn", async () => {
+  const server = { berichte: [await vomHandy({ zuschauer: "5" })] };
+  const b = ablage(grund());
+  await E.abholen(b.daten, aufrufVon(server).aufruf, b.speichern, JETZT);
+  const [e] = E.offene(b.daten);
+  const { geholt_am: _g, beim_server: _b, ...geteilt } = e;
+  const a = ablage(gesendet({ ...grund(), berichte_eingang: [{ ...geteilt, geholt_am: "" }] })); // kam vom Team
+  assert.equal(E.abgeholtNoetig(a.daten), false, "kein Anlass, ohne nachzusehen");
+  const { aufruf, gemeldet } = aufrufVon(server);
+  assert.equal((await E.abholen(a.daten, aufruf, a.speichern, JETZT)).neu, 0);
+  assert.equal(gemeldet.length, 1);
+});
+
+await test("Plan zurückgezogen und neu geteilt: Die alte Fassung 1 löscht nie die neue Fassung 1", async () => {
+  const box = ablage(grund());
+  await E.abholen(box.daten, aufrufVon({ berichte: [await vomHandy({ zuschauer: "5" })] }).aufruf, box.speichern, JETZT);
+  box.daten = gesendet(box.daten); // gesendet, aber noch nicht gemeldet; jetzt liegt dort ein neuer Bericht
+  const { aufruf, gemeldet } = aufrufVon({ berichte: [await vomHandy({ zuschauer: "99" }, { fassung: 1, eingegangen: "2027-01-21 08:00:00" })] });
+  await E.abgeholtNachmelden(box.daten, aufruf, box.speichern);
+  assert.deepEqual(gemeldet, []);
+  assert.equal(E.abgeholtNoetig(box.daten), false, "der alte liegt dort nicht mehr – nichts mehr zu melden");
 });
 
 await test("Korrektur ersetzt den offenen Bericht; nach Neu-Teilen (Fassung wieder 1) auch", async () => {
@@ -142,6 +185,9 @@ await test("Korrektur in derselben Sekunde (höhere Fassung): wird geöffnet, er
   const r = await E.abholen(box.daten, zweit.aufruf, box.speichern, JETZT);
   assert.equal(r.neu, 1);
   assert.deepEqual(E.offene(box.daten).map((e) => [e.fassung, e.inhalt.zuschauer]), [[2, 6]]);
+  assert.deepEqual(zweit.gemeldet, []);
+  box.daten = gesendet(box.daten);
+  await E.abgeholtNachmelden(box.daten, zweit.aufruf, box.speichern);
   assert.deepEqual(zweit.gemeldet, [{ termin_id: "vor1", person_id: "lea", fassung: 2 }]);
 });
 
