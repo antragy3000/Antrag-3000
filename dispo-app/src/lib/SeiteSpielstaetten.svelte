@@ -45,6 +45,7 @@
     entwurf = s
       ? JSON.parse(JSON.stringify({ ...s, raeume: s.raeume.map(alsFeld), barrierefrei: { ...pub.leerSpielstaette(), ...s.barrierefrei }, vor_ort: { ...b.leerVorOrt(), ...s.vor_ort } }))
       : { id: b.neueId(), name: "", adresse: "", raeume: [neuerRaum()], barrierefrei: pub.leerSpielstaette(), vor_ort: b.leerVorOrt(), archiviert: false };
+    warBuchbar = (s?.raeume ?? []).filter(ra.buchbar).map((r) => r.id);
     sperrenVorher = s ? s.raeume.flatMap((r) => ra.sperrenVon(daten, r.id)) : [];
     sperren = JSON.parse(JSON.stringify(sperrenVorher));
   }
@@ -61,6 +62,9 @@
   function raumMerkmal(r, k, an) {
     r.merkmale = an ? [...r.merkmale, k] : r.merkmale.filter((x) => x !== k);
   }
+  // „Buchbar“ (R2): War ein Raum beim Öffnen freigegeben und ist es jetzt nicht mehr?
+  let warBuchbar = $state([]);
+  const freigabeWeg = () => entwurf.raeume.some((r) => !ra.buchbar(r) && warBuchbar.includes(r.id));
   const raumName = (r, i) => r.name.trim() || `Raum ${i + 1}`;
   // Ein Raum, an dem noch Termine hängen, lässt sich nur archivieren – das
   // macht der ✕-Knopf dann von selbst und sagt es in der Zeile.
@@ -115,7 +119,7 @@
             <td class="adresse">{s.adresse}</td>
             <td>
               {#each buehnen(s) as r (r.id)}
-                <span class="chip">{r.name}{r.kapazitaet != null ? ` (${r.kapazitaet}${r.rollstuhl ? `, davon ${r.rollstuhl} Rollstuhl` : ""})` : ""}{r.archiviert ? " – archiviert" : ""}</span>
+                <span class="chip">{r.name}{r.kapazitaet != null ? ` (${r.kapazitaet}${r.rollstuhl ? `, davon ${r.rollstuhl} Rollstuhl` : ""})` : ""}{ra.buchbar(r) ? " – buchbar" : ""}{r.archiviert ? " – archiviert" : ""}</span>
                 {#if ra.sperrHinweis(daten, r.id, heute())}<span class="chip gesperrt">{r.name} {ra.sperrHinweis(daten, r.id, heute())}</span>{/if}
               {:else}<span class="leise">keine</span>{/each}
             </td>
@@ -151,7 +155,7 @@
           <tbody>
             {#each raeume as x (x.raum.id)}
               <tr class:archiviert={x.archiviert}>
-                <td><button class="textknopf" onclick={() => (raumOffen = { id: x.raum.id, art: a.art })}>{x.raum.name}</button>{#if x.archiviert} <span class="chip">archiviert</span>{/if}{#if ra.sperrHinweis(daten, x.raum.id, heute())} <span class="chip gesperrt">{ra.sperrHinweis(daten, x.raum.id, heute())}</span>{/if}</td>
+                <td><button class="textknopf" onclick={() => (raumOffen = { id: x.raum.id, art: a.art })}>{x.raum.name}</button>{#if x.archiviert} <span class="chip">archiviert</span>{/if}{#if ra.buchbar(x.raum)} <span class="chip">buchbar</span>{/if}{#if ra.sperrHinweis(daten, x.raum.id, heute())} <span class="chip gesperrt">{ra.sperrHinweis(daten, x.raum.id, heute())}</span>{/if}</td>
                 <td>{#if x.wo}{x.wo}{:else}<span class="leise">eigener Ort, ohne Adresse</span>{/if}</td>
                 <td>{#if x.raum.kapazitaet != null}{x.raum.kapazitaet} {x.raum.kapazitaet === 1 ? "Person" : "Personen"}{:else}<span class="leise">keine Angabe</span>{/if}</td>
                 <td>{#if pub.raumMerkmaleText(x.raum)}{pub.raumMerkmaleText(x.raum)}{:else}<span class="leise">keine Angaben</span>{/if}</td>
@@ -230,7 +234,21 @@
       <p class="leise klein">Rollstuhl- und Begleitplätze gibt es bei Bühnen und Sälen; sie sind in der Platzzahl schon enthalten. Verschiedene Bestuhlungen je Raum kommen mit der pretix-Anbindung.</p>
     </fieldset>
 
-    <Raumsperren bind:sperren bind:ff raeume={entwurf.raeume.map((r, i) => ({ id: r.id, text: raumName(r, i) }))} />
+    {#if entwurf.raeume.length && (ra.RAUMBUCHUNG_SICHTBAR || warBuchbar.length)}
+      <fieldset class="feld">
+        <legend>Buchen am Handy</legend>
+        <p class="unterkopf" id="sp-buch-k">Diese Räume dürfen Mitwirkende buchen:</p>
+        <div class="haken-liste" role="group" aria-labelledby="sp-buch-k" aria-describedby="sp-buch-h">
+          {#each entwurf.raeume as r, i (r.id)}
+            <label><input type="checkbox" checked={ra.buchbar(r)} disabled={r.archiviert} onchange={(e) => (r.buchbar = e.currentTarget.checked)} /> {raumName(r, i)}{r.archiviert ? " (archiviert)" : ""}</label>
+          {/each}
+        </div>
+        <p class="leise klein" id="sp-buch-h">{ra.BUCHBAR_HILFE}</p>
+        {#if freigabeWeg()}<p class="hinweis" role="status">{ra.BUCHBAR_AUS}</p>{/if}
+      </fieldset>
+    {/if}
+
+    <Raumsperren bind:sperren bind:ff raeume={entwurf.raeume.map((r, i) => ({ id: r.id, text: raumName(r, i), buchbar: ra.buchbar(r) && !r.archiviert }))} />
 
     <fieldset class="feld bf">
       <legend>Barrierefreiheit <span class="datenstufe">öffentlich im Spielplan</span></legend>

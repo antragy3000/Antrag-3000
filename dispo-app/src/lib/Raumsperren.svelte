@@ -10,6 +10,8 @@
 
   // Im Haus-Fenster stehen mehrere Räume zur Wahl, im Raum-Fenster nur einer.
   let mitWahl = $derived(raeume.length > 1);
+  // Buchbare Räume: Die Zeit der Sperre geht zum Server (stufen.js), der Grund nie.
+  let mitBuchbar = $derived(raeume.some((r) => r.buchbar));
 
   async function dazu() {
     sperren.push(ra.leereSperre(raeume[0].id));
@@ -31,10 +33,11 @@
 </script>
 
 <fieldset class="feld">
-  <legend>Gesperrt <span class="datenstufe">nur für Planende</span></legend>
+  <legend>Gesperrt <span class="datenstufe">{mitBuchbar ? "Grund nur für Planende" : "nur für Planende"}</span></legend>
   {#if !sperren.length}
     <p class="leise klein">Keine Sperre. Hier trägst du ein, wann {mitWahl ? "ein Raum" : "der Raum"} nicht nutzbar ist – z. B. wegen einer Reparatur oder weil ein Bühnenbild steht. Termine in dieser Zeit bekommen eine Warnung.</p>
   {/if}
+  {#if mitBuchbar}<p class="leise klein">Bei Räumen, die Mitwirkende buchen dürfen, steht die gesperrte Zeit am Handy als „belegt“. Den Grund sehen nur Planende.</p>{/if}
   {#each sperren as s, i (s.id)}
     {@const fid = `rs-f-${i}`}
     {@const fehler = ff[`sperre-${i}`]}

@@ -25,6 +25,7 @@
 
   // svelte-ignore state_referenced_locally
   const alt = raumId ? t.raumFinden(daten, raumId) : null;
+  const warBuchbar = ra.buchbar(alt?.raum);
   const hausArchiviert = !!alt?.spielstaette.archiviert && !b.istEigenerOrt(alt.spielstaette);
   let gebrauchtIn = $derived(neu ? [] : ra.raumGebraucht(daten, raumId));
   // Häuser zur Wahl; das jetzige auch, wenn es archiviert ist.
@@ -102,7 +103,17 @@
       {/each}
     </div>
   </fieldset>
-  <Raumsperren bind:sperren bind:ff raeume={[{ id: f.id, text: f.name }]} />
+  {#if ra.RAUMBUCHUNG_SICHTBAR || warBuchbar}
+  <fieldset class="feld">
+    <legend>Buchen am Handy</legend>
+    <div class="haken-liste">
+      <label><input type="checkbox" bind:checked={f.buchbar} aria-describedby="ra-buch-h" /> Mitwirkende dürfen diesen Raum buchen</label>
+    </div>
+    <p class="leise klein eng" id="ra-buch-h">{ra.BUCHBAR_HILFE}</p>
+    {#if warBuchbar && !f.buchbar}<p class="hinweis eng" role="status">{ra.BUCHBAR_AUS}</p>{/if}
+  </fieldset>
+  {/if}
+  <Raumsperren bind:sperren bind:ff raeume={[{ id: f.id, text: f.name, buchbar: f.buchbar }]} />
 </Dialog>
 
 <style>

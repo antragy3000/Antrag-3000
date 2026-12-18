@@ -88,6 +88,26 @@ export function raumBelegung(daten, termin) {
   return raus;
 }
 
+// ---- Raumbuchung (R2): Häkchen „buchbar“ je Raum ----
+// Steht beim Raum (Stufe 3): Der Server muss wissen, welche Räume Mitwirkende
+// am Handy buchen dürfen. Nie angefasst = nicht buchbar.
+
+export const buchbar = (r) => r?.buchbar === true;
+
+/**
+ * Das Häkchen ist vorerst nur beim Entwickeln und in der Testversion zu sehen
+ * (tauri dev), nicht im fertigen Programm. WARUM: Die Handy-Karte (R3) und das
+ * Abholen und Absagen in Dispo (R4) fehlen noch. Gäbe jemand jetzt einen Raum
+ * frei, könnten Buchungen entstehen, die in Dispo niemand sieht.
+ * Mit R4: diese Zeile und ihre Abfragen in den beiden Fenstern entfernen.
+ */
+export const RAUMBUCHUNG_SICHTBAR = import.meta.env?.DEV === true;
+
+/** Erklärung in beiden Fenstern. Die Uhrzeiten legt der Server fest (dispo_buchung.rs). */
+export const BUCHBAR_HILFE =
+  "Wer einen persönlichen Link hat, sieht dann am Handy, wann der Raum frei ist, und bucht ihn selbst (8–22 Uhr). Bei einer Buchung sehen die anderen Uhrzeit und Rufnamen, sonst nur „belegt“.";
+export const BUCHBAR_AUS = "Bestehende Buchungen bleiben gültig, bis jemand sie absagt. Neue sind nicht mehr möglich.";
+
 // ---- Raumsperren (RL2): Räume, die zeitweise nicht nutzbar sind ----
 // Eigene Liste daten.raumsperren [{id, raum_id, von_datum, bis_datum,
 // ganztags, von, bis, grund}]. WARUM nicht am Raum selbst: Die Räume sind für
@@ -173,7 +193,7 @@ export function raumFormular(daten, raumId, art = "probe") {
   if (!f) {
     const orte = haeuser(daten);
     // Bei mehreren Häusern nichts raten – „Wo?“ ist dann eine Pflichtangabe.
-    return { id: b.neueId(), ort_id: b.neueId(), name: "", art, kapazitaet: "", merkmale: [], wo: orte.length > 1 ? "" : (orte[0]?.id ?? EIGEN), adresse: "" };
+    return { id: b.neueId(), ort_id: b.neueId(), name: "", art, kapazitaet: "", buchbar: false, merkmale: [], wo: orte.length > 1 ? "" : (orte[0]?.id ?? EIGEN), adresse: "" };
   }
   const eigen = b.istEigenerOrt(f.spielstaette);
   return {
@@ -182,6 +202,7 @@ export function raumFormular(daten, raumId, art = "probe") {
     name: f.raum.name,
     art: b.raumArt(f.raum),
     kapazitaet: f.raum.kapazitaet ?? "",
+    buchbar: buchbar(f.raum),
     merkmale: [...(f.raum.merkmale ?? [])],
     wo: eigen ? EIGEN : f.spielstaette.id,
     adresse: eigen ? f.spielstaette.adresse : "",
@@ -201,6 +222,9 @@ export function raumSpeichern(daten, f) {
   const warEigen = !!altS && b.istEigenerOrt(altS);
   const eigen = f.wo === EIGEN;
   const raum = { rollstuhl: null, begleitung: null, archiviert: false, ...alt?.raum, id: f.id, name: f.name, art: f.art, kapazitaet: f.kapazitaet, merkmale: f.merkmale };
+  // Nur eintragen, wenn es vom gespeicherten Stand abweicht: Sonst wäre jeder
+  // gespeicherte Raum für den Team-Abgleich an dieser Stelle geändert.
+  if (typeof f.buchbar === "boolean" && f.buchbar !== buchbar(raum)) raum.buchbar = f.buchbar;
   const bleibt = !!altS && (eigen ? warEigen : altS.id === f.wo);
   // Alle Fehler auf einmal zeigen, nicht erst den Ort und danach den Namen.
   const ohneOrt = (wo) => ({ fehler: { ...(String(f.name ?? "").trim() ? {} : { name: NAME_FEHLT }), wo } });

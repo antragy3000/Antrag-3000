@@ -1,6 +1,7 @@
 // Tests für Raum-Arten, die Seite „Spielstätten & Räume“ und die
 // Raum-Auswahl im Termin-Fenster (src/lib/raeume.js, RL1).
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import * as b from "../src/lib/bestand.js";
 import * as ra from "../src/lib/raeume.js";
 import * as t from "../src/lib/termine.js";
@@ -79,6 +80,34 @@ test("Häkchen „buchbar“ übersteht jedes Speichern – gesetzt, entfernt od
   assert.equal(stand(ra.raumArchivieren(d, "ps", true), "ps"), true);
 });
 
+test("Häkchen „buchbar“ im Raum-Fenster: Speichern ohne Klick trägt nichts ein", () => {
+  const d = beispiel();
+  const raum = (x, id) => t.raumFinden(x, id).raum;
+  // Neu und nie angefasst: nicht buchbar, und Speichern ohne Klick trägt nichts ein.
+  assert.equal(ra.raumFormular(d, null).buchbar, false);
+  assert.equal(ra.raumFormular(d, "sitz").buchbar, false);
+  assert.ok(!("buchbar" in raum(ra.raumSpeichern(d, form(d, "sitz")).daten, "sitz")));
+  // An, wieder aus – auch für einen neuen Raum.
+  const an = ra.raumSpeichern(d, form(d, "sitz", { buchbar: true })).daten;
+  assert.equal(raum(an, "sitz").buchbar, true);
+  assert.equal(ra.raumFormular(an, "sitz").buchbar, true);
+  assert.ok(!("buchbar" in raum(an, "pb")), "die Nachbarn bleiben unberührt");
+  assert.equal(raum(ra.raumSpeichern(an, form(an, "sitz", { buchbar: false })).daten, "sitz").buchbar, false);
+  const neu = { ...ra.raumFormular(d, null), name: "Kammer", wo: "haus", buchbar: true };
+  assert.equal(raum(ra.raumSpeichern(d, neu).daten, neu.id).buchbar, true);
+  // Bis zum Server: Das Paket nennt genau diesen Raum buchbar, sonst keinen.
+  const raeume = st.stufe3Paket(an).spielstaetten.flatMap((s) => s.raeume);
+  assert.deepEqual(raeume.filter((r) => r.buchbar).map((r) => r.id), ["sitz"]);
+  // Nur echtes true zählt (kaputte Daten geben keinen Raum frei).
+  for (const x of ["ja", 1, null, undefined]) assert.equal(ra.buchbar({ buchbar: x }), false);
+});
+
+test("Der Hinweis in Dispo nennt dieselben Uhrzeiten, die der Server erlaubt", () => {
+  const rust = readFileSync(new URL("../../server/api/src/dispo_buchung.rs", import.meta.url), "utf8");
+  const std = (name) => rust.match(new RegExp(`pub const ${name}: i64 = (\\d+) \\* 60;`))[1];
+  assert.ok(ra.BUCHBAR_HILFE.includes(`(${std("TAG_VON")}–${std("TAG_BIS")} Uhr)`));
+});
+
 test("Team: Hat jemand anderes die Art gewählt, kommt sie ohne Konflikt an", () => {
   const ich = beispiel();
   const basis = st.geteilterStand(ich);
@@ -87,6 +116,27 @@ test("Team: Hat jemand anderes die Art gewählt, kommt sie ohne Konflikt an", ()
   const e = zusammenfuehren(ich, basis, st.geteilterStand(andere));
   assert.deepEqual(e.konflikte, []);
   assert.equal(t.raumFinden(e.daten, "pb").raum.art, "besprechung");
+});
+
+test("Team: Gibt jemand anderes einen Raum frei, kommt das Häkchen ohne Konflikt an", () => {
+  const basisDaten = beispiel();
+  const basis = st.geteilterStand(basisDaten);
+  const ich = JSON.parse(JSON.stringify(basisDaten));
+  ich.spielstaetten[1].name = "Halle Nord"; // ich ändere etwas anderes
+  const andere = JSON.parse(JSON.stringify(basisDaten));
+  andere.spielstaetten[0].raeume[2].buchbar = true;
+  const e = zusammenfuehren(ich, basis, st.geteilterStand(andere));
+  assert.deepEqual(e.konflikte, []);
+  assert.equal(t.raumFinden(e.daten, "sitz").raum.buchbar, true);
+  assert.equal(ort(e.daten, "halle").name, "Halle Nord");
+});
+
+test("Im fertigen Programm ist das Häkchen noch nicht zu sehen (bis R4)", () => {
+  assert.equal(ra.RAUMBUCHUNG_SICHTBAR, false, "außerhalb von „tauri dev“");
+  for (const f of ["RaumFenster", "SeiteSpielstaetten"]) {
+    const s = readFileSync(new URL(`../src/lib/${f}.svelte`, import.meta.url), "utf8");
+    assert.match(s, /\{#if [^}]*ra\.RAUMBUCHUNG_SICHTBAR \|\| warBuchbar[^}]*\}\s*<fieldset class="feld">\s*<legend>Buchen am Handy/, f);
+  }
 });
 
 test("Paket-Version: 2 erst, wenn ein Raum eine Art hat – alte Pakete bleiben 1", () => {
