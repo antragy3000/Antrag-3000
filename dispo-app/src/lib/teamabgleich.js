@@ -74,6 +74,10 @@ export function bezeichnung(liste, e, daten) {
       return `Link für ${finde(daten, "personen", e.person_id)?.rufname ?? "gelöschte Person"}`;
     case "anfragen":
       return `Anfrage ${zeitraumText(e)}`;
+    case "vorschlaege": {
+      const t = finde(daten, "termine", e.termin_id);
+      return `Terminvorschlag${t ? ` zu ${bezeichnung("termine", t)}` : ""}`;
+    }
     case "berichte_eingang": {
       const t = finde(daten, "termine", e.termin_id);
       return `Abendbericht vom Handy${t ? ` zu ${bezeichnung("termine", t)}` : ""}`;
@@ -103,6 +107,8 @@ export const ART_TEXT = {
   gesperrt: "vom Team gesperrt",
   link_doppelt: "zwei Computer hatten gleichzeitig einen Link ausgestellt – einer ist jetzt gesperrt. Falls du ihn schon verschickt hast, schicke bitte den gültigen",
   beendet: "vom Team beendet",
+  vorschlag_laeuft: "hier aus der Liste entfernt, aber wieder da: Der Termin ist im Team wieder ein Entwurf, und die Anfrage läuft",
+  vorschlag_doppelt: "zwei Computer haben gleichzeitig Zusagen für denselben Termin eingeholt – einer der beiden Vorschläge ist jetzt beendet. Schau im Termin nach, ob alle gefragt sind",
   erster_stand: "gemeinsamer Plan übernommen",
 };
 

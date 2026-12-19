@@ -5,7 +5,8 @@
 //     fremder Schlüssel -> Fehler (409), Zähler läuft nach Zurückziehen weiter.
 //   - Mitwirkende (D3b-5d): links_abgleichen (gesperrt = endgültig),
 //     anfragen_abgleichen (Grabsteine, Beenden löscht Antworten),
-//     meldungen_holen (samt Raumbuchungen, R4), buchungen_absagen, berichte_holen/_abgeholt (löscht die Kopie).
+//     vorschlaege_abgleichen (D3b-5e, KEINE Grabsteine: neu gemeldet = wieder da),
+//     meldungen_holen (samt Zusagen und Raumbuchungen, R4), buchungen_absagen, berichte_holen/_abgeholt (löscht die Kopie).
 //   - plan_holen: die vier Ausgänge (nichts / ohne_block / geoeffnet / nicht_zu_oeffnen).
 // „Verschlossen“ wird hier nicht – geprüft wird nur, ob der Schlüssel passt
 // (die echte Verschlüsselung testet cargo test).
@@ -37,6 +38,7 @@ export function teamServer() {
   const links = new Map(); // id -> { gesperrt, gueltig_bis }
   const anfragen = new Map(); // id -> { meldung, antworten: Map(person -> Text) }
   const grab = new Set();
+  const vorschlaege = new Map(); // id -> { meldung, antworten: Map(person -> { wert, fassung, geaendert_am }) }
   const buchungen = new Map(); // buchung_id -> Zeile wie dispo_buchung.rs (BuchungAus)
   const berichte = new Map(); // "termin|person" -> Zeile (text fehlt, wenn abgeholt)
   const beobachten = {};
@@ -74,11 +76,29 @@ export function teamServer() {
         }
         return JSON.stringify({ ergebnisse });
       }
+      case "vorschlaege_abgleichen": {
+        if (!zeile) throw new Error("404");
+        const ergebnisse = [];
+        for (const id of args.entfernen) {
+          beobachten.vorschlagWeg?.(wer, id, vorschlaege.get(id)?.antworten ?? new Map());
+          vorschlaege.delete(id);
+          ergebnisse.push({ vorschlag_id: id, ergebnis: "ok" });
+        }
+        for (const m of JSON.parse(args.meldenJson)) {
+          beobachten.vorschlag?.(wer, m);
+          const antworten = new Map([...(vorschlaege.get(m.vorschlag_id)?.antworten ?? [])].filter(([p]) => m.personen.includes(p)));
+          vorschlaege.set(m.vorschlag_id, { meldung: m, antworten });
+          ergebnisse.push({ vorschlag_id: m.vorschlag_id, ergebnis: "ok" });
+        }
+        return JSON.stringify({ ergebnisse });
+      }
       case "meldungen_holen":
         return JSON.stringify({
           anfragen: [...anfragen.keys()],
           meldungen: [...anfragen].flatMap(([anfrage_id, a]) => [...a.antworten].map(([person_id, x]) => ({ anfrage_id, person_id, ...x }))),
           anfragen_beendet: [...grab],
+          vorschlaege: [...vorschlaege.keys()],
+          zusagen: [...vorschlaege].flatMap(([vorschlag_id, v]) => [...v.antworten].map(([person_id, x]) => ({ vorschlag_id, person_id, ...x }))),
           buchungen: [...buchungen.values()],
         });
       case "buchungen_absagen": {
@@ -122,6 +142,7 @@ export function teamServer() {
         if (zeile) zaehler = Math.max(zaehler, zeile.version);
         zeile = null;
         buchungen.clear();
+        vorschlaege.clear();
         return null;
       case "plan_abfragen":
         return zeile ? zeile.version : null;
@@ -148,7 +169,7 @@ export function teamServer() {
   }
 
   const gesendet = (wer) => log.filter((x) => x.befehl === "plan_teilen" && (!wer || x.wer === wer));
-  return { rechner, vorDem, altZeile, log, gesendet, zeile: () => zeile, links, anfragen, grab, berichte, buchungen, beobachten };
+  return { rechner, vorDem, altZeile, log, gesendet, zeile: () => zeile, links, anfragen, vorschlaege, grab, berichte, buchungen, beobachten };
 }
 
 /**

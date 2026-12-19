@@ -16,6 +16,9 @@
 //   antworten      – { [person_id]: { wert, fassung, geaendert_am } }, vom
 //                    Server abgeholt (V4, zusagenAnwenden). Bleibt hier (Stufe 1),
 //                    auch wenn der Vorschlag auf dem Server schon gelöscht ist.
+//   antworten_anderswo – der Server hatte den beendeten Vorschlag schon nicht
+//                    mehr, als dieser Computer zuletzt abholen wollte: Was
+//                    danach noch kam, hat ein anderer Planungsrechner.
 //   abgelehnt_stand – Stand, den der Server abgelehnt hat (z. B. Titel zu
 //                    lang). Genau dieser Stand geht nicht noch einmal raus.
 //   gemeldet_stand – Fingerabdruck dessen, was der Server zuletzt bestätigt
@@ -24,7 +27,17 @@
 //                    Strg+Z), muss der Vorschlag neu raus – ohne dass jede
 //                    Stelle, die Termine ändert, daran denken muss.
 //
-// WAS an den Server geht, steht in stufen.js (vorschlagMeldung, Wächter-Test
+// GEMEINSAM PLANEN (D3b-5e): Die Vorschläge selbst sind Stufe 2 (freigegeben
+// am 06.12.2026, CLAUDE.md „Mitwirkende fürs ganze Team“) – alle
+// Planungsrechner sehen dieselben, jeder meldet und holt selbst. Nur auf
+// diesem Computer bleiben die Antworten (antworten, abgeholt_am,
+// antworten_anderswo) und die Merker gemeldet_stand und abgelehnt_stand.
+// WARUM kein Grabstein auf dem Server wie bei den Anfragen: „Fest machen“
+// beendet einen Vorschlag, Strg+Z lässt ihn wieder laufen – beendet ist hier
+// also nicht endgültig. Stattdessen geht zum Server nur, was genauso schon im
+// gemeinsamen Team-Stand liegt (imTeamStand), und nur mit dem neuesten (team.js).
+//
+// WAS lesbar an den Server geht, steht in stufen.js (vorschlagMeldung, Wächter-Test
 // in tests/vorschlaege-test.mjs) – freigegeben in CLAUDE.md Punkt 4,
 // Ergänzung „Zusagen einholen“ (05.12.2026). Die interne Notiz nie.
 //
@@ -231,6 +244,19 @@ export const abgelehnt = (daten, v, heute) => !!v.abgelehnt_stand && v.abgelehnt
 /** Was jetzt an den Server gehen soll: ungemeldet und nicht so schon abgelehnt. */
 export const zuMelden = (daten, heute) => ungemeldet(daten, heute).filter((v) => !abgelehnt(daten, v, heute));
 
+/**
+ * Liegt der Vorschlag mitsamt seinem Termin genau so im gemeinsamen Stand
+ * (basis = teamstand.basis)? Erst dann darf er zum Server – melden wie
+ * entfernen. WARUM: Verschwindet ein beendeter Vorschlag beim Server, bevor
+ * die anderen Planungsrechner davon wissen, halten sie ihn für verloren
+ * gegangen und schicken ihn gleich wieder auf die Handys.
+ */
+export function imTeamStand(basis, daten, v, heute) {
+  const dort = { termine: basis?.listen?.termine ?? [], vorschlaege: basis?.listen?.vorschlaege ?? [] };
+  const w = liste(dort).find((x) => x?.id === v.id);
+  return !!w && stand(dort, w, heute) === stand(daten, v, heute);
+}
+
 /** Neue Team-Verbindung, getrennt oder Sicherung eingelesen: alles neu melden. */
 export const alleUngemeldet = (daten) => ({ ...daten, vorschlaege: liste(daten).map((v) => ({ ...v, gemeldet_stand: "", abgelehnt_stand: "" })) });
 
@@ -244,8 +270,12 @@ export function abgleichAnwenden(daten, gesendet, ergebnisse, heute) {
   const mit = (wert) => new Set((Array.isArray(ergebnisse) ? ergebnisse : []).filter((e) => e?.ergebnis === wert).map((e) => e.vorschlag_id));
   const ok = mit("ok");
   const fehler = mit("fehler");
+  // Weggeräumte, die nur noch beim Server zu löschen waren (team.vorschlaege_weg).
+  const team = daten?.team?.vorschlaege_weg ? { ...daten.team, vorschlaege_weg: daten.team.vorschlaege_weg.filter((id) => !(soll.has(id) && ok.has(id))) } : daten?.team;
+  if (team?.vorschlaege_weg && !team.vorschlaege_weg.length) delete team.vorschlaege_weg;
   return {
     ...daten,
+    ...(team ? { team } : {}),
     vorschlaege: liste(daten).map((v) => {
       const jetzt = stand(daten, v, heute);
       if (soll.get(v.id) !== jetzt) return v; // unterwegs geändert: zählt nicht
@@ -271,7 +301,11 @@ const kurz = (x, n) => (typeof x === "string" ? x.slice(0, n) : "");
  * - Kennt der Server einen Vorschlag: Antworten ersetzen (eine
  *   zurückgenommene verschwindet so auch hier).
  * - Kennt er ihn nicht (gelöscht, Plan von anderswo zurückgezogen): Die
- *   Antworten hier bleiben; ein laufender wird neu gemeldet.
+ *   Antworten hier bleiben; ein laufender wird neu gemeldet. Ein beendeter,
+ *   den dieser Computer noch nicht gelöscht hat: Das war ein anderer – hier
+ *   fehlen vielleicht die letzten Antworten (antworten_anderswo).
+ * - Kennt er einen, den dieser Computer schon gelöscht hat (ein anderer hat
+ *   ihn im selben Moment noch einmal gemeldet): noch einmal löschen.
  * - Fehlt das Feld ganz (Server von vor V2): nichts anfassen.
  */
 export function zusagenAnwenden(daten, antwort, jetzt, heute) {
@@ -287,13 +321,18 @@ export function zusagenAnwenden(daten, antwort, jetzt, heute) {
   return {
     ...daten,
     vorschlaege: liste(daten).map((v) => {
+      const z0 = zustand(daten, v, heute);
       if (!bekannt.has(v.id)) {
-        const nochmal = !!v.gemeldet_stand && v.gemeldet_stand !== WEG && laeuft(zustand(daten, v, heute));
-        return nochmal ? { ...v, gemeldet_stand: "" } : v;
+        if (v.gemeldet_stand === WEG) return v;
+        if (laeuft(z0)) return v.gemeldet_stand ? { ...v, gemeldet_stand: "" } : v;
+        return { ...v, antworten_anderswo: true };
       }
       const antworten = {};
       for (const [pid, z] of neu.get(v.id) ?? []) if ((v.person_ids ?? []).includes(pid)) antworten[pid] = z;
-      return { ...v, antworten, abgeholt_am: jetzt };
+      const { antworten_anderswo: _, ...rest } = v;
+      // „vorbei“ nicht: Kurz nach Mitternacht gehen zwei Uhren vielleicht verschieden.
+      const nochDa = v.gemeldet_stand === WEG && !laeuft(z0) && z0 !== "vorbei";
+      return { ...rest, antworten, abgeholt_am: jetzt, ...(nochDa ? { gemeldet_stand: "" } : {}) };
     }),
   };
 }

@@ -665,7 +665,10 @@ await test("Nicht zu öffnen: angehalten, Änderungen senden nichts; neuer Serve
   assert.equal(a2.status.A.art, "aktuell");
 });
 
-// ---- Terminvorschläge (Zusagen einholen, V4) ----
+// ---- Terminvorschläge (Zusagen einholen, V4; seit D3b-5e geteilt) ----
+// Reihenfolge: erst der Plan (mit dem Vorschlag, verschlüsselt), dann nachsehen,
+// ob das noch der neueste Stand ist, dann der Vorschlag für die Handys.
+const GESENDET = ["plan_teilen", "plan_abfragen", "vorschlaege_abgleichen"];
 
 const mitVorschlag = (d) => vs.vorschlagAnlegen(d, "b", { frist: "2027-01-05", person_ids: ["lea"], ansprech_id: "" }, HEUTE, "vs1");
 /** Server-Attrappe für Vorschläge: antwort(args) -> ergebnis je Kennung ("ok"/"fehler") oder wirft. */
@@ -679,13 +682,13 @@ const vsServer = (antwort = () => "ok") => (befehl, args) => {
   throw new Error("unerwartet: " + befehl);
 };
 
-await test("Vorschlag neu (nur Stufe 1): die Automatik meldet ihn – ohne den Plan neu zu senden", async () => {
+await test("Vorschlag neu: die Automatik schickt ihn erst ans Team, dann auf die Handys", async () => {
   const a = await aufbauAktuell({}, undefined);
   const b = aufbau(a.orgs.A, undefined, { sonst: vsServer() });
   await b.aendern(mitVorschlag);
   assert.deepEqual(b.uhr.offen(), [WARTEN_MS]);
   await b.uhr.los();
-  assert.deepEqual(b.befehle(), ["vorschlaege_abgleichen"]);
+  assert.deepEqual(b.befehle(), GESENDET);
   const v = b.orgs.A.vorschlaege[0];
   assert.equal(v.gemeldet_stand, vs.stand(b.orgs.A, v, HEUTE));
   assert.equal(b.status.A.art, "aktuell");
@@ -699,7 +702,7 @@ await test("Entwurf mit Vorschlag verschoben (z. B. im Wochenplan): Plan UND Vor
   await b.uhr.los();
   await b.aendern((d) => termin(d, "b", { von: "11:00" }));
   await b.uhr.los();
-  assert.deepEqual(b.befehle(), ["vorschlaege_abgleichen", "plan_teilen", "vorschlaege_abgleichen"]);
+  assert.deepEqual(b.befehle(), [...GESENDET, ...GESENDET]);
   assert.match(JSON.parse(b.aufrufe.at(-1).args.meldenJson)[0].von, /11:00/);
   assert.deepEqual(b.uhr.offen(), []);
 });
@@ -751,7 +754,7 @@ await test("Termin fest gemacht: erst Zu-/Absagen abholen, dann den Vorschlag be
   await b.uhr.los();
   await b.aendern((d) => termin(d, "b", { status: "fest" }));
   await b.uhr.los();
-  assert.deepEqual(b.befehle().slice(1), ["plan_teilen", "meldungen_holen", "vorschlaege_abgleichen"]);
+  assert.deepEqual(b.befehle().slice(GESENDET.length), ["plan_teilen", "meldungen_holen", "plan_abfragen", "vorschlaege_abgleichen"]);
   assert.deepEqual(b.aufrufe.at(-1).args.entfernen, ["vs1"]);
   const v = b.orgs.A.vorschlaege[0];
   assert.equal(v.gemeldet_stand, vs.WEG);
@@ -796,12 +799,18 @@ await test("Takt: holt Zu- und Absagen, solange ein Vorschlag läuft – sonst n
   assert.equal(b.status.A.art, "aktuell");
 });
 
-await test("Nicht-Gründer-Rechner meldet keine Vorschläge", async () => {
+await test("Auch ein beigetretener Rechner meldet Vorschläge – sobald sie im Team-Stand liegen", async () => {
   const a = await aufbauAktuell({ plan_urheber: false, eigentuemer: false, stand_uebernommen_am: "2026-11-29" }, undefined);
-  const d = mitVorschlag(a.orgs.A);
-  assert.equal(tm.vorschlaegeNoetig(d, HEUTE), false);
-  assert.equal(tm.vorschlaegeNoetig(mitVorschlag(beispiel()), HEUTE), true);
-  assert.equal(tm.vorschlaegeNoetig(mitVorschlag(beispiel({ geteilt_am: null })), HEUTE), false, "nicht geteilt");
+  const b = aufbau(a.orgs.A, undefined, { sonst: vsServer() });
+  assert.equal(tm.vorschlaegeNoetig(mitVorschlag(b.orgs.A), HEUTE), false, "erst muss der Plan raus");
+  await b.aendern(mitVorschlag);
+  await b.uhr.los();
+  assert.deepEqual(b.befehle(), GESENDET);
+  assert.equal(tm.zusagenHolenNoetig(b.orgs.A, HEUTE), true);
+  const imStand = (team) => { const d = mitVorschlag(beispiel(team)); return { ...d, teamstand: { basis: ta.sendeStand(d), version: 1 } }; };
+  assert.equal(tm.vorschlaegeNoetig(imStand(), HEUTE), true);
+  assert.equal(tm.vorschlaegeNoetig(imStand({ geteilt_am: null }), HEUTE), false, "nicht geteilt");
+  assert.equal(tm.vorschlaegeNoetig(imStand({ plan_urheber: false, eigentuemer: false }), HEUTE), false, "Team-Stand noch nicht eingearbeitet");
 });
 
 await test("Anzeige: Uhrzeit, Datum und Sätze", () => {

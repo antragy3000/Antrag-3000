@@ -138,6 +138,8 @@ function beispiel() {
   // Anfragen: geteilt ohne die Merker und Antworten, die jeder Computer selbst holt.
   // (antworten_* und beim_server sind echt true – hier Text, weil markieren() nur Texte markiert.)
   d.anfragen = [{ id: "an-1", von_datum: "2027-01-12", bis_datum: "2027-01-20", frist: "2027-01-05", halbtage: true, person_ids: ["lea"], ansprech_id: "lea", angelegt_am: "2026-12-01", beendet_am: "2027-01-21", gemeldet: true, klaeren: ["lea"], abgeholt_am: "2027-01-06", antworten_voll: "ja", antworten_anderswo: "ja", meldungen: { lea: { antworten: [{ tag: "2027-01-12", teil: "v", wert: "kann_nicht" }], geaendert_am: "2027-01-04" } } }];
+  // Terminvorschlag (D3b-5e): geteilt ohne Antworten und Merker.
+  d.vorschlaege = [{ id: "vs-1", termin_id: "entw1", person_ids: ["lea"], frist: "2027-01-05", ansprech_id: "lea", angelegt_am: "2026-12-01", beendet_am: "2026-12-30", gemeldet_stand: "weg", abgelehnt_stand: "alt", abgeholt_am: "2027-01-06", antworten_anderswo: "ja", antworten: { lea: { wert: "komme", fassung: "2027-01-12|10:00|14:00|", geaendert_am: "2027-01-04" } } }];
   // Probeplan (PP6): geteilt ohne die interne Notiz der Blöcke.
   d.probeplaene = [{ id: "pp1", termin_id: "fest1", probe_von: "10:00", ganz: [{ typ: "abteilung", abteilung: "Regie" }], bloecke: [{ id: "bl1", art: "block", von: "10:00", bis: "11:30", szenen: ["sz1"], inhalt: "Auftritt", beteiligte: [{ typ: "abteilung", abteilung: "Technik" }], hinweis: "Schuhe", notiz: "Text sitzt nicht" }], freigegeben_am: "2027-01-10T08:00:00.000Z", geaendert_am: "2027-01-09T08:00:00.000Z" }];
   // Briefkasten für Abendberichte (W5): die ganze Schlüsselliste, Stufe 2.
@@ -384,6 +386,10 @@ const ERWARTET_2 = [
   "versand[].optionen.ohne[]",
   "versand[].rechner",
   "versand[].weg",
+  "vorschlaege[].angelegt_am",
+  "vorschlaege[].beendet_am",
+  "vorschlaege[].frist",
+  "vorschlaege[].person_ids[]",
 ];
 
 // Stichproben, die NIE in einem Paket stehen dürfen (Stufe 1).
@@ -423,6 +429,14 @@ const STUFE_1 = [
   "anfragen[].meldungen.lea.antworten[].tag",
   "anfragen[].meldungen.lea.antworten[].wert",
   "anfragen[].meldungen.lea.geaendert_am",
+  // Dasselbe bei Terminvorschlägen (D3b-5e).
+  "vorschlaege[].gemeldet_stand",
+  "vorschlaege[].abgelehnt_stand",
+  "vorschlaege[].abgeholt_am",
+  "vorschlaege[].antworten_anderswo",
+  "vorschlaege[].antworten.lea.wert",
+  "vorschlaege[].antworten.lea.fassung",
+  "vorschlaege[].antworten.lea.geaendert_am",
   "probeplaene[].bloecke[].notiz", // interne Notiz im Probeplan
   // Kopplung mit Antrag 3000 (D5-3): der Schlüssel öffnet das Postfach.
   "verbindungen.antrag.schluessel",
@@ -560,7 +574,7 @@ test("Geldbeträge und Honorare, Gagen, Quittungen fehlen ganz; Regeln nur bekan
   const s2 = JSON.stringify(st.stufe2Paket(b));
   for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432", "654321"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
   assert.deepEqual(Object.keys(st.stufe3Paket(b)).sort(), ["format", "name", "personen", "produktionen", "spielstaetten", "termine", "version"]);
-  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["anfragen", "berichte", "berichte_eingang", "briefkaesten", "format", "gastspiele", "personen", "personengruppen", "probeplaene", "produktionen", "raumsperren", "regeln", "serien", "spielstaetten", "termin_serien", "termine", "versand", "version", "versionen", "weblinks", "zeitraeume"]);
+  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["anfragen", "berichte", "berichte_eingang", "briefkaesten", "format", "gastspiele", "personen", "personengruppen", "probeplaene", "produktionen", "raumsperren", "regeln", "serien", "spielstaetten", "termin_serien", "termine", "versand", "version", "versionen", "vorschlaege", "weblinks", "zeitraeume"]);
   // Regeln (D3b): nur die bekannten Grenzwerte – ein unbekannter Schlüssel nicht.
   assert.ok(!s2.includes("max_tag_std") && !s3.includes("regeln"));
   // Zuschauerzahl des Abends: team-verschlüsselt, nicht für den Server lesbar.
@@ -593,11 +607,11 @@ test("Stufe 2: Entwürfe und Abgesagtes, Versionen, nur Abendberichte", () => {
   assert.ok(!("gemeldet" in p.weblinks[0]) && !("gemeldet" in p.anfragen[0]));
 });
 
-test("Paket-Version: 2 bzw. 3 (S4b), sobald etwas Neues darin steht – sonst 1 (ältere Dispo versteht es)", () => {
-  const leer = { ...beispiel(), raumsperren: [], weblinks: [], briefkaesten: [], anfragen: [], berichte_eingang: [], probeplaene: [], versand: [], personengruppen: [], produktionen: [{ id: "p", titel: "x", szenen: [] }] };
+test("Paket-Version: 2 bzw. 3 (S4b, D3b-5e), sobald etwas Neues darin steht – sonst 1 (ältere Dispo versteht es)", () => {
+  const leer = { ...beispiel(), raumsperren: [], weblinks: [], briefkaesten: [], anfragen: [], berichte_eingang: [], probeplaene: [], versand: [], personengruppen: [], vorschlaege: [], produktionen: [{ id: "p", titel: "x", szenen: [] }] };
   assert.equal(st.stufe2Paket(leer).version, 1);
   const voll = beispiel();
-  for (const l of st.NEUE_LISTEN) assert.equal(st.stufe2Paket({ ...leer, [l]: voll[l] }).version, ["versand", "personengruppen"].includes(l) ? 3 : 2, l);
+  for (const l of st.NEUE_LISTEN) assert.equal(st.stufe2Paket({ ...leer, [l]: voll[l] }).version, ["versand", "personengruppen", "vorschlaege"].includes(l) ? 3 : 2, l);
   assert.equal(st.stufe2Paket(voll).version, 3);
   assert.equal(st.stufe3Paket(leer).version < 3, true, "S4b ändert an Stufe 3 nichts");
   assert.equal(st.stufe2Paket({ ...leer, produktionen: voll.produktionen }).version, 2, "szenen");

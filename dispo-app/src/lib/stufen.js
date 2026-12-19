@@ -595,6 +595,12 @@ const VERSAND_2 = {
   rechner: true, // Name des Planungsrechners, von dem die Mail kam
 };
 const PERSONENGRUPPE_2 = { id: true, name: true, personen: true, versand: true, verteiler: true, fuer: true, externe: [{ name: true, email: true }] };
+// Terminvorschläge (D3b-5e): ganz Stufe 2, freigegeben vom Nutzer am 06.12.2026
+// (CLAUDE.md Punkt 4, „Mitwirkende fürs ganze Team“). NICHT dabei, weil nur für
+// diesen Computer: antworten, abgeholt_am, antworten_anderswo (die abgeholten
+// Zu- und Absagen) und die Merker gemeldet_stand, abgelehnt_stand. Was davon
+// lesbar zum Server geht, baut weiter nur vorschlagMeldung.
+const VORSCHLAG_2 = { id: true, termin_id: true, frist: true, person_ids: true, ansprech_id: true, angelegt_am: true, beendet_am: true };
 const REGELN_2 = { ruhezeit_h: true, langer_tag_h: true, tage_am_stueck: true, reise_puffer_min: true };
 
 /**
@@ -602,9 +608,9 @@ const REGELN_2 = { ruhezeit_h: true, langer_tag_h: true, tage_am_stueck: true, r
  * früher gemerkten gemeinsamen Stand FEHLEN sie – das heißt „nicht angegeben“,
  * nicht „alles gelöscht“ (teamstand.js). Eine leere Liste heißt dagegen leer.
  */
-export const NEUE_LISTEN = ["raumsperren", "weblinks", "briefkaesten", "anfragen", "berichte_eingang", "probeplaene", "versand", "personengruppen"];
-/** Davon erst seit Paket-Version 3 (S4b); die übrigen kennt schon Version 2. */
-export const LISTEN_AB_3 = ["versand", "personengruppen"];
+export const NEUE_LISTEN = ["raumsperren", "weblinks", "briefkaesten", "anfragen", "berichte_eingang", "probeplaene", "versand", "personengruppen", "vorschlaege"];
+/** Davon erst seit Paket-Version 3 (S4b, D3b-5e); die übrigen kennt schon Version 2. */
+export const LISTEN_AB_3 = ["versand", "personengruppen", "vorschlaege"];
 /**
  * Dasselbe für neue FELDER (Listen) an Einträgen, die es schon gab: Fehlt der
  * Teil im Paket, steht „liste.feld“ in ohne (ausPaketen).
@@ -656,15 +662,16 @@ export function stufe2Paket(daten) {
     probeplaene: alle(daten?.probeplaene, PROBEPLAN_2),
     versand: alle(daten?.versand, VERSAND_2),
     personengruppen: alle(daten?.personengruppen, PERSONENGRUPPE_2),
+    vorschlaege: alle(daten?.vorschlaege, VORSCHLAG_2),
   };
 }
 
 // Was in KEINEM Paket steht (Stufe 1), zur Übersicht und für den Test:
-// honorare, gagen, quittungen, Probenberichte, vorschlaege (die Liste selbst –
-// nur vorschlagMeldung geht raus; geteilt wird sie erst mit D3b-5e),
+// honorare, gagen, quittungen, Probenberichte,
 // termin.notiz, serie.vorlage.notiz, gastspiel.notiz, probeplan.bloecke.notiz,
 // an Links, Anfragen und Eingang die Merker dieses Computers (gemeldet,
-// meldungen, abgeholt_am, geholt_am), sowie
+// meldungen, abgeholt_am, geholt_am), an Terminvorschlägen die Zu- und Absagen
+// (antworten) und die Merker, sowie
 // format/version/angelegt_am/app_version der Organisation.
 
 // ---- Gemeinsamer Stand (D3b) --------------------------------------------------
@@ -703,6 +710,7 @@ export const GETEILT = {
   briefkaesten: BRIEFKASTEN_2,
   weblinks: LINK_2,
   anfragen: ANFRAGE_2,
+  vorschlaege: VORSCHLAG_2,
   berichte_eingang: EINGANG_2,
   versand: VERSAND_2,
 };
@@ -777,6 +785,7 @@ export function ausPaketen(p3, p2, { mitAblauf = ABLAUF_SENDEN } = {}) {
     probeplaene: sammeln([p2.probeplaene, PROBEPLAN_2]),
     versand: sammeln([p2.versand, VERSAND_2]),
     personengruppen: sammeln([p2.personengruppen, PERSONENGRUPPE_2]),
+    vorschlaege: sammeln([p2.vorschlaege, VORSCHLAG_2]),
   };
   const listen = {};
   for (const [liste, schema] of Object.entries(GETEILT)) listen[liste] = alle(roh[liste], schema);

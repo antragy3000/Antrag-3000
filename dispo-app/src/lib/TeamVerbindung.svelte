@@ -339,7 +339,7 @@
       <p class="text klein">
         <!-- Nach dem Zurückziehen sagt das schon die Zeile darüber – nicht doppelt. -->
         {team.geteilt_am ? "Dieser Computer plant mit: Er holt die Änderungen der anderen und sendet seine eigenen." : automatik?.status?.art === "zurueckgezogen" ? "" : "Teilt der Computer, der das Team gegründet hat, den Plan, holt Dispo ihn von selbst."}
-        Links für Mitwirkende, Verfügbarkeits-Anfragen und Abendberichte vom Handy gehen auch von hier aus. „Plan zurückziehen“ geht nur auf dem Computer, der das Team gegründet hat; Terminvorschläge laufen vorerst auch nur über ihn.
+        Links für Mitwirkende, Verfügbarkeits-Anfragen, Terminvorschläge und Abendberichte vom Handy gehen auch von hier aus. „Plan zurückziehen“ geht nur auf dem Computer, der das Team gegründet hat.
       </p>
     {/if}
     <div class="zeile">

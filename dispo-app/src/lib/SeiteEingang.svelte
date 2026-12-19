@@ -11,9 +11,9 @@
   // Freitext). Klappt das nicht (offline), bleibt sie sichtbar „offen“ und die
   // Automatik (mitlaufen.js) holt es nach.
   //
-  // Jeder Planungsrechner meldet und holt selbst (D3b-5d). Die Antworten liegen
+  // Jeder Planungsrechner meldet und holt selbst (D3b-5d, Vorschläge D3b-5e). Die Antworten liegen
   // darum nur dort, wo sie abgeholt wurden – die Seite sagt dazu, wenn hier
-  // noch keine sind. Nur Terminvorschläge laufen noch über den Gründer (D3b-5e).
+  // noch keine sind.
   //
   // Änderungen hier kommen nicht in den Strg+Z-Verlauf (verlauf: false):
   // Eine Anfrage, die schon am Handy steht, soll nicht still verschwinden.
@@ -44,9 +44,8 @@
   let hatLink = $derived(new Set(personen.filter((p) => linkStatus(daten, linkVon(daten, p.id), heute) === "aktiv").map((p) => p.id)));
   // Anfragen gehen erst nach „Plan teilen“ an den Server (team.js).
   let geteilt = $derived(tm.mitwirkendeErlaubt(daten.team));
-  // Terminvorschläge: bis D3b-5e nur der Gründer-Rechner (team.js, vorschlaegeNoetig).
-  let vsNurGruender = $derived(verbunden && !tm.gruender(daten.team));
-  let vsGeteilt = $derived(geteilt && !vsNurGruender);
+  // Beigetreten: Teilen muss hier ein anderer (der Gründer-Rechner).
+  let beigetreten = $derived(verbunden && !tm.gruender(daten.team));
   let ungemeldet = $derived(geteilt ? anf.ungemeldet(daten) : []);
 
   let fenster = $state(null); // { art: "neu"|"aendern"|"beenden"|"entfernen", a }
@@ -135,13 +134,13 @@
     } else if (art === "vs-beenden" || art === "vs-entfernen") {
       const v = fenster.v;
       const titel = vsTitel(v);
-      const nachher = await speichern((d) => (art === "vs-beenden" ? vs.vorschlagBeenden(d, v.id, heute) : vs.vorschlagEntfernen(d, v.id, verbunden, heute)));
+      await speichern((d) => (art === "vs-beenden" ? vs.vorschlagBeenden(d, v.id, heute) : vs.vorschlagEntfernen(d, v.id, verbunden, heute)));
       vsMeldung = art === "vs-beenden" ? `Terminvorschlag für ${titel} beendet. Der Termin bleibt ein Entwurf.` : `Terminvorschlag für ${titel} aus der Liste entfernt.`;
       schliessen();
       // Der Knopf ist weg (der Eintrag ist gewandert): Fokus auf die Überschrift.
       await tick();
       document.getElementById("ev-titel")?.focus();
-      if (art === "vs-beenden") vsMelden(nachher); // nicht abwarten
+      // Beim Server löscht ihn die Automatik, sobald es das Team weiß (team.js).
       return;
     } else if (art === "beenden") {
       neu = await speichern((d) => anf.anfrageBeenden(d, a.id, heute));
@@ -203,11 +202,12 @@
   const nachTermin = (v) => vs.terminVon(daten, v)?.datum ?? "9999";
   let vsLaufend = $derived((daten.vorschlaege ?? []).filter((v) => vs.laeuft(vs.zustand(daten, v, heute))).toSorted((a, b) => nachTermin(a).localeCompare(nachTermin(b))));
   let vsBeendet = $derived((daten.vorschlaege ?? []).filter((v) => !vs.laeuft(vs.zustand(daten, v, heute))).toSorted((a, b) => nachTermin(b).localeCompare(nachTermin(a))));
-  let vsZuMelden = $derived(vsGeteilt ? vs.zuMelden(daten, heute) : []);
-  let vsAbgelehnt = $derived(vsGeteilt ? (daten.vorschlaege ?? []).filter((v) => vs.abgelehnt(daten, v, heute)) : []);
+  let vsZuMelden = $derived(geteilt ? vs.zuMelden(daten, heute) : []);
+  let vsAbgelehnt = $derived(geteilt ? (daten.vorschlaege ?? []).filter((v) => vs.abgelehnt(daten, v, heute)) : []);
   let vsMeldung = $state("");
   let vsFehler = $state("");
   let vsMelde = $state(false);
+  let vsWartet = $state(false); // „Jetzt melden“ gedrückt, aber erst muss der Plan ans Team
 
   function vsTitel(v) {
     const t = vs.terminVon(daten, v);
@@ -217,13 +217,19 @@
   const namenListe = (ids) => ids.map(personName).join(", ");
   const kuerzen = (s) => (s.length > 80 ? `${s.slice(0, 79)}…` : s);
 
-  async function vsMelden(stand = daten) {
-    if (!tm.vorschlaegeNoetig(stand, heute)) return;
-    vsMelde = true;
+  async function vsMelden() {
+    const stand = daten;
     vsFehler = "";
+    if (!tm.vorschlaegeNoetig(stand, heute)) {
+      // Ungemeldet, aber noch nicht beim Team (team.js, vorschlaegeOffen).
+      vsWartet = true;
+      return;
+    }
+    vsMelde = true;
+    vsMeldung = "";
     try {
       const nachher = await tm.vorschlaegeAbgleichen(stand, invoke, speichern, heute);
-      const rest = vs.zuMelden(nachher, heute).length;
+      const rest = tm.vorschlaegeOffen(nachher, heute).length;
       if (rest) vsFehler = `${rest === 1 ? "Ein Vorschlag ist" : `${rest} Vorschläge sind`} noch nicht beim Server. Bitte später nochmal „Jetzt melden“.`;
     } catch (e) {
       const text = String(e?.message ?? e);
@@ -253,6 +259,7 @@
 
   function vsOeffnen(art, v) {
     vsMeldung = vsFehler = "";
+    vsWartet = false;
     entwurf = null;
     fenster = { art, v };
   }
@@ -637,10 +644,14 @@
   </p>
   {#if !verbunden}
     <p class="text leise klein">Dispo ist mit keinem Team verbunden. Vorschläge bleiben auf diesem Computer, bis du unter Einstellungen › Team verbunden bist.</p>
-  {:else if vsNurGruender}
-    <p class="text klein">Terminvorschläge laufen vorerst nur über den Computer, der das Team gegründet hat. Von hier aus erreichen sie niemanden.</p>
   {:else if !geteilt}
-    <p class="text klein">Der Plan ist gerade nicht geteilt. Vorschläge erreichen niemanden, bis du unter Einstellungen › Team „Plan teilen“ drückst.</p>
+    <p class="text klein">
+      {beigetreten
+        ? "Auf diesem Computer ist gerade kein geteilter Plan da. Vorschläge erreichen niemanden, bis der Computer, der das Team gegründet hat, den Plan teilt und Dispo ihn geholt hat – dann gehen sie mit."
+        : "Der Plan ist gerade nicht geteilt. Vorschläge erreichen niemanden, bis du unter Einstellungen › Team „Plan teilen“ drückst."}
+    </p>
+  {:else}
+    <p class="text leise klein">Alle Planungsrechner deines Teams sehen dieselben Vorschläge und können sie ändern, beenden und fest machen; die Zu- und Absagen holt jeder selbst ab.</p>
   {/if}
 
   {#if vsZuMelden.length}
@@ -656,7 +667,10 @@
       Dispo es neu.
     </p>
   {/if}
-  <div role="status">{#if vsMeldung}<p class="erfolg">{vsMeldung}</p>{/if}</div>
+  <div role="status">
+    {#if vsMeldung}<p class="erfolg">{vsMeldung}</p>{/if}
+    {#if vsWartet && vsZuMelden.length}<p class="text klein">Dispo schickt erst den geänderten Plan an dein Team und gibt danach dem Server Bescheid – von selbst, meist in ein paar Sekunden.</p>{/if}
+  </div>
   {#if vsFehler}<div class="fehler" role="alert">{vsFehler}</div>{/if}
 
   {#if !vsLaufend.length}
@@ -670,7 +684,7 @@
             <div>
               <b>{vsTitel(v)}</b>{#if vsZeit(t)}<span class="leise">{` · ${vsZeit(t)}`}</span>{/if}
               <p class="stand" class:alt={vs.zustand(daten, v, heute) === "frist_vorbei"}>
-                {vs.zustandText(daten, v, heute)} · {v.person_ids.length} {v.person_ids.length === 1 ? "Person" : "Personen"} gefragt{#if vsGeteilt && v.gemeldet_stand !== vs.stand(daten, v, heute)}{vs.abgelehnt(daten, v, heute) ? " · vom Server nicht angenommen" : " · noch nicht beim Server"}{/if}
+                {vs.zustandText(daten, v, heute)} · {v.person_ids.length} {v.person_ids.length === 1 ? "Person" : "Personen"} gefragt{#if geteilt && v.gemeldet_stand !== vs.stand(daten, v, heute)}{vs.abgelehnt(daten, v, heute) ? " · vom Server nicht angenommen" : " · noch nicht beim Server"}{/if}
               </p>
             </div>
             <div class="knoepfe">
@@ -706,6 +720,13 @@
               </div>
             </div>
             {#if Object.keys(v.antworten ?? {}).length}{@render ruecklauf(v, false)}{/if}
+            {#if v.antworten_anderswo}
+              <p class="text leise klein">
+                {v.abgeholt_am
+                  ? "Hier steht, was dieser Computer zuletzt abgeholt hat. Hat danach noch jemand geantwortet, steht das auf einem anderen Planungsrechner."
+                  : "Auf diesem Computer liegen dazu keine Antworten. Hat jemand zu- oder abgesagt, steht das auf einem anderen Planungsrechner."}
+              </p>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -735,7 +756,7 @@
     <p class="text leise klein">Dispo ist mit keinem Team verbunden. Anfragen erreichen erst jemanden, wenn du unter Einstellungen › Team verbunden bist.</p>
   {:else if !geteilt}
     <p class="text klein">
-      {vsNurGruender
+      {beigetreten
         ? "Auf diesem Computer ist gerade kein geteilter Plan da. Anfragen erreichen niemanden, bis der Computer, der das Team gegründet hat, den Plan teilt und Dispo ihn geholt hat – dann gehen sie mit."
         : "Der Plan ist gerade nicht geteilt. Anfragen erreichen niemanden, bis du unter Einstellungen › Team „Plan teilen“ drückst – dann gehen sie mit."}
     </p>
@@ -914,7 +935,7 @@
       </p>
     {:else if fenster.art === "vs-entfernen"}
       <p class="text">
-        Der beendete Vorschlag für {vsTitel(fenster.v)} wird aus dieser Liste genommen{#if Object.keys(fenster.v.antworten ?? {}).length}{" – samt den Zu- und Absagen, die hier noch stehen"}{/if}.
+        Der beendete Vorschlag für {vsTitel(fenster.v)} wird aus dieser Liste genommen{#if geteilt}{", auf allen Planungsrechnern deines Teams – samt den Zu- und Absagen dazu, auch denen, die nur auf einem anderen stehen"}{:else if Object.keys(fenster.v.antworten ?? {}).length}{" – samt den Zu- und Absagen, die hier noch stehen"}{/if}.
         Der Termin bleibt, wie er ist.
       </p>
     {:else if fenster.art === "beenden"}

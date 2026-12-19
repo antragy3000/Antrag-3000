@@ -26,10 +26,10 @@
 // Die anderen Rechner sehen diese Angaben nicht und konnten nicht wissen,
 // dass sie verloren gingen.
 //
-// Links, Briefkasten-Schlüssel, Anfragen, der Eingang der Abendberichte und
-// „Zuletzt verschickt“ haben eigene, feste Regeln (teamMitwirkende.js) – dort steht auch, warum.
+// Links, Briefkasten-Schlüssel, Anfragen, Terminvorschläge, der Eingang der
+// Abendberichte und „Zuletzt verschickt“ haben eigene, feste Regeln (teamMitwirkende.js) – dort steht auch, warum.
 import { GETEILT, NEUE_FELDER, NEUE_LISTEN, ORG_GETEILT, geteilt, geteilterStand } from "./stufen.js";
-import { MITWIRKENDE_LISTEN, listeEinarbeiten } from "./teamMitwirkende.js";
+import { MITWIRKENDE_LISTEN, listeEinarbeiten, vorschlaegeOrdnen } from "./teamMitwirkende.js";
 import { neueOrganisation, normalisieren } from "./dispo.js";
 import { linkGrabstein, raumsperrenAufraeumen } from "./bestand.js";
 
@@ -416,6 +416,8 @@ export function zusammenfuehren(daten, basis, team, { heute = heuteLokal() } = {
   }
   // Erst Räume zurückholen, dann Sperren ohne Raum entfernen (bestand.js).
   neu = normalisieren(raumsperrenAufraeumen(raeumeZurueck(eindeutig(neu, hinweise), mein, hinweise)));
+  // Ob ein Terminvorschlag läuft, hängt an seinem Termin – darum ganz am Ende.
+  if (!team.ohne?.includes("vorschlaege")) Object.assign(neu, vorschlaegeOrdnen(daten, neu, { T: nachId(team.listen.vorschlaege), heute, hinweise }));
   return { daten: neu, basis: team.ohne ? { org: team.org, listen: team.listen } : team, konflikte, hinweise, senden: standText(geteilterStand(neu)) !== standText(team) };
 }
 
@@ -451,12 +453,14 @@ export function teamFassungNehmen(daten, konflikt) {
   const eintraege = [...(daten[konflikt.liste] ?? [])];
   const i = eintraege.findIndex((e) => geteilt(konflikt.liste, e) && e.id === konflikt.id);
   if (MITWIRKENDE_LISTEN.has(konflikt.liste)) {
-    // Von diesen Listen gibt es nur bei offenen Anfragen Konflikte. Beendet
-    // bleibt beendet, und der Server muss die andere Fassung erst bekommen.
-    if (konflikt.liste !== "anfragen") throw new Error("Hier gibt es keine Wahl zwischen zwei Fassungen.");
-    if (i < 0 || eintraege[i].beendet_am || konflikt.team?.beendet_am) throw new Error("Diese Anfrage ist inzwischen beendet.");
-    eintraege[i] = { ...einsetzen(eintraege[i], konflikt.team, schema), gemeldet: false };
-    return normalisieren({ ...daten, anfragen: eintraege });
+    // Von diesen Listen gibt es nur bei offenen Anfragen und Vorschlägen
+    // Konflikte. Beendet bleibt beendet, und der Server muss die andere Fassung
+    // erst bekommen.
+    const offen = { anfragen: ["Diese Anfrage", { gemeldet: false }], vorschlaege: ["Dieser Terminvorschlag", { gemeldet_stand: "" }] }[konflikt.liste];
+    if (!offen) throw new Error("Hier gibt es keine Wahl zwischen zwei Fassungen.");
+    if (i < 0 || eintraege[i].beendet_am || konflikt.team?.beendet_am) throw new Error(`${offen[0]} ist inzwischen beendet.`);
+    eintraege[i] = { ...einsetzen(eintraege[i], konflikt.team, schema), ...offen[1] };
+    return normalisieren({ ...daten, [konflikt.liste]: eintraege });
   }
   if (i >= 0) eintraege[i] = einsetzen(eintraege[i], konflikt.team, schema);
   else eintraege.push(einsetzen(undefined, konflikt.team, schema));

@@ -36,13 +36,15 @@
 //    noch fehlt (nachziehen): „abgeholt“ für Abendberichte, Links, Anfragen,
 //    Terminvorschläge. WARUM erst danach: Dann kennt dieser Computer den
 //    neuesten Team-Stand (eine veraltete Anfrage könnte auf dem Server
-//    Antworten löschen), und die Berichte liegen sicher im Team-Stand, bevor
+//    Antworten löschen, ein veralteter Vorschlag käme zurück aufs Handy), und die Berichte liegen sicher im Team-Stand, bevor
 //    der Server seine Kopie löscht (D3b-5d). Links und Anfragen melden ihre
 //    Seiten außerdem sofort; hier kommt an, was offline war, was ein anderer
 //    Planungsrechner angelegt oder was das Zusammenführen geändert hat.
 //  - Terminvorschläge ändern sich mit ihrem Termin – und der an vielen Stellen
 //    ohne eigenes Fenster (Wochenplan ziehen, Strg+Z, ein anderer
-//    Planungsrechner verschiebt den Entwurf, Festmachen).
+//    Planungsrechner verschiebt den Entwurf, Festmachen). Jeder
+//    Planungsrechner meldet sie (D3b-5e): Dasselbe noch einmal zu melden
+//    ändert beim Server nichts und löst keine Meldung am Handy aus.
 //  - Löschen auf dem Server ist abgesichert: vorher werden Antworten bzw. Zu-
 //    und Absagen abgeholt. Was der Server ablehnt, geht nicht von selbst noch
 //    einmal raus (sonst liefe es alle 10 Sekunden); klappt es nicht (offline),

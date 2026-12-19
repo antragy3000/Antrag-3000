@@ -7,6 +7,7 @@ import * as st from "../src/lib/stufen.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import { readFileSync } from "node:fs";
 import * as tm from "../src/lib/team.js";
+import * as ta from "../src/lib/teamabgleich.js";
 import * as kf from "../src/lib/konflikte.js";
 
 let n = 0;
@@ -224,15 +225,16 @@ test("WÄCHTER: Nicht laufende Vorschläge gehen nur als Kennung zum Entfernen r
   assert.deepEqual(st.vorschlagMeldung(weg, weg.vorschlaege, HEUTE), { melden: [], entfernen: ["vs1"] });
 });
 
-test("WÄCHTER: Die Vorschlags-Liste steht in keinem Plan-Paket; der Entwurf bleibt Stufe 2", () => {
+test("WÄCHTER: Die Vorschlags-Liste steht nur im Stufe-2-Paket, ohne Antworten und Merker; der Entwurf bleibt Stufe 2", () => {
   const d = mitVorschlag();
+  Object.assign(d.vorschlaege[0], { gemeldet_stand: "MERKER-GEHEIM", abgelehnt_stand: "MERKER-GEHEIM", abgeholt_am: "MERKER-GEHEIM", antworten_anderswo: true, antworten: { lea: { wert: "ANTWORT-GEHEIM", fassung: "x" } } });
   const p3 = st.stufe3Paket(d);
   const p2 = st.stufe2Paket(d);
-  for (const p of [p3, p2]) {
-    assert.ok(!("vorschlaege" in p));
-    assert.ok(!JSON.stringify(p).includes("vs1"), "Vorschlags-Kennung im Paket");
-    assert.ok(!JSON.stringify(p).includes("2026-12-12"), "Frist im Paket");
-  }
+  assert.ok(!("vorschlaege" in p3));
+  assert.ok(!JSON.stringify(p3).includes("vs1"), "Vorschlags-Kennung im Stufe-3-Paket");
+  assert.ok(!JSON.stringify(p3).includes("2026-12-12"), "Frist im Stufe-3-Paket");
+  assert.deepEqual(Object.keys(p2.vorschlaege[0]).sort(), ["angelegt_am", "ansprech_id", "beendet_am", "frist", "id", "person_ids", "termin_id"]);
+  for (const p of [p3, p2]) assert.ok(!/MERKER-GEHEIM|ANTWORT-GEHEIM|antworten/.test(JSON.stringify(p)));
   assert.ok(!p3.termine.some((t) => t.id === "t1"), "Entwurf mit Vorschlag darf nicht ins Stufe-3-Paket");
   assert.ok(p2.termine.some((t) => t.id === "t1"), "Entwurf bleibt im Stufe-2-Paket");
 });
@@ -363,7 +365,9 @@ test("Erinnerungs-Satz: Termin und Frist, ohne Namen", () => {
   assert.equal(vs.erinnerungText({ ...d, termine: [] }, v, HEUTE), "");
 });
 
-const team = { ausweis_pem: "AUSWEIS", adresse: "x:8443", plan_id: "plan-1", geteilt_am: "2026-12-01", plan_urheber: true };
+const team = { ausweis_pem: "AUSWEIS", adresse: "x:8443", plan_id: "plan-1", version: 1, geteilt_am: "2026-12-01", plan_urheber: true, stand_uebernommen_am: "2026-12-01", team_schluessel: { id: "0123456789abcdef0123456789abcdef", wert: "ab".repeat(32) } };
+/** Alles liegt schon so beim Team (vs.imTeamStand). */
+const geteilt = (d) => ({ ...d, teamstand: { basis: ta.sendeStand(d), version: 1 } });
 let m = 0;
 async function testAsync(titel, fn) {
   await fn();
@@ -376,11 +380,15 @@ await testAsync("Melden: nur die Positivliste geht raus, abgelehnte Vorschläge 
   d = vs.vorschlagAnlegen({ ...d, termine: [...d.termine, termin("t5")] }, "t5", angaben(), HEUTE, "vs2");
   const aufrufe = [];
   const aufruf = async (befehl, args) => {
+    if (befehl === "plan_abfragen") return 1; // noch der neueste Stand
     aufrufe.push({ befehl, args });
     return JSON.stringify({ ergebnisse: [{ vorschlag_id: "vs1", ergebnis: "fehler" }, { vorschlag_id: "vs2", ergebnis: "ok" }] });
   };
   let stand = d;
   const speichern = async (fn) => (stand = await fn(stand));
+  assert.equal(await tm.vorschlaegeAbgleichen(d, aufruf, speichern, HEUTE), d, "liegt noch nicht beim Team: wartet");
+  assert.equal(aufrufe.length, 0);
+  d = stand = geteilt(d);
   await tm.vorschlaegeAbgleichen(d, aufruf, speichern, HEUTE);
   assert.equal(aufrufe.length, 1);
   assert.equal(aufrufe[0].befehl, "vorschlaege_abgleichen");
@@ -395,7 +403,7 @@ await testAsync("Melden: nur die Positivliste geht raus, abgelehnte Vorschläge 
 
 await testAsync("Entfernen wartet, wenn die Zu- und Absagen vorher nicht abgeholt werden können", async () => {
   let d = { ...gemeldet(), team };
-  d = vs.vorschlagBeenden(d, "vs1", HEUTE);
+  d = geteilt(vs.vorschlagBeenden(d, "vs1", HEUTE));
   const befehle = [];
   const aufruf = async (befehl) => {
     befehle.push(befehl);
@@ -415,6 +423,8 @@ await testAsync("Vorschläge gehen NUR über team.js raus; der Befehl ist in Rus
   assert.deepEqual(treffer, ["../src/lib/team.js"]);
   assert.ok(readFileSync(new URL("../src-tauri/src/main.rs", import.meta.url), "utf8").includes("team::vorschlaege_abgleichen,"));
   assert.ok(readFileSync(new URL("../src/lib/team.js", import.meta.url), "utf8").includes("vorschlagMeldung(daten, offen, heute)"));
+  // Melden nur mit dem neuesten Team-Stand (D3b-5e).
+  assert.match(readFileSync(new URL("../src/lib/team.js", import.meta.url), "utf8"), /export async function vorschlaegeAbgleichen[\s\S]*?standNeuester\(stand, aufruf\)\)\) throw new Error\(ERST_HOLEN\);[\s\S]*?vorschlaegeMelden\(/);
 });
 
 await testAsync("Gleiche Felder wie der Rust-Teil in Dispo und der Server (Vertrag)", async () => {

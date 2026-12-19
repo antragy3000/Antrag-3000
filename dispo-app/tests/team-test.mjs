@@ -279,9 +279,10 @@ await test("Strg+Z dreht den Team-Schlüssel nicht zurück", () => {
   assert.deepEqual(tm.mitAktuellemTeam(vorher, jetzt).team.team_schluessel, SCHLUESSEL);
 });
 
-await test("Sende-Sperre gilt für ALLE Wege: neu beigetreten nichts; mit Team-Stand alles außer Vorschlägen und Zurückziehen; Sperren immer", async () => {
+await test("Sende-Sperre gilt für ALLE Wege: neu beigetreten nichts; mit Team-Stand alles außer Zurückziehen; Sperren immer", async () => {
   const wl = await import("../src/lib/weblinks.js");
   const vs = await import("../src/lib/vorschlaege.js");
+  const ta = await import("../src/lib/teamabgleich.js");
   const anf = await import("../src/lib/anfragen.js");
   const eingang = await import("../src/lib/berichtEingang.js");
   const { teamServer, computer } = await import("./teamserver.mjs");
@@ -290,11 +291,11 @@ await test("Sende-Sperre gilt für ALLE Wege: neu beigetreten nichts; mit Team-S
     anfragen_abgleichen: JSON.stringify({ ergebnisse: [] }),
     meldungen_holen: JSON.stringify({ meldungen: [] }),
     berichte_holen: JSON.stringify({ berichte: [] }),
+    vorschlaege_abgleichen: JSON.stringify({ ergebnisse: [] }),
     plan_zurueckziehen: null,
   });
   // c) beigetreten UND Team-Stand schon eingearbeitet: darf seit D3b-5d alles
-  // wie der Gründer-Rechner – außer Zurückziehen (immer) und Vorschlägen (bis
-  // D3b-5e). Hergestellt über den echten Ablauf, nicht von Hand.
+  // wie der Gründer-Rechner – außer Zurückziehen. Hergestellt über den echten Ablauf, nicht von Hand.
   const server = teamServer();
   const gruenderRechner = computer(server, "A", beispiel());
   assert.equal((await gruenderRechner.abgleichen({ teilen: true })).art, "gesendet");
@@ -327,8 +328,15 @@ await test("Sende-Sperre gilt für ALLE Wege: neu beigetreten nichts; mit Team-S
       assert.equal(await tm.meldungenHolen(d, zaehler.aufruf), null);
     }
     const mitVs = vs.vorschlagAnlegen(d, "b", { frist: "2026-12-15", person_ids: ["lea"], ansprech_id: "" }, "2026-11-29");
-    assert.equal(await tm.vorschlaegeMelden(mitVs, zaehler.aufruf, "2026-11-29"), null);
-    assert.equal(await tm.vorschlaegeAbgleichen(mitVs, zaehler.aufruf, async (fn) => fn(mitVs), "2026-11-29"), mitVs);
+    const vsGeteilt = { ...mitVs, teamstand: { basis: ta.sendeStand(mitVs), version: mitVs.team.version } };
+    assert.equal(await tm.vorschlaegeMelden(mitVs, zaehler.aufruf, "2026-11-29"), null, "noch nicht im Team-Stand");
+    if (mitTeamStand) {
+      assert.equal((await tm.vorschlaegeMelden(vsGeteilt, zaehler.aufruf, "2026-11-29")).gesendet.length, 1);
+      assert.deepEqual(zaehler.aufrufe.splice(0).map((a) => a.befehl), ["vorschlaege_abgleichen"]);
+    } else {
+      assert.equal(await tm.vorschlaegeMelden(vsGeteilt, zaehler.aufruf, "2026-11-29"), null);
+      assert.equal(await tm.vorschlaegeAbgleichen(vsGeteilt, zaehler.aufruf, async (fn) => fn(vsGeteilt), "2026-11-29"), vsGeteilt);
+    }
     await assert.rejects(() => tm.planZurueckziehen(d, zaehler.aufruf), /gegründet hat/);
     assert.deepEqual(zaehler.aufrufe, [], "nichts gesendet");
     // Sperren geht immer durch – und beim neuen Computer nur die Sperre.

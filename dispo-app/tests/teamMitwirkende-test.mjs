@@ -16,6 +16,7 @@ import { MITWIRKENDE_LISTEN } from "../src/lib/teamMitwirkende.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import * as vl from "../src/lib/versandListe.js";
 import * as vs from "../src/lib/versand.js";
+import * as vor from "../src/lib/vorschlaege.js";
 import * as pg from "../src/lib/personengruppen.js";
 import { teamServer, computer } from "./teamserver.mjs";
 import { mitlaufen } from "../src/lib/mitlaufen.js";
@@ -747,6 +748,302 @@ await test("150 zufällige Abläufe mit drei Computern, Handys und Aussetzern: n
     for (const id of beendet) assert.ok(!server.anfragen.has(id), `${zeile}: ${id} beim Server noch offen`);
     assert.ok([...server.berichte.values()].every((b) => !b.text), `${zeile}: Kopie liegt noch beim Server`);
   }
+});
+
+// ---- Terminvorschläge von jedem Computer (D3b-5e) ----------------------------------------
+
+const wahl = (extra = {}) => ({ frist: "2027-01-10", person_ids: ["lea", "max"], ansprech_id: "", ...extra });
+const status = (d, id, s) => aendern(d, "termine", id, { status: s });
+const laufende = (d) => d.vorschlaege.filter((v) => vor.laeuft(vor.zustand(d, v, HEUTE)));
+const kurzZusagen = (m) => JSON.stringify(Object.entries(m ?? {}).map(([p, x]) => [p, x.wert, x.fassung]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+const zusagen = (server, id, person, wert) => {
+  const v = server.vorschlaege.get(id);
+  const t = v.meldung;
+  v.antworten.set(person, { wert, fassung: `${t.datum}|${t.von}|${t.bis}|${t.raum_id ?? ""}`, geaendert_am: "2027-01-01 10:00:00" });
+};
+/** Beobachtet, ob etwas beim Server landet, was nicht im Team-Stand steht. */
+function vorschlagWaechter(server, alle) {
+  const imTeam = (id) => {
+    const z = server.zeile();
+    const d = { vorschlaege: z.stufe2.vorschlaege ?? [], termine: [...z.stufe3.termine.map((t) => ({ ...t, status: "fest" })), ...z.stufe2.termine] };
+    const v = d.vorschlaege.find((x) => x.id === id);
+    return { v, t: d.termine.find((x) => x.id === v?.termin_id) };
+  };
+  server.beobachten.vorschlag = (wer, m) => {
+    const { v, t } = imTeam(m.vorschlag_id);
+    if (!v || v.beendet_am || t?.status !== "entwurf") server.verstoesse.push(`${wer} meldet ${m.vorschlag_id}, der im Team-Stand nicht läuft`);
+    else if (t.von !== m.von || v.frist !== m.frist) server.verstoesse.push(`${wer} meldet ${m.vorschlag_id} mit altem Stand`);
+  };
+  server.beobachten.vorschlagWeg = (wer, id, antworten) => {
+    if (!server.vorschlaege.has(id)) return;
+    const { v, t } = imTeam(id);
+    if (v && !v.beendet_am && t?.status === "entwurf") server.verstoesse.push(`${wer} löscht ${id}, der im Team-Stand läuft`);
+    const hier = finde(alle.find((_, i) => "ABCD"[i] === wer).daten, "vorschlaege", id);
+    const gefragt = [...antworten].filter(([p]) => !hier || hier.person_ids.includes(p)); // nicht mehr Gefragte zählen nicht
+    if (kurzZusagen(hier?.antworten) !== kurzZusagen(Object.fromEntries(gefragt))) server.verstoesse.push(`${wer} löscht Zusagen zu ${id}, die es nicht hat`);
+  };
+}
+
+await test("B fragt Zusagen an, A holt sie auch und macht fest: weg vom Server, Antworten bleiben bei beiden", async () => {
+  const [server, a, b] = await mitHandy(2);
+  vorschlagWaechter(server, [a, b]);
+  await b.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl(), HEUTE, "vs1"));
+  await b.senden();
+  assert.deepEqual([...server.vorschlaege.keys()], ["vs1"]);
+  zusagen(server, "vs1", "lea", "komme");
+  await a.senden();
+  await a.takt();
+  await b.takt();
+  for (const c of [a, b]) assert.equal(finde(c.daten, "vorschlaege", "vs1").antworten.lea.wert, "komme");
+  zusagen(server, "vs1", "max", "kann_nicht"); // noch nicht abgeholt
+  await a.speichern((d) => status(d, "t2", "fest"));
+  await a.senden();
+  assert.equal(server.vorschlaege.size, 0);
+  assert.equal(finde(a.daten, "vorschlaege", "vs1").antworten.max.wert, "kann_nicht", "vor dem Löschen geholt");
+  await b.senden();
+  await b.takt();
+  assert.equal(server.vorschlaege.size, 0, "B bringt ihn nicht zurück aufs Handy");
+  const vb = finde(b.daten, "vorschlaege", "vs1");
+  assert.deepEqual([vb.antworten.lea.wert, vb.antworten.max, vb.antworten_anderswo], ["komme", undefined, true], "B weiß, dass es nicht alles hat");
+  // Doch wieder Entwurf (Strg+Z): läuft wieder, von jedem Computer aus.
+  await b.speichern((d) => status(d, "t2", "entwurf"));
+  await b.senden();
+  await a.senden();
+  assert.deepEqual([...server.vorschlaege.keys()], ["vs1"]);
+  assert.deepEqual(server.verstoesse, []);
+});
+
+await test("Melden und Löschen warten, bis der Stand beim Team liegt – auch beim Knopf „Jetzt melden“", async () => {
+  const [server, a, b] = await mitHandy(2);
+  vorschlagWaechter(server, [a, b]);
+  await a.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl(), HEUTE, "vs1"));
+  const direkt = (c) => tm.vorschlaegeAbgleichen(c.daten, c.aufruf, c.speichern, HEUTE);
+  assert.equal(tm.vorschlaegeNoetig(a.daten, HEUTE), false);
+  await direkt(a);
+  assert.equal(server.vorschlaege.size, 0);
+  await a.senden();
+  assert.equal(server.vorschlaege.size, 1);
+  await b.senden();
+  // A beendet; B hat davon noch nichts mitbekommen und will direkt melden.
+  await a.speichern((d) => vor.vorschlagBeenden(d, "vs1", HEUTE));
+  await a.senden();
+  assert.equal(server.vorschlaege.size, 0);
+  await b.speichern((d) => aendern(d, "vorschlaege", "vs1", { gemeldet_stand: "" }));
+  await assert.rejects(direkt(b), (e) => e.message === tm.ERST_HOLEN);
+  assert.equal(server.vorschlaege.size, 0);
+  assert.deepEqual(server.verstoesse, []);
+});
+
+await test("Beide fragen gleichzeitig für denselben Entwurf: einer gilt, der andere ist beendet – mit Hinweis", async () => {
+  const [server, a, b] = await mitHandy(2);
+  vorschlagWaechter(server, [a, b]);
+  await a.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl(), HEUTE, "vsA"));
+  await b.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl({ person_ids: ["kim"] }), HEUTE, "vsB"));
+  await b.senden(); await a.senden(); await b.senden(); await a.senden();
+  assert.deepEqual([...server.vorschlaege.keys()], ["vsB"]);
+  for (const c of [a, b]) assert.deepEqual(laufende(c.daten).map((v) => v.id), ["vsB"]);
+  assert.ok(ta.teamstandVon(a.daten).hinweise.some((h) => /gleichzeitig Zusagen/.test(ta.hinweisText ? ta.hinweisText(h) : JSON.stringify(h)) || h.art === "vorschlag_doppelt"));
+  assert.deepEqual(server.verstoesse, []);
+});
+
+await test("A räumt den beendeten Vorschlag weg, B macht den Termin wieder zum Entwurf: Er bleibt und läuft", async () => {
+  const [server, a, b] = await mitHandy(2);
+  vorschlagWaechter(server, [a, b]);
+  await a.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl(), HEUTE, "vs1"));
+  await a.senden();
+  await a.speichern((d) => status(d, "t2", "fest"));
+  await a.senden(); await b.senden(); await b.takt(); await b.senden();
+  await a.speichern((d) => vor.vorschlagEntfernen(d, "vs1", true, HEUTE));
+  assert.equal(a.daten.vorschlaege.length, 0);
+  await b.speichern((d) => status(d, "t2", "entwurf"));
+  await b.senden(); await a.senden(); await b.senden(); await a.senden();
+  for (const c of [a, b]) assert.deepEqual(laufende(c.daten).map((v) => v.id), ["vs1"]);
+  assert.deepEqual([...server.vorschlaege.keys()], ["vs1"]);
+  // Ohne Wiederkommen: weggeräumt heißt bei allen weggeräumt.
+  await b.speichern((d) => vor.vorschlagBeenden(d, "vs1", HEUTE));
+  await b.senden();
+  await b.speichern((d) => vor.vorschlagEntfernen(d, "vs1", true, HEUTE));
+  await b.senden(); await a.senden();
+  assert.deepEqual([a.daten.vorschlaege, b.daten.vorschlaege, server.vorschlaege.size], [[], [], 0]);
+  assert.deepEqual(server.verstoesse, []);
+});
+
+await test("Beide ändern denselben offenen Vorschlag: Nachfrage wie bei Anfragen; beendet schlägt geändert", async () => {
+  const [server, a, b] = await mitHandy(2);
+  vorschlagWaechter(server, [a, b]);
+  await a.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl(), HEUTE, "vs1"));
+  await a.senden(); await b.senden();
+  await a.speichern((d) => vor.vorschlagAendern(d, "vs1", wahl({ frist: "2027-01-08" }), HEUTE));
+  await b.speichern((d) => vor.vorschlagAendern(d, "vs1", wahl({ frist: "2027-01-09" }), HEUTE));
+  await a.senden(); await b.senden();
+  const k = ta.teamstandVon(b.daten).konflikte;
+  assert.deepEqual(k.map((x) => [x.liste, x.id]), [["vorschlaege", "vs1"]]);
+  assert.equal(server.vorschlaege.get("vs1").meldung.frist, "2027-01-09", "erst einmal gilt die eigene");
+  await b.speichern((d) => T.teamFassungNehmen(d, k[0]));
+  await b.senden();
+  assert.equal(server.vorschlaege.get("vs1").meldung.frist, "2027-01-08");
+  await a.speichern((d) => vor.vorschlagBeenden(d, "vs1", HEUTE));
+  await b.speichern((d) => vor.vorschlagAendern(d, "vs1", wahl({ frist: "2027-01-07" }), HEUTE));
+  await a.senden(); await b.senden();
+  assert.ok(finde(b.daten, "vorschlaege", "vs1").beendet_am);
+  assert.throws(() => T.teamFassungNehmen(b.daten, k[0]), /Dieser Terminvorschlag ist inzwischen beendet/);
+  assert.equal(server.vorschlaege.size, 0);
+  assert.deepEqual(server.verstoesse, []);
+});
+
+await test("Umstieg auf 5e, B zuerst: Was beim Gründer schon auf den Handys steht, geht Bs nie angekommenem Vorschlag vor", async () => {
+  const [server, a, b] = await mitHandy(2);
+  await a.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl(), HEUTE, "vsA"));
+  // So war es unter 0.2.0: direkt beim Server, nicht im Team-Stand.
+  server.vorschlaege.set("vsA", { meldung: st.vorschlagMeldung(a.daten, a.daten.vorschlaege, HEUTE).melden[0], antworten: new Map() });
+  zusagen(server, "vsA", "lea", "komme");
+  await a.speichern((d) => ({ ...d, vorschlaege: d.vorschlaege.map((v) => ({ ...v, gemeldet_stand: vor.stand(d, v, HEUTE) })) }));
+  await a.takt();
+  await b.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl({ person_ids: ["kim"] }), HEUTE, "vsB"));
+  vorschlagWaechter(server, [a, b]);
+  await b.senden(); await a.senden(); await b.senden(); await a.senden();
+  for (const c of [a, b]) assert.deepEqual(laufende(c.daten).map((x) => x.id), ["vsA"]);
+  assert.equal(finde(a.daten, "vorschlaege", "vsA").antworten.lea.wert, "komme");
+  assert.deepEqual([...server.vorschlaege.keys()], ["vsA"]);
+  assert.deepEqual(server.verstoesse, []);
+});
+
+await test("Umstieg auf 5e: Der Gründer bringt seine laufenden Vorschläge mit, mit einem alten Paket geht keiner verloren", async () => {
+  const [server, a, b] = await mitHandy(2);
+  vorschlagWaechter(server, [a, b]);
+  await a.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl(), HEUTE, "vsA"));
+  await a.senden();
+  zusagen(server, "vsA", "lea", "komme");
+  await a.takt();
+  // Stand wie unter 0.2.0: gemeldet und beantwortet, im Team-Stand steht aber keine Liste.
+  const basis = JSON.parse(JSON.stringify(st.geteilterStand(a.daten)));
+  delete basis.listen.vorschlaege;
+  const [p3, p2] = pakete(a.daten);
+  delete p2.vorschlaege;
+  const r = T.zusammenfuehren(a.daten, basis, st.ausPaketen(p3, p2), { heute: HEUTE });
+  assert.deepEqual(r.daten.vorschlaege, a.daten.vorschlaege);
+  assert.equal(r.senden, true, "die Liste geht jetzt ans Team");
+  // Auch B hatte für denselben Termin schon einen angelegt, der nie ankam.
+  await b.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl({ person_ids: ["kim"] }), HEUTE, "vsB"));
+  await a.senden(); await b.senden(); await a.senden();
+  for (const c of [a, b]) assert.deepEqual(laufende(c.daten).map((x) => x.id), ["vsA"]);
+  assert.equal(finde(a.daten, "vorschlaege", "vsA").antworten.lea.wert, "komme");
+  assert.deepEqual([...server.vorschlaege.keys()], ["vsA"]);
+  assert.deepEqual(server.verstoesse, []);
+});
+
+await test("Seltene Fälle: hin und zurück verschoben, vom Server verloren, weggeräumt und gleichzeitig neu gemeldet", async () => {
+  const [server, a, b, c] = await mitHandy(3);
+  vorschlagWaechter(server, [a, b, c]);
+  const um = (z) => (d) => aendern(d, "termine", "t2", { von: z });
+  const beimServer = () => server.vorschlaege.get("vs1")?.meldung.von;
+  await b.speichern((d) => vor.vorschlagAnlegen(d, "t2", wahl(), HEUTE, "vs1"));
+  await b.senden();
+  // B hat 10:00 gemeldet, A verschiebt auf 11:00. B bekommt das nur mit (ohne
+  // selbst zu melden) und schiebt zurück: Das muss wieder aufs Handy.
+  await a.senden();
+  await a.speichern(um("11:00"));
+  await a.senden();
+  assert.equal(beimServer(), "11:00");
+  await b.abgleichen();
+  await b.speichern(um("10:00"));
+  await b.senden();
+  assert.equal(beimServer(), "10:00");
+  // Der Server kennt ihn nicht mehr (z. B. alte Sicherung): Jeder bringt ihn zurück.
+  await a.senden();
+  server.vorschlaege.clear();
+  await a.takt(); await a.senden();
+  assert.equal(beimServer(), "10:00");
+  // Alle haben ihn als beendet und gelöscht. C räumt ihn weg; B macht den Termin
+  // zum Entwurf und meldet ihn wieder, C macht ihn gleichzeitig (wieder) fest.
+  await a.speichern((d) => status(d, "t2", "fest"));
+  for (const x of [a, b, c, b, c]) await x.senden();
+  await c.speichern((d) => status(vor.vorschlagEntfernen(d, "vs1", true, HEUTE), "t2", "entwurf"));
+  await c.speichern((d) => status(d, "t2", "fest"));
+  await b.speichern((d) => status(d, "t2", "entwurf"));
+  await b.senden();
+  assert.equal(beimServer(), "10:00");
+  await b.speichern((d) => status(d, "t2", "fest"));
+  await b.abgleichen(); // der Plan ist durch, das Löschen beim Server noch nicht
+  await c.senden();
+  assert.deepEqual(c.daten.vorschlaege, []);
+  assert.equal(server.vorschlaege.size, 0, "C löscht ihn vorsichtshalber noch einmal");
+  assert.equal(c.daten.team.vorschlaege_weg, undefined, "und merkt sich, dass das erledigt ist");
+  await b.senden(); await a.senden();
+  assert.deepEqual([a.daten.vorschlaege, b.daten.vorschlaege, server.vorschlaege.size], [[], [], 0]);
+  assert.deepEqual(server.verstoesse, []);
+});
+
+await test("200 zufällige Abläufe mit Vorschlägen, drei Computern, Handys und Aussetzern: Am Handy steht genau, was läuft", async () => {
+  const gezaehlt = { geloescht: 0, zurueck: 0, doppelt: 0, konflikt: 0 };
+  for (let lauf = 1; lauf <= 200; lauf++) {
+    const w = zufall(lauf * 15485863);
+    const [server, ...alle] = await mitHandy(3);
+    vorschlagWaechter(server, alle);
+    const weg = server.beobachten.vorschlagWeg;
+    server.beobachten.vorschlagWeg = (...x) => { if (server.vorschlaege.has(x[1])) gezaehlt.geloescht++; weg(...x); };
+    let offline = true;
+    for (const c of alle) {
+      const echt = c.aufruf;
+      c.aufruf = async (befehl, args) => {
+        const aus = offline && befehl !== "bericht_oeffnen" ? w(16) : 9;
+        if (aus < 2) {
+          if (aus === 1) await echt(befehl, args); // angekommen, Antwort verloren
+          throw new Error("Server nicht erreichbar");
+        }
+        return echt(befehl, args);
+      };
+      automatik(c);
+    }
+    let nr = 0;
+    const T2 = ["t2", "t3"];
+    const einer = (d, passt) => { const l = d.vorschlaege.filter((v) => passt(vor.zustand(d, v, HEUTE), v)); return l[w(l.length || 1)]; };
+    const versuchen = (fn) => (d) => { try { return fn(d); } catch { return d; } }; // was die Oberfläche nicht zulässt
+    const tun = [
+      ...[1, 2].map(() => versuchen((d) => vor.vorschlagAnlegen(d, T2[w(2)], wahl({ person_ids: [["lea"], ["lea", "max"], ["kim"]][w(3)] }), HEUTE, `vs-${lauf}-${++nr}`))),
+      ...[1, 2, 3].map(() => versuchen((d) => vor.vorschlagAendern(d, einer(d, (z) => vor.laeuft(z)).id, wahl({ frist: "2027-01-0" + (5 + w(4)) }), HEUTE))),
+      versuchen((d) => vor.vorschlagBeenden(d, einer(d, (z) => vor.laeuft(z)).id, HEUTE)),
+      versuchen((d) => vor.vorschlagEntfernen(d, einer(d, (z) => !vor.laeuft(z)).id, true, HEUTE)),
+      ...[1, 2].map(() => (d) => aendern(d, "termine", T2[w(2)], { von: ["10:00", "11:00", "12:00"][w(3)] })),
+      ...[1, 2].map(() => (d) => { const id = T2[w(2)]; const t = finde(d, "termine", id); if (!t) return d; if (t.status === "fest") gezaehlt.zurueck++; return status(d, id, t.status === "fest" ? "entwurf" : "fest"); }),
+      (d) => (w(4) ? d : { ...d, termine: d.termine.filter((t) => t.id !== "t3") }),
+    ];
+    await alle[0].speichern((d) => ({ ...d, termine: [...d.termine, termin("t3", { status: "entwurf", datum: "2027-01-14" })] }));
+    for (let i = 0; i < 30; i++) {
+      const c = alle[w(3)];
+      const was = w(7);
+      if (was === 0) { const ids = [...server.vorschlaege.keys()]; if (ids.length) { const id = ids[w(ids.length)]; const p = server.vorschlaege.get(id).meldung.personen; zusagen(server, id, p[w(p.length)], ["komme", "kann_nicht"][w(2)]); } }
+      else if (was === 1) await c.takt();
+      else if (was < 4) await c.senden();
+      else if (was === 4 && !w(3)) await tm.vorschlaegeAbgleichen(c.daten, c.aufruf, c.speichern, HEUTE).catch(() => {});
+      else await c.speichern(tun[w(tun.length)]);
+    }
+    offline = false;
+    const zeile = `Lauf ${lauf}`;
+    for (let i = 0; i < 6; i++) for (const c of alle) { await c.takt(); await c.senden(); }
+    assert.deepEqual(server.verstoesse, [], zeile);
+    const vorher = server.log.length;
+    for (const c of alle) assert.equal((await c.senden()).art, "aktuell", `${zeile}: keine Ruhe`);
+    assert.ok(server.log.slice(vorher).every((x) => x.befehl === "plan_holen"), `${zeile}: es wird immer weiter gemeldet`);
+    for (const c of alle) {
+      const d = c.daten;
+      assert.equal(stand(d), stand(alle[0].daten), zeile);
+      assert.equal(vor.zuMelden(d, HEUTE).length, 0, `${zeile}: noch etwas zu melden`);
+      const l = laufende(d);
+      assert.deepEqual([...server.vorschlaege.keys()].sort(), l.map((v) => v.id).sort(), `${zeile}: Handy und Dispo zeigen Verschiedenes`);
+      const offen = d.vorschlaege.filter((v) => !v.beendet_am).map((v) => v.termin_id);
+      assert.equal(new Set(offen).size, offen.length, `${zeile}: zwei Vorschläge für einen Termin`);
+      for (const v of l) {
+        const s = server.vorschlaege.get(v.id);
+        assert.deepEqual([s.meldung.von, s.meldung.frist, s.meldung.personen], [finde(d, "termine", v.termin_id).von, v.frist, v.person_ids], zeile);
+        assert.equal(kurzZusagen(v.antworten), kurzZusagen(Object.fromEntries(s.antworten)), `${zeile}: Zusagen fehlen`);
+      }
+      const ts = ta.teamstandVon(d);
+      gezaehlt.doppelt += ts.hinweise.filter((h) => h.art === "vorschlag_doppelt").length;
+      gezaehlt.konflikt += ts.konflikte.filter((k) => k.liste === "vorschlaege").length;
+    }
+  }
+  for (const [was, zahl] of Object.entries(gezaehlt)) assert.ok(zahl > 5, `kommt im Zufallstest kaum vor: ${was} (${zahl})`);
 });
 
 console.log(`  ${n} Tests grün`);

@@ -1,6 +1,6 @@
 // Gemeinsam planen: eigene Regeln fürs Einarbeiten von Links, Briefkasten-
-// Schlüsseln, Anfragen, dem Eingang der Abendberichte (D3b-5c) und „Zuletzt
-// verschickt“ (S4b). Reine Funktionen; teamstand.js ruft sie auf.
+// Schlüsseln, Anfragen, dem Eingang der Abendberichte (D3b-5c), „Zuletzt
+// verschickt“ (S4b) und Terminvorschlägen (D3b-5e). Reine Funktionen; teamstand.js ruft sie auf.
 //
 // WARUM nicht die allgemeinen Regeln (teamstand.js: „beide geändert – meins
 // gilt, die andere Fassung steht als Konflikt da“)?
@@ -14,6 +14,10 @@
 //   Anfragen               beendet schlägt offen, entfernt schlägt alles.
 //                          (Ändern beide eine OFFENE Anfrage, gibt es doch einen
 //                          Konflikt: Zeitraum und Personen sind kein Geheimnis.)
+//   Vorschläge             wie Anfragen; je Termin läuft höchstens einer. Ob
+//                          einer noch läuft, hängt an seinem Termin – darum der
+//                          zweite Schritt vorschlaegeOrdnen, wenn alle Termine
+//                          eingearbeitet sind.
 //   Eingang                derselbe Bericht nur einmal; erledigt schlägt offen;
 //                          eine neuere Fassung ersetzt den offenen Bericht.
 //   Zuletzt verschickt     „ist verschickt“ schlägt „vorbereitet“ und
@@ -26,8 +30,9 @@
 import { linkGrabstein } from "./bestand.js";
 import { stand as linkStand } from "./weblinks.js";
 import { stand as anfrageStand } from "./anfragen.js";
+import * as vs from "./vorschlaege.js";
 
-export const MITWIRKENDE_LISTEN = new Set(["briefkaesten", "weblinks", "anfragen", "berichte_eingang", "versand"]);
+export const MITWIRKENDE_LISTEN = new Set(["briefkaesten", "weblinks", "anfragen", "vorschlaege", "berichte_eingang", "versand"]);
 
 /** Von zweien den „kleineren“ – ein fester Entscheid, wenn sonst nichts zählt. */
 const kleiner = (a, b, wert) => {
@@ -96,8 +101,10 @@ function klaerenZusammen(b, m, t) {
   return [...new Set([...M, ...T])].filter((id) => (B.has(id) ? M.has(id) && T.has(id) : true)).sort();
 }
 
+/** Auch für Terminvorschläge (ohne „klaeren“). */
 function anfrage(b, m, t, gleich) {
-  // Entfernen geht nur bei beendeten, auf dem Server schon gelöschten Anfragen.
+  // Entfernen geht nur bei beendeten, auf dem Server schon gelöschten Einträgen.
+  // (Ein Vorschlag, der durch seinen Termin wieder läuft: vorschlaegeOrdnen.)
   if (!m || !t) return { eintrag: b ? null : (m ?? t) };
   const [bk, mk, tk] = [b && ohneKlaeren(b), ohneKlaeren(m), ohneKlaeren(t)];
   let kern;
@@ -112,6 +119,66 @@ function anfrage(b, m, t, gleich) {
   }
   const klaeren = gleich(m.klaeren, t.klaeren) ? m.klaeren : klaerenZusammen(b, m, t);
   return { eintrag: klaeren === undefined ? kern : { ...kern, klaeren }, konflikt };
+}
+
+// ---- Terminvorschläge (D3b-5e) ---------------------------------------------------
+
+/**
+ * Zweiter Schritt, nachdem auch die Termine eingearbeitet (und gelöscht) sind.
+ *   vorher = eigene Daten vor dem Einarbeiten, daten = danach
+ *   T      = Map Kennung -> Vorschlag vom Team (nur gemeinsame Felder)
+ * 1. Hier weggeräumt, beim Team läuft er: bleibt. Wegräumen geht nur, wenn er
+ *    nicht läuft – inzwischen hat aber jemand den Termin wieder zum Entwurf
+ *    gemacht. Ohne Eintrag hier ließe er sich auf den Handys nie mehr beenden.
+ *    Sonst verschwindet er überall. WARUM dann noch einmal beim Server löschen
+ *    (team.vorschlaege_weg, nur auf diesem Computer): Ein anderer kann ihn
+ *    inzwischen noch einmal gemeldet haben – ohne Eintrag wüsste das niemand.
+ * 2. Je Termin läuft höchstens einer (davon geht Dispo überall aus). Haben zwei
+ *    Computer gleichzeitig gefragt, gilt der vom Team, sonst der ältere; der
+ *    andere ist beendet – mit Hinweis. Beim Server war er noch nicht: Dorthin
+ *    geht nur, was schon im Team-Stand liegt. Ausnahme ist der Umstieg: Vor
+ *    D3b-5e standen Vorschläge des Gründers schon auf den Handys, ohne im
+ *    Team-Stand zu sein. So einer hat vielleicht schon Antworten und geht vor.
+ * 3. Anderer Stand als vorher: Was der Server kennt, ist wieder offen. WARUM:
+ *    Wird später derselbe Stand wie früher daraus, hielte dieser Computer ihn
+ *    sonst für gemeldet – der Server hat inzwischen aber einen anderen.
+ * -> { vorschlaege, team }; hinweise wird ergänzt.
+ */
+export function vorschlaegeOrdnen(vorher, daten, { T, heute, hinweise }) {
+  let raus = daten.vorschlaege ?? [];
+  const da = new Set(raus.map((v) => v?.id));
+  const lokal = new Map((vorher.vorschlaege ?? []).map((v) => [v?.id, v]));
+  for (const [id, t] of T) {
+    const v = { ...t, gemeldet_stand: "" };
+    if (da.has(id) || !vs.laeuft(vs.zustand(daten, v, heute))) continue;
+    raus = [...raus, v];
+    hinweise.push({ art: "vorschlag_laeuft", liste: "vorschlaege", id });
+  }
+  const hier = new Set(raus.map((v) => v?.id));
+  const weg = new Set(vorher.team?.vorschlaege_weg ?? []);
+  for (const v of vorher.vorschlaege ?? []) if (v?.gemeldet_stand !== vs.WEG) weg.add(v?.id);
+  for (const id of T.keys()) weg.add(id);
+  const nochLoeschen = [...weg].filter((id) => id && !hier.has(id));
+  const { vorschlaege_weg: _, ...team } = daten.team ?? {};
+  const rang = (v) => (T.has(v.id) ? (T.get(v.id).beendet_am ? 2 : 1) : v.gemeldet_stand && v.gemeldet_stand !== vs.WEG ? 0 : 2);
+  const platz = (v) => `${rang(v)}|${v.angelegt_am ?? ""}|${v.id}`;
+  const bleibt = new Map();
+  for (const v of raus) {
+    if (!v?.termin_id || v.beendet_am) continue;
+    const x = bleibt.get(v.termin_id);
+    if (!x || platz(v) < platz(x)) bleibt.set(v.termin_id, v);
+  }
+  const vorschlaege = raus.map((v) => {
+    let x = v;
+    if (v?.termin_id && !v.beendet_am && bleibt.get(v.termin_id) !== v) {
+      x = { ...v, beendet_am: heute };
+      hinweise.push({ art: "vorschlag_doppelt", liste: "vorschlaege", id: v.id });
+    }
+    const alt = lokal.get(v?.id);
+    const gleichGeblieben = alt && vs.stand(vorher, alt, heute) === vs.stand({ ...daten, vorschlaege: raus }, x, heute);
+    return gleichGeblieben || !x?.gemeldet_stand ? x : { ...x, gemeldet_stand: "" };
+  });
+  return { vorschlaege, team: nochLoeschen.length ? { ...team, vorschlaege_weg: nochLoeschen } : daten.team && team };
 }
 
 // ---- Eingang der Abendberichte ---------------------------------------------------
@@ -170,15 +237,16 @@ function vermerk(b, m, t, gleich) {
 
 // ---- Alles zusammen --------------------------------------------------------------
 
-const REGEL = { briefkaesten: schluessel, weblinks: links, anfragen: anfrage, berichte_eingang: eingang, versand: vermerk };
+const REGEL = { briefkaesten: schluessel, weblinks: links, anfragen: anfrage, vorschlaege: anfrage, berichte_eingang: eingang, versand: vermerk };
 
 /** Was steht hier Neues? -> Art des Hinweises oder null (nichts Erwähnenswertes) */
 function hinweisArt(liste, alt, neu) {
   if (liste === "briefkaesten") return null; // reine Technik
   if (liste === "versand") return null; // steht auf „Pläne & Versand“; als Meldung wäre es bei jeder Mail Lärm
-  if (!alt) return liste === "berichte_eingang" && neu.erledigt ? null : liste === "weblinks" && neu.gesperrt_am ? null : liste === "anfragen" && neu.beendet_am ? null : "neu";
+  if (!alt) return liste === "berichte_eingang" && neu.erledigt ? null : liste === "weblinks" && neu.gesperrt_am ? null : neu.beendet_am ? null : "neu"; // beendete Anfrage oder beendeter Vorschlag
   if (liste === "weblinks") return linkStand(alt) === linkStand(neu) ? null : neu.gesperrt_am ? "gesperrt" : "geaendert";
   if (liste === "anfragen") return anfrageStand(alt) === anfrageStand(neu) ? null : neu.beendet_am ? "beendet" : "geaendert";
+  if (liste === "vorschlaege") return neu.beendet_am && !alt.beendet_am ? "beendet" : neu.beendet_am ? null : "geaendert";
   return null; // Eingang: „übernommen“ sieht man dort
 }
 
@@ -215,6 +283,7 @@ export function listeEinarbeiten(liste, { lokal, B, M, T, einsetzen, gleich, heu
     // dann doch dieser Computer beim Server, fällt der Merker weg (anfragen.js).
     if (liste === "anfragen" && neu.beendet_am && !m?.beendet_am) x.antworten_anderswo = true;
     if (liste === "berichte_eingang" && !alt) x.geholt_am = "";
+    if (liste === "vorschlaege" && !alt) x.gemeldet_stand = "";
     return x;
   };
   for (const alt of lokal) {

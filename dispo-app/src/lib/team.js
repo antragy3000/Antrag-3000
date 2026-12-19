@@ -83,9 +83,8 @@ export const sendenErlaubt = (team) => !!team && (team.plan_urheber === true || 
 /**
  * Gründer-Rechner = hat den Plan angelegt (oder ältere Verbindung: das Team
  * gegründet). Nur er zieht den Plan zurück oder legt ihn (neu) an – das
- * bleibt so (Nutzer 05.12.2026). Auch Terminvorschläge laufen nur über ihn,
- * solange sie nicht geteilt sind (D3b-5e). Alles andere für Mitwirkende darf
- * jeder Planungsrechner (mitwirkendeErlaubt).
+ * bleibt so (Nutzer 05.12.2026). Alles für Mitwirkende darf jeder
+ * Planungsrechner (mitwirkendeErlaubt).
  */
 export const gruender = (team) => !!team && (team.plan_urheber === true || team.eigentuemer === true);
 
@@ -93,7 +92,8 @@ export const NUR_GRUENDER = "Das geht nur auf dem Computer, der das Team gegrün
 
 /**
  * Darf dieser Computer mit dem Server über Mitwirkende sprechen (D3b-5d):
- * Links anmelden, Anfragen melden, Antworten und Abendberichte abholen?
+ * Links anmelden, Anfragen und Terminvorschläge melden, Antworten und
+ * Abendberichte abholen?
  * Jeder Planungsrechner – sobald der Plan geteilt ist und er den Team-Stand
  * einmal bekommen hat (sendenErlaubt). WARUM das Zweite: Ein gerade
  * beigetretener Computer kennt die Links und Anfragen der anderen noch nicht.
@@ -671,30 +671,35 @@ export async function buchungAbsagen(daten, aufruf, id, speichern) {
 // ---- Terminvorschläge (Zusagen einholen, V4) ----------------------------------
 
 /**
- * Müssen Terminvorschläge zum Server? Gleiche Regeln wie bei den Anfragen:
- * erst nach „Plan teilen“ – und (bis D3b-5e) nur vom Gründer-Rechner, denn
- * Vorschläge sind noch nicht geteilt. Fragt auch die Automatik (mitlaufen.js).
+ * Was jetzt zum Server kann: ungemeldet, nicht genau so schon abgelehnt – und
+ * genau so schon im gemeinsamen Team-Stand (vs.imTeamStand, dort steht warum).
+ * Alles Übrige sendet die Automatik erst ans Team, dann kommt es hier dran.
+ * Dazu die aus der Liste verschwundenen, die beim Server noch einmal zu löschen
+ * sind (team.vorschlaege_weg, teamMitwirkende.vorschlaegeOrdnen).
  */
-export const vorschlaegeNoetig = (daten, heute) => {
-  const team = daten?.team;
-  return !!team?.ausweis_pem && !!team.geteilt_am && gruender(team) && vs.zuMelden(daten, heute).length > 0;
+export const vorschlaegeOffen = (daten, heute) => {
+  if (!mitwirkendeErlaubt(daten?.team)) return [];
+  const offen = vs.zuMelden(daten, heute);
+  const weg = daten.team.vorschlaege_weg ?? [];
+  if (!offen.length && !weg.length) return [];
+  const basis = ta.teamstandVon(daten).basis;
+  const beimTeam = new Set((basis?.listen?.vorschlaege ?? []).map((v) => v.id));
+  return [...offen.filter((v) => vs.imTeamStand(basis, daten, v, heute)), ...weg.filter((id) => !beimTeam.has(id)).map((id) => ({ id, termin_id: "", beendet_am: heute }))];
 };
+
+/** Müssen Terminvorschläge zum Server? Fragt auch die Automatik (mitlaufen.js). */
+export const vorschlaegeNoetig = (daten, heute) => vorschlaegeOffen(daten, heute).length > 0;
 
 /**
  * Lohnt es sich, Zu- und Absagen abzuholen? Nur, solange ein Vorschlag läuft
  * und beim Server angemeldet ist. Fragt der Takt der Automatik (mitlaufen.js,
  * abfragen) – so erscheint eine Absage als Warnung, ohne dass jemand den
- * Eingang öffnet.
+ * Eingang öffnet. Jeder Planungsrechner holt selbst. Abgelehnte zählen mit: Der
+ * Server kennt dann meist noch den Stand davor, samt Antworten.
  */
-export const zusagenHolenNoetig = (daten, heute) => {
-  const team = daten?.team;
-  return (
-    !!team?.ausweis_pem &&
-    !!team.geteilt_am &&
-    gruender(team) &&
-    (daten.vorschlaege ?? []).some((v) => !!v.gemeldet_stand && v.gemeldet_stand !== vs.WEG && vs.laeuft(vs.zustand(daten, v, heute)))
-  );
-};
+export const zusagenHolenNoetig = (daten, heute) =>
+  mitwirkendeErlaubt(daten?.team) &&
+  (daten.vorschlaege ?? []).some((v) => ((!!v.gemeldet_stand && v.gemeldet_stand !== vs.WEG) || !!v.abgelehnt_stand) && vs.laeuft(vs.zustand(daten, v, heute)));
 
 /**
  * Lohnt es sich, Antworten auf Verfügbarkeitsanfragen abzuholen (Push A2)?
@@ -709,10 +714,8 @@ export const anfrageAntwortenNoetig = (daten, heute) => mitwirkendeErlaubt(daten
  * -> null (nichts zu tun) oder { gesendet: [{id, stand}], ergebnisse }
  */
 export async function vorschlaegeMelden(daten, aufruf, heute, { mitEntfernen = true } = {}) {
-  if (!vorschlaegeNoetig(daten, heute)) return null;
-  const team = daten.team;
-  const offen = vs
-    .zuMelden(daten, heute)
+  const team = daten?.team;
+  const offen = vorschlaegeOffen(daten, heute)
     .filter((v) => mitEntfernen || vs.stand(daten, v, heute) !== vs.WEG)
     .slice(0, 100);
   if (!offen.length) return null;
@@ -724,20 +727,27 @@ export async function vorschlaegeMelden(daten, aufruf, heute, { mitEntfernen = t
 
 /**
  * Melden UND das Ergebnis speichern. -> Daten danach. Wirft offline.
+ * WARUM nur mit dem neuesten Team-Stand (ERST_HOLEN): Ein anderer Computer kann
+ * den Termin inzwischen verschoben, festgemacht oder wieder zum Entwurf gemacht
+ * haben. Ein alter Stand von hier brächte den Vorschlag zurück aufs Handy oder
+ * löschte einen, der läuft.
  * WARUM vor dem Entfernen erst abholen: Entfernen löscht auf dem Server alle
  * Zu- und Absagen. Was seit dem letzten Abholen dazukam, wäre sonst weg. Klappt
- * das Abholen nicht, wartet das Entfernen (wie bei den Anfragen).
+ * das Abholen nicht, wartet das Entfernen (wie bei den Anfragen). Auch, wenn
+ * dieser Computer den Vorschlag nie gemeldet hat: Ein anderer hat es vielleicht.
  */
 export async function vorschlaegeAbgleichen(daten, aufruf, speichern, heute, jetzt = new Date().toISOString()) {
+  if (!vorschlaegeNoetig(daten, heute)) return daten;
   let stand = daten;
   let mitEntfernen = true;
-  if (vs.zuMelden(daten, heute).some((v) => vs.stand(daten, v, heute) === vs.WEG && v.gemeldet_stand)) {
+  if (vorschlaegeOffen(daten, heute).some((v) => vs.stand(daten, v, heute) === vs.WEG)) {
     try {
       stand = await meldungenAbholen(daten, aufruf, speichern, jetzt);
     } catch {
       mitEntfernen = false;
     }
   }
+  if (vorschlaegeOffen(stand, heute).some((v) => mitEntfernen || vs.stand(stand, v, heute) !== vs.WEG) && !(await standNeuester(stand, aufruf))) throw new Error(ERST_HOLEN);
   const r = await vorschlaegeMelden(stand, aufruf, heute, { mitEntfernen });
   const nachher = r ? await speichern((d) => vs.abgleichAnwenden(d, r.gesendet, r.ergebnisse, heute)) : stand;
   // Als Fehler melden, damit die Automatik mit wachsendem Abstand neu versucht

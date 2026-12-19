@@ -256,7 +256,7 @@
   <h3 id="ei-bn">Benachrichtigungen</h3>
   <p class="text">Dispo gibt dir mit einer kleinen Meldung am Bildschirm Bescheid, wenn etwas Neues ankommt – auch wenn das Fenster gerade hinten liegt. Ein Klick darauf öffnet den Eingang, solange die Meldung noch auf dem Bildschirm steht. Die Meldung nennt nur die Organisation und <b>wie viel</b> neu ist, keine Namen und keine Inhalte: Windows hebt Meldungen auf, außerhalb der verschlüsselten Planung.</p>
   <p class="text">Dafür sieht Dispo alle zwei Minuten von selbst beim Server nach: bei Zu- und Absagen, solange ein Terminvorschlag läuft; bei Anfragen, solange eine läuft; bei Abendberichten bis 8 Tage nach einer Vorstellung mit Abendspielleitung. Was ankommt, liegt danach im Eingang (Abendberichte löscht der Server, sobald dein Team sie hat). Schaltest du Anfragen oder Abendberichte aus, holt Dispo sie erst, wenn du den Eingang öffnest.</p>
-  <p class="text leise klein">Gemeldet wird nur, solange Dispo läuft. Planen mehrere Computer mit, meldet jeder die Antworten auf Anfragen; einen neuen Abendbericht meldet vielleicht nur der, der ihn zuerst abholt; Zu- und Absagen vorerst nur der, der das Team gegründet hat.</p>
+  <p class="text leise klein">Gemeldet wird nur, solange Dispo läuft. Planen mehrere Computer mit, meldet jeder die Zu- und Absagen und die Antworten auf Anfragen; einen neuen Abendbericht meldet vielleicht nur der, der ihn zuerst abholt.</p>
   <fieldset class="bausteine">
     <legend class="nur-vorleser">Bescheid geben bei</legend>
     {#each bn.ARTEN as a (a.id)}
