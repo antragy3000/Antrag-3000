@@ -128,6 +128,10 @@ pub struct Gefunden {
     pub person_id: String,
     pub gueltig_bis: String,
     pub paket: Value,
+    /// Version dieses Pakets. Sie steigt bei jedem Teilen, auch über „Plan
+    /// zurückziehen“ hinweg (dispo_plan_zaehler) – gleiche Nummer heißt also:
+    /// Der Plan ist noch derselbe (Raumbuchung, dispo_buchung.rs).
+    pub version: i64,
     /// Wann der Plan zuletzt geteilt wurde (UTC, "JJJJ-MM-TT HH:MM:SS").
     pub stand: String,
 }
@@ -155,8 +159,8 @@ pub async fn finden(pool: &SqlitePool, art: Art, schluessel: &str, heute: &str) 
         return None;
     }
     // Der Plan MUSS zum Team des Links gehören (konto_id aus der Link-Zeile).
-    let (json, stand) = sqlx::query_as::<_, (String, String)>(
-        "SELECT stufe3_json, geaendert_am FROM dispo_plan WHERE konto_id = ? AND plan_id = ?",
+    let (json, version, stand) = sqlx::query_as::<_, (String, i64, String)>(
+        "SELECT stufe3_json, version, geaendert_am FROM dispo_plan WHERE konto_id = ? AND plan_id = ?",
     )
     .bind(konto_id)
     .bind(&plan_id)
@@ -165,7 +169,7 @@ pub async fn finden(pool: &SqlitePool, art: Art, schluessel: &str, heute: &str) 
     .ok()??;
     let paket: Value = serde_json::from_str(&json).ok()?;
     person_von(&paket, &person_id)?;
-    Some(Gefunden { konto_id, link_id, plan_id, person_id, gueltig_bis, paket, stand })
+    Some(Gefunden { konto_id, link_id, plan_id, person_id, gueltig_bis, paket, version, stand })
 }
 
 fn text(v: &Value) -> String {

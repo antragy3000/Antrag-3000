@@ -445,7 +445,7 @@ fn buchungszeit(s: &str) -> Option<i64> {
 /// Erst der Link (jeder Fehler bis dahin = dieselbe leere 404), dann:
 ///   409 {"grund": "belegt" | "zu_viele"} · 410 Raum nicht (mehr) buchbar bzw.
 ///   Buchung gibt es nicht (mehr) · 413 zu groß · 415 kein JSON ·
-///   422 Angaben passen nicht · 429 zu oft
+///   422 Angaben passen nicht · 429 zu oft · 503 Plan ändert sich gerade dauernd
 pub async fn buchung_schreiben(State(st): State<AppState>, headers: HeaderMap, body: Bytes) -> Response {
     buchung_bearbeiten(&st, &headers, &body, &oe::heute()).await
 }
@@ -479,7 +479,14 @@ pub async fn buchung_bearbeiten(st: &AppState, headers: &HeaderMap, body: &[u8],
     let ergebnis = match serde_json::from_slice::<Auftrag>(body) {
         Err(_) => return status(StatusCode::UNPROCESSABLE_ENTITY),
         Ok(Auftrag::Absagen { buchung_id }) => selbst_absagen(&st.pool, &g, &buchung_id, heute).await,
-        Ok(Auftrag::Buchen { raum_id, datum, von, bis, anlass }) => buchen(&st.pool, &g, &Wunsch { raum_id, datum, von, bis, anlass }, heute).await,
+        Ok(Auftrag::Buchen { raum_id, datum, von, bis, anlass }) => {
+            let w = Wunsch { raum_id, datum, von, bis, anlass };
+            match buchen_am_aktuellen_plan(&st.pool, g, schluessel, &w, heute).await {
+                Ok(None) => return oe::nicht_gefunden(),
+                Ok(Some(a)) => Ok(a),
+                Err(e) => Err(e),
+            }
+        }
     };
     match ergebnis {
         Ok(Ausgang::Gebucht(id)) => json_antwort(StatusCode::OK, &json!({ "id": id })),
@@ -488,6 +495,7 @@ pub async fn buchung_bearbeiten(st: &AppState, headers: &HeaderMap, body: &[u8],
         Ok(Ausgang::ZuViele) => json_antwort(StatusCode::CONFLICT, &json!({ "grund": "zu_viele" })),
         Ok(Ausgang::Weg) => status(StatusCode::GONE),
         Ok(Ausgang::PasstNicht) => status(StatusCode::UNPROCESSABLE_ENTITY),
+        Ok(Ausgang::Veraltet) => status(StatusCode::SERVICE_UNAVAILABLE),
         Err(_) => status(StatusCode::INTERNAL_SERVER_ERROR),
     }
 }
@@ -510,6 +518,8 @@ pub enum Ausgang {
     /// Raum nicht (mehr) buchbar, Buchung nicht (mehr) da, Plan gerade zurückgezogen.
     Weg,
     PasstNicht,
+    /// Der Plan wurde neu geteilt, während geprüft wurde. Nichts eingetragen.
+    Veraltet,
 }
 
 /// Darf an diesem Tag gebucht werden (heute bis in acht Wochen)?
@@ -521,7 +531,31 @@ fn tag_ok(datum: &str, heute: &str) -> bool {
     sauber && datum >= heute && tage_spaeter(heute, TAGE_VORAUS).is_some_and(|l| datum <= l.as_str())
 }
 
-pub async fn buchen(pool: &SqlitePool, g: &Gefunden, w: &Wunsch, heute: &str) -> Result<Ausgang, sqlx::Error> {
+/// So oft wird neu geprüft, wenn der Plan dazwischen neu geteilt wurde. Mehr als
+/// einmal kommt praktisch nie vor; die Grenze verhindert nur eine Endlosschleife.
+const VERSUCHE_MAX: usize = 5;
+
+/// Buchen; wurde der Plan währenddessen neu geteilt, mit dem neuen Plan noch
+/// einmal von vorn. WARUM (Labor-Befund R-01): Sonst würde gegen einen Plan
+/// geprüft, der nicht mehr gilt. Wer gerade entfernt wurde, hinterließe eine
+/// Buchung, die das Aufräumen (nach_teilen) schon verpasst hat – und ein gerade
+/// geteilter Termin oder ein weggenommenes Häkchen würde übersehen.
+/// -> None: Der Link gilt inzwischen nicht mehr (Antwort: die übliche 404).
+async fn buchen_am_aktuellen_plan(pool: &SqlitePool, mut g: Gefunden, schluessel: &str, w: &Wunsch, heute: &str) -> Result<Option<Ausgang>, sqlx::Error> {
+    for _ in 0..VERSUCHE_MAX {
+        match buchen(pool, &g, w, heute).await? {
+            Ausgang::Veraltet => match oe::finden(pool, Art::Seite, schluessel, heute).await {
+                Some(neu) => g = neu,
+                None => return Ok(None),
+            },
+            a => return Ok(Some(a)),
+        }
+    }
+    Ok(Some(Ausgang::Veraltet))
+}
+
+/// Ein Versuch, geprüft gegen genau das Paket in `g`.
+async fn buchen(pool: &SqlitePool, g: &Gefunden, w: &Wunsch, heute: &str) -> Result<Ausgang, sqlx::Error> {
     let (Some(von), Some(bis), Some(tag)) = (buchungszeit(&w.von), buchungszeit(&w.bis), tag_minuten(&w.datum)) else {
         return Ok(Ausgang::PasstNicht);
     };
@@ -558,11 +592,13 @@ pub async fn buchen(pool: &SqlitePool, g: &Gefunden, w: &Wunsch, heute: &str) ->
     // Prüfen und Eintragen in EINER Anweisung. WARUM: Buchen zwei gleichzeitig,
     // darf nur die erste durchkommen – zwischen „nachsehen“ und „eintragen“
     // darf nichts passen. SQLite führt eine Anweisung ganz oder gar nicht aus
-    // und lässt immer nur eine schreiben.
+    // und lässt immer nur eine schreiben. Auch die Version des Plans gehört
+    // hinein (R-01): Geprüft wurde oben gegen g.paket, also muss genau dieses
+    // Paket noch gelten. Wird erst danach neu geteilt, räumt nach_teilen auf.
     let id: Option<String> = sqlx::query_scalar(
         "INSERT INTO dispo_buchung (konto_id, plan_id, buchung_id, raum_id, datum, von, bis, person_id, anlass)
          SELECT ?1, ?2, lower(hex(randomblob(16))), ?3, ?4, ?5, ?6, ?7, ?8
-         WHERE EXISTS (SELECT 1 FROM dispo_plan WHERE konto_id = ?1 AND plan_id = ?2)
+         WHERE EXISTS (SELECT 1 FROM dispo_plan WHERE konto_id = ?1 AND plan_id = ?2 AND version = ?11)
            AND NOT EXISTS (SELECT 1 FROM dispo_buchung WHERE konto_id = ?1 AND plan_id = ?2 AND raum_id = ?3
                              AND datum = ?4 AND zustand = 'gebucht' AND von < ?6 AND bis > ?5)
            AND (SELECT COUNT(*) FROM dispo_buchung WHERE konto_id = ?1 AND plan_id = ?2 AND person_id = ?7
@@ -579,14 +615,22 @@ pub async fn buchen(pool: &SqlitePool, g: &Gefunden, w: &Wunsch, heute: &str) ->
     .bind(&w.anlass)
     .bind(heute)
     .bind(OFFEN_MAX)
+    .bind(g.version)
     .fetch_optional(pool)
     .await?;
     if let Some(id) = id {
         return Ok(Ausgang::Gebucht(id));
     }
-    // Nicht eingetragen – warum? (Nur für den richtigen Satz auf dem Handy.)
-    if !crate::dispo::plan_geteilt(pool, g.konto_id, &g.plan_id).await? {
-        return Ok(Ausgang::Weg);
+    // Nicht eingetragen – warum?
+    let version: Option<i64> = sqlx::query_scalar("SELECT version FROM dispo_plan WHERE konto_id = ? AND plan_id = ?")
+        .bind(g.konto_id)
+        .bind(&g.plan_id)
+        .fetch_optional(pool)
+        .await?;
+    match version {
+        None => return Ok(Ausgang::Weg),
+        Some(v) if v != g.version => return Ok(Ausgang::Veraltet),
+        _ => {}
     }
     Ok(if offene(pool, g, heute).await? >= OFFEN_MAX { Ausgang::ZuViele } else { Ausgang::Belegt })
 }
@@ -1166,6 +1210,51 @@ mod tests {
         assert_eq!(senden(&st, LEA, &auftrag("sz", "2027-01-20", "10:00", "11:00")).await.0, StatusCode::NOT_FOUND);
     }
 
+    /// Labor-Befund R-01: Das Handy bucht, und zwischen „Plan gelesen“ und
+    /// „eintragen“ wird neu geteilt. Hier in fester Reihenfolge nachgestellt –
+    /// im Labor traf der Wettlauf nur jedes achte Mal.
+    #[tokio::test]
+    async fn neu_geteilt_waehrend_jemand_bucht() {
+        /// Lea hat den alten Plan schon gelesen, dann teilt Dispo `neu`.
+        async fn danach_buchen(st: &AppState, neu: &Value) -> (Ausgang, Option<Ausgang>) {
+            plan_setzen(&st.pool, &paket()).await;
+            sqlx::query("DELETE FROM dispo_buchung").execute(&st.pool).await.unwrap();
+            let alt = || async { oe::finden(&st.pool, Art::Seite, LEA, HEUTE).await.unwrap() };
+            let (g1, g2) = (alt().await, alt().await);
+            sqlx::query("UPDATE dispo_plan SET stufe3_json = ?, version = version + 1 WHERE plan_id = 'plan-a'").bind(neu.to_string()).execute(&st.pool).await.unwrap();
+            nach_teilen(&st.pool, 1, "plan-a", neu, HEUTE).await.unwrap();
+            let w = Wunsch { raum_id: "sz".into(), datum: "2027-01-20".into(), von: "10:00".into(), bis: "11:00".into(), anlass: "sonstiges".into() };
+            let einmal = buchen(&st.pool, &g1, &w, HEUTE).await.unwrap();
+            assert_eq!(anzahl(st).await, 0, "gegen einen alten Plan wird nie eingetragen");
+            (einmal, buchen_am_aktuellen_plan(&st.pool, g2, LEA, &w, HEUTE).await.unwrap())
+        }
+        let st = bereit().await;
+        // Lea aus dem Plan genommen bzw. archiviert: nichts bleibt zurück.
+        let mut p = paket();
+        p["personen"].as_array_mut().unwrap().remove(0);
+        assert_eq!(danach_buchen(&st, &p).await, (Ausgang::Veraltet, None));
+        assert_eq!(anzahl(&st).await, 0);
+        let mut p = paket();
+        p["personen"][0]["archiviert"] = true.into();
+        assert_eq!(danach_buchen(&st, &p).await, (Ausgang::Veraltet, None));
+        assert_eq!(anzahl(&st).await, 0);
+        // Neuer fester Termin zur selben Zeit, Häkchen weggenommen.
+        let mut p = paket();
+        p["termine"].as_array_mut().unwrap().push(termin("neu", "sz", "2027-01-20", "10:30", "12:00"));
+        assert_eq!(danach_buchen(&st, &p).await, (Ausgang::Veraltet, Some(Ausgang::Belegt)));
+        let mut p = paket();
+        p["spielstaetten"][0]["raeume"][0]["buchbar"] = false.into();
+        assert_eq!(danach_buchen(&st, &p).await, (Ausgang::Veraltet, Some(Ausgang::Weg)));
+        assert_eq!(anzahl(&st).await, 0);
+        // Eine Änderung, die nichts mit der Buchung zu tun hat: Lea merkt nichts.
+        let mut p = paket();
+        p["name"] = "Neuer Name".into();
+        let (einmal, dann) = danach_buchen(&st, &p).await;
+        assert_eq!(einmal, Ausgang::Veraltet);
+        assert!(matches!(dann, Some(Ausgang::Gebucht(_))), "{dann:?}");
+        assert_eq!(anzahl(&st).await, 1);
+    }
+
     #[tokio::test]
     async fn ohne_gueltigen_link_immer_dieselbe_404_und_bremse() {
         let st = bereit().await;
@@ -1210,7 +1299,7 @@ mod tests {
             for i in 0..40 {
                 let (pool, paket, datum) = (pool.clone(), p.clone(), datum.clone());
                 laeufe.push(tokio::spawn(async move {
-                    let g = Gefunden { konto_id: 1, link_id: "x".into(), plan_id: "plan-a".into(), person_id: format!("r{runde}-p{i}"), gueltig_bis: "2027-07-31".into(), paket, stand: String::new() };
+                    let g = Gefunden { konto_id: 1, link_id: "x".into(), plan_id: "plan-a".into(), person_id: format!("r{runde}-p{i}"), gueltig_bis: "2027-07-31".into(), paket, version: 1, stand: String::new() };
                     // Alle überschneiden sich, aber nicht alle sind gleich.
                     let (von, bis) = [("10:00", "12:00"), ("11:00", "13:00"), ("09:00", "11:15")][i % 3];
                     let w = Wunsch { raum_id: "sz".into(), datum, von: von.into(), bis: bis.into(), anlass: "sonstiges".into() };
@@ -1233,7 +1322,7 @@ mod tests {
         for i in 0..10 {
             let (pool, paket) = (pool.clone(), p.clone());
             laeufe.push(tokio::spawn(async move {
-                let g = Gefunden { konto_id: 1, link_id: "x".into(), plan_id: "plan-a".into(), person_id: "eilig".into(), gueltig_bis: "2027-07-31".into(), paket, stand: String::new() };
+                let g = Gefunden { konto_id: 1, link_id: "x".into(), plan_id: "plan-a".into(), person_id: "eilig".into(), gueltig_bis: "2027-07-31".into(), paket, version: 1, stand: String::new() };
                 let w = Wunsch { raum_id: "pb".into(), datum: format!("2027-02-{:02}", i + 10), von: "15:00".into(), bis: "16:00".into(), anlass: "sonstiges".into() };
                 buchen(&pool, &g, &w, HEUTE).await.unwrap()
             }));
