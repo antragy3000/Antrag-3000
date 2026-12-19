@@ -35,6 +35,7 @@ const ziele = [
   "admin-app/ui/style.css",
   "papierkram-app/src/tokens.css",
   "dispo-app/src/tokens.css",
+  "brainstorm-app/src/tokens.css",
   "website/style.css",
 ];
 

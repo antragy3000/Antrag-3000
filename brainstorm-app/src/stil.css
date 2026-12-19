@@ -1,0 +1,44 @@
+/* Grundstil von Brainstorm 3000. Farben kommen aus tokens.css (gemeinsame
+   Quelle: design/tokens.css). Akzent = Ziegel. Die Klassennamen sind dieselben
+   wie in Dispo 3000, weil wir von dort Fenster mitbenutzen (Dialog.svelte). */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overscroll-behavior:none}
+html{scrollbar-color:color-mix(in srgb,var(--n-muted) 75%,transparent) transparent}
+body{font-family:var(--schrift-sans);color:var(--n-text);background:var(--n-flaeche-2);font-size:15px;line-height:1.45}
+:focus-visible{outline:3px solid var(--marke-ziegel);outline-offset:2px}
+/* Überschriften bekommen nach einem Seitenwechsel den Fokus (fürs Vorlesen),
+   aber keinen sichtbaren Rahmen. */
+h1:focus{outline:none}
+.knopf{background:var(--marke-ziegel);color:#fff;border:1px solid var(--marke-ziegel);border-radius:var(--radius);padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.knopf:hover:not(:disabled){background:var(--marke-ziegel-dunkel);border-color:var(--marke-ziegel-dunkel)}
+.knopf:disabled,.knopf-2:disabled{opacity:.5;cursor:default}
+.knopf-2{background:#fff;color:var(--marke-ziegel-dunkel);border:1px solid var(--n-muted);border-radius:var(--radius);padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.knopf-2:hover:not(:disabled){background:var(--marke-ziegel-tint)}
+.textknopf{background:none;border:0;padding:0;font:inherit;color:var(--marke-ziegel-dunkel);text-decoration:underline;cursor:pointer}
+.feld{margin-bottom:12px}
+.feld label{display:block;font-size:var(--fs-xs);color:var(--n-text-2);font-weight:600;margin-bottom:4px}
+/* Rahmen in --n-muted: Felder brauchen mind. 3 : 1 zum Hintergrund. */
+.feld input,.feld select,.feld textarea{width:100%;padding:9px 10px;border:1px solid var(--n-muted);border-radius:var(--radius);font:inherit;color:var(--n-text);background:#fff}
+.feld input[type="checkbox"],.feld input[type="radio"]{width:auto;flex:none;padding:0}
+[aria-invalid="true"]{border-color:var(--sig-gefahr-text)!important;box-shadow:0 0 0 1px var(--sig-gefahr-text)}
+.fehlertext{color:var(--sig-gefahr-text);font-size:var(--fs-xs);margin:4px 0 0;font-weight:600}
+fieldset.feld{border:0;padding:0;margin:0 0 12px;min-width:0}
+fieldset.feld legend{font-size:var(--fs-xs);color:var(--n-text-2);font-weight:600;margin-bottom:6px;padding:0}
+.haken{display:flex;gap:8px;align-items:flex-start;font-size:var(--fs-sm);margin:0 0 12px;cursor:pointer;line-height:1.4}
+.haken input{margin-top:3px;accent-color:var(--marke-ziegel)}
+/* Auswahl als große Fläche (Vorlage, Passwort-Art). */
+.feld label.wahl{display:flex;gap:11px;align-items:flex-start;border:1px solid var(--n-muted);border-radius:10px;padding:11px 13px;margin-bottom:8px;cursor:pointer;font-size:var(--fs-sm);font-weight:400;color:var(--n-text-2);background:#fff}
+.feld label.wahl:has(:checked){border-color:var(--marke-ziegel);background:var(--marke-ziegel-tint);box-shadow:inset 0 0 0 1px var(--marke-ziegel)}
+.feld label.wahl input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--marke-ziegel)}
+.wahl strong{display:block;font-size:15px;color:var(--n-text)}
+.klein{font-size:var(--fs-sm)}
+.leise{color:var(--n-muted)}
+.fehler{background:var(--sig-gefahr-bg);border:1px solid var(--sig-gefahr-rand);color:var(--sig-gefahr-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin-bottom:12px}
+.hinweis{background:var(--marke-ziegel-tint);color:var(--marke-ziegel-dunkel);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:14px}
+/* Dialog-Fenster (immer mit use:alsDialog, siehe CLAUDE.md) */
+.schleier{position:fixed;inset:0;background:rgba(18,58,94,.45);display:grid;place-items:center;padding:20px;z-index:50}
+.fenster{background:#fff;border-radius:var(--radius-gross);padding:22px 24px;width:100%;max-width:520px;max-height:calc(100vh - 40px);overflow:auto;overscroll-behavior:contain;box-shadow:var(--schatten-3)}
+.fenster h2{margin:0 0 12px;font-size:var(--fs-lg);overflow-wrap:anywhere}
+.knoepfe{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;flex-wrap:wrap}
+/* Nur für Vorleseprogramme: unsichtbar, aber vorgelesen. */
+.nur-vorleser{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

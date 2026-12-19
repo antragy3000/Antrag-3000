@@ -1,5 +1,5 @@
 // Erzeugt die Zeichen für Papierkram 3000, Dispo 3000 (Programm und
-// Handy-Seite der Mitwirkenden) und performing soft
+// Handy-Seite der Mitwirkenden), Brainstorm 3000 und performing soft
 // als SVG (Kachel + reines Zeichen + Wortmarke) und rendert PNG-Größen mit
 // Chrome headless (keine npm-Abhängigkeit). Aufruf aus dem Repo-Ordner:
 //   node branding/icons/zeichen-bauen.mjs
@@ -53,6 +53,14 @@ const dispo = (f, id) => `
     <rect x="79" y="60" width="22" height="5.5" rx="2.5" transform="rotate(2.5 90 62.7)" fill="${f}"/>
     <rect x="19" y="80" width="91" height="7" rx="3" transform="rotate(-0.5 64 83.5)" fill="${f}"/>`;
 
+// --- Brainstorm 3000: Wirbelsturm aus Balken ---
+// Raum 100 x 100, darum eigener Ausschnitt. [x, y, Breite, Höhe, Drehung]
+const BRAINSTORM_VB = "0 0 100 100";
+const brainstorm = (f) =>
+  [[10, 8, 80, 10, -2], [18, 22, 67, 10, 1.5], [17, 36, 52, 10, -2], [30, 50, 42, 10, 2], [39, 64, 28, 9.5, -2], [34, 77, 19, 9, 2], [43, 89, 10, 7, -3]]
+    .map(([x, y, b, h, dreh]) => `\n    <rect x="${x}" y="${y}" width="${b}" height="${h}" rx="4" transform="rotate(${dreh} ${x + b / 2} ${y + h / 2})" fill="${f}"/>`)
+    .join("");
+
 // --- Dispo auf dem Handy: H3 Vorhang aus Balken ---
 // Für die Seite der Mitwirkenden. Links und rechts je fünf Balken, nach unten
 // kürzer = offener Vorhang. Raum 100 x 100.
@@ -73,9 +81,9 @@ const dach = () => `
     <rect x="40" y="58" width="62" height="12" rx="5" fill="#7c5cf5" transform="rotate(1.5 71 64)"/>
     <rect x="58" y="40" width="44" height="12" rx="5" fill="#14b7a8" transform="rotate(-2 80 46)"/>`;
 
-const kachel = (farbe, inhalt) => `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+const kachel = (farbe, inhalt, vb = VB) => `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="114" fill="${farbe}"/>
-  <svg x="112" y="112" width="288" height="288" viewBox="${VB}">${inhalt}
+  <svg x="112" y="112" width="288" height="288" viewBox="${vb}">${inhalt}
   </svg>
 </svg>
 `;
@@ -94,6 +102,8 @@ const produkte = [
     wm: wortmarke(papierkram("#7c5cf5"), "Papierkram", "3000", "#5b3cc4", 630) },
   { ordner: "dispo-3000", farbe: "#a3266f", kachelZeichen: dispo("#ffffff", "aus-k"), reinesZeichen: dispo("#a3266f", "aus-z"),
     wm: wortmarke(dispo("#a3266f", "aus-w"), "Dispo", "3000", "#a3266f", 460) },
+  { ordner: "brainstorm-3000", farbe: "#b8420f", vb: BRAINSTORM_VB, kachelZeichen: brainstorm("#ffffff"), reinesZeichen: brainstorm("#b8420f"),
+    wm: wortmarke(brainstorm("#b8420f"), "Brainstorm", "3000", "#b8420f", 620, BRAINSTORM_VB) },
 ];
 
 function rendern(svgPfad, pngPfad, groesse) {
@@ -107,8 +117,8 @@ function rendern(svgPfad, pngPfad, groesse) {
 for (const p of produkte) {
   const dir = path.join(ziel, p.ordner);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "icon.svg"), kachel(p.farbe, p.kachelZeichen));
-  fs.writeFileSync(path.join(dir, "mark.svg"), zeichen(p.reinesZeichen));
+  fs.writeFileSync(path.join(dir, "icon.svg"), kachel(p.farbe, p.kachelZeichen, p.vb));
+  fs.writeFileSync(path.join(dir, "mark.svg"), zeichen(p.reinesZeichen, p.vb));
   fs.writeFileSync(path.join(dir, "wordmark.svg"), p.wm);
   for (const g of [16, 32, 48, 64, 128, 256, 512, 1024]) rendern(path.join(dir, "icon.svg"), path.join(dir, `icon-${g}.png`), g);
   console.log("fertig:", p.ordner);

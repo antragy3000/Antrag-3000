@@ -1,0 +1,84 @@
+// Prüft den Datenkern (src/lib/brainstorm.js). Aufruf: npm test
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as bs from "../src/lib/brainstorm.js";
+
+const T1 = "2026-12-19T10:00:00.000Z";
+const T2 = "2026-12-19T11:00:00.000Z";
+const leer = () => bs.neueOrganisation("  Kollektiv   Nord ", T1, "0.1.0");
+const mit = (...namen) => namen.reduce((d, n) => bs.projektAnlegen(d, n, "buehne", T1).daten, leer());
+
+test("neue Organisation: Name bereinigt, übersteht Speichern und Laden", () => {
+  const d = leer();
+  assert.equal(d.name, "Kollektiv Nord");
+  assert.deepEqual(d.projekte, []);
+  const voll = mit("Sturm");
+  assert.deepEqual(bs.normalisieren(JSON.parse(JSON.stringify(voll))), voll);
+});
+
+test("normalisieren weist Fremdes und Neueres ab, statt es zu überschreiben", () => {
+  assert.throws(() => bs.normalisieren(null), /gehört nicht/);
+  assert.throws(() => bs.normalisieren({ format: "dispo-organisation", version: 1 }), /gehört nicht/);
+  assert.throws(() => bs.normalisieren({ ...leer(), version: bs.FORMAT_VERSION + 1 }), /neueren Version/);
+  assert.deepEqual(bs.normalisieren({ ...leer(), projekte: undefined }).projekte, []);
+});
+
+test("normalisieren behält unbekannte Felder", () => {
+  assert.equal(bs.normalisieren({ ...leer(), spaeter: 7 }).spaeter, 7);
+});
+
+test("Projekt anlegen: Blätter je Vorlage, alte Daten unverändert", () => {
+  const alt = leer();
+  const { daten, id } = bs.projektAnlegen(alt, " Der  Sturm ", "buehne", T1);
+  assert.equal(alt.projekte.length, 0);
+  const p = daten.projekte[0];
+  assert.equal(p.id, id);
+  assert.equal(p.name, "Der Sturm");
+  assert.deepEqual(p.blaetter.map((b) => b.art), ["tafel", "moodboard", "zeitplan"]);
+  assert.equal(new Set([p.id, ...p.blaetter.map((b) => b.id)]).size, 4);
+  assert.deepEqual(bs.projektAnlegen(alt, "X", "tafel", T1).daten.projekte[0].blaetter.map((b) => b.name), ["Ideen"]);
+  assert.throws(() => bs.projektAnlegen(alt, "X", "gibtsnicht", T1), /Vorlage/);
+});
+
+test("Projektnamen: leer, zu lang, doppelt (auch im Archiv)", () => {
+  let d = mit("Sturm");
+  assert.match(bs.projektNamePruefen(d, "   ").fehler, /Arbeitstitel/);
+  assert.match(bs.projektNamePruefen(d, "x".repeat(81)).fehler, /zu lang/);
+  assert.equal(bs.projektNamePruefen(d, "x".repeat(80)).fehler, "");
+  assert.match(bs.projektNamePruefen(d, "STURM").fehler, /schon ein Projekt „Sturm“\.$/);
+  assert.equal(bs.projektNamePruefen(d, "STURM", d.projekte[0].id).fehler, "");
+  d = bs.projektArchivieren(d, d.projekte[0].id, true);
+  assert.match(bs.projektNamePruefen(d, "Sturm").fehler, /im Archiv/);
+});
+
+test("umbenennen, archivieren, löschen", () => {
+  const d = mit("A", "B");
+  const [a, b] = d.projekte;
+  const u = bs.projektUmbenennen(d, a.id, "C", T2);
+  assert.equal(u.projekte[0].name, "C");
+  assert.equal(u.projekte[0].geaendert_am, T2);
+  assert.equal(d.projekte[0].name, "A");
+  assert.throws(() => bs.projektUmbenennen(d, a.id, "b", T2), /schon/);
+  const r = bs.projektArchivieren(d, a.id, true);
+  assert.deepEqual(bs.projektListe(r).map((p) => p.name), ["B"]);
+  assert.deepEqual(bs.projektListe(r, true).map((p) => p.name), ["A"]);
+  assert.equal(r.projekte[0].geaendert_am, T1);
+  assert.deepEqual(bs.projektLoeschen(d, b.id).projekte.map((p) => p.name), ["A"]);
+  for (const f of [() => bs.projektLoeschen(d, "weg"), () => bs.projektArchivieren(d, "weg", true), () => bs.projektUmbenennen(d, "weg", "Z", T2)]) assert.throws(f, /gibt es nicht mehr/);
+});
+
+test("Übersicht: zuletzt Geändertes zuerst, sonst nach Namen", () => {
+  const d = mit("B", "A", "C");
+  const n = bs.projektUmbenennen(d, d.projekte[2].id, "Z", T2);
+  assert.deepEqual(bs.projektListe(n).map((p) => p.name), ["Z", "A", "B"]);
+});
+
+test("Zeitpunkt in Worten", () => {
+  const jetzt = new Date(2026, 11, 19, 15, 0);
+  const w = (...a) => bs.wannText(new Date(...a).toISOString(), jetzt);
+  assert.equal(w(2026, 11, 19, 11, 20), "heute, 11:20");
+  assert.equal(w(2026, 11, 18, 18, 5), "gestern, 18:05");
+  assert.equal(w(2026, 11, 3), "3. Dezember");
+  assert.equal(w(2025, 11, 3), "3. Dezember 2025");
+  assert.equal(bs.wannText("quatsch", jetzt), "unbekannt");
+});

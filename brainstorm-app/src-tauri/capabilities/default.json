@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Berechtigungen des Brainstorm-Fensters (nur das Nötigste)",
+  "windows": ["main"],
+  "permissions": [
+    "core:default"
+  ]
+}

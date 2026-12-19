@@ -1,0 +1,23 @@
+{
+  "name": "brainstorm-3000",
+  "version": "0.1.0",
+  "description": "Brainstorm 3000 – Ideen, Moodboards und Zeitpläne für Bühnenprojekte (Antrag-3000-Familie)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node tests/brainstorm-test.mjs && node tests/organisationen-test.mjs && node tests/tresor-test.mjs && node tests/geruest-test.mjs",
+    "tauri": "tauri"
+  },
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "@tauri-apps/api": "^2"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "@tauri-apps/cli": "^2",
+    "svelte": "^5.0.0",
+    "vite": "^6.0.3"
+  }
+}

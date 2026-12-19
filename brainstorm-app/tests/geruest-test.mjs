@@ -1,0 +1,46 @@
+// Wächter fürs Grundgerüst: Brainstorm 3000 darf (bis zum Teilen, Schritt B7)
+// gar nicht ins Netz können, und die Versionsnummer ist überall dieselbe.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const wurzel = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const lies = (p) => fs.readFileSync(path.join(wurzel, p), "utf8");
+const conf = JSON.parse(lies("src-tauri/tauri.conf.json"));
+
+test("Versionsnummer überall gleich", () => {
+  const v = JSON.parse(lies("package.json")).version;
+  assert.equal(conf.version, v);
+  assert.equal(lies("src-tauri/Cargo.toml").match(/^version = "(.+)"/m)[1], v);
+});
+
+test("eigene Kennung: andere Programme und ihre Daten bleiben unberührt", () => {
+  assert.equal(conf.identifier, "com.antrag3000.brainstorm");
+});
+
+test("Rust-Teil: nur die erlaubten Bibliotheken, keine fürs Netz", () => {
+  const block = lies("src-tauri/Cargo.toml").replace(/^#.*$/gm, "").split(/^\[/m).filter((b) => /^(build-)?dependencies\]|^target.*dependencies\]/.test(b)).join("\n");
+  const namen = [...block.matchAll(/^([\w-]+)\s*=/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(namen, ["aes-gcm", "argon2", "serde", "serde_json", "tauri", "tauri-build", "windows-sys", "zeroize"]);
+});
+
+test("Fenster darf keine fremde Adresse laden oder ansprechen", () => {
+  const fremd = conf.app.security.csp.split(/[;\s]+/).filter((w) => /^(https?|wss?):|\*/.test(w));
+  assert.deepEqual(fremd, ["http://ipc.localhost"]); // Tauris Weg zum eigenen Rust-Teil
+});
+
+test("Oberfläche ruft nirgends selbst ins Netz", () => {
+  const dateien = fs.readdirSync(path.join(wurzel, "src"), { recursive: true }).filter((f) => /\.(js|svelte)$/.test(f));
+  assert.ok(dateien.length > 10);
+  for (const f of dateien) assert.doesNotMatch(lies(path.join("src", f)), /\bfetch\(|XMLHttpRequest|WebSocket|sendBeacon|EventSource|https?:\/\//, f);
+});
+
+// Sonst merkt sich der Fenster-Baustein von Windows (WebView2) Eingaben wie
+// Projektnamen für Vorschläge: im Klartext in seiner Datei „Web Data“, auch
+// trotz autocomplete="off" (am echten Programm nachgewiesen, 19.12.2026).
+test("Fenster merkt sich keine Eingaben im Klartext", () => {
+  assert.ok(conf.app.windows.length);
+  for (const w of conf.app.windows) assert.equal(w.generalAutofillEnabled, false, w.label);
+});

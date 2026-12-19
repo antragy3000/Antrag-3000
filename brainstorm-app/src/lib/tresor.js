@@ -1,0 +1,91 @@
+// Verbindung zum Tresor im Rust-Teil. Das Fenster sieht nie Schlüssel oder
+// Dateien – es schickt nur Passwort/Daten und bekommt entschlüsselte Daten.
+// Jede Organisation ist eine eigene verschlüsselte Datei unter
+// %APPDATA%\com.antrag3000.brainstorm\.
+import { invoke } from "@tauri-apps/api/core";
+import { neueOrganisation, normalisieren } from "./brainstorm.js";
+
+// OHNE PASSWORT: In Brainstorm 3000 ist das Passwort freiwillig (Nutzer
+// 19.12.2026). Der Tresor kennt aber nur Dateien MIT Passwort. Darum bekommt
+// eine Organisation ohne eigenes Passwort diesen festen, öffentlich bekannten
+// Text. WARUM so: ein einziges Dateiformat, kein zweiter Speicherweg, und ein
+// Passwort lässt sich jederzeit nachträglich setzen. Das ist KEIN Schutz: Wer
+// die Datei hat, kann sie öffnen. So steht es auch in der Oberfläche.
+// Nie ändern, sonst gehen bestehende Organisationen nicht mehr auf.
+export const OHNE_PASSWORT = "brainstorm-3000: ohne Passwort";
+
+// `schutz`: hat diese Organisation ein eigenes Passwort?
+const auspacken = (offen, schutz = true) => offen.map((o) => ({ id: o.id, daten: normalisieren(JSON.parse(o.daten)), schutz }));
+
+/** Kennungen aller Organisationen auf diesem Computer, auch der gesperrten. */
+export const liste = () => invoke("tresor_liste");
+
+/** Neue Organisation anlegen und gleich offen halten; leeres Passwort = ohne. -> {id, daten, schutz} */
+export async function erstellen(passwort, name, appVersion) {
+  const daten = neueOrganisation(name, new Date().toISOString(), appVersion);
+  const id = await invoke("tresor_erstellen", { passwort: passwort || OHNE_PASSWORT, daten: JSON.stringify(daten) });
+  return { id, daten, schutz: !!passwort };
+}
+
+/** Öffnet alle Organisationen ohne Passwort; gibt es keine, kommt []. */
+export async function ohnePasswortOeffnen() {
+  try {
+    return auspacken(await invoke("tresor_entsperren", { passwort: OHNE_PASSWORT }), false);
+  } catch (e) {
+    if (String(e) === "falsches_passwort") return [];
+    throw e;
+  }
+}
+
+/** Öffnet alle Organisationen mit diesem Passwort. -> [{id, daten, schutz}] */
+export async function entsperren(passwort) {
+  try {
+    return auspacken(await invoke("tresor_entsperren", { passwort }));
+  } catch (e) {
+    // Der Tresor meldet ein falsches Passwort nur als Kurz-Code.
+    if (String(e) === "falsches_passwort") throw new Error("Das Passwort stimmt nicht. Achte auf Groß- und Kleinschreibung.");
+    throw e;
+  }
+}
+
+export const speichern = (id, daten) => invoke("tresor_speichern", { org: id, daten: JSON.stringify(daten) });
+export const sperren = () => invoke("tresor_sperren");
+
+/** Stimmt dieses Passwort für diese (offene) Organisation? */
+export const passwortPruefen = (id, passwort) => invoke("tresor_passwort_pruefen", { org: id, passwort });
+
+/**
+ * Passwort setzen, ändern oder abschalten, nur für diese eine Organisation.
+ * Leer heißt jeweils „ohne Passwort“.
+ */
+export async function passwortAendern(id, alt, neu, daten) {
+  try {
+    return await invoke("tresor_passwort_aendern", { org: id, altesPasswort: alt || OHNE_PASSWORT, neuesPasswort: neu || OHNE_PASSWORT, daten: JSON.stringify(daten), geteilte: false });
+  } catch (e) {
+    if (String(e) === "falsches_passwort") throw new Error("Das bisherige Passwort stimmt nicht.");
+    throw e;
+  }
+}
+
+// Entfernen und Neu aufsetzen legen Dateien nur beiseite
+// (alt-<Datum>-<Kennung>.enc), gelöscht wird nichts.
+export const entfernen = (id) => invoke("tresor_entfernen", { org: id, datum: heute() });
+export const neuAufsetzen = () => invoke("tresor_neu_aufsetzen", { datum: heute() });
+export const gesperrteNeuAufsetzen = (id) => invoke("tresor_gesperrte_neu_aufsetzen", { org: id, datum: heute() });
+
+/** Heutiges Datum als JJJJ-MM-TT. */
+function heute() {
+  const d = new Date();
+  const zwei = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
+}
+
+// ---- „Auf diesem Computer merken“ (nur Windows) ----
+// Der Schlüssel wird zusätzlich mit Windows (DPAPI) an das angemeldete
+// Windows-Konto gebunden abgelegt. Dann öffnet die Organisation ohne Passwort,
+// aber nur für dieses Windows-Konto auf diesem Computer.
+export const merkenMoeglich = () => invoke("merken_moeglich").catch(() => false);
+export const merkenListe = () => invoke("merken_liste").catch(() => []);
+export const merkenAnlegen = (ids) => invoke("merken_anlegen", { orgs: ids });
+export const merkenVergessen = (ids) => invoke("merken_vergessen", { orgs: ids });
+export const merkenEntsperren = async () => auspacken(await invoke("merken_entsperren"));

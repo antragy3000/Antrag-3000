@@ -12,6 +12,7 @@ man die Apps auch ohne Farbe auseinanderhält.
 | Antrag 3000      | `antrag-3000/`     | `#2fe0d1`   | Aktenstapel | Dunkle Kachel, Aqua-Marke (Referenz) |
 | Papierkram 3000  | `papierkram-3000/` | `#7c5cf5`   | Münzstapel (zwei Stapel) | Violette Kachel, weiße Marke |
 | Dispo 3000       | `dispo-3000/`      | `#a3266f`   | Schreibtisch mit zwei Bildschirmen | Beeren-Kachel, weiße Marke |
+| Brainstorm 3000  | `brainstorm-3000/` | `#b8420f`   | Wirbelsturm aus Balken | Ziegel-Kachel, weiße Marke |
 | Förderer         | `foerderer/`       | `#f5a623`   | Aktenstapel | Gold-Kachel, weiße Marke |
 | Admin-App        | `admin-app/`       | `#4f6df5`   | Aktenstapel | Blaue Kachel, weiße Marke |
 | performing soft  | `performing-soft/` | Türkis, Violett, Beere | Treppe: eine Stufe je App | keine Kachel (Dachmarke) |

@@ -48,6 +48,11 @@
   --marke-beere-dunkel: #7d1d55;    /* Hover, Text auf Beere-Tint (8.34:1) */
   --marke-beere-tint: #fbeaf3;      /* helle Flaeche: aktive Navigation, Chips */
 
+  /* --- Rollenfarbe Brainstorm 3000 (Ideen und Konzepte): Ziegel --- */
+  --marke-ziegel: #b8420f;          /* Akzente, Logo-Flaeche, Knopf (weisse Schrift 5.49:1) */
+  --marke-ziegel-dunkel: #8f320a;   /* Hover, Text auf Ziegel-Tint (7.06:1) */
+  --marke-ziegel-tint: #fdeee6;     /* helle Flaeche: aktive Navigation, Chips */
+
   /* --- Neutrale (kuehl, navy-getoent) --- */
   --n-weiss: #ffffff;
   --n-text: #123a5e;                /* = Navy: Haupttext */
