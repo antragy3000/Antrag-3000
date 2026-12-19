@@ -1,6 +1,6 @@
 [package]
 name = "dispo-3000"
-version = "0.2.0"
+version = "0.3.0"
 description = "Dispo 3000 – Theaterdisposition für freie Gruppen, Häuser und Festivals"
 authors = ["Antrag 3000 Team"]
 license = "GPL-3.0-or-later"
