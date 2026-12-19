@@ -34,7 +34,7 @@
  *   feld: { … }     -> Unterobjekt, wieder nur die genannten Felder.
  *   feld: [{ … }]   -> Liste von Objekten, jedes nur mit den genannten Feldern.
  */
-import { beteiligteAufloesen, sperreGueltig } from "./termine.js";
+import { beteiligteAufloesen, sperreGueltig, tagPlus } from "./termine.js";
 import * as vs from "./vorschlaege.js";
 import { ABLAUF_SENDEN, ablaufFuerServer } from "./probeplan.js";
 
@@ -172,7 +172,7 @@ export const PAKET_VERSION = 3;
 /**
  * Version eines Stufe-3-Pakets mit freigegebenem Ablauf (PP7). Eigene Zahl
  * neben PAKET_VERSION: Eine Dispo, die selbst keine Abläufe sendet
- * (ABLAUF_SENDEN aus, auch 0.2.0), darf so ein Paket nicht annehmen – beim
+ * (Dispo 0.2.0), darf so ein Paket nicht annehmen – beim
  * nächsten Senden fehlten die Abläufe sonst auf allen Handys. Die 3 ist in
  * Stufe 3 damit vergeben; andere neue Stufe-3-Angaben brauchen die 4.
  */
@@ -210,6 +210,15 @@ function sperrenFuerServer(daten, heute) {
 }
 
 /**
+ * Abläufe nur für Proben, die höchstens so lange her sind. Die Handy-Seite
+ * zeigt 30 Tage zurück (TAGE_ZURUECK im Server), dazu ein Tag Luft. WARUM: Alle
+ * Abläufe früherer Spielzeiten mitzuschicken, brächte das Paket irgendwann über
+ * die Grenze des Servers (4 MB) – dann käme gar kein Termin mehr an. Und was
+ * niemand mehr sieht, muss auch nicht lesbar auf dem Server liegen.
+ */
+export const ABLAUF_TAGE_ZURUECK = 31;
+
+/**
  * Stufe-3-Paket: alles, was der Server lesen darf. Termine NUR aus dem
  * gültigen Plan und NUR mit Status „fest“ – Entwürfe, Abgesagtes und alles
  * aus Versionen bleibt draußen. Freigegebene Abläufe nur mit
@@ -218,7 +227,7 @@ function sperrenFuerServer(daten, heute) {
 export function stufe3Paket(daten, heute = heuteLokal(), { mitAblauf = ABLAUF_SENDEN } = {}) {
   const raumsperren = sperrenFuerServer(daten, heute);
   const termine = alle(
-    (daten?.termine ?? []).filter((t) => t?.status === "fest").map((t) => terminFuerServer(daten, t, mitAblauf)),
+    (daten?.termine ?? []).filter((t) => t?.status === "fest").map((t) => terminFuerServer(daten, t, mitAblauf && t.datum >= tagPlus(heute, -ABLAUF_TAGE_ZURUECK))),
     TERMIN_3,
   );
   return {

@@ -483,7 +483,8 @@ test("Antrag-3000-Kennungen (nicht markiert, weil *_id/id) stehen in keinem Pake
 // Was lesbar an den Server geht (außer dem Stufe-3-Paket): die Meldungen.
 const offeneLinks = beispiel().weblinks.map((l) => ({ ...l, gesperrt_am: null }));
 const meldungen = {
-  stufe3Paket: st.stufe3Paket(beispiel()),
+  stufe3Paket: st.stufe3Paket(beispiel(), "2027-01-01"),
+  "stufe3Paket ohne Freigabe": st.stufe3Paket({ ...beispiel(), probeplaene: beispiel().probeplaene.map((p) => ({ ...p, freigegeben_am: null })) }, "2027-01-01"),
   linkMeldung: await st.linkMeldung(offeneLinks, async () => "ab".repeat(32)),
   linkSperre: await st.linkMeldung(beispiel().weblinks, async () => "ab".repeat(32)),
   anfrageMeldung: st.anfrageMeldung(beispiel().anfragen.map((a) => ({ ...a, beendet_am: null }))),
@@ -519,7 +520,13 @@ test("Link-Schlüssel, Briefkasten, Eingang, Anfragen und Probepläne: NUR im ve
   assert.equal(meldungen.abgeholtMeldung.length, 1);
   for (const [was, wert] of Object.entries(geheim)) {
     assert.ok(verschlossen.includes(wert), was + " fehlt im verschlossenen Paket");
-    for (const [name, m] of Object.entries(meldungen)) assert.ok(!JSON.stringify(m).includes(wert), `${was} steht lesbar in ${name}`);
+    // Einzige Ausnahme (CLAUDE.md „Probeplan“): Inhalt, Hinweis und Szenen-Name
+    // eines FREIGEGEBENEN Ablaufs stehen lesbar in termine[].ablauf – sonst nirgends.
+    const imAblauf = ["Inhalt eines Blocks", "Hinweis eines Blocks", "Szene"].includes(was);
+    for (const [name, m] of Object.entries(meldungen)) {
+      const lesbar = JSON.stringify(m, (k, v) => (imAblauf && name === "stufe3Paket" && k === "ablauf" ? undefined : v));
+      assert.ok(!lesbar.includes(wert), `${was} steht lesbar in ${name}`);
+    }
   }
   for (const [name, m] of Object.entries({ ...meldungen, stufe2Paket: st.stufe2Paket(b) })) assert.ok(!JSON.stringify(m).includes("Text sitzt nicht"), "interne Block-Notiz in " + name);
 });
@@ -631,7 +638,7 @@ test("Freigegebener Ablauf (PP7): nur die Felder aus CLAUDE.md – auch mit unbe
   const s = JSON.stringify(paket);
   for (const g of ["NEU-GEHEIM", "neu_", "Text sitzt nicht", "12–18"]) assert.ok(!s.includes(g), g + " im Paket");
   assert.ok(paket.produktionen.every((p) => !("szenen" in p)), "die Szenen-Liste der Produktion bleibt Stufe 2");
-  assert.ok(!JSON.stringify(st.stufe3Paket(voll)).includes('"ablauf"'), "Schalter aus: kein Ablauf");
+  assert.ok(!JSON.stringify(st.stufe3Paket(voll, "2026-12-18", { mitAblauf: false })).includes('"ablauf"'), "Schalter aus: kein Ablauf");
 });
 
 test("Stufe 3: je fester Termin die Kennungen der Beteiligten (für den Link einer Person)", () => {

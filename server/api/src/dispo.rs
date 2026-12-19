@@ -52,8 +52,11 @@ pub const FORMAT: &str = "dispo-stufe3";
 pub const PAKET_VERSION: i64 = 3;
 /// Ab dieser Version darf ein Ablauf (termine[].ablauf) im Paket stehen.
 const ABLAUF_VERSION: i64 = 3;
-/// Größe eines Pakets höchstens (eine volle Spielzeit braucht weit weniger).
-pub const PAKET_MAX_BYTES: usize = 2_000_000;
+/// Größe eines Pakets höchstens. Eine Spielzeit ohne Abläufe braucht weit unter
+/// 1 MB; 200 freigegebene Probenabläufe eines größeren Hauses gut 2 MB (Labor
+/// PP10, 19.12.2026 – vorher war die Grenze 2 MB, der ganze Plan wäre abgelehnt
+/// worden). Wer das erhöht: STAND_MAX_BYTES in Dispo (team.rs) muss mitwachsen.
+pub const PAKET_MAX_BYTES: usize = 4_000_000;
 /// Längster erlaubter Text in einem Feld (Zeichen).
 const TEXT_MAX_ZEICHEN: usize = 3000;
 /// Längste erlaubte Liste.

@@ -849,9 +849,10 @@ async fn holen_mit_status(zugang_adresse: &str, ausweis_pem: &str, ca_pem: &str,
 // wird der Block mit dem Team-Schlüssel geöffnet; der Klartext geht NUR an
 // die eigene Oberfläche (team.js), nie zurück ins Netz.
 
-/// Stufe 3 (höchstens 2 MB) + Block (höchstens 4 MiB, als base64 ein Drittel
-/// mehr) + etwas Rand. Mehr schickt ein echter Server nie.
-const STAND_MAX_BYTES: usize = 8 * 1024 * 1024;
+/// Stufe 3 (höchstens 4 MB, PAKET_MAX_BYTES im Server) + Block (höchstens
+/// 4 MiB, als base64 ein Drittel mehr) + etwas Rand. Mehr schickt ein echter
+/// Server nie.
+const STAND_MAX_BYTES: usize = 12 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct StandRoh {

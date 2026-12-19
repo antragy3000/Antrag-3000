@@ -326,7 +326,7 @@ test("Neuere Paket-Version oder unvollständiger Team-Stand: nichts übernehmen"
   const a = grund();
   const p3 = st.stufe3Paket(a);
   const p2 = st.stufe2Paket(a);
-  assert.throws(() => st.ausPaketen({ ...p3, version: st.PAKET_VERSION + 1 }, p2), /neueren Dispo/);
+  assert.throws(() => st.ausPaketen({ ...p3, version: 99 }, p2), /neueren Dispo/);
   const team = senden(a);
   const { termine, ...rest } = team.listen;
   assert.throws(() => T.zusammenfuehren(a, team, { ...team, listen: rest }), /unvollständig/);

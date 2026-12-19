@@ -35,17 +35,15 @@ export const HINWEIS_MAX = 300;
 export const NOTIZ_MAX = 500;
 
 /**
- * Schickt Dispo freigegebene Abläufe lesbar an den Server (PP7)? Noch nicht:
- * Der Server, der heute läuft, kennt sie nicht und würde die GANZE Sendung
- * ablehnen – dann käme gar kein Termin mehr an. Auf true erst, wenn der
- * Server-Teil (PP8) läuft. Bis dahin ist das Paket dasselbe wie vorher.
+ * Schickt Dispo freigegebene Abläufe lesbar an den Server? Ja, ab Dispo 0.3.0.
+ * Ein Server ohne den Teil PP8 (71190f9) lehnt die GANZE Sendung ab, sobald ein
+ * Ablauf darin steht – dann käme gar kein Termin mehr an. Darum: ERST den Server
+ * aufspielen, DANN diese Dispo ausliefern (veroeffentlichen.ps1 prüft das).
+ * false = Notschalter: Paket wie vor PP7, kein Freigabe-Knopf.
  */
-export const ABLAUF_SENDEN = false;
+export const ABLAUF_SENDEN = true;
 
-/**
- * Den Freigabe-Knopf gibt es vorerst nur beim Entwickeln und in der
- * Testversion (tauri dev), nicht im fertigen Programm.
- */
+/** Freigabe-Knopf zeigen? Beim Entwickeln (tauri dev) auch bei ausgeschaltetem Senden. */
 export const FREIGABE_SICHTBAR = ABLAUF_SENDEN || import.meta.env?.DEV === true;
 
 /** Kann dieser Termin einen Probeplan haben? (Probe oder Endprobe) */

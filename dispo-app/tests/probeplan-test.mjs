@@ -384,15 +384,27 @@ test("Stufe 3: Wer nicht (mehr) bei der Probe steht, fehlt auch in den Blöcken"
   assert.deepEqual(a.ganz, []);
 });
 
-test("Schalter aus (so wird ausgeliefert): Paket wie ohne Ablauf; Version 3 nur mit Ablauf", () => {
-  assert.equal(pp.ABLAUF_SENDEN, false, "erst mit dem Server-Teil (PP8) einschalten");
-  assert.equal(pp.FREIGABE_SICHTBAR, false, "im fertigen Programm kein Knopf");
+test("Schalter an (so wird ausgeliefert); aus: Paket wie ohne Ablauf; Version 3 nur mit Ablauf", () => {
+  assert.equal(pp.ABLAUF_SENDEN, true);
+  assert.equal(pp.FREIGABE_SICHTBAR, true);
   const d = freigegeben();
   const nie = { ...d, probeplaene: [] };
-  assert.deepEqual(stufe3Paket(d, "2026-12-18"), stufe3Paket(nie, "2026-12-18"));
+  assert.deepEqual(stufe3Paket(d, "2026-12-18"), stufe3Paket(d, "2026-12-18", AN), "Vorgabe = mit Ablauf");
+  assert.deepEqual(stufe3Paket(d, "2026-12-18", { mitAblauf: false }), stufe3Paket(nie, "2026-12-18"));
   assert.deepEqual(stufe3Paket(pp.freigabeSetzen(d, "pr1", false), "2026-12-18", AN), stufe3Paket(nie, "2026-12-18"), "nichts freigegeben: auch mit Schalter dasselbe");
   assert.equal(stufe3Paket(d, "2026-12-18", AN).version, 3);
   assert.ok(stufe3Paket(nie, "2026-12-18", AN).version < 3);
+});
+
+test("Ablauf nur, solange das Handy die Probe noch zeigt (30 Tage) – sonst wüchse das Paket ohne Ende", () => {
+  const d = freigegeben();
+  const datum = termin(d, "pr1").datum;
+  const am = (heute) => stufe3Paket(d, heute).termine.find((x) => x.id === "pr1");
+  for (const n of [-300, 0, 30, 31]) assert.ok(am(t.tagPlus(datum, n)).ablauf, n + " Tage danach: noch dabei");
+  assert.ok(!("ablauf" in am(t.tagPlus(datum, 32))));
+  assert.equal(am(t.tagPlus(datum, 32)).id, "pr1", "der Termin selbst bleibt");
+  const rust = readFileSync(ziel("dispo_oeffentlich.rs"), "utf8");
+  assert.ok(Number(rust.match(/TAGE_ZURUECK: i64 = (\d+);/)[1]) < st.ABLAUF_TAGE_ZURUECK, "mindestens so lange, wie das Handy zurückschaut");
 });
 
 test("Server-Dateien sind aktuell (sonst: npm run stufe3-schema)", () => {
@@ -405,7 +417,8 @@ test("Team: „ablauf“ wird nie zu Plandaten; wer keine Abläufe sendet, nimmt
   const d = freigegeben();
   const p3 = JSON.parse(JSON.stringify(stufe3Paket(d, "2026-12-18", AN)));
   const p2 = JSON.parse(JSON.stringify(stufe2Paket(d)));
-  assert.throws(() => st.ausPaketen(p3, p2), /neueren Dispo/);
+  assert.throws(() => st.ausPaketen(p3, p2, { mitAblauf: false }), /neueren Dispo/);
+  assert.ok(st.ausPaketen(p3, p2), "Vorgabe: nimmt sie an");
   // … auch dann nicht, wenn PAKET_VERSION (Stufe 2) später auf 3 steigt: Die Grenzen sind getrennt.
   const quelle = readFileSync(new URL("../src/lib/stufen.js", import.meta.url), "utf8");
   assert.ok(quelle.includes("const hoechste3 = mitAblauf ? ABLAUF_VERSION : ABLAUF_VERSION - 1;") && quelle.includes("const ABLAUF_VERSION = 3;"));
