@@ -7,7 +7,7 @@
 // festen TEST-Briefkasten (Startwert 1..32, nie echt), öffnet, was ankommt, und
 // zeigt den Klartext hier in der Konsole – so ist der ganze Weg prüfbar.
 //   Start:  node tools/mitwirken-probe.mjs   ->  Adresse steht nach dem Start in der Konsole
-//   Modus:  /__modus?m=ok | 404 | aus | 429 | haengt | 410  (haengt = Server antwortet nie;
+//   Modus:  /__modus?m=ok | 404 | aus | 429 | haengt | wartung | 410  (haengt = Server antwortet nie;
 //           410 = Senden einer Antwort/eines Berichts: beendet bzw. Frist vorbei)
 //   /__abholen  = „Dispo hat alle Berichte abgeholt“ (Handy löscht dann seine Kopie)
 //   /__verschieben = „Dispo hat den ersten Terminvorschlag verschoben“ (neue Fassung:
@@ -129,6 +129,11 @@ async function berichtOeffnen(b) {
 
 createServer((req, res) => {
   const url = new URL(req.url, "http://x");
+  // Kurze Wartung: genau die Antwort, die Caddy gibt, wenn die api weg ist (Caddyfile.netcup).
+  if (modus === "wartung" && /^\/mitwirken\/(daten|antwort|bericht|zusage|push|raeume|buchung)$/.test(url.pathname)) {
+    res.writeHead(503, { "X-A3K-Wartung": "1", "Retry-After": "30", "Cache-Control": "no-store", "Content-Type": "application/json" });
+    return res.end('{"wartung":true}');
+  }
   if (url.pathname === "/__modus") {
     modus = url.searchParams.get("m");
     res.end("modus=" + modus);

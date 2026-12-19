@@ -46,6 +46,7 @@ main { max-width: 640px; margin: 0 auto; padding: 12px 16px 40px; }
 
 #meldung:empty { display: none; }
 #meldung { font-size: 0.86rem; color: var(--text-2); margin: 4px 0 10px; }
+#meldung.kasten { font-size: 1rem; background: var(--flaeche); border: 1px solid var(--rand); border-radius: var(--radius); padding: 10px 12px; }
 .leise { color: var(--text-leise); }
 .klein { font-size: 0.86rem; }
 

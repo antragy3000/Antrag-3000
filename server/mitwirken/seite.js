@@ -61,7 +61,7 @@ async function abrufen(s) {
     const r = await fetch("daten", { headers: { "X-Dispo-Link": s }, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal: abbruch.signal });
     let daten = null;
     if (r.status === 200) daten = await r.json().catch(() => null);
-    return { status: r.status, daten };
+    return { ...L.ausAntwort(r), daten };
   } catch {
     return { fehler: true };
   } finally {
@@ -92,13 +92,21 @@ function zeigeNur(...ids) {
   if (!ids.includes("termine")) pushVerstecken();
 }
 
-function meldung(text) {
+/** Zeile oben, vom Vorleseprogramm höflich angesagt. kasten = deutlicher, aber keine Warnung (kurze Wartung). */
+function meldung(text, kasten = false) {
+  $("meldung").classList.toggle("kasten", kasten);
   $("meldung").textContent = text ?? "";
 }
 
 function warnung(text) {
   $("warnung").textContent = text;
   $("warnung").hidden = !text;
+}
+
+/** Keine frischen Daten: als Warnung – oder, bei einer kurzen Wartung, als ruhiger Hinweis. */
+function stoerung(text, wartungText) {
+  warnung(wartungText ? "" : text);
+  meldung(wartungText, !!wartungText);
 }
 
 // ---- Termine anzeigen --------------------------------------------------------
@@ -223,7 +231,7 @@ async function antwortSenden(s, a, karte) {
     });
     let daten = null;
     if (r.status === 200) daten = await r.json().catch(() => null);
-    return { status: r.status, daten };
+    return { ...L.ausAntwort(r), daten };
   } catch {
     return { fehler: true };
   } finally {
@@ -453,7 +461,7 @@ async function zusageSenden(s, v, wert) {
     });
     let daten = null;
     if (r.status === 200) daten = await r.json().catch(() => null);
-    return { status: r.status, daten };
+    return { ...L.ausAntwort(r), daten };
   } catch {
     return { fehler: true };
   } finally {
@@ -669,7 +677,7 @@ async function berichtEinwerfen(link, t, wert) {
     });
     let daten = null;
     if (r.status === 200) daten = await r.json().catch(() => null);
-    return { status: r.status, daten };
+    return { ...L.ausAntwort(r), daten };
   } catch {
     return { fehler: true };
   } finally {
@@ -936,7 +944,7 @@ async function raumAnfrage(weg, s, inhalt) {
     });
     // 409 nennt den Grund (belegt oder zu viele) im Inhalt.
     const daten = r.status === 200 || r.status === 409 ? await r.json().catch(() => null) : null;
-    return { status: r.status, daten };
+    return { ...L.ausAntwort(r), daten };
   } catch {
     return { fehler: true };
   } finally {
@@ -1248,7 +1256,7 @@ async function pushSenden(s, inhalt) {
       referrerPolicy: "no-referrer",
       signal: abbruch.signal,
     });
-    return { status: r.status };
+    return L.ausAntwort(r);
   } catch {
     return { fehler: true };
   } finally {
@@ -1440,9 +1448,10 @@ async function linkVergessen(s) {
   laden().then(() => meldung("Link auf diesem Gerät vergessen."));
 }
 
-/** Einen Zustand (aus logik.zustandNach) anzeigen. */
-function anzeigen(z, link, wirdAktualisiert = false) {
+/** Einen Zustand (aus logik.zustandNach) anzeigen. wartung = der Server wird gerade nur kurz aktualisiert. */
+function anzeigen(z, link, wirdAktualisiert = false, wartung = false) {
   const heute = L.heuteLokal();
+  const wartungText = wartung ? L.wartungHinweis(z) : "";
   if (z.zustand === "aktuell") {
     zeigeNur("termine");
     termineZeigen(z.daten, heute);
@@ -1474,15 +1483,14 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     berichteZeigen(z.daten, link, heute);
     raeumeZeigen(z.daten, link, heute, "ohne");
     kalenderZeigen(link.k);
-    warnung(`Gerade keine Verbindung. Du siehst den Stand vom ${L.standText(z.geholt_am)} – spätere Änderungen fehlen.`);
-    meldung("");
+    stoerung(`Gerade keine Verbindung. Du siehst den Stand vom ${L.standText(z.geholt_am)} – spätere Änderungen fehlen.`, wartungText);
   } else if (z.zustand === "zu-alt") {
     zeigeNur("warnung", "nochmal-zeile");
     $("unter").textContent = "";
-    warnung(
+    stoerung(
       `Gerade keine Verbindung. Der gespeicherte Stand vom ${L.standText(z.geholt_am)} ist zu alt, um ihn noch zu zeigen (älter als ${L.KOPIE_TAGE} Tage, oder dein Link ist abgelaufen). Bitte mit Netz nochmal öffnen.`,
+      wartungText,
     );
-    meldung("");
   } else if (z.zustand === "leer") {
     zeigeNur("warnung");
     $("unter").textContent = "";
@@ -1492,14 +1500,18 @@ function anzeigen(z, link, wirdAktualisiert = false) {
     meldung("");
   } else {
     zeigeNur("warnung", "nochmal-zeile");
-    warnung("Keine Verbindung zum Server. Bitte später nochmal versuchen.");
-    meldung("");
+    stoerung("Keine Verbindung zum Server. Bitte später nochmal versuchen.", wartungText);
   }
 }
 
-async function laden() {
+// Kurze Wartung: Beginn (0 = keine) und der Wecker für den nächsten Versuch.
+let wartungSeit = 0;
+let wartungUhr = 0;
+
+/** still = Versuch von selbst während einer Wartung: ändert die Anzeige erst, wenn es etwas Neues gibt. */
+async function laden(still = false) {
   try {
-    await ladenSchritte();
+    await ladenSchritte(still);
   } catch {
     // Unerwarteter Fehler: nie ewig „wird geladen“ stehen lassen.
     zeigeNur("warnung", "nochmal-zeile");
@@ -1508,7 +1520,8 @@ async function laden() {
   }
 }
 
-async function ladenSchritte() {
+async function ladenSchritte(still) {
+  clearTimeout(wartungUhr);
   const sp = speicherHolen();
   // Aus einer Meldung geöffnet (#m=<Kürzel>): den passenden gemerkten Link nehmen.
   const kuerzel = L.kuerzelAusFragment(location.hash);
@@ -1531,8 +1544,10 @@ async function ladenSchritte() {
 
   // Erst die gespeicherte Kopie (sofort), dann frisch vom Server.
   const vorher = L.zustandNach({ fehler: true }, sp.links[link.s].kopie);
-  if (vorher.zustand === "kopie") anzeigen(vorher, link, true);
-  else zeigeNur("laden");
+  if (!still) {
+    if (vorher.zustand === "kopie") anzeigen(vorher, link, true);
+    else zeigeNur("laden");
+  }
 
   const erg = await abrufen(link.s);
   if (aktuell !== link) return; // inzwischen anderer Link
@@ -1547,7 +1562,12 @@ async function ladenSchritte() {
   if (z.zustand === "aktuell") l.kopie = { daten: z.daten, geholt_am: new Date().toISOString() };
   if (!z.kopieBehalten) l.kopie = null;
   speicherSchreiben(frisch);
-  anzeigen(z, link);
+  if (!erg.wartung) wartungSeit = 0;
+  else if (!wartungSeit) wartungSeit = Date.now();
+  const wartung = L.wartungGilt(erg, wartungSeit, Date.now());
+  if (wartung) wartungUhr = setTimeout(() => laden(true), L.WARTUNG_NOCHMAL_MS);
+  if (wartung && still) return; // steht schon da – nicht alle 30 s neu ansagen
+  anzeigen(z, link, false, wartung);
 }
 
 $("eingeben-form").addEventListener("submit", (e) => {

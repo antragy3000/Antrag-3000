@@ -197,6 +197,31 @@ export function antwortGueltig(d) {
 /** Anfragen aus einer Antwort (ältere Kopien haben keine). */
 export const anfragenVon = (d) => (Array.isArray(d?.anfragen) ? d.anfragen.filter((a) => a && typeof a.id === "string" && tageVon(a).length) : []);
 
+// ---- Kurze Wartung ------------------------------------------------------------------
+//
+// Wird der Server gerade neu gebaut, antwortet sein Eingang (Caddy) ein paar
+// Sekunden lang mit 503 und der Kopfzeile X-A3K-Wartung (Caddyfile.netcup).
+// Dann sagt die Seite ruhig, was los ist, statt „keine Verbindung“ – und holt
+// die Termine von selbst nochmal. Den Text baut immer die Seite, nie der Server.
+
+export const WARTUNG_TEXT = "Der Server wird gerade aktualisiert.";
+/** Abstand der neuen Versuche während einer Wartung. */
+export const WARTUNG_NOCHMAL_MS = 30 * 1000;
+/** Dauert es länger, ist es keine kurze Wartung mehr: dann gilt es als Störung, und die Seite fragt nicht weiter nach. */
+export const WARTUNG_MAX_MS = 5 * 60 * 1000;
+
+/** Antwort von fetch -> { status } bzw. { status, wartung: true }. Nur mit der eigenen Kopfzeile – ein 503 allein kann auch etwas anderes sein. */
+export const ausAntwort = (r) => (r.status === 503 && r.headers.get("X-A3K-Wartung") === "1" ? { status: 503, wartung: true } : { status: r.status });
+
+/** Noch als kurze Wartung zeigen? seit = Beginn (ms), 0 = gerade erst bemerkt. */
+export const wartungGilt = (ergebnis, seit, jetzt) => ergebnis?.wartung === true && (!seit || jetzt - seit < WARTUNG_MAX_MS);
+
+/** Der ruhige Hinweis zu einem Zustand aus zustandNach. */
+export function wartungHinweis(z) {
+  const mitte = z.zustand === "kopie" ? `Du siehst den Stand vom ${standText(z.geholt_am)}.` : z.zustand === "zu-alt" ? `Der gespeicherte Stand vom ${standText(z.geholt_am)} ist zu alt, um ihn noch zu zeigen.` : "Das dauert meist nur kurz.";
+  return `${WARTUNG_TEXT} ${mitte} Die Seite versucht es gleich von selbst nochmal.`;
+}
+
 /**
  * Was zeigt die Seite nach einem Abruf? ergebnis = { status } oder
  * { fehler: true } (kein Netz). kopie = zuletzt gespeicherte Antwort.
@@ -373,6 +398,8 @@ export function sendeErgebnis(ergebnis) {
   if (st === 404) return { ok: false, neuLaden: true, text: "Dein Link gilt gerade nicht. Die Seite wird neu geladen." };
   if (st === 429) return { ok: false, text: "Gerade zu oft gesendet. Bitte in ein paar Minuten nochmal – deine Antworten bleiben auf diesem Handy." };
   if (st === 422) return { ok: false, neuLaden: true, text: "Die Anfrage wurde geändert. Die Seite wird neu geladen – deine Antworten bleiben, soweit sie noch passen." };
+  // Vielleicht: Stürzt der Server mitten in der Anfrage ab, kann sie schon gespeichert sein. Nochmal senden schadet nie.
+  if (ergebnis?.wartung) return { ok: false, text: `${WARTUNG_TEXT} Deine Antworten sind vielleicht nicht angekommen – sie bleiben auf diesem Handy. Bitte in einer Minute nochmal senden.` };
   return { ok: false, text: "Nicht gesendet – keine Verbindung. Deine Antworten bleiben auf diesem Handy; bitte später nochmal senden." };
 }
 
@@ -566,6 +593,7 @@ export function berichtSendeErgebnis(erg) {
   if (st === 429) return { ok: false, text: "Gerade zu oft gesendet. Bitte in ein paar Minuten nochmal – dein Bericht bleibt auf diesem Handy." };
   if (st === 413 || st === 422) return { ok: false, text: "Der Bericht ist zu lang oder beschädigt. Bitte kürzen und nochmal senden." };
   if (st === 507) return { ok: false, text: "Der Briefkasten deines Theaters ist gerade voll. Bitte der Disposition Bescheid geben – dein Bericht bleibt auf diesem Handy." };
+  if (erg?.wartung) return { ok: false, text: `${WARTUNG_TEXT} Dein Bericht ist vielleicht nicht angekommen – er bleibt auf diesem Handy. Bitte in einer Minute nochmal senden.` };
   return { ok: false, text: "Nicht gesendet – keine Verbindung. Dein Bericht bleibt auf diesem Handy; bitte später nochmal senden." };
 }
 
@@ -679,6 +707,7 @@ export function zusageSendeErgebnis(ergebnis, wert) {
   if (st === 404) return { ok: false, neuLaden: true, text: "Dein Link gilt gerade nicht. Die Seite wird neu geladen." };
   if (st === 429) return { ok: false, text: "Gerade zu oft gesendet. Bitte in ein paar Minuten nochmal – deine Antwort bleibt auf diesem Handy." };
   if (st === 413 || st === 415 || st === 422) return { ok: false, verworfen: true, neuLaden: true, text: "Die Antwort passte nicht. Die Seite wird neu geladen – bitte nochmal antworten." };
+  if (ergebnis?.wartung) return { ok: false, text: `${WARTUNG_TEXT} Deine Antwort ist vielleicht nicht angekommen – sie bleibt auf diesem Handy. Bitte in einer Minute nochmal senden.` };
   return { ok: false, text: "Nicht gesendet – keine Verbindung. Deine Antwort bleibt auf diesem Handy; bitte später nochmal senden." };
 }
 
@@ -807,6 +836,7 @@ export function dauerText(von, bis) {
 export function raeumeFehlerText(ergebnis) {
   if (ergebnis?.status === 404) return "Dein Link gilt gerade nicht. Bitte die Seite neu laden.";
   if (ergebnis?.status === 429) return "Gerade zu oft abgefragt. Bitte in ein paar Minuten nochmal versuchen.";
+  if (ergebnis?.wartung) return `${WARTUNG_TEXT} Bitte in einer Minute nochmal versuchen.`;
   return "Die freien Zeiten konnten nicht geladen werden. Bitte nochmal versuchen.";
 }
 
@@ -826,6 +856,7 @@ export function buchenErgebnis(ergebnis, offenMax) {
   if (st === 404) return { ok: false, neu: "seite", text: "Nicht gebucht: Dein Link gilt gerade nicht." };
   if (st === 429) return { ok: false, text: "Nicht gebucht: gerade zu oft versucht. Bitte in ein paar Minuten nochmal." };
   if (st === 413 || st === 415 || st === 422) return { ok: false, neu: "zeiten", text: "Nicht gebucht: Die Angaben passten nicht. Bitte Tag und Uhrzeit neu wählen." };
+  if (ergebnis?.wartung) return { ok: false, text: `${WARTUNG_TEXT} Vielleicht kam die Buchung trotzdem an – tippe in einer Minute nochmal auf „Raum buchen“, doppelt gebucht wird nichts.` };
   return kaputt;
 }
 
@@ -836,6 +867,7 @@ export function absagenErgebnis(ergebnis) {
   if (st === 410) return { weg: true, text: "Diese Buchung gab es schon nicht mehr." };
   if (st === 404) return { weg: false, neu: "seite", text: "Nicht abgesagt: Dein Link gilt gerade nicht." };
   if (st === 429) return { weg: false, text: "Nicht abgesagt: gerade zu oft versucht. Bitte in ein paar Minuten nochmal." };
+  if (ergebnis?.wartung) return { weg: false, text: `${WARTUNG_TEXT} Die Buchung steht vielleicht noch. Bitte in einer Minute nochmal absagen.` };
   return { weg: false, text: "Keine Antwort vom Server – die Buchung steht vielleicht noch. Bitte nochmal absagen, wenn du wieder Netz hast." };
 }
 
@@ -1029,6 +1061,7 @@ export function pushErgebnis(erg, an) {
   if (st === 404) return { ok: false, text: "Dieser Link gilt nicht mehr. Bitte frag bei der Disposition nach." };
   if (st === 422) return { ok: false, text: "Dieses Handy oder dieser Browser wird für Meldungen nicht unterstützt." };
   if (st === 429) return { ok: false, text: "Zu oft ein- und ausgeschaltet. Bitte später nochmal versuchen." };
+  if (erg?.wartung) return { ok: false, text: `${WARTUNG_TEXT} Bitte in einer Minute nochmal versuchen.` };
   return { ok: false, text: "Das hat gerade nicht geklappt. Bitte später nochmal versuchen." };
 }
 

@@ -32,8 +32,8 @@
 // auf älteren iPhones.
 
 // Die Zahl hochzählen, wenn sich die Seite ändert: Dann holt das Handy alle
-// Dateien auf einmal neu, statt alte und neue zu mischen. (2 = Probenablauf, PP9)
-const ABLAGE = "dispo-mitwirken-huelle-2";
+// Dateien auf einmal neu, statt alte und neue zu mischen. (2 = Probenablauf, PP9; 3 = Wartungs-Hinweis)
+const ABLAGE = "dispo-mitwirken-huelle-3";
 const HUELLE = [
   "./",
   "stil.css",

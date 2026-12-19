@@ -167,6 +167,47 @@ test("Kalender-Adressen: webcal öffnet die Kalender-App, https zum Kopieren", (
   assert.equal(L.kalenderAdressen("https://x", "kaputt"), null);
 });
 
+test("Kurze Wartung: nur mit 503 UND eigener Kopfzeile, Name wie im Caddyfile", () => {
+  const antwort = (status, kopf = {}) => new Response(null, { status, headers: kopf });
+  assert.deepEqual(L.ausAntwort(antwort(503, { "X-A3K-Wartung": "1" })), { status: 503, wartung: true });
+  assert.deepEqual(L.ausAntwort(antwort(503)), { status: 503 });
+  assert.deepEqual(L.ausAntwort(antwort(502)), { status: 502 });
+  assert.deepEqual(L.ausAntwort(antwort(200, { "X-A3K-Wartung": "1" })), { status: 200 }, "200 sind immer echte Daten");
+  const caddy = readFileSync(new URL("../../server/Caddyfile.netcup", import.meta.url), "utf8");
+  assert.match(caddy, /handle_errors 502 504 \{\s*header \{\s*X-A3K-Wartung "1"/);
+  assert.equal(caddy.match(/^\timport wartung$/gm)?.length, 2, "beide Eingänge");
+  // seite.js: jede Antwort geht durch ausAntwort, sonst fehlt der Hinweis dort.
+  const seite = readFileSync(new URL("../../server/mitwirken/seite.js", import.meta.url), "utf8");
+  assert.equal(seite.match(/await fetch\(/g).length, seite.match(/L\.ausAntwort\(r\)/g).length);
+});
+
+test("Kurze Wartung: nach fünf Minuten gilt es als Störung", () => {
+  const w = { status: 503, wartung: true };
+  assert.equal(L.wartungGilt(w, 0, 1e12), true);
+  assert.equal(L.wartungGilt(w, 1e12, 1e12 + L.WARTUNG_MAX_MS - 1), true);
+  assert.equal(L.wartungGilt(w, 1e12, 1e12 + L.WARTUNG_MAX_MS), false);
+  for (const e of [{ status: 503 }, { status: 200 }, { fehler: true }, null]) assert.equal(L.wartungGilt(e, 0, 1e12), false);
+});
+
+test("Kurze Wartung: Kopie bleibt, Texte ruhig und ohne falsche Behauptung", () => {
+  const w = { status: 503, wartung: true };
+  const kopie = { daten: { format: "dispo-mitwirken", rufname: "Lea", termine: [] }, geholt_am: "2026-11-29T10:00:00.000Z" };
+  const z = L.zustandNach(w, kopie, new Date("2026-11-30T09:00:00.000Z"));
+  assert.equal(z.zustand, "kopie");
+  assert.equal(z.kopieBehalten, true);
+  assert.match(L.wartungHinweis(z), /gerade aktualisiert\. Du siehst den Stand vom 29\.11\.2026/);
+  assert.match(L.wartungHinweis(L.zustandNach(w, null)), /meist nur kurz/);
+  assert.match(L.wartungHinweis(L.zustandNach(w, kopie, new Date("2027-02-01T09:00:00.000Z"))), /zu alt/);
+  // Ob etwas ankam, ist unklar (Absturz mitten in der Anfrage): nie „nicht gesendet“ o. Ä.
+  const texte = [L.sendeErgebnis(w), L.berichtSendeErgebnis(w), L.zusageSendeErgebnis(w, "komme"), L.buchenErgebnis({ ...w, daten: null }, 3), L.absagenErgebnis(w), L.pushErgebnis(w, true)];
+  for (const e of texte) {
+    assert.ok(e.text.startsWith(L.WARTUNG_TEXT), e.text);
+    assert.ok(!/Nicht (gesendet|gebucht|abgesagt)|Verbindung/.test(e.text), e.text);
+    assert.ok(!e.ok && !e.weg && !e.verworfen && !e.neuLaden && !e.neu, "Entwurf bleibt, kein Neuladen");
+  }
+  assert.ok(L.raeumeFehlerText(w).startsWith(L.WARTUNG_TEXT));
+});
+
 test("Zustände nach dem Abruf", () => {
   const daten = { format: "dispo-mitwirken", rufname: "Lea", termine: [] };
   const kopie = { daten, geholt_am: "2026-11-29T10:00:00.000Z" };
