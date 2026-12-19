@@ -14,8 +14,29 @@
 	email {$ACME_EMAIL}
 }
 
+# --- Wartungs-Antwort (gilt für beide Eingänge, per `import wartung`) ---
+# Wird die api neu gebaut, ist sie ein paar Sekunden weg. Caddy antwortet dann
+# nicht mit einem nackten 502, sondern mit 503 + Kennzeichen X-A3K-Wartung:
+# Daran erkennen die Apps „kurze Wartung“ und zeigen keinen Fehler.
+#  - NUR 502/504 (api nicht erreichbar); 404, 413 usw. bleiben, wie sie sind.
+#  - Nie 200: Kalender-Programme dürfen das nicht für echte Termine halten.
+#  - Fester Text ohne Platzhalter: Der Kalender-Schlüssel steht im Pfad und
+#    darf nie in der Antwort landen.
+(wartung) {
+	handle_errors 502 504 {
+		header {
+			X-A3K-Wartung "1"
+			Retry-After "30"
+			Cache-Control "no-store"
+			Content-Type "application/json"
+		}
+		respond `{"wartung":true}` 503
+	}
+}
+
 # --- Team-Sync (Port 8443): eigenes Zertifikat der Team-CA + mTLS ---
 :8443 {
+	import wartung
 	tls /etc/caddy/server.crt /etc/caddy/server.key {
 		client_auth {
 			mode require_and_verify
@@ -52,6 +73,7 @@
 
 # --- Öffentlich (Port 443): signierte App-Pakete, Katalog, Logos ---
 {$SYNC_DOMAIN} {
+	import wartung
 	# Signierte App-Pakete + latest.json (nur Ausliefern, read-only).
 	handle_path /updates/* {
 		root * /srv/updates
@@ -228,8 +250,10 @@
 	# Kalender-Abo der Links für Mitwirkende: /kalender/<22 Zeichen>.ics.
 	# Kalender-Programme können keine Kopfzeilen setzen, darum steht dieser
 	# (eigene) Schlüssel im Pfad – darum hier bewusst kein `log` (kein
-	# Zugriffs-Log). Vor dem Deploy prüfen: landet er bei Fehlern (api weg)
-	# im Fehler-Log? Und `caddy validate` VOR dem Neustart laufen lassen.
+	# Zugriffs-Log). Ist die api weg, verhindert `import wartung` oben auch den
+	# Eintrag im Fehler-Log (nachgemessen mit Caddy 2.8.4; ohne die Regel stünden
+	# dort Kalender-Adresse und X-Dispo-Link im Klartext). Darum dort nie entfernen.
+	# `caddy validate` VOR dem Neustart laufen lassen.
 	# Nur genau diese Form und nur GET/HEAD; alles andere unter /kalender/: 404.
 	handle /kalender/* {
 		@abo {
