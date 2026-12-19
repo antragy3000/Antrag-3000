@@ -95,6 +95,23 @@ nutzbare internationale Förderungen).
    die die ganze Probe da sind (nur Kennungen). Die interne Notiz eines Blocks
    bleibt Stufe 1. Jede Person sieht auf dem Handy und im Kalender-Abo nur
    ihre EIGENEN Blöcke und ihre Abrufzeit, nie die Blöcke oder Namen anderer.
+   Ergänzung „Pläne verschicken“ (vom Nutzer freigegeben am 18.12.2026): Zwei
+   Listen sind Stufe 2, verlassen das Gerät also nur team-verschlüsselt: (a)
+   „Zuletzt verschickt“ – je Mail: welcher Plan (Art, Tag, Woche oder
+   Zeitraum, gewählte Häkchen, bei Mappe und Probeplan Kennung von Gastspiel
+   bzw. Produktion, beim Spielplan die Kennungen abgewählter Produktionen),
+   ein Fingerabdruck des Blatts, Empfänger und Gruppen nur als Kennungen, bei
+   Leuten von außerhalb nur Gruppe und Anzahl, bei der Mappe nur „ging auch an
+   den Gastgeber“ ja/nein, Mail-Weg, wann vorbereitet und verschickt, und der
+   Name des Planungsrechners. (b) Personengruppen für den Versand – Name,
+   Personen (nur Kennungen), Verteileradresse, „nur für den Spielplan“ und
+   Leute von außerhalb mit Name und Mailadresse (z. B. Presse). Betreff und
+   Mail-Text speichert Dispo nicht. Nichts davon wird Stufe 3, nichts steht im
+   Web-Link oder Kalender-Abo. Gruppen mit Leuten von außerhalb gibt es auf
+   jedem Planungsrechner nur beim öffentlichen Spielplan. Dispo verschickt
+   selbst keine Mail; der Entwurf geht nur an das Mail-Programm auf dem
+   eigenen Computer. Interne Übersichten (Honorare, Gagen, Zuschauerzahlen)
+   haben nie einen Versand-Weg.
 
 ## Technik-Stack
 - Desktop: Tauri 2.x. Frontend: HTML/CSS/JS (React oder Svelte, einfach halten).

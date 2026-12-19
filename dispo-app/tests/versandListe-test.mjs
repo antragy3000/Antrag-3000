@@ -148,14 +148,61 @@ await test("Strg+Z nimmt Vermerke nicht zurück; alte Daten ohne Liste gehen auf
   assert.deepEqual(normalisieren(alt).versand, []);
 });
 
-await test("Team-Abgleich lässt die Liste in Ruhe, und sie steht in keinem Paket", () => {
+await test("Auf einem anderen Planungsrechner sieht jedes Blatt gleich aus (S4b): gleicher Fingerabdruck, egal wie die Listen sortiert sind", async () => {
+  // Gleiche Uhrzeit, zwei Räume, zwei Häuser, zwei Personen mit demselben Rufnamen: Überall entscheidet sonst die Reihenfolge der Liste.
+  const d = beispiel();
+  const raum = (id, name) => ({ id, name, kapazitaet: 50, rollstuhl: 2, begleitung: 2, merkmale: ["hoeranlage"], art: "buehne", archiviert: false });
+  const haus = (id, name, r) => ({ id, name, adresse: name + "str. 1", raeume: r, barrierefrei: { merkmale: ["wc"], anfahrt: "Bus 5", kontakt: { name: "Kim", telefon: "040", email: "bf@example.org" } }, vor_ort: { name: "Haustechnik", telefon: "041", email: "vo@example.org", technik: "Strom 32A", laden: "Rampe" }, archiviert: false });
+  d.spielstaetten = [haus("h2", "Zeche", [raum("r3", "Halle")]), haus("h1", "Altes Werk", [raum("r1", "Saal"), raum("r2", "Studio")])];
+  d.personen = [...d.personen, { ...d.personen[0], id: "lea2", rufname: d.personen[0].rufname, kontakt: { email: "", telefon: "0999" } }, { ...d.personen[0], id: "lea3", kontakt: { email: "", telefon: "0111" } }];
+  // Alles gefüllt, dazu eine offene Rolle, Entwurf und Abgesagtes: Stünde auf einem Blatt
+  // etwas, das nur hier bekannt ist (Stufe 1), fiele es unten auf.
+  const voll = { dauer_min: 90, pause_min: 15, inhaltshinweise: [{ id: "i1", art: "sonstiges", text: "Nebel", zeitpunkt: "Anfang" }], ticketlink: "https://example.org/karten", gruppen: [{ id: "gr", name: "Chor", rollen: ["b1", "b2"] }], archiviert: false };
+  d.produktionen = [{ ...d.produktionen[0], ...voll }, { ...d.produktionen[0], ...voll, id: "p2", titel: "Anderes Stück" }].map((p) => ({ ...p, besetzung: [...p.besetzung, { id: "b2", art: "rolle", rolle: "Offen", person_id: null }], szenen: [{ id: "s1", name: "Hafen", seiten: "1–5", dauer_min: 10, rollen: ["b1", "b2"] }] }));
+  d.gastspiele = [{ id: "gs", name: "Tour", richtung: "wir_reisen", produktion_id: "p", spielstaette_id: "h1", kontakt: { name: "Gastgeberin", rolle: "Leitung", telefon: "042", email: "gast@example.org" }, unterkunft: { name: "Hotel", adresse: "Bahnhofstr. 2", telefon: "043", hinweise: "Zimmer 4" }, anreise: "Zug 8:10", rider: "2 Beamer", notiz: "INTERN", archiviert: false }];
+  const beteiligte = [{ typ: "abteilung", abteilung: "Ensemble" }, { typ: "besetzung", produktion_id: "p" }, { typ: "gruppe", produktion_id: "p2", gruppe_id: "gr" }]; // in der Reihenfolge der Personenliste
+  const t = (id, art, raum_id, produktion_id, status = "fest") => ({ id, art, titel: ["a", "b"].includes(id) ? "Gleicher Titel" : "T " + id, datum: "2027-01-12", von: "19:00", bis: "21:00", produktion_id, raum_id, status, beteiligte, hinweis: "Hinweis " + id, notiz: "INTERN", barrierefrei: { angebote: ["uebertitel"], sprachen: ["en"], uebertitel: "Englisch", tastfuehrung: "18:30" }, oeffentlich: true, gastspiel_id: "gs", serie: null, abendspielleitung_id: "kim" });
+  d.termine = [t("z", "vorstellung", "r3", "p2"), t("a", "vorstellung", "r1", "p"), t("m", "probe", "r2", "p"), t("b", "probe", "r1", "p2"), t("y", "vorstellung", "r2", "p", "entwurf"), t("x", "vorstellung", "r1", "p2", "abgesagt"), t("w", "probe", "r3", "p", "entwurf")];
+  d.probeplaene = ["m", "b"].map((id) => ({ id: "pp" + id, termin_id: id, probe_von: "19:00", ganz: [], bloecke: [{ id: "bl" + id, art: "block", von: "19:00", bis: "20:00", szenen: ["s1"], inhalt: "I " + id, beteiligte, hinweis: "Schuhe", notiz: "INTERN" }], freigegeben_am: null, geaendert_am: "2027-01-01T10:00:00.000Z" }));
+  const andersrum = Object.fromEntries(Object.entries(d).map(([k, x]) => [k, Array.isArray(x) ? x.toReversed() : x]));
+  const arten = [
+    verm({ id: "1", art: "tag", datum: "2027-01-12" }),
+    verm({ id: "2", art: "woche", datum: "2027-01-11" }),
+    verm({ id: "3", art: "probeplan", datum: "2027-01-11", optionen: { produktion_id: null } }),
+    verm({ id: "4", art: "mappe", datum: "2027-01-12", optionen: { gastspiel_id: "gs", telefon: true } }),
+    verm({ id: "5", art: "spielplan", datum: "2027-01-01", optionen: { bis: "2027-03-31", ohne: [] } }),
+  ].flatMap((x) => [x, { ...x, id: x.id + "e", optionen: { ...x.optionen, entwuerfe: true, abgesagte: true } }]);
+  const inhalt = JSON.stringify(arten.map((x) => (x.art === "mappe" ? "" : l.blattHeute(d, x, HEUTE).dok)));
+  for (const was of ["Hinweis a", "Schuhe", "Hafen", "Offen", "Nebel", "(Entwurf)", "ABGESAGT", "Abendspielleitung: Kim"]) assert.ok(inhalt.includes(was), "Prüfung braucht auf einem Blatt: " + was);
+  assert.ok(!inhalt.includes("INTERN"));
+  for (const x of arten) assert.equal(await l.fingerabdruckHeute(andersrum, x, HEUTE), await l.fingerabdruckHeute(d, x, HEUTE), x.art);
+  // Und so kommt es wirklich beim Team an (ohne Stufe-1-Angaben):
+  const dort = T.ausTeam(st.ausPaketen(st.stufe3Paket(d), st.stufe2Paket(d)), "2027-01-02T00:00:00.000Z", "0.3.0").daten;
+  for (const x of arten) assert.equal(await l.fingerabdruckHeute(dort, x, HEUTE), await l.fingerabdruckHeute(d, x, HEUTE), x.art + " beim Team");
+});
+
+await test("Team-Abgleich ändert an gleichen Vermerken nichts; sie gehen nur verschlossen mit (S4b)", () => {
   const a = l.eintragen(beispiel(), verm(), HEUTE);
   const gesendet = (d) => st.ausPaketen(st.stufe3Paket(d), st.stufe2Paket(d));
   const team = gesendet({ ...a, termine: a.termine.map((t) => ({ ...t, von: "09:00" })) });
   const r = T.zusammenfuehren(a, gesendet(a), team, { heute: HEUTE });
   assert.equal(r.daten.termine.find((t) => t.id === "a").von, "09:00", "Abgleich hat gearbeitet");
   assert.deepEqual(r.daten.versand, a.versand);
-  for (const p of [st.stufe3Paket(a), st.stufe2Paket(a)]) assert.ok(!JSON.stringify(p).includes(FP) && !("versand" in p));
+  assert.ok(!JSON.stringify(st.stufe3Paket(a)).includes(FP) && !("versand" in st.stufe3Paket(a)), "nie lesbar für den Server");
+  assert.deepEqual(st.stufe2Paket(a).versand, a.versand);
+});
+
+await test("Rechnername am Vermerk; „Doch nicht verschickt“ nur, wo die Mail vorbereitet wurde", () => {
+  const x = verm({ rechner: "Büro" });
+  assert.ok(v.vermerkZustand(x, null).text.includes("an 2 Personen (Computer „Büro“)"));
+  assert.ok(v.vermerkZustand(v.alsVerschickt(x, "2027-01-11T09:00:00.000Z"), null).text.endsWith("(Computer „Büro“)."));
+  assert.ok(!("rechner" in verm()), "ohne Team kein Name");
+  const im = (name) => ({ ...beispiel(), team: { geraet_name: name } });
+  assert.equal(l.verwerfbar(im("Büro"), x), true);
+  assert.equal(l.verwerfbar(im("Laptop"), x), false);
+  assert.equal(l.verwerfbar(im("Laptop"), verm()), true, "Vermerk von vor S4b");
+  assert.equal(l.verwerfbar(beispiel(), x), true, "ohne Team");
+  assert.equal(l.verwerfbar(im("Büro"), v.alsVerschickt(x, "2027-01-11T09:00:00.000Z")), false);
 });
 
 console.log(`\n${n} Tests bestanden.`);

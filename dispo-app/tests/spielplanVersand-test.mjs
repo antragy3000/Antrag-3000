@@ -203,9 +203,13 @@ await test("Neu verschicken: dieselbe Auswahl, dieselben Gruppen mit ihren Adres
   assert.equal(vl.blattTitel(d, x), "Spielplan 01.01.2027 bis 31.03.2027 · ohne 1 Produktion");
 });
 
-await test("Die Adressen von außerhalb stehen in keinem Paket für Server oder Team", () => {
-  const d = beispiel();
-  for (const p of [st.stufe3Paket(d), st.stufe2Paket(d)]) assert.ok(!/zeitung\.example|radio\.example|Anna Beispiel/.test(JSON.stringify(p)));
+await test("Die Adressen von außerhalb: nie lesbar für den Server, verschlossen nur in der Gruppe (S4b) – nie im Vermerk", async () => {
+  const d = { ...beispiel(), versand: [await verm(beispiel())] };
+  const draussen = /zeitung\.example|radio\.example|Anna Beispiel/;
+  const { personengruppen, ...rest } = st.stufe2Paket(d);
+  assert.equal(rest.versand.length, 1);
+  assert.ok(draussen.test(JSON.stringify(personengruppen)));
+  for (const p of [st.stufe3Paket(d), rest]) assert.ok(!draussen.test(JSON.stringify(p)));
 });
 
 console.log(`\n${n} Tests bestanden.`);

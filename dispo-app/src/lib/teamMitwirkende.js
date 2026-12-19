@@ -1,6 +1,6 @@
 // Gemeinsam planen: eigene Regeln fürs Einarbeiten von Links, Briefkasten-
-// Schlüsseln, Anfragen und dem Eingang der Abendberichte (D3b-5c). Reine
-// Funktionen; teamstand.js ruft sie auf.
+// Schlüsseln, Anfragen, dem Eingang der Abendberichte (D3b-5c) und „Zuletzt
+// verschickt“ (S4b). Reine Funktionen; teamstand.js ruft sie auf.
 //
 // WARUM nicht die allgemeinen Regeln (teamstand.js: „beide geändert – meins
 // gilt, die andere Fassung steht als Konflikt da“)?
@@ -16,6 +16,8 @@
 //                          Konflikt: Zeitraum und Personen sind kein Geheimnis.)
 //   Eingang                derselbe Bericht nur einmal; erledigt schlägt offen;
 //                          eine neuere Fassung ersetzt den offenen Bericht.
+//   Zuletzt verschickt     „ist verschickt“ schlägt „vorbereitet“ und
+//                          „doch nicht verschickt“; die früheste Zeit gilt.
 //
 // Jede Regel bekommt die drei Stände eines Eintrags (b = zuletzt gemeinsam,
 // m = meiner, t = Team; undefined = gibt es dort nicht), nur mit gemeinsamen
@@ -25,7 +27,7 @@ import { linkGrabstein } from "./bestand.js";
 import { stand as linkStand } from "./weblinks.js";
 import { stand as anfrageStand } from "./anfragen.js";
 
-export const MITWIRKENDE_LISTEN = new Set(["briefkaesten", "weblinks", "anfragen", "berichte_eingang"]);
+export const MITWIRKENDE_LISTEN = new Set(["briefkaesten", "weblinks", "anfragen", "berichte_eingang", "versand"]);
 
 /** Von zweien den „kleineren“ – ein fester Entscheid, wenn sonst nichts zählt. */
 const kleiner = (a, b, wert) => {
@@ -149,13 +151,31 @@ export function eingangOrdnen(liste) {
   return einmal.filter((e) => e.erledigt || !einmal.some((x) => x.termin_id === e.termin_id && x.person_id === e.person_id && neuerAls(x, e)));
 }
 
+// ---- Zuletzt verschickt (S4b) ---------------------------------------------------
+
+/**
+ * Ein Vermerk ändert sich nur einmal: wenn jemand „ist verschickt“ klickt.
+ * Fehlt er auf einer Seite, hat ihn dort jemand entfernt („doch nicht
+ * verschickt“, oder er war älter als ein Jahr) – das gilt, außer auf der
+ * anderen Seite wurde er inzwischen als verschickt markiert: Was rausging,
+ * darf nicht verschwinden.
+ */
+function vermerk(b, m, t, gleich) {
+  if (!m || !t) {
+    const da = m ?? t;
+    return { eintrag: b && gleich(da, b) ? null : da };
+  }
+  return { eintrag: kleiner(m, t, (x) => x.verschickt_am || "~") }; // "~" steht hinter jeder Zeit
+}
+
 // ---- Alles zusammen --------------------------------------------------------------
 
-const REGEL = { briefkaesten: schluessel, weblinks: links, anfragen: anfrage, berichte_eingang: eingang };
+const REGEL = { briefkaesten: schluessel, weblinks: links, anfragen: anfrage, berichte_eingang: eingang, versand: vermerk };
 
 /** Was steht hier Neues? -> Art des Hinweises oder null (nichts Erwähnenswertes) */
 function hinweisArt(liste, alt, neu) {
   if (liste === "briefkaesten") return null; // reine Technik
+  if (liste === "versand") return null; // steht auf „Pläne & Versand“; als Meldung wäre es bei jeder Mail Lärm
   if (!alt) return liste === "berichte_eingang" && neu.erledigt ? null : liste === "weblinks" && neu.gesperrt_am ? null : liste === "anfragen" && neu.beendet_am ? null : "neu";
   if (liste === "weblinks") return linkStand(alt) === linkStand(neu) ? null : neu.gesperrt_am ? "gesperrt" : "geaendert";
   if (liste === "anfragen") return anfrageStand(alt) === anfrageStand(neu) ? null : neu.beendet_am ? "beendet" : "geaendert";
@@ -163,7 +183,7 @@ function hinweisArt(liste, alt, neu) {
 }
 
 /**
- * Eine dieser vier Listen einarbeiten.
+ * Eine dieser Listen einarbeiten.
  *   lokal = Einträge hier (mit den Merkern dieses Computers)
  *   B, M, T = Map Kennung -> Eintrag (nur gemeinsame Felder)
  *   einsetzen(lokal, neu) = gemeinsame Felder ersetzen, Merker behalten

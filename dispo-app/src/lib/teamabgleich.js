@@ -82,6 +82,8 @@ export function bezeichnung(liste, e, daten) {
       const t = finde(daten, "termine", e.termin_id);
       return `Probeplan${t ? ` zu ${bezeichnung("termine", t)}` : ""}`;
     }
+    case "personengruppen":
+      return `Personengruppe „${e.name || "ohne Namen"}“`;
     default:
       return e.name || e.titel || "Eintrag";
   }
@@ -299,7 +301,14 @@ const FELD_NAME = {
   ganz: "Die ganze Probe da",
   probe_von: "Beginn der Probe",
   freigegeben_am: "Ablauf freigegeben",
+  // Personengruppen (S4b)
+  personen: "Personen",
+  versand: "Mail geht",
+  verteiler: "Verteileradresse",
+  fuer: "Wofür",
+  externe: "Von außerhalb",
 };
+const GRUPPE_WERT = { versand: { einzeln: "an jede Person einzeln", verteiler: "an die Verteileradresse" }, fuer: { spielplan: "nur für den Spielplan" } };
 
 const personText = (id, daten) => (daten?.personen ?? []).find((p) => p.id === id)?.rufname ?? "gelöschte Person";
 const szeneText = (id, daten) => (daten?.produktionen ?? []).flatMap((p) => p.szenen ?? []).find((s) => s.id === id)?.name ?? "?";
@@ -321,7 +330,9 @@ function wertText(feld, v, daten) {
   if (feld === "datum" || feld === "von_datum" || feld === "bis_datum" || feld === "frist") return datum(v) || String(v);
   if (feld === "freigegeben_am") return "ja";
   if (feld === "ansprech_id") return personText(v, daten);
-  if (feld === "person_ids" && Array.isArray(v)) return v.map((id) => personText(id, daten)).join(", ") || "–";
+  if (GRUPPE_WERT[feld]?.[v]) return GRUPPE_WERT[feld][v];
+  if (feld === "externe" && Array.isArray(v)) return v.map((x) => (x?.name ? `${x.name} <${x.email}>` : x?.email)).join(", ") || "–";
+  if ((feld === "person_ids" || feld === "personen") && Array.isArray(v)) return v.map((id) => personText(id, daten)).join(", ") || "–";
   if (feld === "bloecke" && Array.isArray(v) && hatDaten(daten)) return v.map((b) => blockText(b, daten)).join(" · ") || "–";
   if (feld === "ganz" && Array.isArray(v) && hatDaten(daten)) return beteiligteText(v, daten) || "–";
   if (typeof v === "string" || typeof v === "number") return String(v);

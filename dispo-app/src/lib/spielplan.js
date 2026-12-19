@@ -75,6 +75,8 @@ export function spielplanModell(daten, { von, bis, ueberschrift, stand, ...optio
     }));
   const spielstaetten = daten.spielstaetten
     .filter((s) => s.raeume.some((r) => raumIds.has(r.id)))
+    // Feste Reihenfolge – die Liste ist auf jedem Planungsrechner anders gereiht.
+    .sort((a, b) => a.name.localeCompare(b.name, "de") || (a.id < b.id ? -1 : 1))
     .map((s) => ({
       name: s.name,
       adresse: s.adresse ?? "",

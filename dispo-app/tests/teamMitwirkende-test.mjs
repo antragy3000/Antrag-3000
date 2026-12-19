@@ -14,6 +14,9 @@ import * as anf from "../src/lib/anfragen.js";
 import * as bkl from "../src/lib/briefkastenListe.js";
 import { MITWIRKENDE_LISTEN } from "../src/lib/teamMitwirkende.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
+import * as vl from "../src/lib/versandListe.js";
+import * as vs from "../src/lib/versand.js";
+import * as pg from "../src/lib/personengruppen.js";
 import { teamServer, computer } from "./teamserver.mjs";
 import { mitlaufen } from "../src/lib/mitlaufen.js";
 
@@ -37,6 +40,9 @@ const anfrage = (id, extra = {}) => ({ id, von_datum: "2027-02-01", bis_datum: "
 const bericht = (id, fassung, extra = {}) => ({ id, termin_id: "v1", person_id: "lea", link_id: "wl-lea", fassung, eingegangen_am: `2027-01-01 22:0${fassung}:00`, geholt_am: "2027-01-01T22:10:00.000Z", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:00", zuschauer: 80, rollstuhl: null, keine_vorkommnisse: true, vorkommnisse: "", geschrieben_am: "" }, erledigt: "", erledigt_am: "", ...extra });
 const block = (id, von, bis, extra = {}) => ({ id, art: "block", von, bis, szenen: ["sz1"], inhalt: "", beteiligte: [], hinweis: "", notiz: "", ...extra });
 const plan = (id, termin_id, bloecke, extra = {}) => ({ id, termin_id, probe_von: "10:00", ganz: [], bloecke, freigegeben_am: null, geaendert_am: "2027-01-01T10:00:00.000Z", ...extra });
+const verm = (id, extra = {}) => vs.vermerk({ art: "tag", datum: "2027-01-12", fingerabdruck: "a".repeat(64), empfaenger: ["lea", "max"], weg: "mail", rechner: "A", jetzt: "2027-01-02T08:00:00.000Z", id, ...extra });
+const gruppe = (id, name, extra = {}) => ({ id, name, personen: ["lea"], versand: "einzeln", verteiler: "", ...extra });
+const PRESSE = { fuer: "spielplan", externe: [{ name: "Anna Extern", email: "anna@zeitung.example" }, { name: "", email: "kultur@radio.example" }] };
 const termin = (id, extra = {}) => ({ id, art: "probe", titel: "Probe " + id, datum: "2027-01-12", von: "10:00", bis: "14:00", produktion_id: "p", raum_id: null, status: "fest", beteiligte: [], hinweis: "", notiz: "", serie: null, ...extra });
 
 function grund() {
@@ -382,6 +388,111 @@ await test("Eine leere Liste heißt dagegen leer: Szenen und Probeplan lassen si
 // ---- Nichts Geheimes am Bildschirm, Ruhe bei beliebiger Reihenfolge ------------------------------------
 
 /** Zufall mit festem Anfang: Ein Fehler lässt sich so genau nachspielen. */
+// ---- Zuletzt verschickt und Personengruppen (S4b) --------------------------------------------
+
+await test("Vermerk und Personengruppe kommen vollständig beim anderen Computer an – ohne Meldungs-Lärm", async () => {
+  const [server, a, b] = await rechner();
+  const mappe = verm("v2", { art: "mappe", optionen: { gastspiel_id: "gs", telefon: true, abgesagte: true }, gastgeber: true });
+  const spielplan = verm("v3", { art: "spielplan", optionen: { bis: "2027-03-31", ohne: ["p"] }, gruppen: ["g1"], externe: [{ gruppe_id: "g1", zahl: 2 }], ohne: ["kim"] });
+  await a.speichern((d) => [verm("v1"), mappe, spielplan].reduce((x, y) => vl.eintragen(x, y, HEUTE), pg.gruppeSetzen(d, gruppe("g1", "Presse", PRESSE))));
+  await bisRuhe(a, b);
+  const nachId = (x) => x.toSorted((p, q) => (p.id < q.id ? -1 : 1));
+  assert.deepEqual(nachId(b.daten.versand), nachId(a.daten.versand));
+  assert.deepEqual(b.daten.personengruppen, a.daten.personengruppen);
+  assert.ok(pg.nurSpielplan(b.daten.personengruppen[0]), "die Sperre „nur Spielplan“ reist mit");
+  const h = ta.teamstandVon(b.daten).hinweise;
+  assert.deepEqual(h.filter((x) => x.liste === "versand"), []);
+  assert.equal(h.find((x) => x.liste === "personengruppen").titel, "Personengruppe „Presse“");
+  assert.equal(server.zeile().stufe2.version, 3);
+});
+
+await test("Gelöschte Gruppe bleibt gelöscht – auch beim anderen Computer, ohne Hin und Her", async () => {
+  const [, a, b] = await rechner();
+  await a.speichern((d) => pg.gruppeSetzen(pg.gruppeSetzen(d, gruppe("g1", "Presse", PRESSE)), gruppe("g2", "Leitung")));
+  await bisRuhe(a, b);
+  await a.speichern((d) => pg.gruppeLoeschen(d, "g1"));
+  await bisRuhe(a, b);
+  for (const c of [a, b]) assert.deepEqual(c.daten.personengruppen.map((g) => g.id), ["g2"]);
+  for (const l of Object.keys(st.GETEILT)) assert.ok(MITWIRKENDE_LISTEN.has(l) || T.LOESCH_REIHENFOLGE.includes(l), l + ": Löschungen vom Team kämen nie an");
+});
+
+await test("Gruppe auf beiden geändert: Konflikt mit lesbaren Fassungen, „fuer“ und „externe“ immer zusammen", () => {
+  const a = pg.gruppeSetzen(grund(), gruppe("g1", "Presse"));
+  const dort = pg.gruppeSetzen(a, gruppe("g1", "Presse", PRESSE));
+  const hier = pg.gruppeSetzen(a, gruppe("g1", "Presse neu", { personen: ["lea", "kim"] }));
+  const r = zusammen(hier, senden(a), dort);
+  const k = r.konflikte.find((x) => x.liste === "personengruppen");
+  assert.ok(k);
+  const u = Object.fromEntries(ta.unterschiede(k.mein, k.team, r.daten).map((x) => [x.name, [x.mein, x.team]]));
+  assert.deepEqual(u, { Name: ["Presse neu", "Presse"], Personen: ["Lea, Kim", "Lea"], Wofür: ["–", "nur für den Spielplan"], "Von außerhalb": ["–", "Anna Extern <anna@zeitung.example>, kultur@radio.example"] });
+  assert.deepEqual(T.teamFassungNehmen(r.daten, k).personengruppen, [dort.personengruppen[0]]);
+});
+
+await test("„Ist verschickt“: gilt überall, die früheste Zeit bleibt, und es schlägt „doch nicht verschickt“", async () => {
+  const [, a, b] = await rechner();
+  await a.speichern((d) => vl.eintragen(vl.eintragen(d, verm("v1"), HEUTE), verm("v2"), HEUTE));
+  await bisRuhe(a, b);
+  await a.speichern((d) => vl.verschickt(d, "v1", "2027-01-02T10:00:00.000Z"));
+  await b.speichern((d) => vl.verschickt(d, "v1", "2027-01-02T09:00:00.000Z"));
+  // v2: A wirft weg, B weiß es besser.
+  await a.speichern((d) => vl.verwerfen(d, "v2"));
+  await b.speichern((d) => vl.verschickt(d, "v2", "2027-01-02T09:30:00.000Z"));
+  await bisRuhe(a, b);
+  for (const c of [a, b]) {
+    assert.equal(finde(c.daten, "versand", "v1").verschickt_am, "2027-01-02T09:00:00.000Z");
+    assert.equal(finde(c.daten, "versand", "v2").verschickt_am, "2027-01-02T09:30:00.000Z");
+    assert.deepEqual(ta.teamstandVon(c.daten).konflikte, []);
+  }
+});
+
+await test("Weggeworfen oder nach einem Jahr aufgeräumt: kommt vom anderen Computer nicht zurück", async () => {
+  const [, a, b] = await rechner();
+  await a.speichern((d) => ({ ...d, versand: [verm("weg"), vs.alsVerschickt(verm("alt", { datum: "2026-01-12" }), "2026-01-11T08:00:00.000Z")] }));
+  await bisRuhe(a, b);
+  assert.equal(b.daten.versand.length, 2);
+  await a.speichern((d) => vl.verwerfen(d, "weg"));
+  await b.speichern((d) => vl.eintragen(d, verm("neu", { rechner: "R1" }), "2027-02-01"));
+  await bisRuhe(a, b);
+  for (const c of [a, b]) assert.deepEqual(c.daten.versand.map((x) => x.id), ["neu"]);
+});
+
+await test("Umstieg auf S4b: Beide Computer hatten schon eigene Gruppen und Vermerke – nichts geht verloren", async () => {
+  const [, a, b] = await rechner();
+  // So sieht ein gemerkter gemeinsamer Stand aus 0.2.0 aus: ohne die beiden Listen.
+  const alt = (d, name) => {
+    const { versand: _, personengruppen: __, ...listen } = d.teamstand.basis.listen;
+    return { ...d, teamstand: { ...d.teamstand, basis: { ...d.teamstand.basis, listen } }, versand: [verm("v-" + name)], personengruppen: [gruppe("g-" + name, "Leitung")] };
+  };
+  await a.speichern((d) => alt(d, "a"));
+  await b.speichern((d) => alt(d, "b"));
+  await bisRuhe(a, b);
+  for (const c of [a, b]) {
+    assert.deepEqual(c.daten.versand.map((x) => x.id).sort(), ["v-a", "v-b"]);
+    assert.deepEqual(c.daten.personengruppen.map((x) => x.id).sort(), ["g-a", "g-b"]);
+    assert.deepEqual(pg.doppelteNamen(c.daten), ["Leitung"], "Hinweis statt stillem Zusammenlegen");
+  }
+});
+
+await test("Umstieg auf S4b: Ein Paket aus 0.2.0 sagt nichts über die neuen Listen – es löscht sie nicht", () => {
+  const a = vl.eintragen(pg.gruppeSetzen(grund(), gruppe("g1", "Presse", PRESSE)), verm("v1"), HEUTE);
+  const [p3, p2] = pakete({ ...a, versand: [], personengruppen: [] });
+  delete p2.versand;
+  delete p2.personengruppen;
+  assert.equal(p2.version, 2);
+  const r = T.zusammenfuehren(a, senden(a), st.ausPaketen(p3, p2), { heute: HEUTE });
+  assert.deepEqual([r.daten.versand, r.daten.personengruppen], [a.versand, a.personengruppen]);
+  assert.equal(r.senden, true, "geht danach wieder ans Team");
+  // Und eine Dispo 0.2.0 (höchstens Version 2) nimmt unser Paket nicht an, statt die Listen zu verlieren.
+  assert.ok(pakete(a)[1].version > 2);
+});
+
+await test("Größe: ein volles Jahr „Zuletzt verschickt“ passt bequem in den verschlossenen Block (Server: 4 MB)", () => {
+  const leute = Array.from({ length: 60 }, () => crypto.randomUUID());
+  const versand = Array.from({ length: 420 }, () => ({ ...verm(crypto.randomUUID(), { empfaenger: leute }), verschickt_am: "2027-01-02T10:00:00.000Z" }));
+  const groesse = JSON.stringify(st.stufe2Paket({ ...grund(), versand })).length;
+  assert.ok(groesse < 1_300_000, `${groesse} Zeichen`);
+});
+
 function zufall(start) {
   let x = start;
   return (k) => {
@@ -397,6 +508,7 @@ await test("200 zufällige Abläufe mit drei Computern: immer Ruhe, immer dersel
     const gesperrt = new Set();
     const beendet = new Set();
     const schluessel = new Set();
+    const verschickt = new Set();
     let nr = 0;
     const tun = [
       (d) => { const l = wl.linkVon(d, "lea"); if (!l) return d; gesperrt.add(l.id); return wl.linkSperren(d, l.id, HEUTE); },
@@ -412,8 +524,14 @@ await test("200 zufällige Abläufe mit drei Computern: immer Ruhe, immer dersel
       (d) => ({ ...d, probeplaene: d.probeplaene.filter((p) => p.termin_id !== "t2") }),
       (d) => aendern(d, "produktionen", "p", (p) => ({ szenen: [...p.szenen, { id: "sz" + ++nr, name: "Szene " + nr, seiten: "", dauer_min: null, rollen: [] }] })),
       (d) => ({ ...d, termine: d.termine.filter((t) => t.id !== "t2"), probeplaene: d.probeplaene.filter((p) => p.termin_id !== "t2") }),
+      // S4b – häufiger als der Rest, damit sich die drei Computer wirklich in die Quere kommen.
+      (d) => vl.eintragen(d, verm("vm" + ++nr, { datum: ["2026-01-12", "2027-01-12"][w(2)] }), ["2027-01-02", "2027-02-01"][w(2)]),
+      ...[1, 2].map(() => (d) => { const x = d.versand[w(d.versand.length || 1)]; if (!x) return d; if (x.datum > "2026-06") verschickt.add(x.id); return vl.verschickt(d, x.id, `2027-01-02T0${w(9)}:00:00.000Z`); }),
+      (d) => (d.versand.length ? vl.verwerfen(d, d.versand[w(d.versand.length)].id) : d),
+      ...[1, 2].map(() => (d) => pg.gruppeSetzen(d, gruppe("gr" + w(3), "Gruppe " + ++nr, w(2) ? PRESSE : {}))),
+      (d) => pg.gruppeLoeschen(d, "gr" + w(3)),
     ];
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 20; i++) {
       const c = alle[w(3)];
       if (w(3)) await c.speichern(tun[w(tun.length)]);
       else await c.abgleichen();
@@ -427,6 +545,8 @@ await test("200 zufällige Abläufe mit drei Computern: immer Ruhe, immer dersel
       const d = c.daten;
       for (const id of gesperrt) assert.ok(finde(d, "weblinks", id)?.gesperrt_am, `Lauf ${lauf}: ${id} wieder offen`);
       for (const id of beendet) assert.ok(finde(d, "anfragen", id)?.beendet_am, `Lauf ${lauf}: ${id} wieder offen`);
+      for (const id of verschickt) assert.ok(finde(d, "versand", id)?.verschickt_am, `Lauf ${lauf}: ${id} ging raus und ist verschwunden`);
+      for (const g of d.personengruppen) assert.equal(!!g.externe, g.fuer === "spielplan", `Lauf ${lauf}: Gruppe halb von hier, halb von dort`);
       for (const id of schluessel) assert.ok(finde(d, "briefkaesten", id), `Lauf ${lauf}: Schlüssel verloren`);
       const aktiv = d.weblinks.filter((l) => !l.gesperrt_am).map((l) => l.person_id);
       assert.equal(new Set(aktiv).size, aktiv.length, `Lauf ${lauf}: zwei gültige Links für eine Person`);

@@ -263,7 +263,7 @@
     const was = { art, datum, optionen, gastgeber: gastgeberDabei };
     const fingerabdruck = await blattRaus.fingerabdruck();
     pdfPfad = await auf(blattRaus.dok, blattRaus.name, adressaten);
-    vermerk = v.vermerk({ ...was, fingerabdruck, empfaenger: mit.map((x) => x.id), ohne: ohne.map((x) => x.id), gruppen: verteiler.map((x) => x.id), externe: externe.map((x) => ({ gruppe_id: x.id, zahl: x.adressen.length })), weg: "mail", jetzt: new Date().toISOString() });
+    vermerk = v.vermerk({ ...was, fingerabdruck, empfaenger: mit.map((x) => x.id), ohne: ohne.map((x) => x.id), gruppen: verteiler.map((x) => x.id), externe: externe.map((x) => ({ gruppe_id: x.id, zahl: x.adressen.length })), weg: "mail", rechner: daten.team?.geraet_name ?? "", jetzt: new Date().toISOString() });
   }
 
   async function ersatzOeffnen(ausNein) {

@@ -9,7 +9,8 @@
   // Mappe, Spielplan und – nur intern, NIE mit Verschicken – die Zuschauer-
   // und die Honorar-Übersicht (internPdf.js).
   // Darunter „Zuletzt verschickt“ (S4, versandListe.js): was wann an wen ging
-  // und ob es sich seitdem geändert hat. Nur auf diesem Rechner (Stufe 1).
+  // und ob es sich seitdem geändert hat. Seit S4b sehen das alle
+  // Planungsrechner des Teams (Stufe 2, nur verschlossen geteilt).
   import { onMount, untrack } from "svelte";
   import DispoPdfFenster from "./DispoPdfFenster.svelte";
   import MappeFenster from "./MappeFenster.svelte";
@@ -365,7 +366,7 @@
 {#if vermerke.length}
   <section aria-labelledby="pv-zuletzt">
     <h2 id="pv-zuletzt">Zuletzt verschickt</h2>
-    <p class="leise-text unter">Nur auf diesem Computer zu sehen. Dispo weiß nicht, ob eine Mail wirklich rausging – darum klickst du „Ist verschickt“.</p>
+    <p class="leise-text unter">{daten.team?.geteilt_am ? "Alle Planungsrechner deines Teams sehen diese Liste. " : ""}Dispo weiß nicht, ob eine Mail wirklich rausging – darum klickst du „Ist verschickt“.</p>
     {#if versandFehler}<p class="fehler" role="alert">{versandFehler}</p>{/if}
     <ul class="liste">
       {#each gezeigt as { vermerk: x, davor } (x.id)}
@@ -383,6 +384,8 @@
           <div class="knoepfe">
             {#if !x.verschickt_am}
               <button class="knopf-2" aria-label="Ist verschickt: {titel}" onclick={() => istVerschickt(x.id)}>Ist verschickt</button>
+            {/if}
+            {#if vl.verwerfbar(daten, x)}
               <button class="knopf-2" aria-label="Doch nicht verschickt, Eintrag entfernen: {titel}" onclick={() => vermerkAendern((d) => vl.verwerfen(d, x.id))}>Doch nicht verschickt</button>
             {/if}
             {#if !vl.vorbei(daten, x, heute)}

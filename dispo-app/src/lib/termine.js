@@ -596,9 +596,15 @@ function berichteAufraeumen(daten) {
 
 // ---- Anzeigen -----------------------------------------------------------------------
 
-/** Nach Datum und Beginn sortiert. */
+/**
+ * Nach Datum und Beginn sortiert; bei gleicher Zeit nach Titel, dann nach
+ * Kennung. WARUM: Die
+ * Liste ist auf jedem Planungsrechner anders gereiht (Neues vom Team steht
+ * hinten). Ohne festen Gleichstand sähe dieselbe Dispo dort anders aus – und
+ * „Zuletzt verschickt“ hielte sie für geändert.
+ */
 export const sortiert = (termine) =>
-  (termine ?? []).slice().sort((a, b) => a.datum.localeCompare(b.datum) || a.von.localeCompare(b.von) || a.bis.localeCompare(b.bis));
+  (termine ?? []).slice().sort((a, b) => a.datum.localeCompare(b.datum) || a.von.localeCompare(b.von) || a.bis.localeCompare(b.bis) || (a.titel ?? "").localeCompare(b.titel ?? "", "de") || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
 /**
  * Termine für die Liste: optional nur ein Zeitraum (von–bis) und ab einem

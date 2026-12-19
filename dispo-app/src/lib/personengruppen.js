@@ -24,8 +24,10 @@
 // wenn jemand den Rufnamen oder die Mailadresse wechselt. Wer gelöscht ist,
 // fällt still heraus; eine Gruppe verhindert das Löschen einer Person nicht.
 //
-// Datenstufe (CLAUDE.md Punkt 4): Stufe 1 – bleibt auf diesem Rechner, bis
-// der Nutzer sie mit S4b fürs Team freigibt.
+// Datenstufe (CLAUDE.md Punkt 4, „Pläne verschicken“, 18.12.2026): Stufe 2 –
+// verlässt das Gerät nur team-verschlüsselt, für die Planungsrechner des Teams.
+// Ändern zwei dieselbe Gruppe, gilt beim Einarbeiten immer die ganze Gruppe
+// der einen oder der anderen – „fuer“ und „externe“ bleiben so zusammen.
 import { nameBereinigen } from "./dispo.js";
 import { mailOk } from "./mailadresse.js";
 
@@ -33,6 +35,17 @@ const brauchbar = (g) => !!g && typeof g === "object" && typeof g.id === "string
 
 /** Alle Gruppen, nach Name sortiert. Ein kaputter Eintrag stört die anderen nie. */
 export const alleGruppen = (daten) => (Array.isArray(daten?.personengruppen) ? daten.personengruppen.filter(brauchbar) : []).toSorted((a, b) => a.name.localeCompare(b.name, "de"));
+
+/**
+ * Namen, die mehrfach vorkommen: Zwei Planungsrechner haben dieselbe Gruppe
+ * angelegt. Dispo legt sie nie still zusammen – es könnten verschiedene Leute
+ * darin stehen. -> [name]
+ */
+export function doppelteNamen(daten) {
+  const namen = alleGruppen(daten).map((g) => g.name);
+  const klein = namen.map((x) => x.toLowerCase());
+  return namen.filter((x, i) => klein.indexOf(klein[i]) === i && klein.lastIndexOf(klein[i]) > i);
+}
 
 /** Geht die Mail an die Verteileradresse statt an jede einzelne Person? */
 export const ueberVerteiler = (gruppe) => gruppe?.versand === "verteiler" && mailOk(gruppe.verteiler);

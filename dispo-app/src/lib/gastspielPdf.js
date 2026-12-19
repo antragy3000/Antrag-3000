@@ -93,7 +93,7 @@ export function mappeModell(daten, gastspielId, optionen = MAPPE_STANDARD, { sta
   for (const x of findet) for (const p of t.beteiligteAufloesen(daten, x.beteiligte).personen) team.set(p.id, p);
   const teamListe = [...team.values()]
     .map((p) => ({ rufname: p.rufname, ...(telefon ? { telefon: p.kontakt?.telefon ?? "" } : {}) }))
-    .sort((a, b) => a.rufname.localeCompare(b.rufname, "de"));
+    .sort((a, b) => a.rufname.localeCompare(b.rufname, "de") || (a.telefon ?? "").localeCompare(b.telefon ?? ""));
 
   const ort = (daten.spielstaetten ?? []).find((s) => s.id === gs.spielstaette_id) ?? null;
   const vo = ort?.vor_ort ?? {};

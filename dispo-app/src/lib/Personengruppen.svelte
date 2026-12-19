@@ -12,6 +12,7 @@
   let { daten, aendern } = $props();
 
   let gruppen = $derived(g.alleGruppen(daten));
+  let doppelt = $derived(g.doppelteNamen(daten));
   let entwurf = $state(null);
   let neu = $state(false);
   let ff = $state({});
@@ -53,6 +54,9 @@
   {:else}
     <p>Wer oft zusammen Pläne bekommt, z. B. „Leitung“ – beim Verschicken mit einem Klick angekreuzt.</p>
   {/if}
+  {#if doppelt.length}
+    <p class="doppelt">Doppelt: {doppelt.map((x) => `„${x}“`).join(", ")}. Wahrscheinlich habt ihr die Gruppe auf zwei Computern angelegt. Lösche eine davon oder benenne sie um – für das ganze Team.</p>
+  {/if}
   <button class="knopf-2" onclick={() => oeffnen(null)}>+ Personengruppe</button>
 </section>
 
@@ -64,7 +68,7 @@
     archiviert={neu ? undefined : false}
     loeschen={async () => { await aendern((d) => g.gruppeLoeschen(d, entwurf.id)); zu(); }}
     loeschText="Gruppe löschen …"
-    loeschFrage="Gruppe löschen? Die Personen darin bleiben."
+    loeschFrage={`Gruppe löschen? Die Personen darin bleiben.${daten.team?.geteilt_am ? " Die Gruppe verschwindet auf allen Planungsrechnern deines Teams." : ""}`}
   >
     <div class="feld">
       <label for="pg-name">Name der Gruppe</label>
@@ -123,7 +127,7 @@
       {#if ff.personen}<p class="fehlertext" id="pg-leute-f">{ff.personen}</p>{/if}
     </fieldset>
     <p class="leise-text klein">
-      {entwurf.fuer === "spielplan" ? "Die Gruppe steht nur beim Verschicken des Spielplans zur Wahl, nicht bei den anderen Plänen." : "Die Gruppe steht beim Verschicken von Plänen in der Schnellwahl."} Sie bleibt auf diesem Computer{daten.team ? " – auch wenn ihr gemeinsam plant, sehen die anderen Planungsrechner sie noch nicht" : ""}.
+      {entwurf.fuer === "spielplan" ? "Die Gruppe steht nur beim Verschicken des Spielplans zur Wahl, nicht bei den anderen Plänen." : "Die Gruppe steht beim Verschicken von Plänen in der Schnellwahl."} {#if daten.team?.geteilt_am}Alle Planungsrechner deines Teams sehen die Gruppe{entwurf.fuer === "spielplan" ? ", auch die Adressen von außerhalb" : ""} – der Server kann sie nicht lesen.{:else}Sie bleibt auf diesem Computer{daten.team ? ", bis ihr den Plan teilt" : ""}.{/if}
     </p>
   </Dialog>
 {/if}
@@ -131,6 +135,7 @@
 <style>
   section{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 16px}
   h2{font-size:var(--fs-md, 1rem);margin:0}
+  section p.doppelt{flex:1 1 100%;color:var(--sig-warnung-text);background:var(--sig-warnung-bg);border:1px solid var(--sig-warnung-rand);border-radius:var(--radius);padding:6px 10px;max-width:720px}
   section p{margin:0;color:var(--n-text-2);font-size:var(--fs-sm)}
   section ul{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0}
   .gruppe{font:inherit;font-size:var(--fs-sm);font-weight:600;color:var(--n-text);background:#fff;border:1px solid var(--n-muted);border-radius:var(--radius);padding:6px 10px;cursor:pointer}

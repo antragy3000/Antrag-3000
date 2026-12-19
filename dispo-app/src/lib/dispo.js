@@ -66,8 +66,8 @@ export function neueOrganisation(name, jetzt, appVersion) {
     berichte_eingang: [], // Abendberichte vom Handy (W5-4, berichtEingang.js)
     vorschlaege: [], // Termin vorschlagen + Zusagen einholen (vorschlaege.js)
     probeplaene: [], // Ablauf von Proben in Blöcken (PP1, probeplan.js) – Stufe 2, Block-Notiz Stufe 1
-    versand: [], // „Zuletzt verschickt“ (S4, versandListe.js) – Stufe 1
-    personengruppen: [], // eigene Gruppen fürs Verschicken (H3a, personengruppen.js) – Stufe 1
+    versand: [], // „Zuletzt verschickt“ (S4, versandListe.js) – Stufe 2
+    personengruppen: [], // eigene Gruppen fürs Verschicken (H3a, personengruppen.js) – Stufe 2
     raumsperren: [], // Räume, die zeitweise nicht nutzbar sind (RL2, raeume.js) – Stufe 2
     buchungen: [], // Raumbuchungen vom Handy (R4, buchungen.js) – Kopie vom Server, bleibt auf diesem Computer
     foerderfristen: [], // Fristen aus Antrag 3000 (D5-6a, fristen.js) – abgeleitet

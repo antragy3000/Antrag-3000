@@ -144,11 +144,12 @@ function beispiel() {
   d.briefkaesten = [{ id: "BK-KENNUNG", privat: "PRIVAT", oeffentlich: "OEFFENTLICH", angelegt_am: "2026-11-30" }];
   // Geöffnete Abendberichte vom Handy (W5-4): Stufe 2 (ohne „geholt_am“).
   d.berichte_eingang = [{ id: "be1", termin_id: "vor1", person_id: "lea", link_id: "wl-1", fassung: 2, eingegangen_am: "2026-11-30 21:40:00", geholt_am: "2026-11-30T22:00:00.000Z", beim_server: "ja", inhalt: { einlass: "19:00", beginn: "19:30", pause_von: "", pause_bis: "", ende: "21:45", zuschauer: 123456, rollstuhl: 2, keine_vorkommnisse: false, vorkommnisse: "Licht", geschrieben_am: "2026-11-30T21:39:00.000Z" }, erledigt: "verworfen", erledigt_am: "2026-12-01" }];
-  // „Zuletzt verschickt“ (S4): Stufe 1, bis S4b freigegeben ist.
-  d.versand = [{ id: "vs1", art: "woche", datum: "2027-01-11", optionen: { entwuerfe: false, abgesagte: true }, fingerabdruck: "FINGER", empfaenger: ["lea"], ohne_adresse: ["kim"], gruppen: ["pg1"], weg: "mail", vorbereitet_am: "2027-01-11T08:00:00.000Z", verschickt_am: "2027-01-11T09:00:00.000Z" },
+  // „Zuletzt verschickt“ (S4): seit S4b Stufe 2. Betreff, Text und Adressen gehören nie hinein – hier
+  // stehen sie absichtlich, um zu prüfen, dass sie auch dann nicht mitgingen.
+  d.versand = [{ id: "vs1", rechner: "Büro", betreff: "BETREFF-GEHEIM", text: "MAILTEXT-GEHEIM", adressen: ["ADRESSE-GEHEIM"], art: "woche", datum: "2027-01-11", optionen: { entwuerfe: false, abgesagte: true }, fingerabdruck: "FINGER", empfaenger: ["lea"], ohne_adresse: ["kim"], gruppen: ["pg1"], weg: "mail", vorbereitet_am: "2027-01-11T08:00:00.000Z", verschickt_am: "2027-01-11T09:00:00.000Z" },
     { id: "vs2", art: "mappe", datum: "2027-01-14", optionen: { entwuerfe: false, abgesagte: true, gastspiel_id: "gx", telefon: true }, fingerabdruck: "FINGER2", empfaenger: ["lea"], ohne_adresse: ["kim"], gruppen: [], gastgeber: true, weg: "mail", vorbereitet_am: "2027-01-11T08:00:00.000Z", verschickt_am: "2027-01-11T09:00:00.000Z" },
     { id: "vs3", art: "spielplan", datum: "2027-01-01", optionen: { entwuerfe: false, abgesagte: true, bis: "2027-03-31", ohne: ["p"] }, fingerabdruck: "FINGER3", empfaenger: ["lea"], ohne_adresse: ["kim"], gruppen: ["pg1"], externe: [{ gruppe_id: "pg1", zahl: 34 }], weg: "mail", vorbereitet_am: "2027-01-11T08:00:00.000Z", verschickt_am: "2027-01-11T09:00:00.000Z" }];
-  // Personengruppen (H3a): Stufe 1, bis S4b freigegeben ist.
+  // Personengruppen (H3a): seit S4b Stufe 2.
   d.personengruppen = [{ id: "pg1", name: "Leitung", personen: ["lea"], versand: "verteiler", verteiler: "leitung@example.org", fuer: "spielplan", externe: [{ name: "Anna Extern", email: "anna@zeitung.example" }] }];
   d.team = { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop", ausweis_pem: "SCHLUESSEL", ca_pem: "", ausweis_am: "2026-11-29", plan_id: "plan-x", version: 3, geteilt_am: "2026-11-29", team_schluessel: { id: "TS-ID", wert: "TS-WERT" }, plan_urheber: true };
   // Kopplung mit Antrag 3000 (D5-3): Schlüssel und Partner – nur auf diesem Computer.
@@ -364,6 +365,25 @@ const ERWARTET_2 = [
   "zeitraeume[].bis",
   "zeitraeume[].name",
   "zeitraeume[].von",
+  // „Zuletzt verschickt“ und Personengruppen (S4b) – CLAUDE.md „Pläne verschicken“, Nutzer 18.12.2026.
+  "personengruppen[].externe[].email",
+  "personengruppen[].externe[].name",
+  "personengruppen[].fuer",
+  "personengruppen[].name",
+  "personengruppen[].personen[]",
+  "personengruppen[].versand",
+  "personengruppen[].verteiler",
+  "versand[].fingerabdruck",
+  "versand[].empfaenger[]",
+  "versand[].ohne_adresse[]",
+  "versand[].gruppen[]",
+  "versand[].vorbereitet_am",
+  "versand[].verschickt_am",
+  "versand[].datum",
+  "versand[].optionen.bis",
+  "versand[].optionen.ohne[]",
+  "versand[].rechner",
+  "versand[].weg",
 ];
 
 // Stichproben, die NIE in einem Paket stehen dürfen (Stufe 1).
@@ -385,7 +405,7 @@ const STUFE_1 = [
   "app_version",
   "team.ausweis_pem",
   "team.adresse",
-  "team.geraet_name",
+  "team.geraet_name", // nur hier in „team“ – am Vermerk geht der Name bewusst mit (versand[].rechner, S4b)
   "teamstand.basis.listen.termine[].titel",
   "teamstand.hinweise[].titel",
   "teamstand.konflikte[].titel",
@@ -404,19 +424,6 @@ const STUFE_1 = [
   "anfragen[].meldungen.lea.antworten[].wert",
   "anfragen[].meldungen.lea.geaendert_am",
   "probeplaene[].bloecke[].notiz", // interne Notiz im Probeplan
-  "personengruppen[].externe[].email",
-  "personengruppen[].externe[].name",
-  "personengruppen[].fuer",
-  "personengruppen[].name",
-  "personengruppen[].personen[]",
-  "personengruppen[].versand",
-  "personengruppen[].verteiler",
-  "versand[].fingerabdruck",
-  "versand[].empfaenger[]",
-  "versand[].ohne_adresse[]",
-  "versand[].gruppen[]",
-  "versand[].vorbereitet_am",
-  "versand[].verschickt_am",
   // Kopplung mit Antrag 3000 (D5-3): der Schlüssel öffnet das Postfach.
   "verbindungen.antrag.schluessel",
   "verbindungen.antrag.angeboten_am",
@@ -497,6 +504,12 @@ test("Link-Schlüssel, Briefkasten, Eingang, Anfragen und Probepläne: NUR im ve
     "Inhalt eines Blocks": "Auftritt",
     "Hinweis eines Blocks": "Schuhe",
     Szene: "Am Hafen",
+    "Fingerabdruck eines verschickten Blatts": "FINGER2",
+    "Planungsrechner am Vermerk": "Büro",
+    "Name einer Personengruppe": "Leitung",
+    Verteileradresse: "leitung@example.org",
+    "Name von außerhalb": "Anna Extern",
+    "Adresse von außerhalb": "anna@zeitung.example",
   };
   const verschlossen = JSON.stringify(st.stufe2Paket(b));
   assert.equal(meldungen.linkMeldung.melden.length, 1, "Prüfung braucht einen gemeldeten Link");
@@ -509,6 +522,14 @@ test("Link-Schlüssel, Briefkasten, Eingang, Anfragen und Probepläne: NUR im ve
     for (const [name, m] of Object.entries(meldungen)) assert.ok(!JSON.stringify(m).includes(wert), `${was} steht lesbar in ${name}`);
   }
   for (const [name, m] of Object.entries({ ...meldungen, stufe2Paket: st.stufe2Paket(b) })) assert.ok(!JSON.stringify(m).includes("Text sitzt nicht"), "interne Block-Notiz in " + name);
+});
+
+test("Zuletzt verschickt: nie Betreff, Mail-Text oder Adressen – auch nicht im verschlossenen Paket", () => {
+  const b = beispiel();
+  assert.ok(JSON.stringify(b.versand).includes("BETREFF-GEHEIM"), "Beispiel enthält sie");
+  for (const [name, m] of Object.entries({ ...meldungen, stufe2Paket: st.stufe2Paket(b) })) for (const g of ["BETREFF-GEHEIM", "MAILTEXT-GEHEIM", "ADRESSE-GEHEIM"]) assert.ok(!JSON.stringify(m).includes(g), g + " in " + name);
+  // Leute von außerhalb: im Vermerk nur Gruppe und Anzahl.
+  assert.deepEqual(st.stufe2Paket(b).versand.find((x) => x.id === "vs3").externe, [{ gruppe_id: "pg1", zahl: 34 }]);
 });
 
 test("„Abgeholt“-Meldung: nur Abend, Person und Fassung – nie Inhalt", () => {
@@ -532,7 +553,7 @@ test("Geldbeträge und Honorare, Gagen, Quittungen fehlen ganz; Regeln nur bekan
   const s2 = JSON.stringify(st.stufe2Paket(b));
   for (const s of [s3, s2]) for (const zahl of ["987654", "876543", "765432", "654321"]) assert.ok(!s.includes(zahl), "Betrag im Paket: " + zahl);
   assert.deepEqual(Object.keys(st.stufe3Paket(b)).sort(), ["format", "name", "personen", "produktionen", "spielstaetten", "termine", "version"]);
-  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["anfragen", "berichte", "berichte_eingang", "briefkaesten", "format", "gastspiele", "personen", "probeplaene", "produktionen", "raumsperren", "regeln", "serien", "spielstaetten", "termin_serien", "termine", "version", "versionen", "weblinks", "zeitraeume"]);
+  assert.deepEqual(Object.keys(st.stufe2Paket(b)).sort(), ["anfragen", "berichte", "berichte_eingang", "briefkaesten", "format", "gastspiele", "personen", "personengruppen", "probeplaene", "produktionen", "raumsperren", "regeln", "serien", "spielstaetten", "termin_serien", "termine", "versand", "version", "versionen", "weblinks", "zeitraeume"]);
   // Regeln (D3b): nur die bekannten Grenzwerte – ein unbekannter Schlüssel nicht.
   assert.ok(!s2.includes("max_tag_std") && !s3.includes("regeln"));
   // Zuschauerzahl des Abends: team-verschlüsselt, nicht für den Server lesbar.
@@ -565,11 +586,13 @@ test("Stufe 2: Entwürfe und Abgesagtes, Versionen, nur Abendberichte", () => {
   assert.ok(!("gemeldet" in p.weblinks[0]) && !("gemeldet" in p.anfragen[0]));
 });
 
-test("Paket-Version: 2, sobald etwas Neues darin steht – sonst 1 (ältere Dispo versteht es)", () => {
-  const leer = { ...beispiel(), raumsperren: [], weblinks: [], briefkaesten: [], anfragen: [], berichte_eingang: [], probeplaene: [], produktionen: [{ id: "p", titel: "x", szenen: [] }] };
+test("Paket-Version: 2 bzw. 3 (S4b), sobald etwas Neues darin steht – sonst 1 (ältere Dispo versteht es)", () => {
+  const leer = { ...beispiel(), raumsperren: [], weblinks: [], briefkaesten: [], anfragen: [], berichte_eingang: [], probeplaene: [], versand: [], personengruppen: [], produktionen: [{ id: "p", titel: "x", szenen: [] }] };
   assert.equal(st.stufe2Paket(leer).version, 1);
   const voll = beispiel();
-  for (const l of st.NEUE_LISTEN) assert.equal(st.stufe2Paket({ ...leer, [l]: voll[l] }).version, 2, l);
+  for (const l of st.NEUE_LISTEN) assert.equal(st.stufe2Paket({ ...leer, [l]: voll[l] }).version, ["versand", "personengruppen"].includes(l) ? 3 : 2, l);
+  assert.equal(st.stufe2Paket(voll).version, 3);
+  assert.equal(st.stufe3Paket(leer).version < 3, true, "S4b ändert an Stufe 3 nichts");
   assert.equal(st.stufe2Paket({ ...leer, produktionen: voll.produktionen }).version, 2, "szenen");
 });
 
@@ -620,8 +643,10 @@ test("Stufe 3: je fester Termin die Kennungen der Beteiligten (für den Link ein
   // Ohne Beteiligte: leere Liste, kein Fehler.
   d.termine = [{ ...d.termine.find((t) => t.status === "fest"), beteiligte: [] }];
   assert.deepEqual(st.stufe3Paket(d).termine[0].personen, []);
-  // Im Stufe-2-Paket (Entwürfe, Versionen) steht die Liste nicht.
-  assert.ok(!JSON.stringify(st.stufe2Paket(beispiel())).includes('"personen":["'));
+  // Im Stufe-2-Paket (Entwürfe, Versionen) steht die Liste nicht. (Personengruppen
+  // haben ein eigenes Feld „personen“ – die sind hier nicht gemeint.)
+  const { personengruppen: _, ...p2 } = st.stufe2Paket(beispiel());
+  assert.ok(!JSON.stringify(p2).includes('"personen":["'));
 });
 
 // Link-Meldung (W2): wird hier gebaut, damit der Wächter sie sieht.

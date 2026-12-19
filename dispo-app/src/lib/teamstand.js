@@ -26,8 +26,8 @@
 // Die anderen Rechner sehen diese Angaben nicht und konnten nicht wissen,
 // dass sie verloren gingen.
 //
-// Links, Briefkasten-Schlüssel, Anfragen und der Eingang der Abendberichte
-// haben eigene, feste Regeln (teamMitwirkende.js) – dort steht auch, warum.
+// Links, Briefkasten-Schlüssel, Anfragen, der Eingang der Abendberichte und
+// „Zuletzt verschickt“ haben eigene, feste Regeln (teamMitwirkende.js) – dort steht auch, warum.
 import { GETEILT, NEUE_FELDER, NEUE_LISTEN, ORG_GETEILT, geteilt, geteilterStand } from "./stufen.js";
 import { MITWIRKENDE_LISTEN, listeEinarbeiten } from "./teamMitwirkende.js";
 import { neueOrganisation, normalisieren } from "./dispo.js";
@@ -125,7 +125,9 @@ function beideGeaendert(liste, b, m, t) {
 const ARCHIVIERBAR = new Set(["zeitraeume", "personen", "spielstaetten", "produktionen", "gastspiele", "versionen"]);
 // Wer verweist auf wen? Gelöscht wird in dieser Reihenfolge – zuerst, was
 // auf andere zeigt (Berichte auf Termine, Termine auf Personen …).
-const LOESCH_REIHENFOLGE = ["raumsperren", "berichte", "probeplaene", "versionen", "termine", "serien", "gastspiele", "produktionen", "spielstaetten", "personen", "zeitraeume"];
+// Jede Liste aus GETEILT ohne eigene Regeln MUSS hier stehen – sonst käme eine
+// Löschung nie an und der Eintrag ginge immer wieder ans Team zurück.
+export const LOESCH_REIHENFOLGE = ["personengruppen", "raumsperren", "berichte", "probeplaene", "versionen", "termine", "serien", "gastspiele", "produktionen", "spielstaetten", "personen", "zeitraeume"];
 
 /**
  * Zeigt der gemeinsame Stand noch auf diesen Eintrag? -> lesbare Gründe

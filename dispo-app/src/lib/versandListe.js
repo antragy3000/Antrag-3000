@@ -5,9 +5,10 @@
 // aussieht, steht in versand.js (vermerk, alsVerschickt, fingerabdruck,
 // vermerkZustand) – hier die LISTE daten.versand.
 //
-// Datenstufe (CLAUDE.md Punkt 4): Stufe 1 – bleibt auf diesem Rechner, im
-// verschlüsselten Tresor. Nie Adressen, Betreff oder Text, nur Kennungen.
-// (Fürs Team erst mit S4b, nach einer eigenen Freigabe des Nutzers.)
+// Datenstufe (CLAUDE.md Punkt 4, „Pläne verschicken“, 18.12.2026): Stufe 2 –
+// verlässt das Gerät nur team-verschlüsselt, für die Planungsrechner des Teams.
+// Nie Adressen, Betreff oder Text, nur Kennungen. Wie zwei Rechner sich
+// einigen, steht in teamMitwirkende.js.
 //
 // WARUM der Vermerk nicht mit Strg+Z zurückgeht: Eine abgeschickte Mail
 // lässt sich nicht zurückholen – also darf Rückgängig auch nicht so tun,
@@ -64,6 +65,14 @@ export const verschickt = (daten, id, jetzt) => ({ ...daten, versand: liste(date
  */
 export const verwerfen = (daten, id) => ({ ...daten, versand: liste(daten).filter((x) => x.id !== id || x.verschickt_am) });
 
+/**
+ * Darf man hier „Doch nicht verschickt“ klicken? Seit S4b verschwindet der
+ * Eintrag damit für das ganze Team – also nur dort, wo die Mail vorbereitet
+ * wurde: Nur da weiß jemand, ob der Entwurf weggeworfen ist. (Ohne Namen:
+ * Vermerk von vor S4b oder ohne Team.)
+ */
+export const verwerfbar = (daten, x) => !x.verschickt_am && (!x.rechner || !daten?.team || x.rechner === daten.team.geraet_name);
+
 /** Für Strg+Z: Der Plan geht zurück, die Vermerke bleiben (siehe Kopf der Datei). */
 export const mitAktuellemVersand = (vorher, jetzt) => ({ ...vorher, versand: jetzt?.versand ?? [] });
 
@@ -112,7 +121,7 @@ export function blattHeute(daten, x, heute) {
 }
 
 /** Fingerabdruck des Blatts, wie es heute aussähe. */
-const fingerabdruckHeute = (daten, x, heute) =>
+export const fingerabdruckHeute = (daten, x, heute) =>
   x.art === "mappe" ? v.fingerabdruckMappe(mappeModell(daten, x.optionen.gastspiel_id, x.optionen, { stand: heute })) : v.fingerabdruck(blattHeute(daten, x, heute));
 
 /** "Wochendispo KW 50 (7.–13. Dezember 2026)" – wie im Betreff, ohne den Namen der Gruppe. */

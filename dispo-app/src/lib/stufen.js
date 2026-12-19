@@ -6,7 +6,8 @@
 //   Stufe 2 – team-verschlüsselt: Kontakte, Abwesenheitsgründe, Entwürfe,
 //             Versionen, Gastspiel-Angaben, Abendberichte; seit D3b-5c auch
 //             Links für Mitwirkende samt Schlüsseln, Briefkasten-Schlüssel,
-//             Anfragen, Eingang und Probepläne. Geht NUR als verschlüsselter
+//             Anfragen, Eingang und Probepläne; seit S4b „Zuletzt
+//             verschickt“ und Personengruppen. Geht NUR als verschlüsselter
 //             Block auf den Server (Rust, mit dem Team-Schlüssel).
 //   Stufe 3 – für den Server lesbar: feste Termine, Orte, Rufnamen, Rollen,
 //             öffentliche Barrierefreiheit. Daraus entstehen
@@ -167,7 +168,7 @@ export const STUFE3_SCHEMA = {
 
 export const STUFE3_FORMAT = "dispo-stufe3";
 export const STUFE2_FORMAT = "dispo-stufe2";
-export const PAKET_VERSION = 2;
+export const PAKET_VERSION = 3;
 /**
  * Version eines Stufe-3-Pakets mit freigegebenem Ablauf (PP7). Eigene Zahl
  * neben PAKET_VERSION: Eine Dispo, die selbst keine Abläufe sendet
@@ -562,6 +563,29 @@ const ZEITRAUM_2 = { id: true, name: true, art: true, von: true, bis: true, arch
 // Handy buchbar sind, geht ein Teil ZUSÄTZLICH in Stufe 3 (sperrenFuerServer).
 // Planungsrechner lesen Sperren nur von hier (ausPaketen).
 const RAUMSPERRE_2 = { id: true, raum_id: true, von_datum: true, bis_datum: true, ganztags: true, von: true, bis: true, grund: true };
+// „Zuletzt verschickt“ und Personengruppen (S4b): ganz Stufe 2, freigegeben
+// vom Nutzer am 18.12.2026 (CLAUDE.md Punkt 4, „Pläne verschicken“). Im Vermerk
+// stehen Empfänger und Gruppen nur als Kennung, Leute von außerhalb nur als
+// Anzahl – nie eine Mailadresse, nie Betreff oder Mail-Text.
+// Eine neue ART von Vermerk braucht eine höhere PAKET_VERSION: Eine ältere
+// Dispo hielte sie für kaputt und würde sie für alle entfernen (versandListe.js).
+const VERSAND_2 = {
+  id: true,
+  art: true,
+  datum: true,
+  optionen: { entwuerfe: true, abgesagte: true, produktion_id: true, gastspiel_id: true, telefon: true, bis: true, ohne: true },
+  fingerabdruck: true,
+  empfaenger: true,
+  ohne_adresse: true,
+  gruppen: true,
+  externe: [{ gruppe_id: true, zahl: true }],
+  gastgeber: true,
+  weg: true,
+  vorbereitet_am: true,
+  verschickt_am: true,
+  rechner: true, // Name des Planungsrechners, von dem die Mail kam
+};
+const PERSONENGRUPPE_2 = { id: true, name: true, personen: true, versand: true, verteiler: true, fuer: true, externe: [{ name: true, email: true }] };
 const REGELN_2 = { ruhezeit_h: true, langer_tag_h: true, tage_am_stueck: true, reise_puffer_min: true };
 
 /**
@@ -569,7 +593,9 @@ const REGELN_2 = { ruhezeit_h: true, langer_tag_h: true, tage_am_stueck: true, r
  * früher gemerkten gemeinsamen Stand FEHLEN sie – das heißt „nicht angegeben“,
  * nicht „alles gelöscht“ (teamstand.js). Eine leere Liste heißt dagegen leer.
  */
-export const NEUE_LISTEN = ["raumsperren", "weblinks", "briefkaesten", "anfragen", "berichte_eingang", "probeplaene"];
+export const NEUE_LISTEN = ["raumsperren", "weblinks", "briefkaesten", "anfragen", "berichte_eingang", "probeplaene", "versand", "personengruppen"];
+/** Davon erst seit Paket-Version 3 (S4b); die übrigen kennt schon Version 2. */
+export const LISTEN_AB_3 = ["versand", "personengruppen"];
 /**
  * Dasselbe für neue FELDER (Listen) an Einträgen, die es schon gab: Fehlt der
  * Teil im Paket, steht „liste.feld“ in ohne (ausPaketen).
@@ -579,12 +605,12 @@ export const NEUE_FELDER = { produktionen: ["szenen"] };
 /**
  * Welche Version ein Stufe-2-Paket trägt – wie stufe3Version die kleinste,
  * die alles darin versteht. Was neu dazukam (NEUE_LISTEN, NEUE_FELDER),
- * braucht 2: Eine ältere Dispo würde es sonst beim nächsten Senden für alle
- * löschen.
+ * braucht 2, LISTEN_AB_3 braucht 3: Eine ältere Dispo würde es sonst beim
+ * nächsten Senden für alle löschen.
  */
 const gefuellt = (x) => Array.isArray(x) && x.length > 0;
 const stufe2Version = (daten) =>
-  NEUE_LISTEN.some((l) => gefuellt(daten?.[l])) || Object.entries(NEUE_FELDER).some(([l, felder]) => Array.isArray(daten?.[l]) && daten[l].some((e) => felder.some((f) => gefuellt(e?.[f])))) ? 2 : 1;
+  LISTEN_AB_3.some((l) => gefuellt(daten?.[l])) ? 3 : NEUE_LISTEN.some((l) => gefuellt(daten?.[l])) || Object.entries(NEUE_FELDER).some(([l, felder]) => Array.isArray(daten?.[l]) && daten[l].some((e) => felder.some((f) => gefuellt(e?.[f])))) ? 2 : 1;
 
 /** Stufe-2-Paket: wird NUR verschlüsselt verschickt (Team-Schlüssel, D3b). */
 export function stufe2Paket(daten) {
@@ -619,13 +645,14 @@ export function stufe2Paket(daten) {
     anfragen: alle(daten?.anfragen, ANFRAGE_2),
     berichte_eingang: alle(daten?.berichte_eingang, EINGANG_2),
     probeplaene: alle(daten?.probeplaene, PROBEPLAN_2),
+    versand: alle(daten?.versand, VERSAND_2),
+    personengruppen: alle(daten?.personengruppen, PERSONENGRUPPE_2),
   };
 }
 
 // Was in KEINEM Paket steht (Stufe 1), zur Übersicht und für den Test:
 // honorare, gagen, quittungen, Probenberichte, vorschlaege (die Liste selbst –
 // nur vorschlagMeldung geht raus; geteilt wird sie erst mit D3b-5e),
-// versand („zuletzt verschickt“) und personengruppen (beide bis S4b),
 // termin.notiz, serie.vorlage.notiz, gastspiel.notiz, probeplan.bloecke.notiz,
 // an Links, Anfragen und Eingang die Merker dieses Computers (gemeldet,
 // meldungen, abgeholt_am, geholt_am), sowie
@@ -662,11 +689,13 @@ export const GETEILT = {
   berichte: ABENDBERICHT_2,
   raumsperren: RAUMSPERRE_2,
   probeplaene: PROBEPLAN_2,
-  // Diese vier haben beim Einarbeiten eigene Regeln (teamMitwirkende.js).
+  personengruppen: PERSONENGRUPPE_2,
+  // Diese haben beim Einarbeiten eigene Regeln (teamMitwirkende.js).
   briefkaesten: BRIEFKASTEN_2,
   weblinks: LINK_2,
   anfragen: ANFRAGE_2,
   berichte_eingang: EINGANG_2,
+  versand: VERSAND_2,
 };
 /**
  * Gemeinsame Angaben der Organisation selbst: nur die Arbeitszeit-Regeln.
@@ -737,6 +766,8 @@ export function ausPaketen(p3, p2, { mitAblauf = ABLAUF_SENDEN } = {}) {
     anfragen: sammeln([p2.anfragen, ANFRAGE_2]),
     berichte_eingang: sammeln([p2.berichte_eingang, EINGANG_2]),
     probeplaene: sammeln([p2.probeplaene, PROBEPLAN_2]),
+    versand: sammeln([p2.versand, VERSAND_2]),
+    personengruppen: sammeln([p2.personengruppen, PERSONENGRUPPE_2]),
   };
   const listen = {};
   for (const [liste, schema] of Object.entries(GETEILT)) listen[liste] = alle(roh[liste], schema);

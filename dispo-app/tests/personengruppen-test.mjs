@@ -89,7 +89,13 @@ test("Dazu ankreuzen: Vorschlag + Gruppe gilt weiter, wenn das Blatt wechselt", 
   assert.equal(v.quelleDazu(null, { art: "haus" }), null);
 });
 
-test("Team-Abgleich lässt die Gruppen in Ruhe, und sie stehen in keinem Paket", () => {
+test("Doppelte Namen (zwei Computer haben dieselbe Gruppe angelegt) werden genannt", () => {
+  const G = (id, name) => ({ id, name, personen: ["lea"], versand: "einzeln", verteiler: "" });
+  assert.deepEqual(g.doppelteNamen({ personengruppen: [G("1", "Presse"), G("2", "Leitung"), G("3", "presse"), G("4", "PRESSE")] }).map((x) => x.toLowerCase()), ["presse"]);
+  assert.deepEqual(g.doppelteNamen(beispiel()), []);
+});
+
+test("Team-Abgleich ändert an gleichen Gruppen nichts; sie gehen nur verschlossen mit (S4b)", () => {
   const a = beispiel();
   a.personengruppen[0].name = "GEHEIME-GRUPPE";
   const gesendet = (d) => st.ausPaketen(st.stufe3Paket(d), st.stufe2Paket(d));
@@ -97,7 +103,8 @@ test("Team-Abgleich lässt die Gruppen in Ruhe, und sie stehen in keinem Paket",
   const r = T.zusammenfuehren(a, gesendet(a), team, { heute: "2027-01-11" });
   assert.equal(r.daten.termine[0].von, "09:00");
   assert.deepEqual(r.daten.personengruppen, a.personengruppen);
-  for (const p of [st.stufe3Paket(a), st.stufe2Paket(a)]) assert.ok(!JSON.stringify(p).includes("GEHEIME-GRUPPE"));
+  assert.ok(!JSON.stringify(st.stufe3Paket(a)).includes("GEHEIME-GRUPPE"), "nie lesbar für den Server");
+  assert.ok(JSON.stringify(st.stufe2Paket(a)).includes("GEHEIME-GRUPPE"));
 });
 
 // ---- Verteileradresse ----

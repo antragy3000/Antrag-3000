@@ -539,10 +539,12 @@ async function sha256(inhalt) {
 
 /**
  * Neuer Vermerk. Enthält NIE Adressen, Betreff oder Text – nur Kennungen.
+ * rechner = Name dieses Planungsrechners im Team ("" ohne Team): Seit S4b
+ * sehen alle Planungsrechner die Liste, so weiß man, wen man fragen kann.
  * `verschickt_am` bleibt leer, bis der Mensch „ist verschickt“ klickt: Dispo
  * kann nicht wissen, ob die Mail im Mail-Programm wirklich rausging.
  */
-export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruck: fp, empfaenger: ids, ohne = [], gruppen = [], externe = [], gastgeber = false, weg, jetzt, id = neueId() }) {
+export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruck: fp, empfaenger: ids, ohne = [], gruppen = [], externe = [], gastgeber = false, weg, rechner = "", jetzt, id = neueId() }) {
   const z = zeitraum(art, datum);
   if (!WEGE.includes(weg)) throw new Error("Unbekannter Weg.");
   if (!/^[0-9a-f]{64}$/.test(fp ?? "")) throw new Error("Fingerabdruck fehlt.");
@@ -558,6 +560,7 @@ export function vermerk({ art, datum, optionen = OPTIONEN_STANDARD, fingerabdruc
     ...(art === "spielplan" ? { externe: externe.map((x) => ({ gruppe_id: x.gruppe_id, zahl: x.zahl })) } : {}), // Leute von außerhalb: nur Gruppe und Anzahl, nie Namen oder Adressen
     ...(art === "mappe" ? { gastgeber: !!gastgeber } : {}), // ging auch an die Ansprechperson (ohne Namen und Adresse)
     weg,
+    ...(rechner ? { rechner: String(rechner) } : {}),
     vorbereitet_am: jetzt,
     verschickt_am: null,
   };
@@ -593,7 +596,8 @@ export function vermerkZustand(v, aktuellerFingerabdruck) {
   if (!v) return { zustand: "nie", text: "Noch nicht verschickt." };
   const wann = (iso) => zeitText(iso);
   const an = `an ${empfaengerZahl(v)}`;
-  const basis = v.verschickt_am ? `Verschickt am ${wann(v.verschickt_am)} ${an}` : `Mail vorbereitet am ${wann(v.vorbereitet_am)} ${an} – noch nicht als verschickt markiert`;
+  const von = v.rechner ? ` (Computer „${v.rechner}“)` : "";
+  const basis = v.verschickt_am ? `Verschickt am ${wann(v.verschickt_am)} ${an}${von}` : `Mail vorbereitet am ${wann(v.vorbereitet_am)} ${an}${von} – noch nicht als verschickt markiert`;
   if (aktuellerFingerabdruck && aktuellerFingerabdruck !== v.fingerabdruck) return { zustand: "geaendert", text: `${basis}. Seitdem geändert.` };
   return { zustand: v.verschickt_am ? "verschickt" : "vorbereitet", text: `${basis}.` };
 }
