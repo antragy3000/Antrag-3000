@@ -394,6 +394,8 @@ async fn main() {
         // Mitglieder verwalten (Eigentümer, per mTLS – ohne Vendor-Admin-TOTP):
         // Team-Geräte auflisten und sperren/entsperren.
         .route("/api/mitglieder", get(mitglieder_liste))
+        // Ein Konto für alle Programme (K1): „In welchem Konto bin ich?“
+        .route("/api/konto", get(konto_lesen))
         .route("/api/mitglieder/:geraet_id", put(mitglied_status))
         .route("/api/ausweis/erneuern", post(ausweis_erneuern))
         .route("/api/ausweis/grace", post(ausweis_grace))
@@ -647,6 +649,26 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let _ = sqlx::query("ALTER TABLE foerderer ADD COLUMN cert_fingerprint_vorher TEXT")
         .execute(pool)
         .await;
+    // Ein Konto für alle Programme (K1, CLAUDE.md Grundprinzip 5): Jedes Konto
+    // bekommt eine zufällige Kennung. WARUM nicht die Zahl: Die laufende
+    // Nummer verrät, wie viele Teams es gibt, und ließe sich erraten. Die
+    // Programme vergleichen nur diese Kennung („Gleiches Konto?“).
+    let _ = sqlx::query("ALTER TABLE konto ADD COLUMN kennung TEXT")
+        .execute(pool)
+        .await;
+    let ohne: Vec<(i64,)> = sqlx::query_as("SELECT id FROM konto WHERE kennung IS NULL")
+        .fetch_all(pool)
+        .await?;
+    for (id,) in ohne {
+        sqlx::query("UPDATE konto SET kennung = ? WHERE id = ? AND kennung IS NULL")
+            .bind(neuer_token())
+            .bind(id)
+            .execute(pool)
+            .await?;
+    }
+    sqlx::query("CREATE UNIQUE INDEX IF NOT EXISTS konto_kennung ON konto(kennung)")
+        .execute(pool)
+        .await?;
     // Dispo 3000 (D3): eigene Tabelle für die Stufe-3-Pakete.
     dispo::schema_anlegen(pool).await?;
     dispo_link::schema_anlegen(pool).await?;
@@ -762,10 +784,12 @@ async fn abo_status(pool: &SqlitePool, konto_id: i64) -> Option<String> {
         .map(|(s,)| s)
 }
 
-/// Zahl der Geräte eines Kontos (für die „ab dem 2. Gerät"-Grenze).
-async fn geraete_zahl(pool: &SqlitePool, konto_id: i64) -> i64 {
+/// Zahl der COMPUTER eines Kontos (für die „ab dem 2. Gerät"-Grenze). Ein
+/// Computer ist ein Eintrag in `nutzer`; Antrag 3000 und Dispo 3000 auf
+/// demselben Computer zählen zusammen als einer (K1, Grundprinzip 5).
+async fn computer_zahl(pool: &SqlitePool, konto_id: i64) -> i64 {
     sqlx::query_scalar::<_, i64>(
-        "SELECT COUNT(*) FROM geraet g JOIN nutzer n ON n.id = g.nutzer_id WHERE n.konto_id = ?",
+        "SELECT COUNT(DISTINCT g.nutzer_id) FROM geraet g JOIN nutzer n ON n.id = g.nutzer_id WHERE n.konto_id = ?",
     )
     .bind(konto_id)
     .fetch_one(pool)
@@ -788,15 +812,15 @@ fn abo_gate_entscheiden(gating_an: bool, status: Option<&str>, geraete_gesamt: i
 }
 
 /// Abo-Gate (Schritt 5): Darf dieses Konto eine (schreibende/erweiternde)
-/// Team-Aktion ausführen? `zusatz_geraet` zählt ein gerade entstehendes Gerät
-/// mit (beim Enroll = das neue Gerät; beim Einladen = das eingeladene). Solange
+/// Team-Aktion ausführen? `zusatz_geraet` zählt einen gerade entstehenden
+/// Computer mit (beim Enroll = der neue; beim Einladen = der eingeladene). Solange
 /// `ABO_GATING` aus ist, immer `true` (kein sichtbares Abo).
 async fn abo_gate_ok(pool: &SqlitePool, konto_id: i64, zusatz_geraet: i64) -> bool {
     if !abo_gating_an() {
         return true;
     }
     let status = abo_status(pool, konto_id).await;
-    let geraete = geraete_zahl(pool, konto_id).await + zusatz_geraet;
+    let geraete = computer_zahl(pool, konto_id).await + zusatz_geraet;
     abo_gate_entscheiden(true, status.as_deref(), geraete)
 }
 
@@ -1141,15 +1165,21 @@ fn katalog_pfad() -> String {
 /// hochgeladen), sonst aus der mitgelieferten Datei (KATALOG_PFAD). So
 /// funktioniert der erste Start ohne Upload, und ab dem ersten Upload
 /// gewinnt die DB-Fassung.
+///
+/// Hat ein Konto keinen eigenen Katalog, gilt der gemeinsame aus Konto 1
+/// (K1): Sonst bekäme ein Antrag-Gerät in einem Team, das in Dispo
+/// gegründet wurde, gar keinen Katalog. Der Katalog ist öffentlich.
 async fn katalog_text(pool: &SqlitePool, konto_id: i64) -> Option<String> {
-    if let Ok(Some((json,))) = sqlx::query_as::<_, (String,)>(
-        "SELECT inhalt_json FROM katalog_aktuell WHERE konto_id = ?",
-    )
-    .bind(konto_id)
-    .fetch_optional(pool)
-    .await
-    {
-        return Some(json);
+    for konto in [konto_id, 1] {
+        if let Ok(Some((json,))) = sqlx::query_as::<_, (String,)>(
+            "SELECT inhalt_json FROM katalog_aktuell WHERE konto_id = ?",
+        )
+        .bind(konto)
+        .fetch_optional(pool)
+        .await
+        {
+            return Some(json);
+        }
     }
     tokio::fs::read_to_string(katalog_pfad()).await.ok()
 }
@@ -1216,16 +1246,22 @@ async fn katalog_version(
 // im Einzelplatz-Modus – öffentlich (Konto 1). Unkritische Förderer-Marke.
 // ============================================================
 
-/// Holt das gespeicherte Logo (Data-URL) eines Kontos.
+/// Holt das gespeicherte Logo (Data-URL) eines Kontos – ohne eigenes wie
+/// beim Katalog das gemeinsame aus Konto 1 (K1).
 async fn logo_text(pool: &SqlitePool, konto_id: i64, logo_id: &str) -> Option<String> {
-    sqlx::query_as::<_, (String,)>("SELECT inhalt FROM logo WHERE konto_id = ? AND logo_id = ?")
-        .bind(konto_id)
-        .bind(logo_id)
-        .fetch_optional(pool)
-        .await
-        .ok()
-        .flatten()
-        .map(|(s,)| s)
+    for konto in [konto_id, 1] {
+        let gefunden = sqlx::query_as::<_, (String,)>("SELECT inhalt FROM logo WHERE konto_id = ? AND logo_id = ?")
+            .bind(konto)
+            .bind(logo_id)
+            .fetch_optional(pool)
+            .await
+            .ok()
+            .flatten();
+        if let Some((s,)) = gefunden {
+            return Some(s);
+        }
+    }
+    None
 }
 
 /// Liefert ein Förderer-Logo als Data-URL (mTLS-Team-Abruf).
@@ -2067,8 +2103,9 @@ async fn team_erstellen(
     // Neues (anonymes) Konto + Eigentümer-Nutzer + Gerät. Der abo_status bleibt
     // auf dem Spalten-Standard – die genaue Anfangsstufe ist eine spätere
     // Monetarisierungs-Entscheidung (Gating ist derzeit ohnehin aus).
-    let konto = sqlx::query("INSERT INTO konto (name) VALUES (?)")
+    let konto = sqlx::query("INSERT INTO konto (name, kennung) VALUES (?, ?)")
         .bind(team_name)
+        .bind(neuer_token())
         .execute(&st.pool)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -2534,6 +2571,55 @@ struct MitgliedZeile {
     ist_eigentuemer: bool,
     /// Ist das das aufrufende Gerät? (Damit die App „sich selbst" nicht sperrt.)
     dieses_geraet: bool,
+    /// Programm dieses Ausweises: „antrag“ oder „dispo“ (K1).
+    app: String,
+    /// Zu welchem Computer der Ausweis gehört (gleiche Zahl = gleicher
+    /// Computer). Nur zum Ordnen der Liste; sagt nichts über andere Teams.
+    computer: i64,
+}
+
+/// Antwort auf „In welchem Konto bin ich?“ (GET /api/konto, K1).
+#[derive(Serialize, Debug)]
+struct KontoAntwort {
+    /// Zufällige Kennung des Kontos. Zwei Programme mit derselben Kennung
+    /// gehören zum selben Konto.
+    kennung: String,
+    /// Name des Teams.
+    name: String,
+    /// Name dieses Computers (des Eintrags, an dem der Ausweis hängt).
+    computer: String,
+    /// Hat dieser Computer das Team gegründet?
+    gruender: bool,
+    /// Programme mit aktivem Ausweis auf DIESEM Computer, z. B. ["antrag", "dispo"].
+    programme: Vec<String>,
+    /// Das fragende Programm.
+    app: String,
+}
+
+/// In welchem Konto bin ich? (GET /api/konto, nur über mTLS, jede App, K1.)
+/// Liefert nur, was CLAUDE.md Grundprinzip 5 nennt: Konto (Kennung, Name),
+/// diesen Computer, ob er gegründet hat und welche Programme hier verbunden
+/// sind. Nichts über andere Computer. Legt nie ein Gerät an.
+async fn konto_lesen(State(st): State<AppState>, headers: HeaderMap) -> Result<Json<KontoAntwort>, StatusCode> {
+    let (konto_id, geraet_id, app) = geraet_pruefen(&st.pool, &headers, false).await?;
+    let (kennung, name, nutzer_id, computer, eig): (String, String, i64, String, i64) = sqlx::query_as(
+        "SELECT k.kennung, k.name, n.id, n.anzeigename, n.ist_eigentuemer
+         FROM geraet g JOIN nutzer n ON n.id = g.nutzer_id JOIN konto k ON k.id = n.konto_id
+         WHERE g.id = ? AND k.id = ?",
+    )
+    .bind(geraet_id)
+    .bind(konto_id)
+    .fetch_one(&st.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let programme: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT app FROM geraet WHERE nutzer_id = ? AND status = 'aktiv' ORDER BY app",
+    )
+    .bind(nutzer_id)
+    .fetch_all(&st.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(KontoAntwort { kennung, name, computer, gruender: eig != 0, programme, app }))
 }
 
 /// Alle Geräte des eigenen Teams (GET /api/mitglieder). Nur der Eigentümer.
@@ -2542,8 +2628,8 @@ async fn mitglieder_liste(
     headers: HeaderMap,
 ) -> Result<Json<Vec<MitgliedZeile>>, StatusCode> {
     let (konto_id, mein_geraet) = eigentuemer_pruefen(&st.pool, &headers).await?;
-    let rows = sqlx::query_as::<_, (i64, String, String, Option<String>, String, i64)>(
-        "SELECT g.id, g.bezeichnung, g.status, g.zuletzt_gesehen, g.erstellt_am, n.ist_eigentuemer
+    let rows = sqlx::query_as::<_, (i64, String, String, Option<String>, String, i64, String, i64)>(
+        "SELECT g.id, g.bezeichnung, g.status, g.zuletzt_gesehen, g.erstellt_am, n.ist_eigentuemer, g.app, g.nutzer_id
          FROM geraet g JOIN nutzer n ON n.id = g.nutzer_id
          WHERE n.konto_id = ? ORDER BY g.erstellt_am",
     )
@@ -2554,7 +2640,7 @@ async fn mitglieder_liste(
 
     let liste = rows
         .into_iter()
-        .map(|(id, bezeichnung, status, zuletzt_gesehen, erstellt_am, eig)| MitgliedZeile {
+        .map(|(id, bezeichnung, status, zuletzt_gesehen, erstellt_am, eig, app, computer)| MitgliedZeile {
             id,
             bezeichnung,
             status,
@@ -2562,6 +2648,8 @@ async fn mitglieder_liste(
             erstellt_am,
             ist_eigentuemer: eig != 0,
             dieses_geraet: id == mein_geraet,
+            app,
+            computer,
         })
         .collect();
     Ok(Json(liste))
@@ -4408,5 +4496,134 @@ mod tests {
         assert_eq!(neu[0].1, "c");
         assert_eq!(geaendert.len(), 1);
         assert_eq!(geaendert[0].1, "b");
+    }
+
+    // ---- K1: ein Konto für alle Programme ----
+
+    /// Ausweis-PEM -> Kopfzeile, wie Caddy sie setzt (nur das Gerät, ohne Zwischen-CA).
+    fn kopf_von_ausweis(pem: &str) -> HeaderMap {
+        use base64::Engine as _;
+        let b64: String = pem.lines().skip(1).take_while(|l| !l.starts_with("-----")).collect();
+        let der = base64::engine::general_purpose::STANDARD.decode(b64.trim()).unwrap();
+        hdr(&der)
+    }
+
+    async fn team_gruenden(st: &AppState, app: &str, team: &str) -> TeamErstellenAntwort {
+        let key = rcgen::KeyPair::generate().unwrap();
+        team_erstellen(
+            State(st.clone()),
+            Json(TeamErstellenBody {
+                app: Some(app.into()),
+                pubkey_pem: key.public_key_pem(),
+                name: Some("Laptop Büro".into()),
+                team_name: Some(team.into()),
+            }),
+        )
+        .await
+        .unwrap()
+        .0
+    }
+
+    /// Jedes Konto hat eine eigene, zufällige Kennung; „In welchem Konto bin
+    /// ich?“ nennt sie samt Name, Computer, Gründer und Programmen hier.
+    #[tokio::test]
+    async fn k1_konto_abfrage() {
+        let st = test_state().await;
+        let a = team_gruenden(&st, "dispo", "Freie Bühne").await;
+        let b = team_gruenden(&st, "antrag", "Anderes Haus").await;
+        let ka = konto_lesen(State(st.clone()), kopf_von_ausweis(&a.ausweis_pem)).await.unwrap().0;
+        let kb = konto_lesen(State(st.clone()), kopf_von_ausweis(&b.ausweis_pem)).await.unwrap().0;
+        assert!(ka.kennung.len() >= 16, "Kennung ist lang und zufällig");
+        assert_ne!(ka.kennung, kb.kennung);
+        assert_eq!((ka.name.as_str(), ka.computer.as_str(), ka.gruender), ("Freie Bühne", "Laptop Büro", true));
+        assert_eq!((ka.programme.clone(), ka.app.as_str()), (vec!["dispo".to_string()], "dispo"));
+
+        // Auch das alte Konto 1 hat eine Kennung bekommen.
+        let k1: Option<String> = sqlx::query_scalar("SELECT kennung FROM konto WHERE id = 1").fetch_one(&st.pool).await.unwrap();
+        assert!(k1.is_some_and(|k| !k.is_empty()));
+
+        // Ein Mitglied (anderer Computer) ist kein Gründer und sieht nur seine Programme.
+        sqlx::query("INSERT INTO einladung (token, konto_id, ablauf) VALUES ('t-m', ?, datetime('now', '+1 hour'))")
+            .bind(a.konto_id)
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let key = rcgen::KeyPair::generate().unwrap();
+        let m = enroll(
+            State(st.clone()),
+            Json(EnrollBody { token: "t-m".into(), pubkey_pem: key.public_key_pem(), name: Some("Tablet".into()), app: None }),
+        )
+        .await
+        .unwrap()
+        .0;
+        let km = konto_lesen(State(st.clone()), kopf_von_ausweis(&m.ausweis_pem)).await.unwrap().0;
+        assert_eq!(km.kennung, ka.kennung, "gleiches Konto");
+        assert_eq!((km.gruender, km.programme.clone(), km.app.as_str()), (false, vec!["antrag".to_string()], "antrag"));
+
+        // Unbekannter Ausweis: keine Auskunft, und es entsteht kein Gerät.
+        let vorher: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM geraet").fetch_one(&st.pool).await.unwrap();
+        assert_eq!(konto_lesen(State(st.clone()), hdr(b"fremd")).await.unwrap_err(), StatusCode::FORBIDDEN);
+        let nachher: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM geraet").fetch_one(&st.pool).await.unwrap();
+        assert_eq!(vorher, nachher);
+    }
+
+    /// Zwei Programme auf einem Computer: „programme“ nennt beide, das Abo
+    /// zählt einen Computer, die Geräteliste nennt Programm und Computer.
+    #[tokio::test]
+    async fn k1_computer_statt_programme() {
+        let st = test_state().await;
+        let a = team_gruenden(&st, "dispo", "Freie Bühne").await;
+        let nutzer: i64 = sqlx::query_scalar("SELECT nutzer_id FROM geraet WHERE cert_fingerprint = ?")
+            .bind(service_ca::fingerprint_von_pem(&a.ausweis_pem).unwrap())
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
+        // Antrag 3000 auf demselben Computer (so legt es K1b später an).
+        sqlx::query("INSERT INTO geraet (nutzer_id, bezeichnung, cert_fingerprint, status, app) VALUES (?, 'Laptop Büro', 'fp-antrag', 'aktiv', 'antrag')")
+            .bind(nutzer)
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(computer_zahl(&st.pool, a.konto_id).await, 1, "zwei Programme, ein Computer");
+        let k = konto_lesen(State(st.clone()), kopf_von_ausweis(&a.ausweis_pem)).await.unwrap().0;
+        assert_eq!(k.programme, vec!["antrag".to_string(), "dispo".to_string()]);
+
+        // Ein gesperrtes Programm zählt nicht mehr als „hier verbunden“.
+        sqlx::query("UPDATE geraet SET status = 'gesperrt' WHERE cert_fingerprint = 'fp-antrag'").execute(&st.pool).await.unwrap();
+        let k = konto_lesen(State(st.clone()), kopf_von_ausweis(&a.ausweis_pem)).await.unwrap().0;
+        assert_eq!(k.programme, vec!["dispo".to_string()]);
+
+        let liste = mitglieder_liste(State(st.clone()), kopf_von_ausweis(&a.ausweis_pem)).await.unwrap().0;
+        assert_eq!(liste.len(), 2);
+        assert!(liste.iter().all(|z| z.computer == nutzer));
+        let mut apps: Vec<_> = liste.iter().map(|z| z.app.clone()).collect();
+        apps.sort();
+        assert_eq!(apps, ["antrag", "dispo"]);
+    }
+
+    /// Ein Konto ohne eigenen Katalog bekommt den gemeinsamen aus Konto 1;
+    /// ein eigener Katalog gewinnt. Ebenso bei Logos.
+    #[tokio::test]
+    async fn k1_katalog_fuer_alle_konten() {
+        let st = test_state().await;
+        let a = team_gruenden(&st, "dispo", "Freie Bühne").await;
+        sqlx::query("INSERT INTO katalog_aktuell (konto_id, inhalt_json) VALUES (1, '{\"stand\":\"gemeinsam\"}')")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(katalog_text(&st.pool, a.konto_id).await.as_deref(), Some("{\"stand\":\"gemeinsam\"}"));
+        sqlx::query("INSERT INTO katalog_aktuell (konto_id, inhalt_json) VALUES (?, '{\"stand\":\"eigen\"}')")
+            .bind(a.konto_id)
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(katalog_text(&st.pool, a.konto_id).await.as_deref(), Some("{\"stand\":\"eigen\"}"));
+
+        sqlx::query("INSERT INTO logo (konto_id, logo_id, inhalt) VALUES (1, 'l1', 'data:gemeinsam')")
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(logo_text(&st.pool, a.konto_id, "l1").await.as_deref(), Some("data:gemeinsam"));
+        assert_eq!(logo_text(&st.pool, a.konto_id, "fehlt").await, None);
     }
 }
