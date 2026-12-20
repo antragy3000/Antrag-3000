@@ -91,6 +91,7 @@
   <p class="muted">Wer im Team arbeitet oder in Dispo 3000 Handy-Links verschickt, nutzt
   zusätzlich unseren Server. Nur Ende-zu-Ende verschlüsselt gehen aus Dispo 3000 dorthin:
   volle Namen und Kontakte der Mitwirkenden, Abwesenheiten mit Grund, Entwürfe, Planversionen,
+  Szenenlisten, noch nicht freigegebene Probenabläufe, die Gründe von Raumsperren,
   Gastspiel-Angaben und Abendberichte.</p>
   <p class="muted">Lesbar liegen dort:</p>
   <ul class="muted">
@@ -102,9 +103,32 @@
     <li>aus Dispo 3000: Produktionen mit Besetzung, feste Termine mit Hinweis für
       Mitwirkende, Spielorte mit Adresse und Angaben zur Barrierefreiheit samt
       Ansprechperson, Rufnamen und Abteilungen, Anfragen und Terminvorschläge mit den
-      Antworten darauf</li>
+      Antworten darauf, freigegebene Probenabläufe und Raumbuchungen (beides unten genauer)</li>
     <li>wenn jemand auf dem Handy Meldungen einschaltet: die Push-Adresse dieses Geräts</li>
   </ul>
+  <p class="muted"><strong>Probenablauf (Dispo 3000):</strong> Gibt die Disposition den Ablauf
+  einer festen Probe für die Mitwirkenden frei, liegen davon auf dem Server: Beginn und Ende
+  jedes Abschnitts und jeder Pause, die Namen der Szenen, der Inhalt, der Hinweis für
+  Mitwirkende und wer beteiligt ist. Interne Notizen bleiben auf dem Computer der Disposition.
+  Jede Person sieht über ihren Handy-Link und in ihrem Kalender-Abo nur die Abschnitte, an denen
+  sie beteiligt ist, die Pausen dazwischen und ihre Anwesenheitszeit. Die übrigen Abschnitte und
+  die Namen der anderen Beteiligten zeigt ihr der Server nicht.
+  Zieht die Disposition die Freigabe zurück oder liegt die Probe mehr als 31 Tage zurück,
+  verschwindet der Ablauf vom Server, sobald Dispo 3000 den Plan das nächste Mal sendet.</p>
+  <p class="muted"><strong>Raumbuchung (Dispo 3000):</strong> Gibt die Disposition Räume zum Buchen
+  frei, speichert der Server zu jeder Buchung, wer gebucht hat und wann, dazu Raum, Tag, Uhrzeit,
+  den Anlass aus einer festen Liste und ob die Buchung noch gilt. Andere Mitwirkende mit gültigem
+  Link sehen Raum, Uhrzeit und den Rufnamen, nie den Anlass. Den sieht neben der Person
+  selbst nur die Disposition. Bei Terminen, Terminvorschlägen und Raumsperren sehen sie nur „belegt“ mit Uhrzeit.
+  Die eigene Buchung steht auch im Kalender-Abo, ohne Anlass. Der Server löscht eine Buchung,
+  wenn die Person selbst absagt, wenn sie nicht mehr im Plan steht oder wenn der Plan nicht mehr
+  geteilt wird. Sonst löscht er sie, wenn der gebuchte Tag mehr als 30 Tage zurückliegt, beim
+  nächsten Aufräumen (bei einer neuen Buchung, wenn ein Plan gesendet wird oder beim Neustart).
+  Das gilt auch für Buchungen, die die Disposition abgesagt hat. Die Disposition holt die Buchungen auf ihre
+  Planungsrechner und behält dort eine Kopie, die sich beim nächsten Abholen anpasst. In
+  Sicherungen der Disposition kann eine Buchung länger stehen.</p>
+  <p class="muted"><strong>Sicherungen des Servers:</strong> Die Datenbank wird jede Nacht gesichert.
+  Gelöschtes kann darin noch 14 Tage stehen; eine weitere Kopie liegt beim Betreiber.</p>
   <p class="muted">Diese Datenschutzerklärung betrifft nur diese Website.</p>
 </main>
 
