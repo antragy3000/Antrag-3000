@@ -1,5 +1,5 @@
-// Gemeinsame Grundlage für den Inhalt eines Blatts: Tafel (tafel.js) und
-// Moodboard (moodboard.js). Reine Logik ohne Fenster, mit `npm test` prüfbar.
+// Gemeinsame Grundlage für den Inhalt eines Blatts: Tafel (tafel.js),
+// Moodboard (moodboard.js) und Zeitplan (zeitplan.js). Reine Logik ohne Fenster, mit `npm test` prüfbar.
 //
 // WARUM Yjs: Es merkt sich jede Änderung so, dass später zwei Leute
 // gleichzeitig an einem Blatt arbeiten können, ohne dass einer den anderen

@@ -1,4 +1,4 @@
-// Geöffnete Blätter (Tafeln und Moodboards) dieser Sitzung und ihr Speichern –
+// Geöffnete Blätter (Tafeln, Moodboards, Zeitpläne) dieser Sitzung und ihr Speichern –
 // ohne Fenster prüfbar.
 //
 // WARUM ein eigener Ort dafür: Ein Blatt speichert von selbst, kurz nach jeder
@@ -7,6 +7,9 @@
 // Blatt bis zum Sperren hier liegen, samt Rückgängig-Schritten und Ausschnitt.
 import { Moodboard } from "./moodboard.js";
 import { Tafel } from "./tafel.js";
+import { Zeitplan } from "./zeitplan.js";
+
+const KERNE = { tafel: Tafel, moodboard: Moodboard, zeitplan: Zeitplan };
 
 // Organisation UND Blatt: Eine eingelesene Sicherung hat dieselben Blatt-Kennungen
 // wie das Original. Ohne die Organisation teilten sich beide eine Tafel.
@@ -32,7 +35,7 @@ export class OffeneTafeln {
   hole(ort, inhalt, art = "tafel") {
     const da = this.#liste.get(schluessel(ort));
     if (da) return da;
-    const e = { ort, doc: new (art === "moodboard" ? Moodboard : Tafel)(inhalt), sicht: null, farbe: 0, offen: false, uhr: null, laeuft: null };
+    const e = { ort, doc: new KERNE[art](inhalt), sicht: null, farbe: 0, offen: false, uhr: null, laeuft: null };
     e.doc.beobachten(() => {
       e.offen = true;
       clearTimeout(e.uhr);

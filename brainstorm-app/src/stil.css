@@ -40,5 +40,8 @@ fieldset.feld legend{font-size:var(--fs-xs);color:var(--n-text-2);font-weight:60
 .fenster{background:#fff;border-radius:var(--radius-gross);padding:22px 24px;width:100%;max-width:520px;max-height:calc(100vh - 40px);overflow:auto;overscroll-behavior:contain;box-shadow:var(--schatten-3)}
 .fenster h2{margin:0 0 12px;font-size:var(--fs-lg);overflow-wrap:anywhere}
 .knoepfe{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;flex-wrap:wrap}
+/* Kurze Meldung unten auf einem Blatt, verschwindet von selbst. */
+.meldung{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--n-text);color:#fff;border-radius:8px;padding:8px 14px;font-size:var(--fs-sm);opacity:0;pointer-events:none;transition:opacity .15s;z-index:7;max-width:calc(100% - 32px)}
+.meldung.da{opacity:1}
 /* Nur für Vorleseprogramme: unsichtbar, aber vorgelesen. */
 .nur-vorleser{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

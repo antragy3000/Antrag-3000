@@ -11,13 +11,15 @@
   import Karte from "./Karte.svelte";
   import Symbol from "./Symbol.svelte";
   import TafelHilfe from "./TafelHilfe.svelte";
+  import PhaseFenster from "./PhaseFenster.svelte";
   import { ARTEN, FARBEN, STRICHFARBEN, FORMEN, MIN_B, MIN_H } from "./tafel.js";
   import * as geo from "./geometrie.js";
   import { einlagern } from "./bildlager.js";
 
   // eintrag kommt aus offeneTafeln.js: {doc, sicht, farbe, hin}
   // bilder: {adresse(id), ablegen(blob)}, siehe bildlager.js
-  let { eintrag, name, bilder } = $props();
+  // plan: {liste: [{id, name}], vorschlag(text, id), eintragen(phase, id), ueber(id | null)}, siehe SeiteProjekt
+  let { eintrag, name, bilder, plan } = $props();
   const tafel = untrack(() => eintrag.doc);
 
   const WERKZEUGE = [["auswahl", "Auswahl"], ["zettel", "Zettel"], ["text", "Text"], ["bild", "Bild"], ["form", "Form"], ["pfeil", "Pfeil"], ["stift", "Stift"], ["rahmen", "Rahmen"]];
@@ -270,6 +272,8 @@
       const dx = (e.clientX - g.x) / sicht.z, dy = (e.clientY - g.y) / sicht.z;
       versatz = { ids: g.ids, dx, dy };
       for (const el of g.elemente) el.style.translate = `${dx}px ${dy}px`;
+      g.reiter = reiterUnter(e, g);
+      plan.ueber(g.reiter);
     } else if (g.art === "groesse") {
       zieht = true;
       groesse = { id: g.k.id, ...neueGroesse(g.k, (e.clientX - g.x) / sicht.z, (e.clientY - g.y) / sicht.z) };
@@ -296,7 +300,9 @@
     zieht = false;
     if (g.art === "karten") {
       if (g.ids) {
-        tafel.verschieben(g.ids, versatz.dx, versatz.dy);
+        if (g.reiter) inZeitplan([...g.ids][0], g.reiter); // Karte bleibt, wo sie war
+        else tafel.verschieben(g.ids, versatz.dx, versatz.dy);
+        plan.ueber(null);
         for (const el of g.elemente) el.style.translate = "";
         versatz = null;
       } else if (g.schon && wahl.size > 1) wahl = new Set([g.id]);
@@ -316,6 +322,7 @@
   }
   function abbruch() {
     for (const el of griff?.elemente ?? []) el.style.translate = "";
+    plan.ueber(null);
     griff = versatz = groesse = lasso = strich = null;
     zieht = false;
   }
@@ -390,6 +397,18 @@
     pfeilVon = null;
     pfeilKlick(id);
     fokus(id);
+  }
+
+  // ---- In den Zeitplan ----
+  const WIRD_PHASE = ["zettel", "text", "form"];
+  let phaseAus = $state.raw(null); // {phase, planId}: Fenster „In den Zeitplan“ ist offen
+  function inZeitplan(id, planId = plan.liste[0]?.id ?? null) {
+    phaseAus = { phase: plan.vorschlag(tafel.karte(id).text, planId), planId };
+  }
+  /** Reiter eines Zeitplans unter der Maus, wenn gerade genau eine beschriftbare Karte gezogen wird. */
+  function reiterUnter(e, g) {
+    if (g.ids?.size !== 1 || !WIRD_PHASE.includes(tafel.karte([...g.ids][0])?.art)) return null;
+    return document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-zeitplan]")?.dataset.zeitplan ?? null;
   }
 
   // ---- Tastatur ----
@@ -730,6 +749,7 @@
           <button class="tk" onclick={() => tippen(einzige.id)}>{einzige.art === "rahmen" ? "Name ändern" : einzige.art === "bild" ? "Beschreiben" : "Text ändern"}</button>
         {/if}
         {#if einzige}<button class="tk" onclick={verbindenAb}>Verbinden</button>{/if}
+        {#if einzige && WIRD_PHASE.includes(einzige.art)}<button class="tk" onclick={() => inZeitplan(einzige.id)}>In den Zeitplan …</button>{/if}
         {#if gewaehlt.length > 1}
           <label class="ausrichten"><span class="nur-vorleser">Ausrichten</span>
             <select onchange={(e) => { ausrichten(e.currentTarget.value); e.currentTarget.value = ""; }}>
@@ -753,6 +773,7 @@
 </div>
 
 {#if hilfe}<TafelHilfe schliessen={() => (hilfe = false)} />{/if}
+{#if phaseAus}<PhaseFenster titel="In den Zeitplan" knopf="Eintragen" phase={phaseAus.phase} plaene={plan.liste} planId={phaseAus.planId} speichern={plan.eintragen} schliessen={() => (phaseAus = null)} />{/if}
 
 <style>
   .tafel{flex:1;min-height:0;position:relative;overflow:clip}
@@ -800,7 +821,5 @@
   select{font:inherit;font-weight:600;color:var(--marke-ziegel-dunkel);border:1px solid var(--n-muted);border-radius:6px;padding:4px 6px;background:#fff}
   .leer{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center;color:var(--n-text-2);pointer-events:none}
   .leer strong{font-size:var(--fs-lg);color:var(--n-text)}
-  .meldung{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--n-text);color:#fff;border-radius:8px;padding:8px 14px;font-size:var(--fs-sm);opacity:0;pointer-events:none;transition:opacity .15s;z-index:7;max-width:calc(100% - 32px)}
-  .meldung.da{opacity:1}
   @media (prefers-reduced-motion:reduce){.meldung{transition:none}}
 </style>

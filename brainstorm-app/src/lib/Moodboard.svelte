@@ -4,6 +4,7 @@
   // Pfeiltasten). Rechts stehen die Angaben zur gewählten Karte.
   // Frei anordnen geht auf der Tafel, dafür gibt es „Auf die Tafel legen“.
   import { tick, untrack } from "svelte";
+  import Blattleiste from "./Blattleiste.svelte";
   import MoodAngaben from "./MoodAngaben.svelte";
   import MoodKarte from "./MoodKarte.svelte";
   import Pipette from "./Pipette.svelte";
@@ -250,16 +251,12 @@
 
 <svelte:window onkeydown={taste} oncopy={kopieren} oncut={kopieren} onpaste={einfuegen} />
 
-<div class="oben" role="toolbar" aria-label="Moodboard bearbeiten">
-  <button class="klein-knopf" disabled={!kannZurueck} onclick={zurueck} title="Strg+Z">Rückgängig</button>
-  <button class="klein-knopf" disabled={!kannVor} onclick={vor} title="Strg+Y">Wiederholen</button>
-  <button class="klein-knopf" onclick={() => (hilfe = true)}>Bedienung</button>
-  <span class="luecke"></span>
+<Blattleiste name="Moodboard bearbeiten" {kannZurueck} {kannVor} {zurueck} {vor} hilfe={() => (hilfe = true)}>
   <button class="knopf-2" onclick={() => dazu("notiz")}>Notiz dazu</button>
   <button class="knopf-2" onclick={() => farbreihe(["#8fa79a"])}>Farbreihe dazu</button>
   <button class="knopf" onclick={() => bildWahl.click()}>Bild dazu</button>
   <input type="file" accept="image/*" multiple hidden aria-label="Bilddateien wählen" bind:this={bildWahl} onchange={gewaehlteDateien} />
-</div>
+</Blattleiste>
 
 <div class="mood">
   <div
@@ -322,12 +319,6 @@
 {#if pipette}<Pipette k={pipette} bildAdresse={bilder.adresse} {reihen} fertig={pipetteFertig} schliessen={() => (pipette = null)} />{/if}
 
 <style>
-  .oben{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 14px;background:#fff;border-bottom:1px solid var(--n-rand)}
-  .oben .knopf,.oben .knopf-2{padding:6px 13px;font-size:var(--fs-sm)}
-  .luecke{flex:1}
-  .klein-knopf{font:inherit;font-size:var(--fs-sm);color:var(--n-text);border:0;background:none;border-radius:6px;padding:6px 10px;cursor:pointer}
-  .klein-knopf:hover:not(:disabled){background:var(--n-flaeche-2)}
-  .klein-knopf:disabled{color:var(--n-muted);opacity:.65;cursor:default}
   .mood{flex:1;min-height:0;display:flex;position:relative}
   .flaeche{flex:1;min-width:0;min-height:0;overflow:auto;padding:18px;background:#f3f7f6;position:relative}
   .flaeche:focus{outline:none}
@@ -336,8 +327,6 @@
   .angaben p{margin:0}
   .leer{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;pointer-events:none;color:var(--n-text-2);padding:20px}
   .leer strong{font-size:var(--fs-lg);color:var(--n-text)}
-  .meldung{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);background:var(--n-text);color:#fff;border-radius:8px;padding:8px 14px;font-size:var(--fs-sm);opacity:0;pointer-events:none;transition:opacity .15s;z-index:7;max-width:calc(100% - 32px)}
-  .meldung.da{opacity:1}
   @media (max-width:760px){
     .mood{flex-direction:column}
     .angaben{width:auto;max-height:45%;border-left:0;border-top:1px solid var(--n-rand)}

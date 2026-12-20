@@ -3,10 +3,10 @@
 //
 // Eine ORGANISATION (Gruppe, Haus oder „nur ich“) ist eine eigene,
 // verschlüsselte Tresor-Datei. Darin stehen ihre PROJEKTE, jedes mit seinen
-// BLÄTTERN (Tafel, Moodboard, Zeitplan). Tafel und Moodboard haben dazu
-// `inhalt` (siehe tafel.js, moodboard.js), `vorschau` für die Übersicht und
+// BLÄTTERN (Tafel, Moodboard, Zeitplan). Ein Blatt hat dazu `inhalt` (siehe
+// tafel.js, moodboard.js, zeitplan.js), `vorschau` für die Übersicht und
 // `bilder` (Kennungen der Bilder darauf; die Bilder selbst sind eigene Dateien,
-// bildlager.js). Der Zeitplan (B4) ist noch leer.
+// bildlager.js).
 //
 // Grundregeln (wie in Dispo 3000):
 // - Jeder Eintrag hat eine zufällige Kennung (id).
@@ -132,10 +132,11 @@ export const blattNamePruefen = (projekt, name, eigeneId = null) =>
     schon: (b) => `Es gibt in diesem Projekt schon ein Blatt „${b.name}“.`,
   });
 
-/** Arten, die man dazunehmen kann (der Zeitplan kommt mit B4). */
+/** Arten, die man dazunehmen kann. */
 export const BLATT_DAZU = [
   { wert: "tafel", name: "Tafel", text: "freie Fläche für Zettel, Pfeile und Zeichnungen" },
   { wert: "moodboard", name: "Moodboard", text: "Bilder, Farben, Stimmungen" },
+  { wert: "zeitplan", name: "Zeitplan", text: "Phasen auf einer Zeitachse" },
 ];
 
 /** Neues leeres Blatt ans Projekt hängen. -> { daten, id } */

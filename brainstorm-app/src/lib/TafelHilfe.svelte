@@ -1,5 +1,5 @@
 <script>
-  // Fenster „Bedienung“: was Maus und Tasten auf Tafel und Moodboard tun.
+  // Fenster „Bedienung“: was Maus und Tasten auf Tafel, Moodboard und Zeitplan tun.
   import Dialog from "../../../dispo-app/src/lib/Dialog.svelte";
 
   let { art = "tafel", schliessen } = $props();
@@ -12,6 +12,7 @@
     ["Bilder", "auf die Tafel ziehen, mit Strg + V einfügen oder links „Bild“"],
     ["Mehrere auswählen", "Umschalt halten und klicken, oder mit Umschalt einen Kasten aufziehen"],
     ["Rahmen bewegen", "am Namen oder am Rand ziehen, der Inhalt kommt mit"],
+    ["In den Zeitplan", "Zettel oben auf den Reiter „Zeitplan“ ziehen, oder Zettel auswählen und „In den Zeitplan“"],
   ];
   const TAFEL_TASTEN = [
     ["Tab", "zur nächsten Karte"],
@@ -43,17 +44,37 @@
     ["Strg + Z, Strg + Y", "rückgängig, wiederholen"],
     ["Strg + C, X, V", "kopieren, ausschneiden, einfügen, auch von und zur Tafel"],
   ];
-  let mood = $derived(art === "moodboard");
+  const PLAN_MAUS = [
+    ["Neue Phase", "„Phase dazu“, oder auf der Tafel einen Zettel auf den Reiter ziehen"],
+    ["Verschieben", "Balken ziehen, Proben und Vorstellungen immer um ganze Wochen"],
+    ["Länger oder kürzer", "am linken oder rechten Ende ziehen"],
+    ["Ändern oder löschen", "Balken anklicken"],
+  ];
+  const PLAN_TASTEN = [
+    ["Tab", "zur nächsten Phase"],
+    ["Eingabe", "Phase öffnen"],
+    ["Pfeil links, rechts", "Phase verschieben"],
+    ["Umschalt + Pfeil", "letzten Tag verschieben"],
+    ["Entf", "löschen"],
+    ["Esc beim Ziehen", "abbrechen"],
+    ["Strg + Z, Strg + Y", "rückgängig, wiederholen"],
+  ];
+  const TEXTE = {
+    tafel: ["Bedienung der Tafel", TAFEL_MAUS, TAFEL_TASTEN, "Die Tafel"],
+    moodboard: ["Bedienung des Moodboards", MOOD_MAUS, MOOD_TASTEN, "Das Moodboard"],
+    zeitplan: ["Bedienung des Zeitplans", PLAN_MAUS, PLAN_TASTEN, "Der Zeitplan"],
+  };
+  let [titel, maus, tasten, was] = $derived(TEXTE[art]);
 </script>
 
-<Dialog titel={mood ? "Bedienung des Moodboards" : "Bedienung der Tafel"} knopf="Schließen" ohneAbbrechen speichern={schliessen} {schliessen}>
-  {#each [["Mit der Maus", mood ? MOOD_MAUS : TAFEL_MAUS], ["Mit der Tastatur", mood ? MOOD_TASTEN : TAFEL_TASTEN]] as [titel, liste] (titel)}
-    <h3>{titel}</h3>
+<Dialog {titel} knopf="Schließen" ohneAbbrechen speichern={schliessen} {schliessen}>
+  {#each [["Mit der Maus", maus], ["Mit der Tastatur", tasten]] as [womit, liste] (womit)}
+    <h3>{womit}</h3>
     <dl>
       {#each liste as [a, b] (a)}<div><dt>{a}</dt><dd>{b}</dd></div>{/each}
     </dl>
   {/each}
-  <p class="leise klein">{mood ? "Das Moodboard" : "Die Tafel"} speichert von selbst.</p>
+  <p class="leise klein">{was} speichert von selbst.</p>
 </Dialog>
 
 <style>

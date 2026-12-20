@@ -348,13 +348,18 @@
     await projektOeffnen(null);
   }
   // ---- Blätter ----
-  async function blattDazu(name, art) {
+  /** Nur anlegen, ohne hinzugehen. -> Kennung */
+  async function blattAnlegen(name, art) {
     let id;
     await aendern(aktiv.id, (d) => {
       const r = bs.blattDazu(d, projektId, art, name, jetzt());
       id = r.id;
       return r.daten;
     });
+    return id;
+  }
+  async function blattDazu(name, art) {
+    const id = await blattAnlegen(name, art);
     zu();
     blattId = id;
     await fokusInhalt();
@@ -429,6 +434,7 @@
             zurueck={() => projektOeffnen(null)}
             bearbeiten={() => (fenster = "projektBearbeiten")}
             blattDazu={() => (fenster = "blattNeu")}
+            {blattAnlegen}
             blattBearbeiten={(b) => (fenster = { blatt: b })}
           />
         {/key}
