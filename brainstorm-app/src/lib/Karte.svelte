@@ -3,7 +3,8 @@
   // Maus und Tasten behandelt Tafel.svelte für alle Karten gemeinsam; hier
   // wird nur gezeigt und getippt.
   import { tick } from "svelte";
-  import { ARTEN, FARBEN, STRICHFARBEN, TEXT_MAX } from "./tafel.js";
+  import { TEXT_MAX } from "./blattinhalt.js";
+  import { ARTEN, FARBEN, STRICHFARBEN } from "./tafel.js";
   import { strichPfad } from "./geometrie.js";
 
   // groesse: {b, h} während des Ziehens an der Ecke; ecke: Griff zeigen?

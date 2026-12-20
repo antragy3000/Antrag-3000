@@ -169,7 +169,7 @@
     (ort, stand) => aendern(ort.org, (d) => bs.blattAendern(d, ort.projekt, ort.blatt, stand, jetzt())),
     (f) => (speicherFehler = f),
   );
-  const tafelHolen = (b) => tafeln.hole({ org: aktiv.id, projekt: projekt.id, blatt: b.id }, b.inhalt);
+  const tafelHolen = (b) => tafeln.hole({ org: aktiv.id, projekt: projekt.id, blatt: b.id }, b.inhalt, b.art);
 
   // ---- Bilder ----
   const schluesselVon = (id) => organisationen.find((o) => o.id === id)?.daten.bildschluessel;
@@ -348,10 +348,10 @@
     await projektOeffnen(null);
   }
   // ---- Blätter ----
-  async function blattDazu(name) {
+  async function blattDazu(name, art) {
     let id;
     await aendern(aktiv.id, (d) => {
-      const r = bs.blattDazu(d, projektId, name, jetzt());
+      const r = bs.blattDazu(d, projektId, art, name, jetzt());
       id = r.id;
       return r.daten;
     });

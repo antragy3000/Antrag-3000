@@ -3,10 +3,10 @@
 //
 // Eine ORGANISATION (Gruppe, Haus oder „nur ich“) ist eine eigene,
 // verschlüsselte Tresor-Datei. Darin stehen ihre PROJEKTE, jedes mit seinen
-// BLÄTTERN (Tafel, Moodboard, Zeitplan). Eine Tafel hat dazu `inhalt` (siehe
-// tafel.js), `vorschau` für die Übersicht und `bilder` (Kennungen der Bilder
-// darauf; die Bilder selbst sind eigene Dateien, bildlager.js). Moodboard (B3) und Zeitplan (B4)
-// sind noch leer.
+// BLÄTTERN (Tafel, Moodboard, Zeitplan). Tafel und Moodboard haben dazu
+// `inhalt` (siehe tafel.js, moodboard.js), `vorschau` für die Übersicht und
+// `bilder` (Kennungen der Bilder darauf; die Bilder selbst sind eigene Dateien,
+// bildlager.js). Der Zeitplan (B4) ist noch leer.
 //
 // Grundregeln (wie in Dispo 3000):
 // - Jeder Eintrag hat eine zufällige Kennung (id).
@@ -132,13 +132,20 @@ export const blattNamePruefen = (projekt, name, eigeneId = null) =>
     schon: (b) => `Es gibt in diesem Projekt schon ein Blatt „${b.name}“.`,
   });
 
-/** Neue leere Tafel ans Projekt hängen. -> { daten, id } */
-export function blattDazu(daten, projektId, name, jetzt) {
+/** Arten, die man dazunehmen kann (der Zeitplan kommt mit B4). */
+export const BLATT_DAZU = [
+  { wert: "tafel", name: "Tafel", text: "freie Fläche für Zettel, Pfeile und Zeichnungen" },
+  { wert: "moodboard", name: "Moodboard", text: "Bilder, Farben, Stimmungen" },
+];
+
+/** Neues leeres Blatt ans Projekt hängen. -> { daten, id } */
+export function blattDazu(daten, projektId, art, name, jetzt) {
+  if (!BLATT_DAZU.some((a) => a.wert === art)) throw new Error("Diese Art von Blatt gibt es nicht.");
   const id = neueId();
   const neu = projektErsetzen(daten, projektId, (p) => {
     const n = blattNamePruefen(p, name);
     if (n.fehler) throw new Error(n.fehler);
-    return { ...p, geaendert_am: jetzt, blaetter: [...p.blaetter, { id, art: "tafel", name: n.name }] };
+    return { ...p, geaendert_am: jetzt, blaetter: [...p.blaetter, { id, art, name: n.name }] };
   });
   return { daten: neu, id };
 }

@@ -13,12 +13,12 @@
   import TafelHilfe from "./TafelHilfe.svelte";
   import { ARTEN, FARBEN, STRICHFARBEN, FORMEN, MIN_B, MIN_H } from "./tafel.js";
   import * as geo from "./geometrie.js";
-  import { vorbereiten } from "./bildlager.js";
+  import { einlagern } from "./bildlager.js";
 
-  // eintrag kommt aus offeneTafeln.js: {tafel, sicht, farbe}
+  // eintrag kommt aus offeneTafeln.js: {doc, sicht, farbe, hin}
   // bilder: {adresse(id), ablegen(blob)}, siehe bildlager.js
   let { eintrag, name, bilder } = $props();
-  const { tafel } = untrack(() => eintrag);
+  const tafel = untrack(() => eintrag.doc);
 
   const WERKZEUGE = [["auswahl", "Auswahl"], ["zettel", "Zettel"], ["text", "Text"], ["bild", "Bild"], ["form", "Form"], ["pfeil", "Pfeil"], ["stift", "Stift"], ["rahmen", "Rahmen"]];
   const DICKEN = [[4, "dünn"], [9, "dick"]];
@@ -88,6 +88,16 @@
       eintrag.gezeigt = true;
       untrack(alles);
     }
+    // Gerade vom Moodboard hierher gelegt: auswählen und zeigen.
+    const neu = flaeche && untrack(() => tafel.karte(eintrag.hin));
+    if (!neu) return;
+    eintrag.hin = null;
+    untrack(() => {
+      wahl = new Set([neu.id]);
+      zeigen(neu);
+      melde("Liegt jetzt auf der Tafel.");
+    });
+    fokus(neu.id);
   });
   const zoom = (f, px = flaeche.clientWidth / 2, py = flaeche.clientHeight / 2) => (sicht = geo.zoomen(sicht, f, px, py));
 
@@ -512,16 +522,11 @@
   async function bilderDazu(dateien, x, y) {
     const n = dateien.length;
     melde(n === 1 ? "Bild wird eingefügt …" : `${n} Bilder werden eingefügt …`);
-    const fertige = [], fehler = [];
-    for (const d of dateien) {
-      try {
-        const { blob, b, h } = await vorbereiten(d);
-        const q = Math.min(1, BILD_GROESSE / Math.max(b, h));
-        fertige.push({ bild: await bilder.ablegen(blob), b: Math.max(MIN_B, Math.round(b * q)), h: Math.max(1, Math.round((h * Math.max(MIN_B, b * q)) / b)) });
-      } catch (e) {
-        fehler.push(e?.message ?? String(e));
-      }
-    }
+    const { fertige: roh, fehler } = await einlagern(dateien, bilder);
+    const fertige = roh.map(({ bild, b, h }) => {
+      const breit = Math.max(MIN_B, Math.round(b * Math.min(1, BILD_GROESSE / Math.max(b, h))));
+      return { bild, b: breit, h: Math.max(1, Math.round((h * breit) / b)) };
+    });
     if (fertige.length) {
       const spalten = Math.ceil(Math.sqrt(fertige.length)), neu = [];
       const feld = BILD_GROESSE + 30;
@@ -533,8 +538,7 @@
       pfeilWahl = null;
       fokus(neu[0]);
     }
-    if (fehler.length) melde(fehler.length === 1 ? fehler[0] : `${fehler.length} Dateien ließen sich nicht einfügen. ${fehler[0]}`);
-    else melde(n === 1 ? "Bild eingefügt." : `${n} Bilder eingefügt.`);
+    melde(fehler || (n === 1 ? "Bild eingefügt." : `${n} Bilder eingefügt.`));
   }
   function gewaehlteDateien(e) {
     const dateien = [...e.currentTarget.files];

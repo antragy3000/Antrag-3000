@@ -1,6 +1,8 @@
 // Bilder holen und ablegen. Die Dateien liegen verschlüsselt beim Rust-Teil
 // (src-tauri/src/bilder.rs); hier werden sie fürs Fenster bereitgehalten.
 
+import { wichtigste } from "./farben.js";
+
 /** Längste Seite, auf die Bilder verkleinert werden. Reicht für einen Ausdruck in A4. */
 export const KANTE_MAX = 2048;
 
@@ -38,6 +40,43 @@ export async function vorbereiten(datei) {
   const blob = await new Promise((r) => flaeche.toBlob(r, "image/webp", 0.88));
   if (!blob) throw new Error("Das Bild ist zu groß für dieses Programm.");
   return { blob, b, h };
+}
+
+/**
+ * Mehrere Bilddateien vorbereiten und verschlüsselt ablegen. Was nicht geht,
+ * hält die übrigen nicht auf.
+ * @returns {Promise<{fertige: {bild: string, b: number, h: number}[], fehler: string}>}
+ */
+export async function einlagern(dateien, bilder) {
+  const fertige = [], fehler = [];
+  for (const d of dateien) {
+    try {
+      const { blob, b, h } = await vorbereiten(d);
+      fertige.push({ bild: await bilder.ablegen(blob), b, h });
+    } catch (e) {
+      fehler.push(e?.message ?? String(e));
+    }
+  }
+  return { fertige, fehler: fehler.length > 1 ? `${fehler.length} Dateien ließen sich nicht einfügen. ${fehler[0]}` : (fehler[0] ?? "") };
+}
+
+/** Ein Bild auf eine (neue) Zeichenfläche malen, höchstens `max` Punkte lang. -> Stift zum Auslesen */
+export async function aufFlaeche(adresse, max, flaeche = document.createElement("canvas")) {
+  const bild = new Image();
+  bild.src = adresse;
+  await bild.decode();
+  const { b, h } = masse(bild.naturalWidth, bild.naturalHeight, max);
+  flaeche.width = b;
+  flaeche.height = h;
+  const stift = flaeche.getContext("2d", { willReadFrequently: true });
+  stift.drawImage(bild, 0, 0, b, h);
+  return stift;
+}
+
+/** Die wichtigsten Farben eines Bildes (Adresse fürs <img>). */
+export async function farbenAus(adresse) {
+  const stift = await aufFlaeche(adresse, 96);
+  return wichtigste(stift.getImageData(0, 0, stift.canvas.width, stift.canvas.height).data);
 }
 
 /** Hält geöffnete Bilder bereit, damit jedes nur einmal gelesen wird. */

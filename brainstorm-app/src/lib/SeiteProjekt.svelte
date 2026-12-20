@@ -1,11 +1,13 @@
 <script>
   // Ein geöffnetes Projekt: oben Name und Blätter als Reiter (Entscheidung
-  // M2b), darunter das Blatt. Moodboard (B3) und Zeitplan (B4) fehlen noch.
+  // M2b), darunter das Blatt. Der Zeitplan (B4) fehlt noch.
   import { tick } from "svelte";
   import Symbol from "./Symbol.svelte";
   import Tafel from "./Tafel.svelte";
+  import Moodboard from "./Moodboard.svelte";
+  import { grenzen } from "./geometrie.js";
 
-  // tafelHolen(blatt) -> offene Tafel; wirft, wenn sie sich nicht lesen lässt
+  // tafelHolen(blatt) -> offene Tafel oder offenes Moodboard; wirft, wenn es sich nicht lesen lässt
   let { projekt, tafelHolen, bilder, zurueck, bearbeiten, blattDazu, blattBearbeiten, blattId = $bindable() } = $props();
   let blatt = $derived(projekt.blaetter.find((b) => b.id === blattId) ?? projekt.blaetter[0]);
   let titel = $state(null);
@@ -18,10 +20,19 @@
     }
   }
 
-  const BALD = {
-    moodboard: "Hier kommen Bilder, Farben und Stimmungen hin.",
-    zeitplan: "Hier kommen Phasen, Termine und Varianten hin.",
-  };
+  const BALD = { zeitplan: "Hier kommen Phasen, Termine und Varianten hin." };
+
+  // Vom Moodboard auf eine Tafel: rechts neben alles andere legen und hingehen.
+  let tafeln = $derived(projekt.blaetter.filter((b) => b.art === "tafel"));
+  /** -> Fehlertext oder "" */
+  function aufTafel(id, { art, ...karte }) {
+    const { eintrag, fehler } = oeffnen(tafeln.find((b) => b.id === id));
+    if (fehler) return "Diese Tafel lässt sich nicht lesen.";
+    const g = grenzen(eintrag.doc.karten());
+    eintrag.hin = eintrag.doc.anlegen(art, g ? g.x + g.b + 60 : 0, g ? g.y : 0, karte);
+    blattId = id;
+    return "";
+  }
 
   async function gehe(id) {
     blattId = id;
@@ -46,17 +57,19 @@
         {#if b.id === blatt?.id}<button class="mehr" aria-label={`Blatt „${b.name}“ umbenennen oder löschen`} title="Umbenennen oder löschen" onclick={() => blattBearbeiten(b)}><Symbol name="mehr" /></button>{/if}
       </li>
     {/each}
-    <li><button class="reiter" onclick={blattDazu}><Symbol name="plus" />Tafel dazu</button></li>
+    <li><button class="reiter" onclick={blattDazu}><Symbol name="plus" />Blatt dazu</button></li>
   </ul>
 </nav>
-{#if blatt?.art === "tafel"}
+{#if blatt?.art === "tafel" || blatt?.art === "moodboard"}
   {#key blatt.id}
     {@const t = oeffnen(blatt)}
     <h1 class="nur-vorleser" tabindex="-1" bind:this={titel}>{blatt.name}</h1>
-    {#if t.eintrag}
+    {#if t.eintrag && blatt.art === "moodboard"}
+      <Moodboard eintrag={t.eintrag} name={blatt.name} {bilder} {tafeln} {aufTafel} />
+    {:else if t.eintrag}
       <Tafel eintrag={t.eintrag} name={blatt.name} {bilder} />
     {:else}
-      <div class="scroll"><div class="fehler" role="alert">Diese Tafel lässt sich nicht lesen. Sie bleibt unverändert gespeichert. ({t.fehler})</div></div>
+      <div class="scroll"><div class="fehler" role="alert">Dieses Blatt lässt sich nicht lesen. Es bleibt unverändert gespeichert. ({t.fehler})</div></div>
     {/if}
   {/key}
 {:else if blatt}

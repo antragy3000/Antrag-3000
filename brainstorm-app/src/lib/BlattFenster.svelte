@@ -1,10 +1,11 @@
 <script>
   // Fenster „Tafel dazu“ und „Blatt bearbeiten“ (mit `blatt`).
   import Dialog from "../../../dispo-app/src/lib/Dialog.svelte";
-  import { blattNamePruefen } from "./brainstorm.js";
+  import { blattNamePruefen, BLATT_DAZU } from "./brainstorm.js";
 
   let { projekt, blatt = null, speichern, loeschen = null, schliessen } = $props();
 
+  let art = $state("tafel");
   let name = $state(blatt?.name ?? "");
   let fehler = $state("");
   let letztes = $derived(projekt.blaetter.length < 2);
@@ -13,12 +14,12 @@
     const n = blattNamePruefen(projekt, name, blatt?.id);
     fehler = n.fehler;
     if (fehler) throw new Error("Bitte den Namen prüfen.");
-    await speichern(n.name);
+    await speichern(n.name, art);
   }
 </script>
 
 <Dialog
-  titel={blatt ? `Blatt „${blatt.name}“ bearbeiten` : "Tafel dazu"}
+  titel={blatt ? `Blatt „${blatt.name}“ bearbeiten` : "Blatt dazu"}
   knopf={blatt ? "Speichern" : "Anlegen"}
   speichern={absenden}
   {schliessen}
@@ -26,7 +27,13 @@
   {loeschen}
   loeschFrage="Das Blatt mit allem darauf endgültig löschen? Das lässt sich nicht rückgängig machen."
 >
-  {#if !blatt}<p class="leise klein">Ein Projekt kann mehrere Tafeln haben, zum Beispiel eine je Szene.</p>{/if}
+  {#if !blatt}
+    <p class="leise klein">Ein Projekt kann beliebig viele Blätter haben, zum Beispiel ein Moodboard je Akt.</p>
+    <fieldset class="feld">
+      <legend>Art</legend>
+      {#each BLATT_DAZU as a (a.wert)}<label class="wahl"><input type="radio" name="bf-art" value={a.wert} bind:group={art} /><span><strong>{a.name}</strong>{a.text}</span></label>{/each}
+    </fieldset>
+  {/if}
   <div class="feld">
     <label for="bf-name">Name</label>
     <input id="bf-name" bind:value={name} autocomplete="off" aria-invalid={!!fehler} aria-describedby={fehler ? "bf-name-f" : undefined} />

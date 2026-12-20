@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as Y from "yjs";
-import { Tafel, sauber, vorschau, zuText, ausText, tafelMitRahmen, TEXT_MAX } from "../src/lib/tafel.js";
+import { zuText, ausText, TEXT_MAX } from "../src/lib/blattinhalt.js";
+import { Tafel, sauber, vorschau, tafelMitRahmen } from "../src/lib/tafel.js";
 import * as geo from "../src/lib/geometrie.js";
 
 const ids = (...a) => new Set(a);

@@ -50,10 +50,12 @@ test("Vorlage „Nur eine Tafel“ bringt drei Rahmen mit, die große Vorlage is
 
 test("Blätter: dazu, umbenennen, Inhalt, löschen", () => {
   const d = mit("Sturm"), p = d.projekte[0], erstes = p.blaetter[0].id;
-  const r = bs.blattDazu(d, p.id, " Szene  2 ", T2);
+  const r = bs.blattDazu(d, p.id, "tafel", " Szene  2 ", T2);
   assert.deepEqual(r.daten.projekte[0].blaetter.map((b) => b.name), ["Ideen", "Moodboard", "Zeitplan", "Szene 2"]);
   assert.equal(r.daten.projekte[0].geaendert_am, T2);
-  assert.throws(() => bs.blattDazu(d, p.id, "ideen", T2), /schon ein Blatt „Ideen“/);
+  assert.equal(bs.blattDazu(d, p.id, "moodboard", "Kostüme", T2).daten.projekte[0].blaetter.at(-1).art, "moodboard");
+  assert.throws(() => bs.blattDazu(d, p.id, "quatsch", "Neu", T2), /Art von Blatt/);
+  assert.throws(() => bs.blattDazu(d, p.id, "tafel", "ideen", T2), /schon ein Blatt „Ideen“/);
   const u = bs.blattAendern(r.daten, p.id, r.id, { name: "Szene 3" }, T2);
   assert.equal(u.projekte[0].blaetter[3].name, "Szene 3");
   assert.throws(() => bs.blattAendern(r.daten, p.id, r.id, { name: "Ideen" }, T2), /schon/);

@@ -13,7 +13,7 @@ test("viele schnelle Änderungen werden einmal gespeichert, Öffnen allein nie",
   const e = o.hole(ort);
   await W(40);
   assert.equal(rufe.length, 0);
-  for (let i = 0; i < 5; i++) e.tafel.anlegen("zettel", i, 0);
+  for (let i = 0; i < 5; i++) e.doc.anlegen("zettel", i, 0);
   assert.equal(o.ungespeichert(), true);
   await W(60);
   assert.equal(rufe.length, 1);
@@ -26,7 +26,7 @@ test("viele schnelle Änderungen werden einmal gespeichert, Öffnen allein nie",
 test("nochmal öffnen liefert dieselbe Tafel, nie den älteren gespeicherten Stand", () => {
   const o = new OffeneTafeln(async () => {}, () => {}, 1e6);
   const e = o.hole(ort);
-  e.tafel.anlegen("zettel", 0, 0);
+  e.doc.anlegen("zettel", 0, 0);
   assert.equal(o.hole(ort, undefined), e);
   o.vergessen();
   assert.notEqual(o.hole(ort), e);
@@ -37,7 +37,7 @@ test("Fehler wird gemeldet, nichts geht verloren, danach klappt es wieder", asyn
   let kaputt = true;
   const meldungen = [], rufe = [];
   const o = new OffeneTafeln(async (_, s) => { if (kaputt) throw new Error("Platte voll"); rufe.push(s); }, (m) => meldungen.push(m), 1e6);
-  o.hole(ort).tafel.anlegen("zettel", 0, 0);
+  o.hole(ort).doc.anlegen("zettel", 0, 0);
   await assert.rejects(o.alleSichern(), /Platte voll/);
   assert.equal(o.ungespeichert(), true);
   kaputt = false;
@@ -48,9 +48,9 @@ test("Fehler wird gemeldet, nichts geht verloren, danach klappt es wieder", asyn
 test("Änderung während des Speicherns kommt auch noch mit", async () => {
   const rufe = [];
   let e;
-  const o = new OffeneTafeln(async (_, s) => { rufe.push(new Tafel(s.inhalt).karten().length); if (rufe.length === 1) e.tafel.anlegen("zettel", 1, 1); await W(5); }, () => {}, 1e6);
+  const o = new OffeneTafeln(async (_, s) => { rufe.push(new Tafel(s.inhalt).karten().length); if (rufe.length === 1) e.doc.anlegen("zettel", 1, 1); await W(5); }, () => {}, 1e6);
   e = o.hole(ort);
-  e.tafel.anlegen("zettel", 0, 0);
+  e.doc.anlegen("zettel", 0, 0);
   await o.alleSichern();
   assert.deepEqual([rufe, o.ungespeichert()], [[1, 2], false]);
   o.vergessen();
@@ -59,7 +59,7 @@ test("Änderung während des Speicherns kommt auch noch mit", async () => {
 test("gelöschtes Blatt wird nicht mehr gespeichert und meldet keinen Fehler", async () => {
   const rufe = [], meldungen = [];
   const o = new OffeneTafeln(async (...a) => rufe.push(a), (m) => meldungen.push(m), 10);
-  o.hole(ort).tafel.anlegen("zettel", 0, 0);
+  o.hole(ort).doc.anlegen("zettel", 0, 0);
   o.vergessen((x) => x.projekt === "p");
   await W(30);
   assert.deepEqual([rufe, meldungen], [[], []]);
@@ -76,9 +76,9 @@ test("gleiche Blatt-Kennung in zwei Organisationen (eingelesene Sicherung) bleib
   const o = new OffeneTafeln(async (ort, s) => rufe.push([ort.org, new Tafel(s.inhalt).karten().length]), () => {}, 1e6);
   const a = o.hole(ort), b = o.hole({ ...ort, org: "sicherung" });
   assert.notEqual(a, b);
-  a.tafel.anlegen("zettel", 0, 0);
-  b.tafel.anlegen("zettel", 0, 0);
-  b.tafel.anlegen("zettel", 9, 9);
+  a.doc.anlegen("zettel", 0, 0);
+  b.doc.anlegen("zettel", 0, 0);
+  b.doc.anlegen("zettel", 9, 9);
   await o.alleSichern();
   assert.deepEqual(rufe, [["o", 1], ["sicherung", 2]]);
   o.vergessen((x) => x.org === "o");
