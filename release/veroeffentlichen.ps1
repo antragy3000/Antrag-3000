@@ -1,9 +1,9 @@
 # ============================================================
-# Antrag 3000 – eine neue Version in EINEM Befehl veroeffentlichen.
+# Antrag 3000 - eine neue Version in EINEM Befehl veroeffentlichen.
 #
 # Macht nacheinander:
 #   1. alte Setup-Dateien aufraeumen (sonst landet evtl. die falsche Version
-#      im Manifest – der 0.2.0/0.3.0-Stolperstein),
+#      im Manifest - der 0.2.0/0.3.0-Stolperstein),
 #   2. signiert bauen (npm run tauri build),
 #   3. das Update-Manifest latest.json erzeugen,
 #   4. Installer + latest.json per SSH/scp auf die NAS in den updates-Ordner
@@ -16,7 +16,7 @@
 # Voraussetzungen:
 #   - Signatur-Schluessel unter  $HOME\.tauri\antrag3000.key
 #   - SSH-Zugang zur NAS (Tailscale). Ohne SSH-Schluessel fragt scp/ssh nach
-#     dem NAS-Passwort – einmal pro Verbindung. (Tipp: einmalig einen
+#     dem NAS-Passwort - einmal pro Verbindung. (Tipp: einmalig einen
 #     SSH-Schluessel einrichten, dann ist der Upload passwortfrei.)
 # ============================================================
 
@@ -38,9 +38,12 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-# Ins Projekt-Stammverzeichnis wechseln (eine Ebene ueber diesem Skript).
+# Gebaut wird der zuletzt COMMITTETE Stand, nicht der Arbeitsordner (Gruende in
+# release\stand-bereitlegen.ps1). Alle Pfade unten gelten in dessen Ordner.
+$vorher = Get-Location
+trap { Set-Location $vorher; break }   # auch bei einem Abbruch zurueck
 $wurzel = Split-Path -Parent $PSScriptRoot
-Set-Location $wurzel
+Set-Location (& "$PSScriptRoot\stand-bereitlegen.ps1" -App ".")
 
 function Schritt($text) { Write-Host "`n=== $text ===" -ForegroundColor Cyan }
 
@@ -147,12 +150,12 @@ try {
   Write-Host "  Server meldet Version: $($m.version)"
   Write-Host "  Installer-URL:         $url"
   if ($m.version -eq $version -and $url -match [regex]::Escape($version)) {
-    Write-Host "`n  OK – Version, URL und Manifest passen zusammen." -ForegroundColor Green
+    Write-Host "`n  OK - Version, URL und Manifest passen zusammen." -ForegroundColor Green
   } else {
-    Write-Host "`n  ACHTUNG: version/url passen nicht zu $version – bitte pruefen!" -ForegroundColor Red
+    Write-Host "`n  ACHTUNG: version/url passen nicht zu $version - bitte pruefen!" -ForegroundColor Red
   }
 } catch {
-  Write-Host "  (Konnte $PruefUrl nicht abrufen – Server/Tailscale pruefen.)" -ForegroundColor Yellow
+  Write-Host "  (Konnte $PruefUrl nicht abrufen - Server/Tailscale pruefen.)" -ForegroundColor Yellow
 }
 
 # Passwort-Variable wieder entfernen.
@@ -163,3 +166,4 @@ Write-Host "`nFertig: $version ist veroeffentlicht. Geraete mit aelterer Version
 Write-Host "sehen das Update beim naechsten Entsperren (oder per Knopf)." -ForegroundColor Green
 
 & "$wurzel\release\pruefsumme-festhalten.ps1" -SumDatei $sumDatei -Name "antrag-3000-$version-windows"
+Set-Location $vorher

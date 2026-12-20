@@ -46,6 +46,11 @@ Skript Bauen + Manifest + Upload + Prüfen:
 .\release\veroeffentlichen.ps1 "Was ist neu in dieser Version"
 ```
 
+> **Erst committen, dann veröffentlichen.** Gebaut wird immer der zuletzt committete
+> Stand (in `release/bau/quelle`), nicht der Arbeitsordner. So gerät keine
+> halbfertige Arbeit in ein ausgeliefertes Programm. Was noch nicht committet ist,
+> zählt das Skript am Anfang gelb auf.
+
 Das Skript
 
 1. räumt alte `…-setup.exe` aus dem Bundle-Ordner (verhindert, dass die

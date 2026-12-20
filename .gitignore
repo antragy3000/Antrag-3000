@@ -42,3 +42,5 @@ docs-intern/
 *.dmg
 *.app.tar.gz
 *.app.tar.gz.sig
+# Zwischenablage beim Veröffentlichen (release/stand-bereitlegen.ps1)
+/release/bau

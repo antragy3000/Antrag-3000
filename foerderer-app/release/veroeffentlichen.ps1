@@ -1,5 +1,5 @@
 # ============================================================
-# Antrag 3000 – FOERDERER-App: eine neue Version in EINEM Befehl veroeffentlichen.
+# Antrag 3000 - FOERDERER-App: eine neue Version in EINEM Befehl veroeffentlichen.
 #
 # Vorbild: release/veroeffentlichen.ps1 der Nutzer-App. Nutzt DENSELBEN
 # Signatur-Schluessel (der Update-Pubkey in foerderer-app/src-tauri/
@@ -27,7 +27,7 @@
 #   - Signatur-Schluessel unter  $HOME\.tauri\antrag3000.key  (derselbe wie
 #     bei der Nutzer-App),
 #   - SSH-Zugang zur NAS (Tailscale). Ohne SSH-Schluessel fragt scp/ssh nach
-#     dem NAS-Passwort – einmal pro Verbindung.
+#     dem NAS-Passwort - einmal pro Verbindung.
 # ============================================================
 
 param(
@@ -44,9 +44,12 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-# Ins foerderer-app-Stammverzeichnis wechseln (eine Ebene ueber diesem Skript).
+# Gebaut wird der zuletzt COMMITTETE Stand, nicht der Arbeitsordner (Gruende in
+# release\stand-bereitlegen.ps1). Alle Pfade unten gelten in dessen Ordner.
+$vorher = Get-Location
+trap { Set-Location $vorher; break }   # auch bei einem Abbruch zurueck
 $wurzel = Split-Path -Parent $PSScriptRoot
-Set-Location $wurzel
+Set-Location (& "$PSScriptRoot\..\..\release\stand-bereitlegen.ps1" -App "foerderer-app")
 
 function Schritt($text) { Write-Host "`n=== $text ===" -ForegroundColor Cyan }
 
@@ -138,12 +141,12 @@ try {
   Write-Host "  Server meldet Version: $($m.version)"
   Write-Host "  Installer-URL:         $url"
   if ($m.version -eq $version -and $url -match [regex]::Escape($version)) {
-    Write-Host "`n  OK – Version, URL und Manifest passen zusammen." -ForegroundColor Green
+    Write-Host "`n  OK - Version, URL und Manifest passen zusammen." -ForegroundColor Green
   } else {
-    Write-Host "`n  ACHTUNG: version/url passen nicht zu $version – bitte pruefen!" -ForegroundColor Red
+    Write-Host "`n  ACHTUNG: version/url passen nicht zu $version - bitte pruefen!" -ForegroundColor Red
   }
 } catch {
-  Write-Host "  (Konnte $PruefUrl nicht abrufen – Server/Tailscale pruefen.)" -ForegroundColor Yellow
+  Write-Host "  (Konnte $PruefUrl nicht abrufen - Server/Tailscale pruefen.)" -ForegroundColor Yellow
 }
 
 # Passwort-Variable wieder entfernen.
@@ -154,3 +157,4 @@ Write-Host "`nFertig: Foerderer-Version $version ist veroeffentlicht. Foerderer-
 Write-Host "aelterer Version sehen das Update per Knopf 'Auf Updates pruefen'." -ForegroundColor Green
 
 & "$wurzel\..\release\pruefsumme-festhalten.ps1" -SumDatei $sumDatei -Name "antrag-3000-foerderer-$version-windows"
+Set-Location $vorher
