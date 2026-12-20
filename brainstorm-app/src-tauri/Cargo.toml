@@ -27,6 +27,10 @@ serde_json = "1"
 argon2 = "0.5"
 aes-gcm = { version = "0.10", features = ["stream"] }
 zeroize = "1"
+# genpdf (seit B5): zeichnet Wochenplan und Überblick als PDF. Keine neue
+# Bibliothek fürs Projekt: dieselbe Version wie in Antrag 3000, Papierkram
+# 3000 und Dispo 3000. Den Zeichen-Code (pdf.rs) teilen wir mit ihnen.
+genpdf = "0.2"
 
 # Windows-Anmeldedatenschutz (DPAPI) – für „Auf diesem Computer merken“.
 [target.'cfg(windows)'.dependencies]

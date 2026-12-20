@@ -7,6 +7,7 @@
   import { tick, untrack } from "svelte";
   import Blattleiste from "./Blattleiste.svelte";
   import PhasenBalken from "./PhasenBalken.svelte";
+  import PdfFenster from "./PdfFenster.svelte";
   import PhaseFenster from "./PhaseFenster.svelte";
   import TafelHilfe from "./TafelHilfe.svelte";
   import TerminFenster from "./TerminFenster.svelte";
@@ -25,8 +26,8 @@
   import { phasenArt, variantenName, vorschlag } from "./zeitplan.js";
 
   // eintrag kommt aus offeneTafeln.js: {doc, hin, sicht}; hin = gerade von der Tafel gekommene Phase
-  // leute: Personen und Räume des Projekts (leute.js)
-  let { eintrag, leute, name } = $props();
+  // leute: Personen und Räume des Projekts (leute.js); projekt: sein Name (fürs PDF)
+  let { eintrag, leute, name, projekt = "" } = $props();
   const plan = untrack(() => eintrag.doc);
   const heute = heuteTag();
   plan.variante = untrack(() => eintrag.sicht?.variante ?? plan.variante);
@@ -311,6 +312,7 @@
     <button class="knopf-2 klein" onclick={() => varianteAuf(s.aktiv)}>Variante ändern …</button>
   {/if}
   <button class="knopf-2 klein" onclick={() => (fenster = { varianteNeu: true })}>Variante dazu …</button>
+  <button class="knopf-2 klein" onclick={() => (fenster = { pdf: true })}>Als PDF …</button>
   {#if warnOffen.length}
     <button class="warnknopf" onclick={naechsteWarnung}><span aria-hidden="true">⚠</span> {warnOffen.length === 1 ? "1 Warnung" : `${warnOffen.length} Warnungen`}<span class="nur-vorleser">, zur nächsten Woche mit Warnung</span></button>
   {/if}
@@ -363,7 +365,9 @@
 {/snippet}
 
 {#if hilfe}<TafelHilfe art="zeitplan" schliessen={() => (hilfe = false)} />{/if}
-{#if fenster?.varianteNeu}
+{#if fenster?.pdf}
+  <PdfFenster {plan} {leute} art={grob || vergleichen ? "ueberblick" : "woche"} woche={grob ? null : woche} projekt={name === "Zeitplan" || !projekt ? projekt || name : `${projekt} – ${name}`} fertig={(pfad) => (zu(), melde(`Als PDF gespeichert: ${pfad}`))} schliessen={zu} />
+{:else if fenster?.varianteNeu}
   <VarianteFenster neu={{ aktuell: aktivName, erste: !s.varianten.length }} nummer={Math.max(1, s.varianten.length)} speichern={varianteAnlegen} schliessen={zu} />
 {:else if fenster?.variante}
   {@const i = s.varianten.findIndex((v) => v.id === fenster.variante.id)}

@@ -105,7 +105,7 @@
       <Moodboard eintrag={t.eintrag} name={blatt.name} {bilder} {tafeln} {aufTafel} />
     {:else if t.eintrag && blatt.art === "zeitplan"}
       {@const l = leuteHolen()}
-      {#if l.eintrag}<Zeitplan eintrag={t.eintrag} leute={l.eintrag.doc} name={blatt.name} />{:else}<div class="scroll"><div class="fehler" role="alert">Personen und Räume dieses Projekts lassen sich nicht lesen. Alles bleibt unverändert gespeichert. ({l.fehler})</div></div>{/if}
+      {#if l.eintrag}<Zeitplan eintrag={t.eintrag} leute={l.eintrag.doc} name={blatt.name} projekt={projekt.name} />{:else}<div class="scroll"><div class="fehler" role="alert">Personen und Räume dieses Projekts lassen sich nicht lesen. Alles bleibt unverändert gespeichert. ({l.fehler})</div></div>{/if}
     {:else if t.eintrag}
       <Tafel eintrag={t.eintrag} name={blatt.name} {bilder} {plan} />
     {:else}

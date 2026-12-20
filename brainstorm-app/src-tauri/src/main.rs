@@ -3,7 +3,7 @@
 // ============================================================
 //
 // Die Oberfläche (Svelte) erledigt fast alles. Rust macht nur, was das
-// Fenster nicht sicher selbst kann: Verschlüsselung und Dateizugriff.
+// Fenster nicht sicher selbst kann: Verschlüsselung, Dateizugriff und PDF.
 // Einen Weg ins Netz gibt es hier nicht.
 //
 // Der Tresor ist DERSELBE Code wie in Antrag 3000 (src-tauri/src/tresor.rs),
@@ -25,6 +25,17 @@ mod tresor;
 mod bilder;
 // Sicherung: eine Organisation samt Bildern in eine Datei, und zurück.
 mod sicherung;
+
+// PDF (seit B5): DERSELBE Code wie in Papierkram 3000 und Dispo 3000. Die
+// Oberfläche beschreibt das Blatt (Überschriften, Tabellen), Rust zeichnet es
+// und schreibt die Datei an den Ort, den man im „Speichern unter“-Fenster
+// wählt. Nicht jede Funktion dort wird hier gebraucht, darum keine Warnungen.
+#[allow(dead_code)]
+#[path = "../../../papierkram-app/src-tauri/src/pdf.rs"]
+mod pdf;
+#[allow(dead_code)]
+#[path = "../../../dispo-app/src-tauri/src/ausgabe.rs"]
+mod ausgabe;
 
 fn main() {
     tauri::Builder::default()
@@ -61,6 +72,7 @@ fn main() {
             sicherung::sicherung_waehlen,
             sicherung::sicherung_lesen,
             sicherung::sicherung_einlesen,
+            ausgabe::pdf_speichern,
         ])
         .run(tauri::generate_context!())
         .expect("Brainstorm 3000 konnte nicht gestartet werden");
