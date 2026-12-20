@@ -6,8 +6,10 @@
 # WARUM nicht gleich im Arbeitsordner bauen: Dort liegt oft halbfertige Arbeit
 # aus mehreren Sitzungen. Die darf nie in ein ausgeliefertes Programm geraten.
 #
-# Der Ordner release\bau\quelle liegt INNERHALB des Projekts: So findet der Bau
-# die Bibliotheken (node_modules) des Projekts von selbst. Er wird jedes Mal
+# Jedes Programm hat seinen EIGENEN Ordner (release\bau\antrag, \foerderer-app,
+# \admin-app). WARUM: Sonst loescht ein zweites Skript dem ersten mitten im Bau
+# die Dateien weg. Die Ordner liegen INNERHALB des Projekts: So findet der Bau
+# die Bibliotheken (node_modules) des Projekts von selbst. Sie werden jedes Mal
 # frisch angelegt.
 # ============================================================
 
@@ -19,7 +21,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repo   = Split-Path -Parent $PSScriptRoot
 $bau    = Join-Path $PSScriptRoot "bau"
-$quelle = Join-Path $bau "quelle"
+$quelle = Join-Path $bau $(if ($App -eq ".") { "antrag" } else { $App })
 
 if (-not (Test-Path (Join-Path $repo "node_modules"))) { throw "node_modules fehlt. Im Projektordner einmal: npm install" }
 
@@ -36,7 +38,7 @@ if ($offen.Count -gt 0) {
 
 if (Test-Path $quelle) { Remove-Item $quelle -Recurse -Force }
 New-Item -ItemType Directory -Force $quelle | Out-Null
-$paket = Join-Path $bau "stand.tar"
+$paket = "$quelle.tar"
 git -C $repo archive --format=tar -o $paket HEAD
 if ($LASTEXITCODE -ne 0) { throw "Der committete Stand liess sich nicht auspacken." }
 & "$env:SystemRoot\System32\tar.exe" -xf $paket -C $quelle

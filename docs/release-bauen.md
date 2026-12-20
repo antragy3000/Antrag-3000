@@ -47,7 +47,7 @@ Skript Bauen + Manifest + Upload + Prüfen:
 ```
 
 > **Erst committen, dann veröffentlichen.** Gebaut wird immer der zuletzt committete
-> Stand (in `release/bau/quelle`), nicht der Arbeitsordner. So gerät keine
+> Stand (in `release/bau`, je Programm ein eigener Ordner), nicht der Arbeitsordner. So gerät keine
 > halbfertige Arbeit in ein ausgeliefertes Programm. Was noch nicht committet ist,
 > zählt das Skript am Anfang gelb auf.
 
