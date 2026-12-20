@@ -4,9 +4,11 @@
   // Organisationen ohne Passwort öffnen sich beim Start von selbst; den
   // Sperrbildschirm gibt es nur, wenn keine davon da ist.
   import { tick } from "svelte";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
   import zeichen from "../../branding/icons/brainstorm-3000/icon.svg";
   import * as tresor from "./lib/tresor.js";
   import * as bs from "./lib/brainstorm.js";
+  import { OffeneTafeln } from "./lib/offeneTafeln.js";
   import { orgListe, dazunehmen } from "./lib/organisationen.js";
   // Geteilt mit Dispo 3000. Der Speicher des App-Fensters gehört jedem Programm
   // für sich, die Namen der beiden Programme vermischen sich also nicht.
@@ -18,6 +20,7 @@
   import OrgNeu from "./lib/OrgNeu.svelte";
   import OrgPasswort from "./lib/OrgPasswort.svelte";
   import OrgBearbeiten from "./lib/OrgBearbeiten.svelte";
+  import BlattFenster from "./lib/BlattFenster.svelte";
   import ProjektFenster from "./lib/ProjektFenster.svelte";
   import SeiteProjekte from "./lib/SeiteProjekte.svelte";
   import SeiteProjekt from "./lib/SeiteProjekt.svelte";
@@ -57,12 +60,13 @@
   let organisationen = $state.raw([]); // die offenen: [{id, daten, schutz}]
   let aktivId = $state(null);
   let projektId = $state(null); // null = Übersicht
+  let blattId = $state(null); // null = erstes Blatt
   let aktiv = $derived(organisationen.find((o) => o.id === aktivId) ?? organisationen[0] ?? null);
   let projekt = $derived(aktiv?.daten.projekte.find((p) => p.id === projektId) ?? null);
   let orgEintraege = $derived(orgListe(organisationen, alleIds, gemerkt, aktiv?.id ?? null));
   let merkenMoeglich = $state(false);
   // Offenes Fenster: null | "neuAufsetzen" | "orgNeu" | "orgBearbeiten" | "orgPasswort" |
-  // "projektNeu" | "projektBearbeiten" | {oeffnen: eintrag} | {vergessen: eintrag}
+  // "projektNeu" | "projektBearbeiten" | "blattNeu" | {blatt} | {oeffnen: eintrag} | {vergessen: eintrag}
   let fenster = $state(null);
   const zu = () => (fenster = null);
   let hauptbereich = $state(null);
@@ -119,7 +123,9 @@
   }
 
   async function sperren() {
+    if (!(await allesGespeichert())) return; // offen bleiben, der Hinweis steht unten
     await warteschlange; // erst laufendes Speichern abschließen
+    tafeln.vergessen();
     await tresor.sperren();
     organisationen = [];
     aktivId = projektId = fenster = null;
@@ -150,6 +156,33 @@
     return auftrag;
   }
 
+  // ---- Tafeln speichern sich von selbst ----
+  let speicherFehler = $state("");
+  const tafeln = new OffeneTafeln(
+    (ort, stand) => aendern(ort.org, (d) => bs.blattAendern(d, ort.projekt, ort.blatt, stand, jetzt())),
+    (f) => (speicherFehler = f),
+  );
+  const tafelHolen = (b) => tafeln.hole({ org: aktiv.id, projekt: projekt.id, blatt: b.id }, b.inhalt);
+  const allesGespeichert = () => tafeln.alleSichern().then(() => true, () => false);
+
+  // Fenster schließen: Was in der letzten halben Sekunde dazukam, noch schnell
+  // speichern. Klappt das nicht, bleibt das Fenster einmal offen und sagt es.
+  let trotzdemZu = false;
+  $effect(() => {
+    let ab = null, weg = false;
+    const an = async () => {
+      const f = await getCurrentWindow().onCloseRequested(async (e) => {
+        if ((await allesGespeichert()) || trotzdemZu) return;
+        trotzdemZu = true;
+        e.preventDefault();
+      });
+      if (weg) f();
+      else ab = f;
+    };
+    an().catch(() => {}); // im Browser (nur beim Entwickeln) gibt es kein Fenster
+    return () => ((weg = true), ab?.());
+  });
+
   // ---- Organisationen ----
   async function orgAnlegen(name, passwort, merken) {
     await warteschlange;
@@ -179,6 +212,7 @@
 
   async function orgPasswort(alt, neu) {
     const id = aktiv.id;
+    await tafeln.alleSichern();
     // In der Warteschlange, damit nichts gleichzeitig gespeichert wird.
     const auftrag = warteschlange.then(async () => {
       const org = organisationen.find((o) => o.id === id);
@@ -196,6 +230,7 @@
   async function orgEntfernen() {
     const weg = aktiv.id;
     await warteschlange;
+    tafeln.vergessen((o) => o.org === weg);
     await tresor.entfernen(weg);
     const rest = organisationen.filter((o) => o.id !== weg);
     sperrname.vergessenFuer(speicher, weg);
@@ -219,6 +254,7 @@
 
   async function projektOeffnen(id) {
     projektId = id;
+    blattId = null;
     await fokusInhalt();
   }
   async function projektAnlegen(name, vorlage) {
@@ -242,9 +278,34 @@
     if (rein) await projektOeffnen(null); // zurück zur Übersicht
   }
   async function projektLoeschen() {
-    await aendern(aktiv.id, (d) => bs.projektLoeschen(d, projektId));
+    const weg = projektId;
+    await aendern(aktiv.id, (d) => bs.projektLoeschen(d, weg));
+    tafeln.vergessen((o) => o.projekt === weg);
     zu();
     await projektOeffnen(null);
+  }
+  // ---- Blätter ----
+  async function blattDazu(name) {
+    let id;
+    await aendern(aktiv.id, (d) => {
+      const r = bs.blattDazu(d, projektId, name, jetzt());
+      id = r.id;
+      return r.daten;
+    });
+    zu();
+    blattId = id;
+    await fokusInhalt();
+  }
+  async function blattUmbenennen(b, name) {
+    if (name !== b.name) await aendern(aktiv.id, (d) => bs.blattAendern(d, projektId, b.id, { name }, jetzt()));
+    zu();
+  }
+  async function blattLoeschen(b) {
+    await aendern(aktiv.id, (d) => bs.blattLoeschen(d, projektId, b.id, jetzt()));
+    tafeln.vergessen((o) => o.blatt === b.id);
+    zu();
+    blattId = null;
+    await fokusInhalt();
   }
 </script>
 
@@ -286,12 +347,26 @@
     <main bind:this={hauptbereich}>
       {#if projekt}
         {#key projekt.id}
-          <SeiteProjekt {projekt} zurueck={() => projektOeffnen(null)} bearbeiten={() => (fenster = "projektBearbeiten")} />
+          <SeiteProjekt
+            {projekt}
+            {tafelHolen}
+            bind:blattId
+            zurueck={() => projektOeffnen(null)}
+            bearbeiten={() => (fenster = "projektBearbeiten")}
+            blattDazu={() => (fenster = "blattNeu")}
+            blattBearbeiten={(b) => (fenster = { blatt: b })}
+          />
         {/key}
       {:else}
         {#key aktiv.id}
           <SeiteProjekte daten={aktiv.daten} oeffnen={projektOeffnen} neu={() => (fenster = "projektNeu")} />
         {/key}
+      {/if}
+      {#if speicherFehler}
+        <div class="nichtGespeichert" role="alert">
+          <span><b>Nicht gespeichert.</b> {speicherFehler} Lass das Programm offen, bis es wieder klappt.</span>
+          <button class="knopf-2" onclick={allesGespeichert}>Nochmal versuchen</button>
+        </div>
       {/if}
     </main>
   </div>
@@ -300,6 +375,11 @@
     <ProjektFenster daten={aktiv.daten} speichern={projektAnlegen} schliessen={zu} />
   {:else if fenster === "projektBearbeiten" && projekt}
     <ProjektFenster daten={aktiv.daten} {projekt} speichern={projektUmbenennen} archivieren={projektArchivieren} loeschen={projektLoeschen} schliessen={zu} />
+  {:else if fenster === "blattNeu" && projekt}
+    <BlattFenster {projekt} speichern={blattDazu} schliessen={zu} />
+  {:else if fenster?.blatt && projekt}
+    {@const b = fenster.blatt}
+    <BlattFenster {projekt} blatt={b} speichern={(n) => blattUmbenennen(b, n)} loeschen={() => blattLoeschen(b)} schliessen={zu} />
   {:else if fenster === "orgNeu"}
     <OrgNeu {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} aktivSchutz={aktiv.schutz} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} anlegen={orgAnlegen} schliessen={zu} />
   {:else if fenster === "orgPasswort"}
@@ -330,5 +410,6 @@
   .punkt :global(svg){width:18px;height:18px;flex:none}
   .fuss{border-top:1px solid var(--n-flaeche-3);padding-top:10px;display:flex;flex-direction:column;gap:8px}
   .fuss p{margin:0;font-size:var(--fs-xs);text-align:center}
+  .nichtGespeichert{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--sig-gefahr-bg);border-top:1px solid var(--sig-gefahr-rand);color:var(--sig-gefahr-text);font-size:var(--fs-sm)}
   main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 </style>

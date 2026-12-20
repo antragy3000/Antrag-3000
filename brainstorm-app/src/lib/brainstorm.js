@@ -3,8 +3,9 @@
 //
 // Eine ORGANISATION (Gruppe, Haus oder „nur ich“) ist eine eigene,
 // verschlüsselte Tresor-Datei. Darin stehen ihre PROJEKTE, jedes mit seinen
-// BLÄTTERN (Tafel, Moodboard, Zeitplan). Den Inhalt der Blätter bringen die
-// nächsten Schritte (ab B1).
+// BLÄTTERN (Tafel, Moodboard, Zeitplan). Eine Tafel hat dazu `inhalt` (siehe
+// tafel.js) und `vorschau` für die Übersicht; Moodboard (B3) und Zeitplan (B4)
+// sind noch leer.
 //
 // Grundregeln (wie in Dispo 3000):
 // - Jeder Eintrag hat eine zufällige Kennung (id).
@@ -13,6 +14,9 @@
 // - „format“ und „version“ stehen von Anfang an darin: So erkennt eine
 //   spätere Programmversion alte Daten und kann sie gezielt ergänzen.
 // - Datenstufe: alles Stufe 1, bleibt also nur auf diesem Computer.
+
+import { neueId } from "./kennung.js";
+import { tafelMitRahmen } from "./tafel.js";
 
 export const FORMAT = "brainstorm-organisation";
 export const FORMAT_VERSION = 1;
@@ -24,14 +28,8 @@ export const BLATT_ARTEN = { tafel: "Ideen", moodboard: "Moodboard", zeitplan: "
 /** Vorlagen für neue Projekte. */
 export const VORLAGEN = [
   { wert: "buehne", name: "Bühnenprojekt", text: "Tafel, Moodboard und Zeitplan, alle leer", blaetter: ["tafel", "moodboard", "zeitplan"] },
-  { wert: "tafel", name: "Nur eine Tafel", text: "Für eine schnelle Ideenrunde", blaetter: ["tafel"] },
+  { wert: "tafel", name: "Nur eine Tafel", text: "Mit drei Rahmen: Ideen, Fragen, Nächste Schritte", blaetter: ["tafel"], rahmen: ["Ideen", "Fragen", "Nächste Schritte"] },
 ];
-
-/** Neue zufällige Kennung (16 Zeichen, a–z0–9). */
-export function neueId() {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(b, (x) => "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]).join("");
-}
 
 /** Name bereinigen: Leerraum zusammenfassen, Länge begrenzen. */
 export const nameBereinigen = (name) => String(name ?? "").replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
@@ -87,7 +85,7 @@ export function projektAnlegen(daten, name, vorlage, jetzt) {
     angelegt_am: jetzt,
     geaendert_am: jetzt,
     archiviert: false,
-    blaetter: v.blaetter.map((art) => ({ id: neueId(), art, name: BLATT_ARTEN[art] })),
+    blaetter: v.blaetter.map((art) => ({ id: neueId(), art, name: BLATT_ARTEN[art], ...(art === "tafel" && v.rahmen ? tafelMitRahmen(v.rahmen) : {}) })),
   };
   return { daten: { ...daten, projekte: [...daten.projekte, projekt] }, id: projekt.id };
 }
@@ -109,6 +107,48 @@ export const projektArchivieren = (daten, id, archiviert) => projektErsetzen(dat
 export function projektLoeschen(daten, id) {
   if (!daten.projekte.some((p) => p.id === id)) throw new Error("Dieses Projekt gibt es nicht mehr.");
   return { ...daten, projekte: daten.projekte.filter((p) => p.id !== id) };
+}
+
+// ---- Blätter ---------------------------------------------------------------
+
+export const blattNamePruefen = (projekt, name, eigeneId = null) =>
+  namePruefen(name, projekt.blaetter, eigeneId, {
+    leer: "Bitte gib dem Blatt einen Namen.",
+    schon: (b) => `Es gibt in diesem Projekt schon ein Blatt „${b.name}“.`,
+  });
+
+/** Neue leere Tafel ans Projekt hängen. -> { daten, id } */
+export function blattDazu(daten, projektId, name, jetzt) {
+  const id = neueId();
+  const neu = projektErsetzen(daten, projektId, (p) => {
+    const n = blattNamePruefen(p, name);
+    if (n.fehler) throw new Error(n.fehler);
+    return { ...p, geaendert_am: jetzt, blaetter: [...p.blaetter, { id, art: "tafel", name: n.name }] };
+  });
+  return { daten: neu, id };
+}
+
+/** Felder eines Blatts ändern, z. B. {name} oder {inhalt, vorschau}. */
+export function blattAendern(daten, projektId, blattId, felder, jetzt) {
+  return projektErsetzen(daten, projektId, (p) => {
+    const alt = p.blaetter.find((b) => b.id === blattId);
+    if (!alt) throw new Error("Dieses Blatt gibt es nicht mehr.");
+    const neu = { ...alt, ...felder };
+    if ("name" in felder) {
+      const n = blattNamePruefen(p, felder.name, blattId);
+      if (n.fehler) throw new Error(n.fehler);
+      neu.name = n.name;
+    }
+    return { ...p, geaendert_am: jetzt, blaetter: p.blaetter.map((b) => (b === alt ? neu : b)) };
+  });
+}
+
+/** Blatt mit seinem Inhalt löschen. Das letzte bleibt immer. */
+export function blattLoeschen(daten, projektId, blattId, jetzt) {
+  return projektErsetzen(daten, projektId, (p) => {
+    if (p.blaetter.length < 2) throw new Error("Ein Projekt braucht mindestens ein Blatt.");
+    return { ...p, geaendert_am: jetzt, blaetter: p.blaetter.filter((b) => b.id !== blattId) };
+  });
 }
 
 /** Projekte für die Übersicht: zuletzt geänderte zuerst. */

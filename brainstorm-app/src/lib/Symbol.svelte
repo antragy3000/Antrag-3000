@@ -5,6 +5,15 @@
     tafel: '<rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 8h4v4H7zM14 9h3M14 13h3M9 21h6"/>',
     moodboard: '<rect x="3" y="3" width="8" height="11" rx="1"/><rect x="13" y="3" width="8" height="6" rx="1"/><rect x="3" y="16" width="8" height="5" rx="1"/><rect x="13" y="11" width="8" height="10" rx="1"/>',
     zeitplan: '<path d="M3 6h9M8 12h10M14 18h7"/><path d="M3 3v18" stroke-width="1.2"/>',
+    auswahl: '<path d="M6 3l12 9-5.5 1L15 19l-2.6 1.2-2.6-6L6 18z"/>',
+    zettel: '<path d="M4 4h16v10l-6 6H4z"/><path d="M20 14h-6v6"/>',
+    text: '<path d="M5 6V4h14v2M12 4v16M9 20h6"/>',
+    form: '<circle cx="12" cy="12" r="8.5"/>',
+    pfeil: '<path d="M4 18C8 8 12 8 19 8M15 4l4 4-4 4"/>',
+    stift: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>',
+    rahmen: '<path d="M7 3v18M17 3v18M3 7h18M3 17h18"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    mehr: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
     schloss: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
   };
 </script>

@@ -26,6 +26,10 @@ test("Rust-Teil: nur die erlaubten Bibliotheken, keine fürs Netz", () => {
   assert.deepEqual(namen, ["aes-gcm", "argon2", "serde", "serde_json", "tauri", "tauri-build", "windows-sys", "zeroize"]);
 });
 
+test("Oberfläche: nur die erlaubten Bausteine von außen", () => {
+  assert.deepEqual(Object.keys(JSON.parse(lies("package.json")).dependencies).sort(), ["@tauri-apps/api", "perfect-freehand", "yjs"]);
+});
+
 test("Fenster darf keine fremde Adresse laden oder ansprechen", () => {
   const fremd = conf.app.security.csp.split(/[;\s]+/).filter((w) => /^(https?|wss?):|\*/.test(w));
   assert.deepEqual(fremd, ["http://ipc.localhost"]); // Tauris Weg zum eigenen Rust-Teil

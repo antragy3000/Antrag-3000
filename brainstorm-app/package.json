@@ -7,12 +7,14 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node tests/brainstorm-test.mjs && node tests/organisationen-test.mjs && node tests/tresor-test.mjs && node tests/geruest-test.mjs",
+    "test": "node tests/brainstorm-test.mjs && node tests/tafel-test.mjs && node tests/offeneTafeln-test.mjs && node tests/organisationen-test.mjs && node tests/tresor-test.mjs && node tests/geruest-test.mjs",
     "tauri": "tauri"
   },
   "license": "GPL-3.0-or-later",
   "dependencies": {
-    "@tauri-apps/api": "^2"
+    "@tauri-apps/api": "^2",
+    "perfect-freehand": "^1.2.3",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^5.0.0",

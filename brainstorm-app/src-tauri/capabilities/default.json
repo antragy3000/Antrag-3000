@@ -4,6 +4,7 @@
   "description": "Berechtigungen des Brainstorm-Fensters (nur das Nötigste)",
   "windows": ["main"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "core:window:allow-destroy"
   ]
 }

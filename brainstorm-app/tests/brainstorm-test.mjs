@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as bs from "../src/lib/brainstorm.js";
+import { Tafel } from "../src/lib/tafel.js";
 
 const T1 = "2026-12-19T10:00:00.000Z";
 const T2 = "2026-12-19T11:00:00.000Z";
@@ -38,6 +39,29 @@ test("Projekt anlegen: Blätter je Vorlage, alte Daten unverändert", () => {
   assert.equal(new Set([p.id, ...p.blaetter.map((b) => b.id)]).size, 4);
   assert.deepEqual(bs.projektAnlegen(alt, "X", "tafel", T1).daten.projekte[0].blaetter.map((b) => b.name), ["Ideen"]);
   assert.throws(() => bs.projektAnlegen(alt, "X", "gibtsnicht", T1), /Vorlage/);
+});
+
+test("Vorlage „Nur eine Tafel“ bringt drei Rahmen mit, die große Vorlage ist leer", () => {
+  const blatt = (v) => bs.projektAnlegen(leer(), "X", v, T1).daten.projekte[0].blaetter[0];
+  assert.deepEqual(new Tafel(blatt("tafel").inhalt).karten().map((k) => [k.art, k.text, k.x]), [["rahmen", "Ideen", 0], ["rahmen", "Fragen", 580], ["rahmen", "Nächste Schritte", 1160]]);
+  assert.equal(blatt("tafel").vorschau.k.length, 3);
+  assert.equal(blatt("buehne").inhalt, undefined);
+});
+
+test("Blätter: dazu, umbenennen, Inhalt, löschen", () => {
+  const d = mit("Sturm"), p = d.projekte[0], erstes = p.blaetter[0].id;
+  const r = bs.blattDazu(d, p.id, " Szene  2 ", T2);
+  assert.deepEqual(r.daten.projekte[0].blaetter.map((b) => b.name), ["Ideen", "Moodboard", "Zeitplan", "Szene 2"]);
+  assert.equal(r.daten.projekte[0].geaendert_am, T2);
+  assert.throws(() => bs.blattDazu(d, p.id, "ideen", T2), /schon ein Blatt „Ideen“/);
+  const u = bs.blattAendern(r.daten, p.id, r.id, { name: "Szene 3" }, T2);
+  assert.equal(u.projekte[0].blaetter[3].name, "Szene 3");
+  assert.throws(() => bs.blattAendern(r.daten, p.id, r.id, { name: "Ideen" }, T2), /schon/);
+  assert.throws(() => bs.blattAendern(d, p.id, "weg", { inhalt: "x" }, T2), /gibt es nicht mehr/);
+  assert.deepEqual(bs.blattAendern(d, p.id, erstes, { inhalt: "x" }, T2).projekte[0].blaetter[0], { ...p.blaetter[0], inhalt: "x" });
+  let k = d;
+  for (const b of p.blaetter.slice(1)) k = bs.blattLoeschen(k, p.id, b.id, T2);
+  assert.throws(() => bs.blattLoeschen(k, p.id, erstes, T2), /mindestens ein Blatt/);
 });
 
 test("Projektnamen: leer, zu lang, doppelt (auch im Archiv)", () => {

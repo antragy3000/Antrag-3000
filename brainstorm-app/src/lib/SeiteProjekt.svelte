@@ -1,16 +1,24 @@
 <script>
   // Ein geöffnetes Projekt: oben Name und Blätter als Reiter (Entscheidung
-  // M2b), darunter das Blatt. Die Inhalte kommen ab B1.
+  // M2b), darunter das Blatt. Moodboard (B3) und Zeitplan (B4) fehlen noch.
   import { tick } from "svelte";
   import Symbol from "./Symbol.svelte";
+  import Tafel from "./Tafel.svelte";
 
-  let { projekt, zurueck, bearbeiten } = $props();
-  let blattId = $state(projekt.blaetter[0]?.id);
+  // tafelHolen(blatt) -> offene Tafel; wirft, wenn sie sich nicht lesen lässt
+  let { projekt, tafelHolen, zurueck, bearbeiten, blattDazu, blattBearbeiten, blattId = $bindable() } = $props();
   let blatt = $derived(projekt.blaetter.find((b) => b.id === blattId) ?? projekt.blaetter[0]);
   let titel = $state(null);
 
+  function oeffnen(b) {
+    try {
+      return { eintrag: tafelHolen(b) };
+    } catch (e) {
+      return { fehler: e?.message ?? String(e) };
+    }
+  }
+
   const BALD = {
-    tafel: "Hier kommen Zettel, Pfeile, Rahmen und der Stift hin.",
     moodboard: "Hier kommen Bilder, Farben und Stimmungen hin.",
     zeitplan: "Hier kommen Phasen, Termine und Varianten hin.",
   };
@@ -33,19 +41,33 @@
 <nav aria-label="Blätter des Projekts">
   <ul>
     {#each projekt.blaetter as b (b.id)}
-      <li><button class="reiter" aria-current={b.id === blatt?.id ? "page" : undefined} onclick={() => gehe(b.id)}><Symbol name={b.art} />{b.name}</button></li>
+      <li>
+        <button class="reiter" aria-current={b.id === blatt?.id ? "page" : undefined} onclick={() => gehe(b.id)}><Symbol name={b.art} />{b.name}</button>
+        {#if b.id === blatt?.id}<button class="mehr" aria-label={`Blatt „${b.name}“ umbenennen oder löschen`} title="Umbenennen oder löschen" onclick={() => blattBearbeiten(b)}><Symbol name="mehr" /></button>{/if}
+      </li>
     {/each}
+    <li><button class="reiter" onclick={blattDazu}><Symbol name="plus" />Tafel dazu</button></li>
   </ul>
 </nav>
-<div class="scroll">
-  {#if blatt}
+{#if blatt?.art === "tafel"}
+  {#key blatt.id}
+    {@const t = oeffnen(blatt)}
+    <h1 class="nur-vorleser" tabindex="-1" bind:this={titel}>{blatt.name}</h1>
+    {#if t.eintrag}
+      <Tafel eintrag={t.eintrag} name={blatt.name} />
+    {:else}
+      <div class="scroll"><div class="fehler" role="alert">Diese Tafel lässt sich nicht lesen. Sie bleibt unverändert gespeichert. ({t.fehler})</div></div>
+    {/if}
+  {/key}
+{:else if blatt}
+  <div class="scroll">
     <div class="leer">
       <h1 tabindex="-1" bind:this={titel}>{blatt.name}</h1>
       <p>{BALD[blatt.art] ?? ""}</p>
       <p class="leise klein">Dieser Teil ist noch nicht gebaut.</p>
     </div>
-  {/if}
-</div>
+  </div>
+{/if}
 
 <style>
   .zeile{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:9px 16px;background:#fff}
@@ -55,6 +77,10 @@
   .ort :global(svg){width:13px;height:13px}
   nav{flex:none;background:#fff;border-bottom:1px solid var(--n-rand);padding:0 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
   ul{list-style:none;margin:0;padding:0;display:flex;min-width:max-content}
+  li{display:flex;align-items:center}
+  .mehr{border:0;background:none;border-radius:6px;padding:4px;margin-left:-8px;cursor:pointer;color:var(--marke-ziegel-dunkel);line-height:0}
+  .mehr:hover{background:var(--marke-ziegel-tint)}
+  .mehr :global(svg){width:17px;height:17px}
   .reiter{display:flex;align-items:center;gap:7px;padding:8px 13px 9px;border:0;border-bottom:3px solid transparent;background:none;font:inherit;color:var(--n-text-2);white-space:nowrap;cursor:pointer}
   .reiter:hover{background:var(--n-flaeche-2)}
   .reiter[aria-current]{border-bottom-color:var(--marke-ziegel);color:var(--marke-ziegel-dunkel);font-weight:600}
