@@ -2,7 +2,8 @@
   // Ein Zeitplan: Grobplanung (Phasen auf einer Zeitachse) und Feinplanung
   // (Termine einer Woche), diese als Tabelle (Räume × Tage) oder als Zeitstrahl
   // (Tage × Uhrzeit, der Baustein aus Dispo 3000). Hier liegen Knopfzeile, Fenster und alles, was etwas ändert.
-  // Warnungen, Personenplan und Varianten kommen mit B4c.
+  // Warnungen rechnet Dispos konflikte.js über ALLE Termine (ohne Grenzwerte, planung.js); „bewusst so“ steht im Zeitplan.
+  // Personenplan und Varianten kommen mit B4c.
   import { tick, untrack } from "svelte";
   import Blattleiste from "./Blattleiste.svelte";
   import PhasenBalken from "./PhasenBalken.svelte";
@@ -12,10 +13,12 @@
   import Ueberblick from "./Ueberblick.svelte";
   import Woche from "./Woche.svelte";
   import Zeitstrahl from "../../../dispo-app/src/lib/Zeitstrahl.svelte";
+  import Warnungen from "../../../dispo-app/src/lib/Warnungen.svelte";
+  import * as k from "../../../dispo-app/src/lib/konflikte.js";
   import * as p from "../../../dispo-app/src/lib/plan.js";
   import * as t from "../../../dispo-app/src/lib/termine.js";
   import { neueId } from "./kennung.js";
-  import { datenAus, personenVon, phaseVon } from "./planung.js";
+  import { datenAus, personenVon, phaseVon, warnungen } from "./planung.js";
   import { heuteTag, tagOk } from "./tage.js";
   import { phasenArt, vorschlag } from "./zeitplan.js";
 
@@ -36,6 +39,22 @@
     for (const x of s.daten.termine) {
       const id = phaseVon(s.phasen, x.art, x.datum)?.id;
       if (id) je.set(id, (je.get(id) ?? 0) + 1);
+    }
+    return je;
+  });
+
+  // ---- Warnungen (Doppelbelegung, Raum doppelt, nicht da) ----
+  let warnAlle = $derived(warnungen(s.daten));
+  let warnOffen = $derived(k.offene(warnAlle));
+  let marken = $derived(k.jeTermin(warnOffen));
+  const markeVon = (x) => marken.get(x.id) ?? null;
+  let terminNach = $derived(new Map(s.daten.termine.map((x) => [x.id, x])));
+  /** Phase -> Anzahl offener Warnungen, die einen ihrer Termine betreffen. */
+  let warnZahlen = $derived.by(() => {
+    const je = new Map();
+    for (const w of warnOffen) {
+      const ph = new Set(w.termine.map((id) => terminNach.get(id)).filter(Boolean).map((x) => phaseVon(s.phasen, x.art, x.datum)?.id).filter(Boolean));
+      for (const id of ph) je.set(id, (je.get(id) ?? 0) + 1);
     }
     return je;
   });
@@ -73,6 +92,22 @@
     grob = false;
     await tick();
     wochenText?.focus(); // das Angeklickte gibt es hier nicht mehr
+  }
+  let wochenIds = $derived(woche ? s.daten.termine.filter((x) => x.datum >= woche && x.datum <= t.tagPlus(woche, 6)).map((x) => x.id) : []);
+  let wochenWarnungen = $derived(k.zuTerminen(warnAlle, wochenIds));
+  let warnListe = $state(null);
+  /** Zur nächsten Woche mit einer offenen Warnung; ist es diese, zur Liste darunter. */
+  async function naechsteWarnung() {
+    const wochen = [...new Set(warnOffen.flatMap((w) => w.termine.map((id) => terminNach.get(id)?.datum).filter(Boolean)).map(p.wochenStart))].sort();
+    if (!wochen.length) return;
+    const ziel = grob || !woche ? wochen[0] : (wochen.find((x) => x > woche) ?? wochen[0]);
+    if (grob || ziel !== woche) await zurWoche(ziel);
+    if (ziel === woche) {
+      await tick();
+      const kopf = warnListe?.querySelector("h2");
+      kopf?.scrollIntoView({ block: "nearest" });
+      kopf?.focus();
+    }
   }
   function blaettern(tage) {
     const neu = t.tagPlus(woche, tage);
@@ -163,9 +198,10 @@
     const neu = { ...alt, datum, ...(raum !== undefined ? { raum_id: raum || null } : {}), ...(zeit ?? {}) };
     if (neu.datum === alt.datum && neu.raum_id === alt.raum_id && neu.von === alt.von && neu.bis === alt.bis) return false;
     aendern((d) => t.terminSetzen(d, neu));
+    const w = k.zuTerminen(k.offene(warnungen(datenAus(plan, leute))), [id]);
     if (datum < woche || datum > t.tagPlus(woche, 6)) woche = p.wochenStart(datum);
     const ort = t.raumText(s.daten, neu.raum_id);
-    melde(`${neu.titel || t.artText(neu.art)}: ${t.tagText(datum)}, ${t.zeitText(neu)}${ort ? `, ${ort}` : neu.raum_id === alt.raum_id ? "" : ", noch kein Raum"}.`);
+    melde(`${neu.titel || t.artText(neu.art)}: ${t.tagText(datum)}, ${t.zeitText(neu)}${ort ? `, ${ort}` : neu.raum_id === alt.raum_id ? "" : ", noch kein Raum"}.${w.length ? ` Achtung, Warnung: ${k.kurzText(w)}.` : ""}`);
     await tick();
     return true;
   }
@@ -177,7 +213,7 @@
   // ---- Anzeige eines Termins ----
   const artKlasse = (a) => (a === "vorstellung" || a === "endprobe" ? "vor" : ["technik", "aufbau", "abbau"].includes(a) ? "tech" : a === "reise" ? "reise" : "");
   const beschreibung = (x) =>
-    [x.titel || t.artText(x.art), t.zeitText(x), t.raumText(s.daten, x.raum_id) || "noch kein Raum", t.namenKurz(personenVon(s.daten, x)), x.serie ? "Serie" : ""].filter(Boolean).join(", ");
+    [x.titel || t.artText(x.art), t.zeitText(x), t.raumText(s.daten, x.raum_id) || "noch kein Raum", t.namenKurz(personenVon(s.daten, x)), x.serie ? "Serie" : "", marken.get(x.id) ? `Warnung: ${k.kurzText(marken.get(x.id))}` : ""].filter(Boolean).join(", ");
   const fortBeschreibung = (x, tag) => `Fortsetzung vom ${p.tagLang(t.tagPlus(tag, -1))}: ${beschreibung(x)}`;
 
   // ---- Rückgängig und Tastatur ----
@@ -215,6 +251,9 @@
     <button aria-pressed={grob} onclick={() => (grob = true)}>Grobplanung</button>
     <button aria-pressed={!grob} onclick={zurFeinplanung}>Feinplanung</button>
   </div>
+  {#if warnOffen.length}
+    <button class="warnknopf" onclick={naechsteWarnung}><span aria-hidden="true">⚠</span> {warnOffen.length === 1 ? "1 Warnung" : `${warnOffen.length} Warnungen`}<span class="nur-vorleser">, zur nächsten Woche mit Warnung</span></button>
+  {/if}
   {#if grob && (s.phasen.length || s.tage.length)}
     <div class="seg" role="group" aria-label="Zoom">
       <button aria-label="Gröber" title="Gröber (Strg + Minus)" onclick={() => ueberblick.zoom(1 / 1.5)}>−</button>
@@ -236,22 +275,30 @@
 
 <div class="platz">
   {#if grob}
-    <Ueberblick bind:this={ueberblick} bind:stufe merk={eintrag} {plan} phasen={s.phasen} tage={s.tage} {zahlen} {name} {melde} {gewandert} {phaseAuf} {phaseWeg} {zurWoche} />
+    <Ueberblick bind:this={ueberblick} bind:stufe merk={eintrag} {plan} phasen={s.phasen} tage={s.tage} {zahlen} {warnZahlen} {name} {melde} {gewandert} {phaseAuf} {phaseWeg} {zurWoche} />
   {:else if fein === "woche"}
     <div class="rolle">
-      <Woche bind:this={tabelle} daten={s.daten} start={woche} phasen={s.phasen} {phaseAuf} {heute} {beschreibung} {fortBeschreibung} {artKlasse} {oeffnen} {neuIn} {verschieben} />
+      <Woche bind:this={tabelle} daten={s.daten} start={woche} phasen={s.phasen} {phaseAuf} {heute} {beschreibung} {fortBeschreibung} {artKlasse} {oeffnen} {neuIn} {verschieben} warnungen={markeVon} />
       <p class="klein">Leere Stelle anklicken legt einen Termin an, Anklicken öffnet ihn, Ziehen verschiebt ihn auf einen anderen Tag oder Raum.</p>
+      {@render warnungenDieserWoche()}
     </div>
   {:else}
     <div class="strahl">
-      <Zeitstrahl daten={s.daten} start={woche} entwuerfe abgesagte={false} {heute} warnungen={() => null} {beschreibung} {fortBeschreibung} {artKlasse} {oeffnen} {neuAm} {neuVonBis} {verschieben} melden={melde}>
+      <Zeitstrahl daten={s.daten} start={woche} entwuerfe abgesagte={false} {heute} warnungen={markeVon} {beschreibung} {fortBeschreibung} {artKlasse} {oeffnen} {neuAm} {neuVonBis} {verschieben} melden={melde}>
         {#snippet kopf()}<PhasenBalken phasen={s.phasen} start={woche} oeffnen={phaseAuf} />{/snippet}
       </Zeitstrahl>
       <p class="klein">Über eine leere Stelle ziehen legt einen Termin von Beginn bis Ende an, Anklicken einen von zwei Stunden. Termine lassen sich ebenfalls ziehen, am unteren Rand ändert sich die Länge.</p>
+      {@render warnungenDieserWoche()}
     </div>
   {/if}
   <div class="meldung" class:da={meldung} role="status">{meldung}</div>
 </div>
+
+{#snippet warnungenDieserWoche()}
+  <div bind:this={warnListe}>
+    <Warnungen daten={s.daten} liste={wochenWarnungen} {aendern} {heute} {oeffnen} ueberschrift="Warnungen dieser Woche" leer={wochenIds.length ? "Keine Warnungen in dieser Woche." : ""} grenzwerte={false} />
+  </div>
+{/snippet}
 
 {#if hilfe}<TafelHilfe art="zeitplan" schliessen={() => (hilfe = false)} />{/if}
 {#if fenster?.phaseNeu}
@@ -272,6 +319,8 @@
   .seg button:hover{background:var(--n-flaeche-2)}
   .seg button:focus-visible{outline-offset:-3px}
   .seg button[aria-pressed="true"]{background:var(--marke-ziegel-tint);color:var(--marke-ziegel-dunkel);font-weight:600}
+  .warnknopf{border:1px solid var(--sig-warnung-rand);background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);font:inherit;font-size:var(--fs-sm);font-weight:600;padding:6px 13px;cursor:pointer}
+  .warnknopf:hover{border-color:var(--sig-warnung)}
   .welche:focus{outline:none}
   .welche{margin:0;font-size:var(--fs-sm)}
   .welche span{color:var(--n-text-2)}
@@ -279,8 +328,9 @@
   .rolle{flex:1;min-width:0;overflow:auto;padding:18px;background:#f3f7f6}
   .rolle p,.strahl p{margin:10px 0 0;color:var(--n-text-2)}
   /* Dispos Zeitstrahl in den Farben von Brainstorm; hier ist alles Entwurf, darum zeigt die Füllung die Art. */
-  .strahl{--marke-beere:var(--marke-ziegel);--marke-beere-dunkel:var(--marke-ziegel-dunkel);--marke-beere-tint:var(--marke-ziegel-tint);flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;padding:18px;background:#f3f7f6}
-  .strahl :global(.zs-rahmen){flex:1;min-height:0;max-height:none;border-radius:12px}
+  .strahl{--marke-beere:var(--marke-ziegel);--marke-beere-dunkel:var(--marke-ziegel-dunkel);--marke-beere-tint:var(--marke-ziegel-tint);flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;padding:18px;background:#f3f7f6;overflow-y:auto}
+  /* Mit Warnungen darunter wird der Zeitstrahl nicht winzig, das Blatt rollt dann. */
+  .strahl :global(.zs-rahmen){flex:1 1 0;min-height:360px;max-height:none;border-radius:12px}
   .strahl :global(.b.vor){background:var(--marke-ziegel-tint)}
   .strahl :global(.b.tech),.strahl :global(.b.reise){background:var(--n-flaeche-2)}
 </style>

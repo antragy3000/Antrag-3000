@@ -20,7 +20,7 @@ h1:focus{outline:none}
 .feld{margin-bottom:12px}
 .feld label{display:block;font-size:var(--fs-xs);color:var(--n-text-2);font-weight:600;margin-bottom:4px}
 /* Rahmen in --n-muted: Felder brauchen mind. 3 : 1 zum Hintergrund. */
-.feld input,.feld select,.feld textarea{width:100%;padding:9px 10px;border:1px solid var(--n-muted);border-radius:var(--radius);font:inherit;color:var(--n-text);background:#fff}
+.feld input,.feld select,.feld textarea,.eingabe{width:100%;padding:9px 10px;border:1px solid var(--n-muted);border-radius:var(--radius);font:inherit;color:var(--n-text);background:#fff}
 .feld input[type="checkbox"],.feld input[type="radio"]{width:auto;flex:none;padding:0}
 [aria-invalid="true"]{border-color:var(--sig-gefahr-text)!important;box-shadow:0 0 0 1px var(--sig-gefahr-text)}
 .fehlertext{color:var(--sig-gefahr-text);font-size:var(--fs-xs);margin:4px 0 0;font-weight:600}

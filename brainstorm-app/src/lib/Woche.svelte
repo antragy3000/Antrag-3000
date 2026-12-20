@@ -10,12 +10,14 @@
   import * as p from "../../../dispo-app/src/lib/plan.js";
   import * as t from "../../../dispo-app/src/lib/termine.js";
   import PhasenBalken from "./PhasenBalken.svelte";
+  import { kurzText } from "../../../dispo-app/src/lib/konflikte.js";
   import { personenVon } from "./planung.js";
   import { balken } from "./zeitplan.js";
 
   // neuIn(datum, raumId); verschieben(id, datum, raumId) -> true, wenn verschoben
   // phasen: Balken über den Tagen; phaseAuf(phase) öffnet eine
-  let { daten, start, heute, phasen, phaseAuf, beschreibung, fortBeschreibung, artKlasse, oeffnen, neuIn, verschieben } = $props();
+  // warnungen(termin) -> offene Warnungen des Termins oder null (konflikte.js); vorgelesen wird es mit der Beschreibung
+  let { daten, start, heute, phasen, phaseAuf, beschreibung, fortBeschreibung, artKlasse, oeffnen, neuIn, verschieben, warnungen = () => null } = $props();
 
   let r = $derived(p.raster(daten, start, "raeume"));
   let liste = $derived(p.ziele(r));
@@ -92,9 +94,11 @@
             <td class:ziel={!!ziehen} ondragover={(e) => ziehen && e.preventDefault()} ondrop={(e) => ablegen(e, z, s)}>
               {#each [...fort.map((termin) => ({ termin, f: true })), ...zelle.map((termin) => ({ termin, f: false }))] as { termin, f } (p.zielSchluessel(termin, z, s, f))}
                 {@const ks = p.zielSchluessel(termin, z, s, f)}
+                {@const w = f ? null : warnungen(termin)}
                 <button
                   class="t {artKlasse(termin.art)}"
                   class:fort={f}
+                  class:warn={!!w}
                   data-k={ks}
                   tabindex={aktivGueltig === ks ? 0 : -1}
                   aria-label={f ? fortBeschreibung(termin, r.tage[s]) : beschreibung(termin)}
@@ -108,6 +112,7 @@
                   <b>{f ? `bis ${termin.bis}` : t.zeitText(termin)}</b>
                   <span>{termin.titel || t.artText(termin.art)}</span>
                   {#if f}<small>seit dem Vortag</small>{:else if wer(termin)}<small>{wer(termin)}</small>{/if}
+                  {#if w}<small class="wz" aria-hidden="true" title={kurzText(w)}>⚠ {w.length === 1 ? "Warnung" : `${w.length} Warnungen`}</small>{/if}
                 </button>
               {/each}
               {#if zelle.length || fort.length}
@@ -154,6 +159,8 @@
   .t.vor{background:var(--marke-ziegel-tint);border-color:var(--marke-ziegel)}
   .t.tech{background:var(--n-flaeche-2)}
   .t.reise{border-style:dashed;background:var(--n-flaeche-2)}
+  .t.warn{box-shadow:inset 3px 0 0 var(--sig-warnung)}
+  .t small.wz{margin-top:3px;font-weight:600;color:var(--sig-warnung-text)}
   .t.fort{border-top:0;border-top-left-radius:0;border-top-right-radius:0}
   .frei{display:block;width:100%;min-height:54px;border:1px dashed transparent;border-radius:6px;background:none;color:transparent;font:inherit;font-size:var(--fs-xs);cursor:pointer}
   .frei.mehr{min-height:26px}

@@ -9,7 +9,8 @@
 //
 // In Brainstorm ist jeder Termin ein Entwurf, nie „fest“.
 import { leerVorstellung } from "../../../dispo-app/src/lib/publikum.js";
-import { tagPlus, vorlageAus, serienTage, beteiligteAufloesen } from "../../../dispo-app/src/lib/termine.js";
+import { tagPlus, vorlageAus, serienTage, beteiligteAufloesen, terminSetzen } from "../../../dispo-app/src/lib/termine.js";
+import { konflikte, offene, jeTermin, zuTerminen } from "../../../dispo-app/src/lib/konflikte.js";
 
 // ---- Karte <-> Dispo-Form ----
 const kernZuDispo = (k) => ({
@@ -35,16 +36,37 @@ export const terminAusDispo = (t) => ({ art: "termin", ...kernAusDispo(t), datum
 export const serieZuDispo = (k) => ({ id: k.id, vorlage: vorlageAus(kernZuDispo(k.vorlage)), muster: k.muster, ausnahmen: k.ausnahmen });
 export const serieAusDispo = (s) => ({ art: "serie", text: "", vorlage: kernAusDispo(s.vorlage), muster: s.muster, ausnahmen: s.ausnahmen ?? [] });
 
+// „Nicht da“ bekommt eine Kennung aus Person und Tagen: Daran hängt eine
+// Bestätigung „bewusst so“, sie bleibt, solange sich die Tage nicht ändern.
+const sperrtermine = (p) => [...new Map(p.weg.map((w) => [`${p.id}-${w.von}-${w.bis}`, { id: `${p.id}-${w.von}-${w.bis}`, von_datum: w.von, bis_datum: w.bis, ganztags: true }])).values()];
+
 /** Alles, was Dispos Rechen-Dateien brauchen. Jeder Raum ist sein eigener Ort, so steht der Name nur einmal da. */
 export const datenAus = (plan, leute) => ({
-  personen: leute.personen().map((p) => ({ id: p.id, rufname: p.text, abteilungen: p.aufgabe ? [p.aufgabe] : [], archiviert: false, sperrtermine: p.weg.map((w) => ({ von_datum: w.von, bis_datum: w.bis, ganztags: true })) })),
+  personen: leute.personen().map((p) => ({ id: p.id, rufname: p.text, abteilungen: p.aufgabe ? [p.aufgabe] : [], archiviert: false, sperrtermine: sperrtermine(p) })),
   spielstaetten: leute.raeume().map((r) => ({ id: r.id, name: r.text, raeume: [{ id: r.id, name: r.text }] })),
   produktionen: [],
   raumsperren: [],
   termine: plan.termine().map(terminZuDispo),
   serien: plan.serien().map(serieZuDispo),
+  quittungen: plan.quittungen().map(({ schluessel, grund, wert, am }) => ({ schluessel, grund, wert, am })),
 });
 export const personenVon = (daten, termin) => beteiligteAufloesen(daten, termin.beteiligte).personen;
+
+// ---- Warnungen ----
+// Gerechnet wie in Dispo (konflikte.js). Brainstorm lässt die Warnungen weg,
+// die an Grenzwerten hängen (Ruhezeit, langer Tag, kein freier Tag; Nutzer
+// 20.12.2026): Beim Konzipieren stören sie mehr, als sie nützen, und das
+// genaue Durchrechnen der Arbeitszeit gehört in Dispo.
+// Gastspiele, Raumsperren und Handy-Buchungen gibt es hier nicht.
+const OHNE = new Set(["ruhe", "lang", "frei"]);
+export const warnungen = (daten) => konflikte(daten).filter((w) => !OHNE.has(w.art));
+/** Warnungen eines noch nicht gespeicherten Termins, so als wäre er gespeichert. */
+export const warnungenEntwurf = (daten, termin) => (termin?.id ? zuTerminen(warnungen(terminSetzen(daten, termin)), [termin.id]) : []);
+/** Wie viele dieser Termine hätten eine offene Warnung? */
+export function mitWarnung(daten, ids) {
+  const m = jeTermin(offene(warnungen(daten)));
+  return ids.filter((id) => m.has(id)).length;
+}
 
 // ---- Phasen und ihre Termine ----
 // Welche Termin-Arten eine Phase am ehesten meint, die typischste zuerst.

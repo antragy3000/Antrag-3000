@@ -169,3 +169,71 @@ test("Personen und Räume liegen am Projekt, jedes Projekt hat seine eigenen", a
   assert.equal(d.projekte[1].leute, undefined);
   assert.equal(d.projekte[0].blaetter.length, 3);
 });
+
+// ---- Warnungen (B4c): Dispos konflikte.js, „bewusst so“ im Zeitplan ----
+import * as k from "../../dispo-app/src/lib/konflikte.js";
+import { mitWarnung, warnungen, warnungenEntwurf } from "../src/lib/planung.js";
+
+test("Warnungen: Doppelbelegung, Raum doppelt und „nicht da“ kommen an", () => {
+  const w = welt();
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-04-06", { titel: "Probe A" })));
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-04-06", { titel: "Probe B", von: "12:00", bis: "15:00" })));
+  const arten = warnungen(w.daten()).map((x) => x.art);
+  assert.equal(arten.filter((a) => a === "person").length, 1, "eine Warnung je Terminpaar, Mira und Tarek darin");
+  assert.equal(arten.filter((a) => a === "raum").length, 1);
+  assert.equal(arten.filter((a) => a === "sperre").length, 2, "Mira ist am 6.4. nicht da, in beiden Terminen");
+  assert.ok(warnungen(w.daten()).some((x) => x.art === "sperre" && /^Mira kann vom Di 06\.04\.2027 bis Mi 07\.04\.2027 nicht, ist aber bei „Probe A“/.test(x.text)));
+});
+
+test("Warnungen: Ruhezeit, langer Tag und kein freier Tag lässt Brainstorm weg, Dispo rechnet sie", () => {
+  const w = welt();
+  const nurTarek = { beteiligte: [{ typ: "person", person_id: w.tarek }] };
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-05-03", { ...nurTarek, von: "09:00", bis: "23:00" })));
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-05-04", { ...nurTarek, von: "06:00", bis: "08:00" })));
+  w.serie("2027-05-05", "2027-05-11", [1, 2, 3, 4, 5, 6, 7], nurTarek);
+  const dispo = new Set(k.konflikte(w.daten()).map((x) => x.art)), hier = new Set(warnungen(w.daten()).map((x) => x.art));
+  for (const a of ["lang", "ruhe", "frei"]) assert.ok(dispo.has(a) && !hier.has(a), a);
+  const neu = w.termin("2027-05-12", nurTarek);
+  assert.deepEqual(warnungenEntwurf(w.daten(), neu), [], "auch nicht im Termin-Fenster");
+  assert.equal(mitWarnung(w.daten(), w.plan.termine().map((x) => x.id)), 0, "und nicht bei Serien");
+});
+
+test("„Bewusst so“: gespeichert, nach dem Öffnen noch da, Strg+Z und Zurücknehmen", () => {
+  const w = welt();
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-04-06")));
+  const sperre = () => k.konflikte(w.daten()).filter((x) => x.art === "sperre");
+  assert.equal(k.offene(sperre()).length, 1);
+  w.aendern((d) => k.quittieren(d, sperre()[0], "mit Mira abgesprochen", "2026-12-20"));
+  assert.equal(k.offene(sperre()).length, 0);
+  assert.deepEqual(sperre()[0].quittung, { grund: "mit Mira abgesprochen", am: "2026-12-20" });
+  assert.equal(new Zeitplan(w.plan.inhalt()).quittungen().length, 1, "steht im gespeicherten Zeitplan");
+  assert.equal(w.plan.termine().length, 1, "Termine bleiben, wie sie sind");
+  w.plan.zurueck();
+  assert.equal(k.offene(sperre()).length, 1, "Strg+Z nimmt die Bestätigung zurück");
+  w.plan.vor();
+  w.aendern((d) => k.quittungAufheben(d, sperre()[0].schluessel));
+  assert.equal(w.plan.quittungen().length, 0);
+});
+
+test("„Bewusst so“ bleibt, solange es nicht schlimmer wird", () => {
+  const w = welt(), x = w.termin("2027-04-06", { beteiligte: [{ typ: "person", person_id: w.tarek }] });
+  w.aendern((d) => t.terminSetzen(d, x));
+  w.aendern((d) => t.terminSetzen(d, { ...w.termin("2027-04-06", { beteiligte: [{ typ: "person", person_id: w.tarek }] }), raum_id: null, von: "13:00", bis: "15:00" }));
+  const doppelt = () => k.konflikte(w.daten()).find((y) => y.art === "person");
+  w.aendern((d) => k.quittieren(d, doppelt(), "", "2026-12-20"));
+  assert.equal(doppelt().quittung?.grund, "");
+  w.aendern((d) => t.terminSetzen(d, { ...x, bis: "18:00" }));
+  assert.equal(doppelt().quittung, null, "mehr Überschneidung: wieder offen");
+  assert.equal(doppelt().schlimmer, true);
+});
+
+test("Prüfung: kaputte Bestätigungen fallen weg, doppelte „nicht da“ geben keine doppelten Warnungen", () => {
+  assert.equal(sauber({ art: "quittung", schluessel: "", wert: 1 }), null);
+  assert.equal(sauber({ art: "quittung", schluessel: "x", wert: "viel" }), null);
+  assert.deepEqual(sauber({ art: "quittung", schluessel: "x", wert: 3, grund: "g".repeat(400), am: "gestern" }), { art: "quittung", text: "", schluessel: "x", grund: "g".repeat(300), wert: 3, am: "" });
+  const w = welt();
+  w.leute.setzen(w.mira, { weg: [{ von: "2027-04-06", bis: "2027-04-06" }, { von: "2027-04-06", bis: "2027-04-06" }] });
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-04-06")));
+  const s = k.konflikte(w.daten()).map((x) => x.schluessel);
+  assert.equal(new Set(s).size, s.length);
+});

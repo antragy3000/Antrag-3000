@@ -9,6 +9,7 @@
   import Dialog from "../../../dispo-app/src/lib/Dialog.svelte";
   import * as t from "../../../dispo-app/src/lib/termine.js";
   import { neueId } from "./kennung.js";
+  import { mitWarnung, warnungenEntwurf } from "./planung.js";
   import { tagOk } from "./tage.js";
   import { dauerText, PHASENNAME_MAX as TITEL_MAX } from "./zeitplan.js";
 
@@ -91,6 +92,31 @@
     }
     return { fehler: fe, wert: r.wert, muster: mp.wert };
   }
+  // ---- Warnungen für den ungespeicherten Stand, wie in Dispo: nur ein Hinweis ----
+  let warnungen = $derived.by(() => {
+    if (mitMuster) return [];
+    const p = pruefen();
+    return Object.keys(p.fehler).some((x) => x !== "raum") ? [] : warnungenEntwurf(daten, p.wert);
+  });
+  let offeneW = $derived(warnungen.filter((w) => !w.quittung));
+  /** Bei einer Serie: Wie viele ihrer Termine hätten eine Warnung? Gerechnet mit Probe-Kennungen. */
+  let serienWarnung = $derived.by(() => {
+    if (!mitMuster) return 0;
+    const p = pruefen();
+    if (Object.keys(p.fehler).some((x) => x !== "raum")) return 0;
+    let i = 0;
+    const id = () => `vorschau${i++}`;
+    try {
+      const vorher = new Set(daten.termine.map((x) => x.id)), alteSerien = new Set(daten.serien.map((x) => x.id));
+      const nd = serie ? serieAendern(daten, p.wert, p.muster).daten : t.serieAnlegen({ ...daten, termine: daten.termine.filter((x) => x.id !== termin.id) }, p.wert, p.muster, id);
+      // Serie ab hier: ihre Tage ab diesem, in der bisherigen oder (wenn sie sich teilt) in der neuen Serie.
+      const dazu = (x) => x.serie && x.serie.tag >= termin.serie.tag && (x.serie.id === serie.id || !alteSerien.has(x.serie.id));
+      const betroffen = nd.termine.filter((x) => (serie ? dazu(x) : !vorher.has(x.id))).map((x) => x.id);
+      return mitWarnung(nd, betroffen);
+    } catch {
+      return 0;
+    }
+  });
   let neuerRaum = $state("");
   const termineText = (n) => (n === 1 ? "1 Termin" : `${n} Termine`);
   /** Was beim Speichern einer Serie passiert, in einem Satz. */
@@ -223,6 +249,20 @@
     </div>
     {#if personFehler}<p class="fehlertext" id="tf-person-f" role="alert">{personFehler}</p>{/if}
   </fieldset>
+
+  <div aria-live="polite">
+    {#if offeneW.length}
+      <div class="warnbox">
+        <p><b><span aria-hidden="true">⚠</span> {offeneW.length === 1 ? "1 Warnung" : `${offeneW.length} Warnungen`}</b> – nur ein Hinweis, Speichern geht trotzdem:</p>
+        <ul>{#each offeneW as w (w.schluessel)}<li><b>{w.kurz}:</b> {w.text}</li>{/each}</ul>
+      </div>
+    {:else if serienWarnung}
+      <p class="warnbox"><span aria-hidden="true">⚠</span> {serienWarnung === 1 ? "1 Termin dieser Serie hätte" : `${serienWarnung} Termine dieser Serie hätten`} eine Warnung (Doppelbelegung, Raum doppelt oder „nicht da“). Speichern geht trotzdem; die Warnungen stehen danach unter der Woche.</p>
+    {/if}
+  </div>
+  {#if warnungen.length > offeneW.length}
+    <p class="klein leise-w">{warnungen.length - offeneW.length === 1 ? "1 weitere Warnung ist" : `${warnungen.length - offeneW.length} weitere Warnungen sind`} als „bewusst so“ bestätigt.</p>
+  {/if}
 </Dialog>
 
 <style>
@@ -245,4 +285,8 @@
   .nein{display:block;font-size:var(--fs-xs);font-weight:600;color:var(--sig-warnung-text)}
   .dazu{display:flex;gap:8px;margin-top:6px;max-width:320px}
   .dazu .knopf-2{padding:6px 14px}
+  .warnbox{background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);padding:8px 12px;margin:4px 0 12px;font-size:var(--fs-sm)}
+  .warnbox p{margin:0 0 4px}
+  .warnbox ul{margin:0;padding-left:18px}
+  .leise-w{color:var(--n-text-2);margin:0 0 12px}
 </style>

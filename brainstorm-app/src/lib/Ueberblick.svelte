@@ -15,7 +15,8 @@
   // tage: [{datum, anzahl}] mit Vorstellungen; zahlen: Phase -> Anzahl ihrer Termine
   // stufe: Bildpunkte je Tag, null = alles zeigen; merk.schub: wie weit nach rechts gerollt
   // gewandert(n): Satz „3 Termine sind mitgewandert.“ oder ""
-  let { plan, phasen, tage, zahlen, name, melde, gewandert, phaseAuf, phaseWeg, zurWoche, stufe = $bindable(null), merk } = $props();
+  // warnZahlen: Phase -> Anzahl offener Warnungen ihrer Termine
+  let { plan, phasen, tage, zahlen, warnZahlen = new Map(), name, melde, gewandert, phaseAuf, phaseWeg, zurWoche, stufe = $bindable(null), merk } = $props();
 
   let liste = $state(null);
   const element = (id) => liste?.querySelector(`[data-phase="${id}"]`);
@@ -45,7 +46,8 @@
     const l = pos(tagNummer(p.von)), r = pos(tagNummer(p.bis) + 1);
     return { l, r };
   };
-  const ansage = (p) => `${p.text}${phasenArt(p.typ).name === p.text ? "" : `, ${phasenArt(p.typ).name}`}, ${spanne(p, true)}, ${dauerText(p.von, p.bis)}${zahlen.get(p.id) ? `, ${terminZahl(p)}` : ""}`;
+  const ansage = (p) => `${p.text}${phasenArt(p.typ).name === p.text ? "" : `, ${phasenArt(p.typ).name}`}, ${spanne(p, true)}, ${dauerText(p.von, p.bis)}${zahlen.get(p.id) ? `, ${terminZahl(p)}` : ""}${warnZahlen.get(p.id) ? `, ${warnZahl(p)}` : ""}`;
+  const warnZahl = (p) => (warnZahlen.get(p.id) === 1 ? "1 Warnung" : `${warnZahlen.get(p.id)} Warnungen`);
   const terminZahl = (p) => (zahlen.get(p.id) === 1 ? "1 Termin" : `${zahlen.get(p.id)} Termine`);
 
   /** Das Datum steht unter dem Anfang des Balkens, oder unter dem ersten Stück, das zu sehen ist. */
@@ -231,7 +233,7 @@
             {@const o = lage(z)}
             {@const art = phasenArt(p.typ)}
             <li class="zeile">
-              <div class="name">{p.text}{#if art.name.toLowerCase() !== p.text.toLowerCase()}<small>{art.name}</small>{/if}{#if zahlen.get(p.id)}<small>{terminZahl(p)}</small>{/if}</div>
+              <div class="name">{p.text}{#if art.name.toLowerCase() !== p.text.toLowerCase()}<small>{art.name}</small>{/if}{#if zahlen.get(p.id)}<small>{terminZahl(p)}</small>{/if}{#if warnZahlen.get(p.id)}<small class="wz"><span aria-hidden="true">⚠</span> {warnZahl(p)}</small>{/if}</div>
               <div class="bahn">
                 <button
                   class="phase"
@@ -286,6 +288,7 @@
   .kopf{border-top:0}
   .name{position:sticky;left:-18px;z-index:2;background:#fff;border-right:1px solid var(--n-rand);padding:9px 14px;font-weight:600;font-size:var(--fs-sm);overflow-wrap:anywhere;line-height:1.3}
   .name small{display:block;font-weight:400;font-size:var(--fs-xs);color:var(--n-text-2)}
+  .name small.wz{color:var(--sig-warnung-text);font-weight:600}
   .bahn{position:relative;min-height:74px}
   .kopf .bahn{min-height:36px}
   .kopf .bahn.zwei{min-height:58px}

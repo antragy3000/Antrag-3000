@@ -5,6 +5,7 @@
 //   phase:  {typ, von, bis, ungefaehr}             text = Name; von und bis gehören beide dazu
 //   termin: {typ, datum, von, bis, raum, wer, serie} text = Titel; raum und wer sind Kennungen (leute.js)
 //   serie:  {vorlage, muster, ausnahmen}            wie in Dispo 3000, siehe planung.js
+//   quittung: {schluessel, grund, wert, am}         eine Warnung, als „bewusst so“ bestätigt (konflikte.js)
 // Varianten (B4c) kommen dazu. Unbekannte Arten bleiben gespeichert, werden aber nicht gezeigt.
 //
 // Datum immer als "2027-04-05". Gerechnet wird mit denselben Funktionen wie in
@@ -45,6 +46,10 @@ export function sauber(k) {
   if (k?.art === "serie") {
     const vorlage = terminKern(k.vorlage), { fehler, wert } = musterPruefen(k.muster);
     return vorlage && !Object.keys(fehler).length ? { art: "serie", text: "", vorlage, muster: wert, ausnahmen: (Array.isArray(k.ausnahmen) ? k.ausnahmen : []).filter(tagOk) } : null;
+  }
+  if (k?.art === "quittung") {
+    const schluessel = textSauber(k.schluessel, 600);
+    return schluessel && Number.isFinite(k.wert) ? { art: "quittung", text: "", schluessel, grund: textSauber(k.grund, 300), wert: k.wert, am: tagOk(k.am) ? k.am : "" } : null;
   }
   if (k?.art !== "phase" || !tagOk(k.von) || !tagOk(k.bis) || k.bis < k.von) return null;
   return { art: "phase", text: textSauber(k.text, PHASENNAME_MAX), typ: phasenArt(k.typ).wert, von: k.von, bis: k.bis, ungefaehr: k.ungefaehr === true };
@@ -108,6 +113,7 @@ export class Zeitplan extends Blattinhalt {
   #alle = (art) => [...this._fertig.values()].filter((k) => k.art === art);
   termine = () => this.#alle("termin");
   serien = () => this.#alle("serie");
+  quittungen = () => this.#alle("quittung");
 
   /** Alle Phasen, die früheste zuerst. */
   phasen = () => this.#alle("phase").sort((a, b) => a.von.localeCompare(b.von) || a.bis.localeCompare(b.bis) || (a.id < b.id ? -1 : 1));
@@ -130,9 +136,10 @@ export class Zeitplan extends Blattinhalt {
   /**
    * Termine und Serien auf den Stand `neu` bringen (Dispo-Form, etwa das
    * Ergebnis von serienPlan). Geschrieben wird nur, was sich wirklich geändert
-   * hat; alles zusammen ist ein Schritt zurück.
+   * hat; alles zusammen ist ein Schritt zurück. Mit `quittungen` auch die
+   * Bestätigungen „bewusst so“ (Ergebnis von quittieren in konflikte.js).
    */
-  uebernehmen({ termine, serien }, weiter = false) {
+  uebernehmen({ termine, serien, quittungen }, weiter = false) {
     const neu = new Map([...termine.map((t) => [t.id, terminAusDispo(t)]), ...serien.map((s) => [s.id, serieAusDispo(s)])]);
     this._handlung(() => {
       for (const { id } of [...this.termine(), ...this.serien()]) if (!neu.has(id)) this._karten.delete(id);
@@ -144,7 +151,18 @@ export class Zeitplan extends Blattinhalt {
           this._setzen(id, k);
         }
       }
+      if (Array.isArray(quittungen)) this.#quittungenSetzen(quittungen);
     }, weiter);
+  }
+  #quittungenSetzen(liste) {
+    const neu = new Map(liste.map((q) => [q.schluessel, sauber({ ...q, art: "quittung" })]));
+    for (const q of this.quittungen()) {
+      const soll = neu.get(q.schluessel);
+      neu.delete(q.schluessel);
+      if (!soll) this._karten.delete(q.id);
+      else if (soll.grund !== q.grund || soll.wert !== q.wert || soll.am !== q.am) this.aendern({ [q.id]: { grund: soll.grund, wert: soll.wert, am: soll.am } }, true);
+    }
+    for (const k of neu.values()) if (k) this._setzen(neueId(), k);
   }
 
   /** Kennungen der Termine, die zu einer Phase gehören. */

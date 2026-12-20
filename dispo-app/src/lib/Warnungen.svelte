@@ -4,6 +4,9 @@
   //
   // „Bewusst so“ fragt die Begründung direkt in der Zeile ab (kein weiteres
   // Fenster) – freiwillig, nur auf diesem Computer gespeichert.
+  //
+  // Brainstorm 3000 benutzt denselben Baustein, ohne Grenzwert-Warnungen:
+  // dort grenzwerte={false}, dann fehlt die Zeile mit den Grenzwerten.
   import { tick } from "svelte";
   import * as k from "./konflikte.js";
   import * as t from "./termine.js";
@@ -11,7 +14,7 @@
   import BuchungFenster from "./BuchungFenster.svelte";
   import * as bu from "./buchungen.js";
 
-  let { daten, liste, aendern, heute, oeffnen = null, ueberschrift = "Warnungen", leer = "" } = $props();
+  let { daten, liste, aendern, heute, oeffnen = null, ueberschrift = "Warnungen", leer = "", grenzwerte = true } = $props();
 
   let offen = $derived(liste.filter((x) => !x.quittung));
   let bestaetigt = $derived(liste.filter((x) => x.quittung));
@@ -133,11 +136,13 @@
         </ul>
       </details>
     {/if}
+    {#if grenzwerte}
     <p class="grenzen">
       Grenzwerte: mindestens {k.zahlText(rg.ruhezeit_h)} Std. Ruhezeit · höchstens {k.zahlText(rg.langer_tag_h)} Std. am Tag · höchstens {rg.tage_am_stueck} Tage am Stück · Gastspiel: {rg.reise_puffer_min ? `mindestens ${k.dauerText(rg.reise_puffer_min)} zwischen Ankunft und Aufbau` : "Ankunft spätestens zum Aufbau"}.
       <button class="textknopf" bind:this={regelnKnopf} onclick={() => (regelnOffen = true)}>Grenzwerte ändern …</button>
       <span class="leise-text">(auch unter Einstellungen)</span>
     </p>
+    {/if}
   </section>
 {/if}
 {#if absage}
