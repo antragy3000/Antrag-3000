@@ -17,6 +17,10 @@
 // Der mTLS-HTTP-Client ist (wie in der Nutzer-App) eine Rust-Aufgabe.
 // ============================================================
 
+// Klartext-Gedächtnis des Fensters leeren (gemeinsam mit Antrag 3000).
+#[path = "../../../src-tauri/src/formularspeicher.rs"]
+mod formularspeicher;
+
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
@@ -980,6 +984,8 @@ async fn update_installieren(app: tauri::AppHandle) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
+        // Früher Getipptes, das sich das Fenster im Klartext gemerkt hat, löschen.
+        .plugin(formularspeicher::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())

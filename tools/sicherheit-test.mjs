@@ -12,7 +12,7 @@
 // Ausfuehren:  npm run sicherheit   (oder: node tools/sicherheit-test.mjs)
 // ============================================================
 
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { NETZ_BEFEHLE, zielName, netzFehlerText } from "../src/lib/netzBefehle.js";
 import { sichereWebUrl, sichereMailUrl, kappen, macDownloadUrl, foerdererKontakt } from "../src/lib/sicherheit.js";
 import {
@@ -328,6 +328,29 @@ console.log("\nVerbindungsprotokoll – keine Verbindung am Protokoll vorbei:");
   pruefe(netzFehlerText(offline).includes("Internetverbindung") && netzFehlerText(offline).includes(offline),
     "kein Netz → Hinweis auf Internetverbindung (mit technischer Meldung)");
   pruefe(!netzFehlerText(norton).includes("Internetverbindung"), "Zertifikats-Fehler bleibt beim Virenschutz-Hinweis");
+}
+
+// Der Fenster-Baustein von Windows (WebView2) merkt sich sonst Formular-Eingaben
+// im Klartext in „Web Data", auch trotz autocomplete="off" (Fund 19.12.2026).
+// Geprueft werden alle Programme im Projekt – neue kommen von selbst dazu.
+console.log("\nFormular-Gedaechtnis – kein Fenster merkt sich Eingaben im Klartext:");
+{
+  const wurzel = new URL("../", import.meta.url);
+  const programme = ["", ...readdirSync(wurzel).map((n) => `${n}/`)].filter((p) => existsSync(new URL(`${p}src-tauri/tauri.conf.json`, wurzel)));
+  pruefe(["", "papierkram-app/", "dispo-app/", "foerderer-app/", "admin-app/"].every((p) => programme.includes(p)), "alle ausgelieferten Programme gefunden");
+  for (const p of programme) {
+    const name = p || "Antrag 3000";
+    const conf = JSON.parse(readFileSync(new URL(`${p}src-tauri/tauri.conf.json`, wurzel), "utf8"));
+    pruefe(conf.app.windows.length > 0 && conf.app.windows.every((w) => w.generalAutofillEnabled === false), `${name}: Schalter "generalAutofillEnabled": false`);
+    const src = new URL(`${p}src-tauri/src/`, wurzel);
+    const rust = readdirSync(src).filter((f) => f.endsWith(".rs")).map((f) => readFileSync(new URL(f, src), "utf8")).join("\n");
+    // In Rust gebaute Fenster lesen tauri.conf.json nicht, sie brauchen den Schalter selbst.
+    const gebaut = rust.split(/Webview(?:Window)?Builder::new\(/).length - 1;
+    const mitSchalter = rust.split(".general_autofill_enabled(false)").length - 1;
+    pruefe(gebaut === mitSchalter, `${name}: in Rust gebaute Fenster mit Schalter (${mitSchalter} von ${gebaut})`);
+    // Brainstorm 3000 ging nie ohne den Schalter hinaus, dort gibt es nichts Altes.
+    if (p !== "brainstorm-app/") pruefe(rust.includes(".plugin(formularspeicher::init())"), `${name}: frueher Gemerktes wird beim Start geloescht`);
+  }
 }
 
 if (fehler === 0) {

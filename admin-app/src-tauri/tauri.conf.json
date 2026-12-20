@@ -13,7 +13,8 @@
         "label": "main",
         "title": "Antrag 3000 – Admin",
         "width": 920,
-        "height": 700
+        "height": 700,
+        "generalAutofillEnabled": false
       }
     ],
     "security": {

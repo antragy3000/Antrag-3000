@@ -14,6 +14,9 @@
 // Online-Verbindung ersetzt und ist entfallen.)
 // ============================================================
 
+// Klartext-Gedächtnis des Fensters leeren (gemeinsam mit Antrag 3000).
+#[path = "../../../src-tauri/src/formularspeicher.rs"]
+mod formularspeicher;
 mod verbinden;
 
 use tauri_plugin_updater::UpdaterExt;
@@ -45,6 +48,8 @@ async fn update_installieren(app: tauri::AppHandle) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
+        // Früher Getipptes, das sich das Fenster im Klartext gemerkt hat, löschen.
+        .plugin(formularspeicher::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![

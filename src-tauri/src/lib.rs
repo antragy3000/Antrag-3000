@@ -8,6 +8,8 @@ mod beleg;
 mod dispo;
 mod dokument;
 mod excel;
+// Klartext-Gedächtnis des Fensters leeren (alle Programme gemeinsam).
+mod formularspeicher;
 mod katalog;
 mod logo;
 mod ordner;
@@ -21,6 +23,8 @@ mod weitergabe;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Früher Getipptes, das sich das Fenster im Klartext gemerkt hat, löschen.
+        .plugin(formularspeicher::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         // Etappe 5: signiertes Selbstupdate + Neustart nach dem Update.

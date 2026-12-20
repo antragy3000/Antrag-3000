@@ -21,6 +21,10 @@
 #[path = "../../../src-tauri/src/tresor.rs"]
 mod tresor;
 
+// Klartext-Gedächtnis des Fensters leeren (gemeinsam mit Antrag 3000).
+#[path = "../../../src-tauri/src/formularspeicher.rs"]
+mod formularspeicher;
+
 // Belege verschluesselt ablegen und lesen (eigener Teil von Papierkram).
 mod belege;
 
@@ -66,6 +70,8 @@ fn uebergabe_oeffnen(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Res
 
 fn main() {
     tauri::Builder::default()
+        // Früher Getipptes, das sich das Fenster im Klartext gemerkt hat, löschen.
+        .plugin(formularspeicher::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(tresor::TresorZustand::default())
         .manage(archiv::ArchivZustand::default())

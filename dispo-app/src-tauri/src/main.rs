@@ -23,6 +23,10 @@
 #[path = "../../../src-tauri/src/tresor.rs"]
 mod tresor;
 
+// Klartext-Gedächtnis des Fensters leeren (gemeinsam mit Antrag 3000).
+#[path = "../../../src-tauri/src/formularspeicher.rs"]
+mod formularspeicher;
+
 // Sicherung: Kopie der verschluesselten Tresor-Datei speichern und einlesen.
 mod sicherung;
 
@@ -78,6 +82,8 @@ mod aktualisierung;
 
 fn main() {
     tauri::Builder::default()
+        // Früher Getipptes, das sich das Fenster im Klartext gemerkt hat, löschen.
+        .plugin(formularspeicher::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
