@@ -4,7 +4,8 @@
 // Eine ORGANISATION (Gruppe, Haus oder „nur ich“) ist eine eigene,
 // verschlüsselte Tresor-Datei. Darin stehen ihre PROJEKTE, jedes mit seinen
 // BLÄTTERN (Tafel, Moodboard, Zeitplan). Eine Tafel hat dazu `inhalt` (siehe
-// tafel.js) und `vorschau` für die Übersicht; Moodboard (B3) und Zeitplan (B4)
+// tafel.js), `vorschau` für die Übersicht und `bilder` (Kennungen der Bilder
+// darauf; die Bilder selbst sind eigene Dateien, bildlager.js). Moodboard (B3) und Zeitplan (B4)
 // sind noch leer.
 //
 // Grundregeln (wie in Dispo 3000):
@@ -63,6 +64,20 @@ export function normalisieren(daten) {
     throw new Error("Diese Daten stammen aus einer neueren Version. Bitte Brainstorm 3000 aktualisieren.");
   }
   return { ...daten, name: nameBereinigen(daten.name) || "Ohne Namen", projekte: Array.isArray(daten.projekte) ? daten.projekte : [] };
+}
+
+/**
+ * Kennungen aller Bilder, die irgendwo vorkommen. Was hier fehlt, wird beim
+ * nächsten Öffnen gelöscht. Jede Blatt-Art mit Bildern muss sie darum in
+ * `bilder` eintragen.
+ */
+export const bilderIn = (daten) => new Set(daten.projekte.flatMap((p) => p.blaetter.flatMap((b) => b.bilder ?? [])));
+
+/** Schlüssel für die Bilddateien: 32 zufällige Bytes als Hex. Einmal angelegt, bleibt er für immer. */
+export function mitBildSchluessel(daten) {
+  if (daten.bildschluessel) return daten;
+  const b = crypto.getRandomValues(new Uint8Array(32));
+  return { ...daten, bildschluessel: Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("") };
 }
 
 // ---- Projekte --------------------------------------------------------------

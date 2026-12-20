@@ -1,5 +1,5 @@
 <script>
-  // Eine Karte auf der Tafel: Zettel, Text, Form, Rahmen oder Zeichnung.
+  // Eine Karte auf der Tafel: Zettel, Text, Form, Bild, Rahmen oder Zeichnung.
   // Maus und Tasten behandelt Tafel.svelte für alle Karten gemeinsam; hier
   // wird nur gezeigt und getippt.
   import { tick } from "svelte";
@@ -7,12 +7,13 @@
   import { strichPfad } from "./geometrie.js";
 
   // groesse: {b, h} während des Ziehens an der Ecke; ecke: Griff zeigen?
-  let { k, an = false, tippt = false, groesse = null, ecke = false, start = false, schreiben, fertig } = $props();
+  // bildAdresse(Kennung) -> Promise mit der Adresse fürs <img>
+  let { k, bildAdresse, an = false, tippt = false, groesse = null, ecke = false, start = false, schreiben, fertig } = $props();
 
   let b = $derived(groesse?.b ?? k.b);
   let h = $derived(groesse?.h ?? k.h);
   let farbe = $derived(k.art === "strich" ? STRICHFARBEN[k.f][1] : FARBEN[k.f ?? 5][1]);
-  let name = $derived(`${ARTEN[k.art].name}${k.text ? `: ${k.text}` : k.art === "strich" ? "" : ", leer"}`);
+  let name = $derived(`${ARTEN[k.art].name}${k.text ? `: ${k.text}` : k.art === "strich" ? "" : k.art === "bild" ? " ohne Beschreibung" : ", leer"}`);
   let pfad = $derived(k.art === "strich" ? strichPfad(k.punkte, k.dicke) : "");
   // Text und Überschriften wachsen mit dem Inhalt, der Rest hat eine feste Größe.
   let hoehe = $derived(k.art === "text" ? "" : k.art === "zettel" ? `min-height:${h}px;` : `height:${h}px;`);
@@ -30,13 +31,18 @@
       fertig(true);
     }
   }
+
+  // Zwei Schritte, damit das Bild nur bei einem ANDEREN Bild neu aufgebaut
+  // wird, nicht bei jedem Verschieben (sonst flackert es).
+  let bildId = $derived(k.bild);
+  let adresseVom = $derived(bildId && bildAdresse(bildId));
 </script>
 
 {#snippet inhalt()}
   <!-- Der Text steht immer in der Seite und gibt dem Feld darüber seine Größe. -->
   <span class="text"><span class="t" class:weg={tippt}>{k.text || "\u00a0"}{tippt ? "\u200b" : ""}</span>{#if tippt}<textarea
         use:feld
-        aria-label={k.art === "rahmen" ? "Name des Rahmens" : `Text: ${ARTEN[k.art].name}`}
+        aria-label={k.art === "rahmen" ? "Name des Rahmens" : k.art === "bild" ? "Beschreibung des Bildes" : `Text: ${ARTEN[k.art].name}`}
         maxlength={TEXT_MAX}
         value={k.text}
         oninput={(e) => schreiben(e.currentTarget.value)}
@@ -63,6 +69,15 @@
   {:else if k.art === "rahmen"}
     <svg class="rand" aria-hidden="true"><rect width="100%" height="100%" rx="10" /></svg>
     <span class="titel">{@render inhalt()}</span>
+  {:else if k.art === "bild"}
+    {#await adresseVom}
+      <span class="platz"></span>
+    {:then adresse}
+      <img src={adresse} alt="" draggable="false" />
+    {:catch}
+      <span class="platz">Bild fehlt</span>
+    {/await}
+    {#if k.text || tippt}<span class="beschreibung">{@render inhalt()}</span>{/if}
   {:else if k.form === "raute"}
     <svg class="raute" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M50 1L99 50L50 99L1 50z" /></svg>
     {@render inhalt()}
@@ -94,6 +109,9 @@
   .rand rect{fill:none;stroke:var(--n-muted);stroke-width:calc(1.5px / var(--z));pointer-events:stroke}
   .titel{position:absolute;left:0;bottom:calc(100% + 4px);max-width:100%;min-width:90px;padding:2px 8px;font-weight:700;font-size:17px;pointer-events:auto;border-radius:6px}
   .titel:hover{background:rgb(255 255 255/.8)}
+  .bild img,.platz{display:block;width:100%;height:100%;border-radius:3px;box-shadow:0 1px 2px rgb(18 58 94/.2),0 6px 14px rgb(18 58 94/.08)}
+  .platz{display:grid;place-items:center;background:var(--n-flaeche-3);color:var(--n-text-2);font-size:17px}
+  .beschreibung{position:absolute;left:0;top:calc(100% + 5px);width:100%;font-size:15px;padding:0 2px}
   .strich{pointer-events:none;cursor:move}
   .strich svg{display:block;overflow:visible}
   .strich path{fill:var(--f);pointer-events:auto}

@@ -91,6 +91,19 @@ test("Pfeile: nicht doppelt, nicht zu sich selbst, umdrehbar", () => {
   assert.equal(t.pfeile().length, 0);
 });
 
+test("Bilder: Kennung wird geprüft, verdoppelte zählen einmal, gelöschte nicht", () => {
+  const t = new Tafel(), B = "0123456789abcdef";
+  const a = t.anlegen("bild", 0, 0, { bild: B, b: 360, h: 240, text: "Waldrand" });
+  t.einfuegen(t.ausschnitt(ids(a)));
+  assert.deepEqual([t.karten().length, t.bilder()], [2, [B]]);
+  assert.deepEqual(new Tafel(t.inhalt()).karte(a), t.karte(a));
+  for (const bild of [undefined, "", "../../geheim", B.toUpperCase(), B + "0"]) assert.throws(() => t.anlegen("bild", 0, 0, { bild }));
+  t.loeschen(t.karten().map((k) => k.id));
+  assert.deepEqual(t.bilder(), []);
+  t.zurueck();
+  assert.deepEqual(t.bilder(), [B]);
+});
+
 test("Reihenfolge: Rahmen unten, Neues oben, nach vorn holen", () => {
   const t = new Tafel();
   const a = t.anlegen("zettel", 0, 0), b = t.anlegen("zettel", 0, 0), r = t.anlegen("rahmen", 0, 0);

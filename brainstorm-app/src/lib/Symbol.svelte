@@ -11,6 +11,8 @@
     form: '<circle cx="12" cy="12" r="8.5"/>',
     pfeil: '<path d="M4 18C8 8 12 8 19 8M15 4l4 4-4 4"/>',
     stift: '<path d="M4 20l1-5L16 4l4 4L9 19zM14 6l4 4"/>',
+    bild: '<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M3.5 16l5-5 4 4 2.5-2.5 5.5 5.5"/><circle cx="15.5" cy="9.5" r="1.3"/>',
+    sicherung: '<path d="M4 13v5.5A1.5 1.5 0 0 0 5.500 20h13a1.500 1.500 0 0 0 1.500-1.500V13M12 4v11M8 11l4 4 4-4"/>',
     rahmen: '<path d="M7 3v18M17 3v18M3 7h18M3 17h18"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     mehr: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',

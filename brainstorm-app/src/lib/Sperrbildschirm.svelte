@@ -12,6 +12,7 @@
   import { onMount } from "svelte";
   import zeichen from "../../../branding/icons/brainstorm-3000/icon.svg";
   import * as tresor from "./tresor.js";
+  import SicherungEinlesen from "./SicherungEinlesen.svelte";
   import { orgNamePruefen, NAME_UNBEKANNT } from "./organisationen.js";
   import { version } from "../../package.json";
 
@@ -112,6 +113,16 @@
     los(mitPasswortOeffnen);
   }
 
+  // Sicherung einlesen, z. B. auf einem neuen Computer. Hier nur „dazu“.
+  let einlesen = $state(null); // Pfad der gewählten Sicherung
+  async function sicherungWaehlen() {
+    fehler = "";
+    einlesen = await tresor.sicherungWaehlen().catch((e) => {
+      fehler = String(e);
+      return null;
+    });
+  }
+
   async function nichtMehrMerken() {
     await tresor.merkenVergessen([wahl]).catch(() => {});
     gemerkte = await tresor.merkenListe();
@@ -186,8 +197,12 @@
     {:else if !erste && !mehrere}
       <p class="unten"><button type="button" class="textknopf" onclick={() => waehlen(eintraege[0].id)}>Zurück zu „{eintraege[0].name}“</button></p>
     {/if}
+    <p class="unten"><button type="button" class="textknopf" onclick={sicherungWaehlen}>Sicherung einlesen …</button></p>
   </form>
 </main>
+{#if einlesen}
+  <SicherungEinlesen pfad={einlesen} vorhandene={eintraege} fertig={(neu) => angemeldet([neu], neu.id)} schliessen={() => (einlesen = null)} />
+{/if}
 
 <style>
   .mitte{min-height:100vh;display:grid;place-items:center;padding:20px}

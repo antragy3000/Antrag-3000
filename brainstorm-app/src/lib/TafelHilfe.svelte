@@ -8,7 +8,8 @@
     ["Ansicht schieben", "leere Fläche ziehen, oder mittlere Maustaste"],
     ["Größer und kleiner", "Mausrad"],
     ["Neuer Zettel", "Doppelklick auf die leere Fläche"],
-    ["Text ändern", "Doppelklick auf die Karte"],
+    ["Text ändern", "Doppelklick auf die Karte, beim Bild die Beschreibung"],
+    ["Bilder", "auf die Tafel ziehen, mit Strg + V einfügen oder links „Bild“"],
     ["Mehrere auswählen", "Umschalt halten und klicken, oder mit Umschalt einen Kasten aufziehen"],
     ["Rahmen bewegen", "am Namen oder am Rand ziehen, der Inhalt kommt mit"],
   ];

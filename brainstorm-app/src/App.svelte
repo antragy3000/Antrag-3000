@@ -9,6 +9,7 @@
   import * as tresor from "./lib/tresor.js";
   import * as bs from "./lib/brainstorm.js";
   import { OffeneTafeln } from "./lib/offeneTafeln.js";
+  import { Bildlager } from "./lib/bildlager.js";
   import { orgListe, dazunehmen } from "./lib/organisationen.js";
   // Geteilt mit Dispo 3000. Der Speicher des App-Fensters gehört jedem Programm
   // für sich, die Namen der beiden Programme vermischen sich also nicht.
@@ -22,6 +23,8 @@
   import OrgBearbeiten from "./lib/OrgBearbeiten.svelte";
   import BlattFenster from "./lib/BlattFenster.svelte";
   import ProjektFenster from "./lib/ProjektFenster.svelte";
+  import SeiteSicherung from "./lib/SeiteSicherung.svelte";
+  import SicherungEinlesen from "./lib/SicherungEinlesen.svelte";
   import SeiteProjekte from "./lib/SeiteProjekte.svelte";
   import SeiteProjekt from "./lib/SeiteProjekt.svelte";
   import Symbol from "./lib/Symbol.svelte";
@@ -59,6 +62,7 @@
   let gemerkt = $state({}); // gemerkte Namen dazu
   let organisationen = $state.raw([]); // die offenen: [{id, daten, schutz}]
   let aktivId = $state(null);
+  let seite = $state("projekte"); // projekte | sicherung
   let projektId = $state(null); // null = Übersicht
   let blattId = $state(null); // null = erstes Blatt
   let aktiv = $derived(organisationen.find((o) => o.id === aktivId) ?? organisationen[0] ?? null);
@@ -66,7 +70,7 @@
   let orgEintraege = $derived(orgListe(organisationen, alleIds, gemerkt, aktiv?.id ?? null));
   let merkenMoeglich = $state(false);
   // Offenes Fenster: null | "neuAufsetzen" | "orgNeu" | "orgBearbeiten" | "orgPasswort" |
-  // "projektNeu" | "projektBearbeiten" | "blattNeu" | {blatt} | {oeffnen: eintrag} | {vergessen: eintrag}
+  // "projektNeu" | "projektBearbeiten" | "blattNeu" | {blatt} | {oeffnen: eintrag} | {vergessen: eintrag} | {einlesen: pfad}
   let fenster = $state(null);
   const zu = () => (fenster = null);
   let hauptbereich = $state(null);
@@ -101,6 +105,7 @@
   }
 
   function offeneSetzen(neu) {
+    bilderAufraeumen(neu.filter((o) => !organisationen.some((a) => a.id === o.id)));
     organisationen = neu;
     sperrname.merken(speicher, neu);
     gemerkt = sperrname.lesen(speicher);
@@ -109,6 +114,7 @@
   async function orgWechseln(id) {
     aktivId = id;
     projektId = null;
+    seite = "projekte";
     zuletztMerken(id);
     await fokusInhalt();
   }
@@ -126,6 +132,7 @@
     if (!(await allesGespeichert())) return; // offen bleiben, der Hinweis steht unten
     await warteschlange; // erst laufendes Speichern abschließen
     tafeln.vergessen();
+    bildlager.vergessen();
     await tresor.sperren();
     organisationen = [];
     aktivId = projektId = fenster = null;
@@ -163,6 +170,29 @@
     (f) => (speicherFehler = f),
   );
   const tafelHolen = (b) => tafeln.hole({ org: aktiv.id, projekt: projekt.id, blatt: b.id }, b.inhalt);
+
+  // ---- Bilder ----
+  const schluesselVon = (id) => organisationen.find((o) => o.id === id)?.daten.bildschluessel;
+  const bildlager = new Bildlager(
+    (org, id) => tresor.bildLesen(org, schluesselVon(org) ?? "", id),
+    async (org, bytes) => {
+      // Erst den Schlüssel sicher speichern, dann das erste Bild ablegen.
+      if (!schluesselVon(org)) await aendern(org, bs.mitBildSchluessel);
+      return tresor.bildAblegen(org, schluesselVon(org), bytes);
+    },
+  );
+  let aktivOrg = $derived(aktiv?.id); // ändert sich nicht bei jedem Speichern
+  let bilder = $derived.by(() => {
+    const org = aktivOrg;
+    return { org, adresse: (id) => bildlager.adresse(org, id), ablegen: (blob) => bildlager.ablegen(org, blob) };
+  });
+  // Gleich nach dem Öffnen, bevor es etwas rückgängig zu machen gibt: Bilder
+  // löschen, die auf keiner Tafel mehr liegen. Klappt es nicht, eben beim
+  // nächsten Mal.
+  function bilderAufraeumen(neue) {
+    for (const o of neue) if (o.daten.bildschluessel) tresor.bilderAufraeumen(o.id, [...bs.bilderIn(o.daten)]).catch(() => {});
+  }
+
   const allesGespeichert = () => tafeln.alleSichern().then(() => true, () => false);
 
   // Fenster schließen: Was in der letzten halben Sekunde dazukam, noch schnell
@@ -231,6 +261,7 @@
     const weg = aktiv.id;
     await warteschlange;
     tafeln.vergessen((o) => o.org === weg);
+    bildlager.vergessen(weg);
     await tresor.entfernen(weg);
     const rest = organisationen.filter((o) => o.id !== weg);
     sperrname.vergessenFuer(speicher, weg);
@@ -249,9 +280,41 @@
     await geraetLaden();
   }
 
+  // ---- Sicherung ----
+  async function sichernVorher() {
+    await tafeln.alleSichern();
+    await warteschlange;
+  }
+  async function sicherungWaehlen() {
+    const pfad = await tresor.sicherungWaehlen().catch(() => null);
+    if (pfad) fenster = { einlesen: pfad };
+  }
+  // Die eingelesene Organisation ist schon offen. Soll sie eine bisherige
+  // ersetzen, wird DIE erst jetzt beiseitegelegt, wenn die neue sicher da ist.
+  async function nachEinlesen(neu, ersetzt) {
+    await allesGespeichert(); // auch die bisherige soll vollständig beiseiteliegen
+    await warteschlange;
+    offeneSetzen([...organisationen, neu]);
+    if (ersetzt) {
+      tafeln.vergessen((o) => o.org === ersetzt.id);
+      bildlager.vergessen(ersetzt.id);
+      if (organisationen.some((o) => o.id === ersetzt.id)) await tresor.entfernen(ersetzt.id);
+      else await tresor.gesperrteNeuAufsetzen(ersetzt.id);
+      offeneSetzen(organisationen.filter((o) => o.id !== ersetzt.id));
+      sperrname.vergessenFuer(speicher, ersetzt.id);
+    }
+    await geraetLaden();
+    zu();
+    await orgWechseln(neu.id);
+  }
+
   // ---- Projekte ----
   const jetzt = () => new Date().toISOString();
 
+  async function seiteZeigen(s) {
+    seite = s;
+    await fokusInhalt();
+  }
   async function projektOeffnen(id) {
     projektId = id;
     blattId = null;
@@ -278,9 +341,9 @@
     if (rein) await projektOeffnen(null); // zurück zur Übersicht
   }
   async function projektLoeschen() {
-    const weg = projektId;
-    await aendern(aktiv.id, (d) => bs.projektLoeschen(d, weg));
-    tafeln.vergessen((o) => o.projekt === weg);
+    const weg = projektId, org = aktiv.id;
+    await aendern(org, (d) => bs.projektLoeschen(d, weg));
+    tafeln.vergessen((o) => o.org === org && o.projekt === weg);
     zu();
     await projektOeffnen(null);
   }
@@ -301,13 +364,20 @@
     zu();
   }
   async function blattLoeschen(b) {
-    await aendern(aktiv.id, (d) => bs.blattLoeschen(d, projektId, b.id, jetzt()));
-    tafeln.vergessen((o) => o.blatt === b.id);
+    const org = aktiv.id;
+    await aendern(org, (d) => bs.blattLoeschen(d, projektId, b.id, jetzt()));
+    tafeln.vergessen((o) => o.org === org && o.blatt === b.id);
     zu();
     blattId = null;
     await fokusInhalt();
   }
+
+  // Neben die Tafel fallen gelassene Dateien würde das Fenster sonst öffnen,
+  // und das Programm wäre weg.
+  const nichtOeffnen = (e) => e.dataTransfer?.types.includes("Files") && e.preventDefault();
 </script>
+
+<svelte:window ondragover={nichtOeffnen} ondrop={nichtOeffnen} />
 
 {#if phase === "laden"}
   <div class="mitte" aria-live="polite">
@@ -336,7 +406,11 @@
           passwort={() => (fenster = "orgPasswort")}
         />
         <nav aria-label="Hauptnavigation">
-          <ul><li><button class="punkt" aria-current="page" onclick={fokusInhalt}><Symbol name="tafel" />Projekte</button></li></ul>
+          <ul>
+            {#each [["projekte", "tafel", "Projekte"], ["sicherung", "sicherung", "Sicherung"]] as [s, symbol, text] (s)}
+              <li><button class="punkt" aria-current={seite === s ? "page" : undefined} onclick={() => seiteZeigen(s)}><Symbol name={symbol} />{text}</button></li>
+            {/each}
+          </ul>
         </nav>
         <div class="fuss">
           {#if organisationen.some((o) => o.schutz)}<button class="knopf-2" onclick={sperren}>Sperren</button>{/if}
@@ -350,12 +424,17 @@
           <SeiteProjekt
             {projekt}
             {tafelHolen}
+            {bilder}
             bind:blattId
             zurueck={() => projektOeffnen(null)}
             bearbeiten={() => (fenster = "projektBearbeiten")}
             blattDazu={() => (fenster = "blattNeu")}
             blattBearbeiten={(b) => (fenster = { blatt: b })}
           />
+        {/key}
+      {:else if seite === "sicherung"}
+        {#key aktiv.id}
+          <SeiteSicherung org={{ id: aktiv.id, name: aktiv.daten.name, schutz: aktiv.schutz }} eintraege={orgEintraege} {sichernVorher} einlesen={sicherungWaehlen} />
         {/key}
       {:else}
         {#key aktiv.id}
@@ -386,6 +465,8 @@
     <OrgPasswort name={aktiv.daten.name} schutz={aktiv.schutz} aendern={orgPasswort} schliessen={zu} />
   {:else if fenster === "orgBearbeiten"}
     <OrgBearbeiten org={{ id: aktiv.id, name: aktiv.daten.name }} liste={orgEintraege} umbenennen={orgUmbenennen} entfernen={orgEntfernen} schliessen={zu} />
+  {:else if fenster?.einlesen}
+    <SicherungEinlesen pfad={fenster.einlesen} vorhandene={orgEintraege} ersetzenErlaubt fertig={nachEinlesen} schliessen={zu} />
   {:else if fenster?.oeffnen}
     {@const ziel = fenster.oeffnen}
     <OrgOeffnen {ziel} {merkenMoeglich} oeffnen={(p, m) => orgOeffnen(ziel, p, m)} vergessen={() => (fenster = { vergessen: ziel })} schliessen={zu} />

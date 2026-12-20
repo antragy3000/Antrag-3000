@@ -25,3 +25,13 @@ test("Dazunehmen überschreibt eine offene Organisation nie", () => {
   assert.deepEqual(alle.map((e) => e.daten.name), ["gerade bearbeitet", "Neu"]);
   assert.deepEqual(neu.map((e) => e.id), ["2"]);
 });
+
+test("Name für eine eingelesene Sicherung: frei, belegt, doppelt belegt, sehr lang", async () => {
+  const { nameFuerSicherung } = await import("../src/lib/organisationen.js");
+  const l = (...n) => n.map((name, i) => ({ id: String(i), name }));
+  assert.equal(nameFuerSicherung("Nord", l("Süd"), "20.12.2026"), "Nord");
+  assert.equal(nameFuerSicherung("Nord", l("nord"), "20.12.2026"), "Nord (Sicherung 20.12.2026)");
+  assert.equal(nameFuerSicherung("Nord", l("Nord", "Nord (Sicherung 20.12.2026)"), "20.12.2026"), "Nord (Sicherung 20.12.2026, 2)");
+  const lang = "x".repeat(80);
+  assert.equal(nameFuerSicherung(lang, l(lang), "20.12.2026").length, 80);
+});

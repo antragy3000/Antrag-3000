@@ -64,6 +64,23 @@ test("Blätter: dazu, umbenennen, Inhalt, löschen", () => {
   assert.throws(() => bs.blattLoeschen(k, p.id, erstes, T2), /mindestens ein Blatt/);
 });
 
+test("Bilder: alle Kennungen aus allen Projekten, auch aus dem Archiv", () => {
+  let d = mit("Eins", "Zwei");
+  const b = (p, i) => d.projekte[p].blaetter[i].id;
+  d = bs.blattAendern(d, d.projekte[0].id, b(0, 0), { bilder: ["a", "b"] }, T2);
+  d = bs.blattAendern(d, d.projekte[1].id, b(1, 1), { bilder: ["b", "c"] }, T2);
+  d = bs.projektArchivieren(d, d.projekte[1].id, true);
+  assert.deepEqual([...bs.bilderIn(d)].sort(), ["a", "b", "c"]);
+});
+
+test("Bild-Schlüssel: zufällig, 64 Hexzeichen, wird nie ersetzt", () => {
+  const a = bs.mitBildSchluessel(leer()), b = bs.mitBildSchluessel(leer());
+  assert.match(a.bildschluessel, /^[0-9a-f]{64}$/);
+  assert.notEqual(a.bildschluessel, b.bildschluessel);
+  assert.equal(bs.mitBildSchluessel(a), a);
+  assert.equal(bs.normalisieren(a).bildschluessel, a.bildschluessel);
+});
+
 test("Projektnamen: leer, zu lang, doppelt (auch im Archiv)", () => {
   let d = mit("Sturm");
   assert.match(bs.projektNamePruefen(d, "   ").fehler, /Arbeitstitel/);

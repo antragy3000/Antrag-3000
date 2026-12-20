@@ -21,8 +21,16 @@
 #[path = "../../../src-tauri/src/tresor.rs"]
 mod tresor;
 
+// Bilder: jedes als eigene, verschlüsselte Datei.
+mod bilder;
+// Sicherung: eine Organisation samt Bildern in eine Datei, und zurück.
+mod sicherung;
+
 fn main() {
     tauri::Builder::default()
+        // Nur Rust öffnet damit „Speichern unter“ und „Öffnen“. Das Fenster
+        // selbst bekommt kein Recht dafür (capabilities/default.json).
+        .plugin(tauri_plugin_dialog::init())
         .manage(tresor::TresorZustand::default())
         .invoke_handler(tauri::generate_handler![
             tresor::tresor_erstellen,
@@ -45,6 +53,14 @@ fn main() {
             tresor::merken_anlegen,
             tresor::merken_entsperren,
             tresor::merken_vergessen,
+            bilder::bild_ablegen,
+            bilder::bild_lesen,
+            bilder::bilder_aufraeumen,
+            sicherung::sicherung_speichern,
+            sicherung::sicherung_alle_speichern,
+            sicherung::sicherung_waehlen,
+            sicherung::sicherung_lesen,
+            sicherung::sicherung_einlesen,
         ])
         .run(tauri::generate_context!())
         .expect("Brainstorm 3000 konnte nicht gestartet werden");

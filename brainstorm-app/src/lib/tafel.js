@@ -7,7 +7,8 @@
 // uns schon Rückgängig und Wiederholen. Yjs selbst spricht mit keinem Server.
 //
 // Aufbau im Yjs-Dokument (Datenstufe 1, bleibt auf dem Computer):
-//   karten: Kennung -> {art, x, y, b, h, z, text, f, form, dicke, punkte}
+//   karten: Kennung -> {art, x, y, b, h, z, text, f, form, dicke, punkte, bild}
+//   (bild = Kennung der Bilddatei; text ist dort die Beschreibung)
 //   pfeile: Kennung -> {von, nach}
 // Ein gezeichneter Strich ist auch eine Karte: So lässt er sich genauso
 // auswählen, verschieben, kopieren und löschen.
@@ -20,6 +21,7 @@ export const ARTEN = {
   zettel: { name: "Zettel", b: 200, h: 130 },
   text: { name: "Text", b: 320, h: 40 },
   form: { name: "Form", b: 180, h: 180 },
+  bild: { name: "Bild", b: 320, h: 240 },
   rahmen: { name: "Rahmen", b: 520, h: 340 },
   strich: { name: "Zeichnung", b: 10, h: 10 },
 };
@@ -50,6 +52,10 @@ export function sauber(k) {
   const r = { art: k.art, x: zahl(k.x, 0), y: zahl(k.y, 0), b: zahl(k.b, a.b, 1, 20000), h: zahl(k.h, a.h, 1, 20000), z: zahl(k.z, 0, 0, 1e9), text: String(k.text ?? "").slice(0, TEXT_MAX) };
   if (k.art === "zettel" || k.art === "form") r.f = zahl(k.f, k.art === "form" ? FARBEN.length - 1 : 0, 0, FARBEN.length - 1) | 0;
   if (k.art === "form") r.form = FORMEN.some(([w]) => w === k.form) ? k.form : "kreis";
+  if (k.art === "bild") {
+    if (!/^[0-9a-f]{16}$/.test(k.bild)) return null;
+    r.bild = k.bild;
+  }
   if (k.art === "strich") {
     if (!Array.isArray(k.punkte) || k.punkte.length < 2 || !k.punkte.every(Number.isFinite)) return null;
     r.punkte = k.punkte.slice(0, PUNKTE_MAX);
@@ -230,6 +236,9 @@ export class Tafel {
     });
     return new Set(neu.values());
   }
+
+  /** Kennungen aller Bilder, jede einmal (auch von verdoppelten Karten). */
+  bilder = () => [...new Set([...this.#bild.values()].filter((k) => k.art === "bild").map((k) => k.bild))];
 
   kannZurueck = () => this.#undo.undoStack.length > 0;
   kannVor = () => this.#undo.redoStack.length > 0;

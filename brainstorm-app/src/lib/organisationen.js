@@ -6,7 +6,7 @@
 // eigenes Passwort haben. Haben mehrere dasselbe, öffnet es alle davon.
 // Rust kennt nur Zufalls-Kennungen. Namen gesperrter Organisationen kommen
 // vom Namensschild (sperrname.js); fehlt er, steht dort NAME_UNBEKANNT.
-import { namePruefen } from "./brainstorm.js";
+import { namePruefen, NAME_MAX } from "./brainstorm.js";
 
 export const NAME_UNBEKANNT = "Gesperrte Organisation";
 
@@ -42,4 +42,18 @@ export function dazunehmen(offene, geoeffnet) {
   const bekannt = new Set(offene.map((o) => o.id));
   const neu = geoeffnet.filter((o) => !bekannt.has(o.id));
   return { alle: [...offene, ...neu], neu };
+}
+
+/**
+ * Name für eine eingelesene Sicherung, die es dem Namen nach schon gibt:
+ * „Name (Sicherung 20.12.2026)“, falls auch der vergeben ist mit 2, 3 …
+ */
+export function nameFuerSicherung(name, liste, datum) {
+  const frei = (n) => !orgNamePruefen(n, liste).fehler;
+  if (frei(name)) return name;
+  for (let i = 1; ; i++) {
+    const zusatz = ` (Sicherung ${datum}${i > 1 ? `, ${i}` : ""})`;
+    const n = name.slice(0, NAME_MAX - zusatz.length).trim() + zusatz;
+    if (frei(n)) return n;
+  }
 }

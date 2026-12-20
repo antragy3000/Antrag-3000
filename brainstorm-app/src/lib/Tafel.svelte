@@ -13,12 +13,14 @@
   import TafelHilfe from "./TafelHilfe.svelte";
   import { ARTEN, FARBEN, STRICHFARBEN, FORMEN, MIN_B, MIN_H } from "./tafel.js";
   import * as geo from "./geometrie.js";
+  import { vorbereiten } from "./bildlager.js";
 
   // eintrag kommt aus offeneTafeln.js: {tafel, sicht, farbe}
-  let { eintrag, name } = $props();
+  // bilder: {adresse(id), ablegen(blob)}, siehe bildlager.js
+  let { eintrag, name, bilder } = $props();
   const { tafel } = untrack(() => eintrag);
 
-  const WERKZEUGE = [["auswahl", "Auswahl"], ["zettel", "Zettel"], ["text", "Text"], ["form", "Form"], ["pfeil", "Pfeil"], ["stift", "Stift"], ["rahmen", "Rahmen"]];
+  const WERKZEUGE = [["auswahl", "Auswahl"], ["zettel", "Zettel"], ["text", "Text"], ["bild", "Bild"], ["form", "Form"], ["pfeil", "Pfeil"], ["stift", "Stift"], ["rahmen", "Rahmen"]];
   const DICKEN = [[4, "dünn"], [9, "dick"]];
   const ZWISCHENABLAGE = "application/x-brainstorm-3000";
 
@@ -120,6 +122,7 @@
   // ---- Anlegen und Tippen ----
   function werkzeugWaehlen(w) {
     pfeilVon = null;
+    if (w === "bild") return bildWahl.click();
     if (["zettel", "text", "form", "rahmen"].includes(w)) return neueKarte(w, ...mitte());
     werkzeug = w;
     faden = null;
@@ -259,7 +262,7 @@
       for (const el of g.elemente) el.style.translate = `${dx}px ${dy}px`;
     } else if (g.art === "groesse") {
       zieht = true;
-      groesse = { id: g.k.id, b: Math.max(MIN_B, Math.round(g.k.b + (e.clientX - g.x) / sicht.z)), h: Math.max(MIN_H, Math.round(g.k.h + (e.clientY - g.y) / sicht.z)) };
+      groesse = { id: g.k.id, ...neueGroesse(g.k, (e.clientX - g.x) / sicht.z, (e.clientY - g.y) / sicht.z) };
     } else if (g.art === "lasso") {
       const [x, y] = ort(e);
       lasso = { x: Math.min(x, g.x), y: Math.min(y, g.y), b: Math.abs(x - g.x), h: Math.abs(y - g.y) };
@@ -267,6 +270,13 @@
     }
     g.px = e.clientX;
     g.py = e.clientY;
+  }
+
+  /** Um (db, dh) größer; Bilder behalten ihr Seitenverhältnis. */
+  function neueGroesse(k, db, dh) {
+    if (k.art !== "bild") return { b: Math.max(MIN_B, Math.round(k.b + db)), h: Math.max(MIN_H, Math.round(k.h + dh)) };
+    const q = Math.max(MIN_B / k.b, 1 + (Math.abs(db / k.b) > Math.abs(dh / k.h) ? db / k.b : dh / k.h));
+    return { b: Math.round(k.b * q), h: Math.max(1, Math.round(k.h * q)) };
   }
 
   function hoch(e) {
@@ -432,7 +442,7 @@
     if (!wahl.size) return void (sicht = { ...sicht, x: sicht.x - r[0] * 60, y: sicht.y - r[1] * 60 });
     if (e.shiftKey) {
       const weiter = nochmal("groesse");
-      tafel.aendern(Object.fromEntries(gewaehlt.filter((k) => k.art !== "strich").map((k) => [k.id, { b: Math.max(MIN_B, k.b + r[0] * 10), h: Math.max(MIN_H, k.h + r[1] * 10) }])), weiter);
+      tafel.aendern(Object.fromEntries(gewaehlt.filter((k) => k.art !== "strich").map((k) => [k.id, neueGroesse(k, r[0] * 10, r[1] * 10)])), weiter);
       const ids = [...wahl];
       tick().then(() => ids.forEach(messen));
     } else {
@@ -452,22 +462,34 @@
     e.preventDefault();
     const s = tafel.ausschnitt(wahl);
     e.clipboardData.setData("text/plain", s.karten.map((k) => k.text).filter(Boolean).join("\n"));
-    e.clipboardData.setData(ZWISCHENABLAGE, JSON.stringify(s));
+    e.clipboardData.setData(ZWISCHENABLAGE, JSON.stringify({ ...s, org: bilder.org }));
     if (e.type === "cut") weg();
     else melde(s.karten.length === 1 ? "Kopiert." : `${s.karten.length} Karten kopiert.`);
   }
   function einfuegen(e) {
     if (woanders()) return;
+    // Nur Bilddateien ohne Text: Aus Word oder Excel kommt zum Text auch ein Bild davon mit.
+    const dateien = [...e.clipboardData.files];
     const eigen = e.clipboardData.getData(ZWISCHENABLAGE), text = e.clipboardData.getData("text/plain").trim();
+    const [x, y] = mitte();
+    if (!eigen && !text && dateien.length) {
+      e.preventDefault();
+      return void bilderDazu(dateien, x, y);
+    }
     if (!eigen && !text) return;
     e.preventDefault();
-    const [x, y] = mitte();
     if (eigen) {
       let s = null;
       try {
         s = JSON.parse(eigen);
       } catch {
         // unlesbar: wie leer behandeln
+      }
+      // Bilddateien gehören zu einer Organisation, anderswo fehlten sie.
+      if (s?.org !== bilder.org && Array.isArray(s?.karten)) {
+        const ohne = s.karten.filter((k) => k?.art !== "bild");
+        if (ohne.length < s.karten.length) melde("Bilder lassen sich nicht in eine andere Organisation kopieren. Füge dort die Bilddatei ein.");
+        s.karten = ohne;
       }
       const g = s?.karten?.length ? geo.grenzen(s.karten) : null;
       const da = g && g.x * sicht.z + sicht.x < flaeche.clientWidth && (g.x + g.b) * sicht.z + sicht.x > 0 && g.y * sicht.z + sicht.y < flaeche.clientHeight && (g.y + g.h) * sicht.z + sicht.y > 0;
@@ -480,6 +502,53 @@
     wahl = new Set([id]);
     tick().then(() => messen(id));
     fokus(id);
+  }
+
+  // ---- Bilder ----
+  let bildWahl = $state(null); // unsichtbares Datei-Feld hinter dem Werkzeug „Bild“
+  const BILD_GROESSE = 360; // längste Seite auf der Tafel
+
+  /** Bilddateien auf die Tafel legen, nebeneinander um (x, y); alles zusammen ist ein Schritt zurück. */
+  async function bilderDazu(dateien, x, y) {
+    const n = dateien.length;
+    melde(n === 1 ? "Bild wird eingefügt …" : `${n} Bilder werden eingefügt …`);
+    const fertige = [], fehler = [];
+    for (const d of dateien) {
+      try {
+        const { blob, b, h } = await vorbereiten(d);
+        const q = Math.min(1, BILD_GROESSE / Math.max(b, h));
+        fertige.push({ bild: await bilder.ablegen(blob), b: Math.max(MIN_B, Math.round(b * q)), h: Math.max(1, Math.round((h * Math.max(MIN_B, b * q)) / b)) });
+      } catch (e) {
+        fehler.push(e?.message ?? String(e));
+      }
+    }
+    if (fertige.length) {
+      const spalten = Math.ceil(Math.sqrt(fertige.length)), neu = [];
+      const feld = BILD_GROESSE + 30;
+      fertige.forEach((f, i) => {
+        const mx = x + ((i % spalten) - (spalten - 1) / 2) * feld, my = y + (Math.floor(i / spalten) - (Math.ceil(fertige.length / spalten) - 1) / 2) * feld;
+        neu.push(tafel.anlegen("bild", mx - f.b / 2, my - f.h / 2, f, i > 0));
+      });
+      wahl = new Set(neu);
+      pfeilWahl = null;
+      fokus(neu[0]);
+    }
+    if (fehler.length) melde(fehler.length === 1 ? fehler[0] : `${fehler.length} Dateien ließen sich nicht einfügen. ${fehler[0]}`);
+    else melde(n === 1 ? "Bild eingefügt." : `${n} Bilder eingefügt.`);
+  }
+  function gewaehlteDateien(e) {
+    const dateien = [...e.currentTarget.files];
+    e.currentTarget.value = ""; // dieselbe Datei darf man noch einmal wählen
+    if (dateien.length) bilderDazu(dateien, ...mitte());
+  }
+  function abgelegt(e) {
+    if (e.target.closest("textarea")) return; // Text in ein Feld ziehen bleibt möglich
+    e.preventDefault();
+    const dateien = [...e.dataTransfer.files];
+    if (dateien.length) return bilderDazu(dateien, ...ort(e));
+    // Aus dem Browser kommt oft nur eine Adresse. Die laden wir nicht: Das
+    // Programm geht nicht ins Netz.
+    melde("Hier kam keine Bilddatei an. Kopiere das Bild mit Rechtsklick und füge es mit Strg+V ein.");
   }
 
   // ---- Suche ----
@@ -548,6 +617,8 @@
     {/each}
   </div>
 
+  <input type="file" accept="image/*" multiple hidden aria-label="Bilddateien wählen" bind:this={bildWahl} onchange={gewaehlteDateien} />
+
   {#if werkzeug === "stift"}
     <div class="stiftleiste schwebt bedienung" role="toolbar" aria-label="Stift einstellen">
       {#each STRICHFARBEN as [n, f], i (n)}<button class="farbe" style="background:{f}" aria-label={`Farbe ${n}`} aria-pressed={stiftFarbe === i} onclick={() => (stiftFarbe = i)}></button>{/each}
@@ -600,12 +671,15 @@
     onpointercancel={abbruch}
     ondblclick={doppelklick}
     oncontextmenu={rechtsklick}
+    ondragover={(e) => e.target.closest("textarea") || e.preventDefault()}
+    ondrop={abgelegt}
     onfocusin={angesprungen}
   >
     <div class="welt" bind:this={welt} style="transform:translate({sicht.x}px,{sicht.y}px) scale({sicht.z})">
       {#snippet karte(k)}
         <Karte
           {k}
+          bildAdresse={bilder.adresse}
           an={wahl.has(k.id)}
           start={pfeilVon === k.id}
           tippt={tippt === k.id}
@@ -632,7 +706,7 @@
   </div>
 
   {#if !karten.length && !strich}
-    <div class="leer"><strong>Noch leer</strong><span>Doppelklick legt einen Zettel an.<br />Oder links ein Werkzeug wählen.</span></div>
+    <div class="leer"><strong>Noch leer</strong><span>Doppelklick legt einen Zettel an.<br />Bilder kannst du hineinziehen oder mit Strg+V einfügen.</span></div>
   {/if}
 
   {#if leisteZeigen}
@@ -649,7 +723,7 @@
           <span class="teiler"></span>
         {/if}
         {#if einzige && einzige.art !== "strich"}
-          <button class="tk" onclick={() => tippen(einzige.id)}>{einzige.art === "rahmen" ? "Name ändern" : "Text ändern"}</button>
+          <button class="tk" onclick={() => tippen(einzige.id)}>{einzige.art === "rahmen" ? "Name ändern" : einzige.art === "bild" ? "Beschreiben" : "Text ändern"}</button>
         {/if}
         {#if einzige}<button class="tk" onclick={verbindenAb}>Verbinden</button>{/if}
         {#if gewaehlt.length > 1}

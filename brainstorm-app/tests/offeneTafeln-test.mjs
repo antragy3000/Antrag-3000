@@ -19,6 +19,7 @@ test("viele schnelle Änderungen werden einmal gespeichert, Öffnen allein nie",
   assert.equal(rufe.length, 1);
   assert.deepEqual(rufe[0][0], ort);
   assert.equal(new Tafel(rufe[0][1].inhalt).karten().length, 5);
+  assert.deepEqual(rufe[0][1].bilder, [], "die Bild-Kennungen gehen immer mit, sonst würden Bilder weggeräumt");
   assert.equal(o.ungespeichert(), false);
 });
 
@@ -68,4 +69,18 @@ test("kaputter Inhalt: wirft, und es wird nie etwas überschrieben", () => {
   const o = new OffeneTafeln(async () => assert.fail("darf nicht speichern"), () => {}, 1);
   assert.throws(() => o.hole(ort, "%%%"));
   assert.equal(o.ungespeichert(), false);
+});
+
+test("gleiche Blatt-Kennung in zwei Organisationen (eingelesene Sicherung) bleibt getrennt", async () => {
+  const rufe = [];
+  const o = new OffeneTafeln(async (ort, s) => rufe.push([ort.org, new Tafel(s.inhalt).karten().length]), () => {}, 1e6);
+  const a = o.hole(ort), b = o.hole({ ...ort, org: "sicherung" });
+  assert.notEqual(a, b);
+  a.tafel.anlegen("zettel", 0, 0);
+  b.tafel.anlegen("zettel", 0, 0);
+  b.tafel.anlegen("zettel", 9, 9);
+  await o.alleSichern();
+  assert.deepEqual(rufe, [["o", 1], ["sicherung", 2]]);
+  o.vergessen((x) => x.org === "o");
+  assert.equal(o.hole({ ...ort, org: "sicherung" }), b);
 });

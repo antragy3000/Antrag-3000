@@ -6,8 +6,12 @@
 // Tafel bis zum Sperren hier liegen, samt Rückgängig-Schritten und Ausschnitt.
 import { Tafel, vorschau } from "./tafel.js";
 
+// Organisation UND Blatt: Eine eingelesene Sicherung hat dieselben Blatt-Kennungen
+// wie das Original. Ohne die Organisation teilten sich beide eine Tafel.
+const schluessel = (ort) => `${ort.org}/${ort.blatt}`;
+
 export class OffeneTafeln {
-  #liste = new Map(); // Blatt-Kennung -> Eintrag
+  #liste = new Map(); // schluessel(ort) -> Eintrag
   #speichern;
   #melden;
   #verzug;
@@ -24,7 +28,7 @@ export class OffeneTafeln {
 
   /** Tafel öffnen oder die schon offene zurückgeben. Wirft bei kaputten Daten (dann wird auch nie etwas überschrieben). */
   hole(ort, inhalt) {
-    const da = this.#liste.get(ort.blatt);
+    const da = this.#liste.get(schluessel(ort));
     if (da) return da;
     const e = { ort, tafel: new Tafel(inhalt), sicht: null, farbe: 0, offen: false, uhr: null, laeuft: null };
     e.tafel.beobachten(() => {
@@ -32,7 +36,7 @@ export class OffeneTafeln {
       clearTimeout(e.uhr);
       e.uhr = setTimeout(() => this.#sichern(e).catch(() => {}), this.#verzug);
     });
-    this.#liste.set(ort.blatt, e);
+    this.#liste.set(schluessel(ort), e);
     return e;
   }
 
@@ -40,12 +44,12 @@ export class OffeneTafeln {
     clearTimeout(e.uhr);
     // Nacheinander: Läuft schon eins, danach noch einmal nachsehen.
     e.laeuft = (e.laeuft ?? Promise.resolve()).catch(() => {}).then(async () => {
-      if (!e.offen || this.#liste.get(e.ort.blatt) !== e) return;
+      if (!e.offen || this.#liste.get(schluessel(e.ort)) !== e) return;
       e.offen = false;
       try {
-        await this.#speichern(e.ort, { inhalt: e.tafel.inhalt(), vorschau: vorschau(e.tafel.karten()) });
+        await this.#speichern(e.ort, { inhalt: e.tafel.inhalt(), vorschau: vorschau(e.tafel.karten()), bilder: e.tafel.bilder() });
       } catch (f) {
-        if (this.#liste.get(e.ort.blatt) !== e) return; // inzwischen gelöscht
+        if (this.#liste.get(schluessel(e.ort)) !== e) return; // inzwischen gelöscht
         e.offen = true;
         this.#melden(f?.message ?? String(f));
         throw f;

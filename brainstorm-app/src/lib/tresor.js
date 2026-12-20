@@ -3,7 +3,7 @@
 // Jede Organisation ist eine eigene verschlüsselte Datei unter
 // %APPDATA%\com.antrag3000.brainstorm\.
 import { invoke } from "@tauri-apps/api/core";
-import { neueOrganisation, normalisieren } from "./brainstorm.js";
+import { neueOrganisation, normalisieren, bilderIn } from "./brainstorm.js";
 
 // OHNE PASSWORT: In Brainstorm 3000 ist das Passwort freiwillig (Nutzer
 // 19.12.2026). Der Tresor kennt aber nur Dateien MIT Passwort. Darum bekommt
@@ -72,6 +72,41 @@ export async function passwortAendern(id, alt, neu, daten) {
 export const entfernen = (id) => invoke("tresor_entfernen", { org: id, datum: heute() });
 export const neuAufsetzen = () => invoke("tresor_neu_aufsetzen", { datum: heute() });
 export const gesperrteNeuAufsetzen = (id) => invoke("tresor_gesperrte_neu_aufsetzen", { org: id, datum: heute() });
+
+// ---- Bilder: jedes eine eigene verschlüsselte Datei (bilder.rs) ----
+export const bildAblegen = (org, schluessel, bytes) => invoke("bild_ablegen", bytes, { headers: { org, schluessel } });
+export const bildLesen = (org, schluessel, id) => invoke("bild_lesen", { org, id, schluessel });
+/** Löscht Bilder, die auf keinem Blatt mehr vorkommen (nie welche vom selben Tag). */
+export const bilderAufraeumen = (org, behalten) => invoke("bilder_aufraeumen", { org, behalten });
+
+// ---- Sicherung (sicherung.rs). Die Datei-Fenster öffnet Rust selbst. ----
+/** „Speichern unter“. -> Pfad oder null (abgebrochen) */
+export const sicherungSpeichern = (id, name) => invoke("sicherung_speichern", { org: id, name, datum: heute() });
+/** Alle Organisationen in einen Ordner. namen = {id: name}. -> Dateinamen oder null */
+export const sicherungAlleSpeichern = (id, namen) => invoke("sicherung_alle_speichern", { org: id, namen, datum: heute() });
+export const sicherungWaehlen = () => invoke("sicherung_waehlen");
+
+/**
+ * Sicherung vollständig prüfen, schreibt nichts; leeres Passwort = ohne.
+ * -> {daten, bilder, fehlend, schutz}, oder null, wenn das Passwort nicht passt
+ */
+export async function sicherungLesen(pfad, passwort) {
+  try {
+    const r = await invoke("sicherung_lesen", { pfad, passwort: passwort || OHNE_PASSWORT });
+    const daten = normalisieren(JSON.parse(r.daten));
+    const da = new Set(r.bilder);
+    return { daten, bilder: da.size, fehlend: [...bilderIn(daten)].filter((id) => !da.has(id)).length, schutz: !!passwort };
+  } catch (e) {
+    if (String(e) === "falsches_passwort") return null;
+    throw e;
+  }
+}
+
+/** Aus einer geprüften Sicherung eine NEUE Organisation anlegen. -> {id, daten, schutz} */
+export async function sicherungEinlesen(pfad, passwort, daten) {
+  const id = await invoke("sicherung_einlesen", { pfad, passwort: passwort || OHNE_PASSWORT, daten: JSON.stringify(daten) });
+  return { id, daten, schutz: !!passwort };
+}
 
 /** Heutiges Datum als JJJJ-MM-TT. */
 function heute() {

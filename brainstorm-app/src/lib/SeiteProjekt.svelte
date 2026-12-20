@@ -6,7 +6,7 @@
   import Tafel from "./Tafel.svelte";
 
   // tafelHolen(blatt) -> offene Tafel; wirft, wenn sie sich nicht lesen lässt
-  let { projekt, tafelHolen, zurueck, bearbeiten, blattDazu, blattBearbeiten, blattId = $bindable() } = $props();
+  let { projekt, tafelHolen, bilder, zurueck, bearbeiten, blattDazu, blattBearbeiten, blattId = $bindable() } = $props();
   let blatt = $derived(projekt.blaetter.find((b) => b.id === blattId) ?? projekt.blaetter[0]);
   let titel = $state(null);
 
@@ -54,7 +54,7 @@
     {@const t = oeffnen(blatt)}
     <h1 class="nur-vorleser" tabindex="-1" bind:this={titel}>{blatt.name}</h1>
     {#if t.eintrag}
-      <Tafel eintrag={t.eintrag} name={blatt.name} />
+      <Tafel eintrag={t.eintrag} name={blatt.name} {bilder} />
     {:else}
       <div class="scroll"><div class="fehler" role="alert">Diese Tafel lässt sich nicht lesen. Sie bleibt unverändert gespeichert. ({t.fehler})</div></div>
     {/if}
