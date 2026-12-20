@@ -56,6 +56,8 @@
     ["Termin aufziehen", "im Zeitstrahl über eine leere Stelle ziehen, von Beginn bis Ende"],
     ["Viele Termine auf einmal", "Phase bearbeiten, dann „Termine daraus machen“"],
     ["Termin verschieben", "ziehen; im Zeitstrahl ändert der untere Rand die Länge"],
+    ["Zweite Fassung durchspielen", "„Variante dazu“, dann oben zwischen den Varianten wechseln"],
+    ["Varianten nebeneinander", "„Vergleichen“, dort auch Dafür und Dagegen"],
   ];
   const PLAN_TASTEN = [
     ["Grobplanung: Tab", "zur nächsten Phase und zu ihren Knöpfen"],

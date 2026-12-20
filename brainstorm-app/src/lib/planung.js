@@ -40,15 +40,18 @@ export const serieAusDispo = (s) => ({ art: "serie", text: "", vorlage: kernAusD
 // Bestätigung „bewusst so“, sie bleibt, solange sich die Tage nicht ändern.
 const sperrtermine = (p) => [...new Map(p.weg.map((w) => [`${p.id}-${w.von}-${w.bis}`, { id: `${p.id}-${w.von}-${w.bis}`, von_datum: w.von, bis_datum: w.bis, ganztags: true }])).values()];
 
-/** Alles, was Dispos Rechen-Dateien brauchen. Jeder Raum ist sein eigener Ort, so steht der Name nur einmal da. */
-export const datenAus = (plan, leute) => ({
+/**
+ * Alles, was Dispos Rechen-Dateien brauchen. Jeder Raum ist sein eigener Ort, so steht der Name nur einmal da.
+ * `v`: Kennung einer Variante; ohne die gewählte (zeitplan.js).
+ */
+export const datenAus = (plan, leute, v) => ({
   personen: leute.personen().map((p) => ({ id: p.id, rufname: p.text, abteilungen: p.aufgabe ? [p.aufgabe] : [], archiviert: false, sperrtermine: sperrtermine(p) })),
   spielstaetten: leute.raeume().map((r) => ({ id: r.id, name: r.text, raeume: [{ id: r.id, name: r.text }] })),
   produktionen: [],
   raumsperren: [],
-  termine: plan.termine().map(terminZuDispo),
-  serien: plan.serien().map(serieZuDispo),
-  quittungen: plan.quittungen().map(({ schluessel, grund, wert, am }) => ({ schluessel, grund, wert, am })),
+  termine: plan.termine(v).map(terminZuDispo),
+  serien: plan.serien(v).map(serieZuDispo),
+  quittungen: plan.quittungen(v).map(({ schluessel, grund, wert, am }) => ({ schluessel, grund, wert, am })),
 });
 export const personenVon = (daten, termin) => beteiligteAufloesen(daten, termin.beteiligte).personen;
 
@@ -115,4 +118,25 @@ export function termineSchieben(daten, ids, tage, neueId) {
     return [...(teil ? [mitAusnahmen(s)] : []), mitAusnahmen({ ...s, id, muster })];
   });
   return { ...daten, termine, serien };
+}
+
+// ---- Varianten vergleichen ----
+const PROBEN = new Set(["probe", "endprobe"]);
+/**
+ * Das Wichtigste einer Variante auf einen Blick.
+ * -> {von, bis, premiere, probentage, vorstellungen, termine, warnungen} (von/bis/premiere: Tag oder "")
+ */
+export function kennzahlen(plan, leute, v) {
+  const phasen = plan.phasen(v), termine = plan.termine(v);
+  const tage = [...phasen.flatMap((p) => [p.von, p.bis]), ...termine.map((t) => t.datum)].sort();
+  const vorstellungen = termine.filter((t) => t.typ === "vorstellung");
+  return {
+    von: tage[0] ?? "",
+    bis: tage.at(-1) ?? "",
+    premiere: vorstellungen.map((t) => t.datum).sort()[0] ?? "",
+    probentage: new Set(termine.filter((t) => PROBEN.has(t.typ)).map((t) => t.datum)).size,
+    vorstellungen: vorstellungen.length,
+    termine: termine.length,
+    warnungen: offene(warnungen(datenAus(plan, leute, v))).length,
+  };
 }

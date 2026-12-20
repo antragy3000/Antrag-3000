@@ -237,3 +237,92 @@ test("Prüfung: kaputte Bestätigungen fallen weg, doppelte „nicht da“ geben
   const s = k.konflikte(w.daten()).map((x) => x.schluessel);
   assert.equal(new Set(s).size, s.length);
 });
+
+// ---- Varianten (B4c) ----
+import { kennzahlen } from "../src/lib/planung.js";
+import { variantenName } from "../src/lib/zeitplan.js";
+
+function mitPlan() {
+  const w = welt();
+  w.plan.anlegen({ text: "Proben", typ: "probe", von: "2027-04-05", bis: "2027-04-30", ungefaehr: false });
+  w.serie("2027-04-05", "2027-04-09");
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-04-06", { art: "vorstellung", titel: "Premiere", von: "19:30", bis: "22:00" })));
+  return w;
+}
+
+test("Variante dazu: Bisheriges wird A, B ist eine unabhängige Kopie", () => {
+  const w = mitPlan(), vorher = w.plan.termine().map((x) => x.id).sort();
+  assert.deepEqual(w.plan.varianten(), []);
+  assert.ok(w.plan.termine().every((x) => !("v" in x)), "ohne Varianten kein v, alte Pläne bleiben, wie sie sind");
+  const b = w.plan.varianteDazu("Premiere im September");
+  const [va, vb] = w.plan.varianten();
+  assert.equal(vb.id, b);
+  assert.deepEqual([variantenName(va, 0), variantenName(vb, 1)], ["Variante A", "B: Premiere im September"]);
+  assert.equal(w.plan.aktiveVariante(), va.id, "gewählt bleibt, was vorher da war");
+  assert.deepEqual(w.plan.termine().map((x) => x.id).sort(), vorher, "A behält die alten Kennungen");
+  const tb = w.plan.termine(b), sb = w.plan.serien(b);
+  assert.equal(tb.length, 6);
+  assert.ok(tb.every((x) => !vorher.includes(x.id)), "B hat eigene Kennungen");
+  assert.ok(tb.filter((x) => x.serie).every((x) => x.serie.id === sb[0].id), "Termine zeigen auf die kopierte Serie");
+  assert.equal(w.plan.phasen(b)[0].text, "Proben");
+  // In B ändern: A bleibt.
+  w.plan.variante = b;
+  w.aendern((d) => t.terminLoeschen(d, d.termine.find((x) => x.art === "vorstellung").id));
+  w.plan.anlegen({ text: "Endproben", typ: "endprobe", von: "2027-09-01", bis: "2027-09-10", ungefaehr: false });
+  assert.deepEqual([w.plan.termine().length, w.plan.phasen().length], [5, 2]);
+  w.plan.variante = va.id;
+  assert.deepEqual([w.plan.termine().length, w.plan.phasen().length], [6, 1]);
+  // Gespeichert und wieder geöffnet: alles noch so.
+  const n = new Zeitplan(w.plan.inhalt());
+  assert.deepEqual(n.varianten().map((x) => x.text), ["", "Premiere im September"]);
+  assert.deepEqual([n.termine().length, n.termine(b).length, n.phasen(b).length], [6, 5, 2]);
+});
+
+test("Variante: leer anfangen, Strg+Z, löschen, die letzte bleibt", () => {
+  const w = mitPlan(), alle = w.plan.termine().length;
+  const b = w.plan.varianteDazu("Leer", { leer: true });
+  assert.deepEqual([w.plan.termine(b).length, w.plan.phasen(b).length], [0, 0]);
+  w.plan.zurueck();
+  assert.deepEqual(w.plan.varianten(), [], "ein Schritt: auch Variante A ist wieder weg");
+  assert.ok(w.plan.termine().every((x) => !("v" in x)));
+  w.plan.vor();
+  assert.equal(w.plan.varianten().length, 2);
+  const c = w.plan.varianteDazu("C", { von: b });
+  assert.equal(w.plan.varianten().length, 3);
+  w.plan.varianteLoeschen(w.plan.varianten()[0].id);
+  assert.deepEqual(w.plan.varianten().map((x) => x.text), ["Leer", "C"]);
+  assert.equal(w.plan.termine().length, 0, "A ist samt Terminen weg, jetzt ist B die erste");
+  w.plan.varianteLoeschen(c);
+  w.plan.varianteLoeschen(b);
+  assert.equal(w.plan.varianten().length, 1, "die letzte bleibt");
+  w.plan.zurueck();
+  w.plan.zurueck();
+  assert.equal(w.plan.termine(w.plan.varianten()[0].id).length, alle, "Strg+Z holt A samt Terminen zurück");
+});
+
+test("Variante: „bewusst so“ wandert mit, Warnungen je Variante", () => {
+  const w = welt();
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-04-06")));
+  const sperre = () => warnungen(w.daten()).filter((x) => x.art === "sperre");
+  w.aendern((d) => k.quittieren(d, sperre()[0], "abgesprochen", "2026-12-20"));
+  const b = w.plan.varianteDazu("B");
+  w.plan.variante = b;
+  assert.equal(sperre().length, 1);
+  assert.equal(sperre()[0].quittung?.grund, "abgesprochen", "die Kopie ist auch bestätigt");
+  w.aendern((d) => k.quittungAufheben(d, sperre()[0].schluessel));
+  w.plan.variante = null;
+  assert.equal(sperre()[0].quittung?.grund, "abgesprochen", "in A bleibt die Bestätigung");
+});
+
+test("Variante: Prüfung, unbekannte Kennung zählt zur ersten, Kennzahlen", () => {
+  assert.deepEqual(sauber({ art: "variante", text: "x".repeat(200), nr: -1, dafuer: 3 }), { art: "variante", text: "x".repeat(120), nr: 0, dafuer: "3", dagegen: "" });
+  assert.equal(sauber({ art: "phase", von: "2027-01-01", bis: "2027-01-02", v: "kaputt" }).v, undefined);
+  const w = mitPlan();
+  w.plan.varianteDazu("B", { leer: true });
+  const a = w.plan.varianten()[0].id, x = w.plan.termine()[0].id;
+  w.plan.aendern({ [x]: { v: "a".repeat(16) } });
+  assert.ok(w.plan.termine(a).some((y) => y.id === x), "verirrter Termin landet in A statt zu verschwinden");
+  assert.deepEqual(kennzahlen(w.plan, w.leute, a), { von: "2027-04-05", bis: "2027-04-30", premiere: "2027-04-06", probentage: 5, vorstellungen: 1, termine: 6, warnungen: kennzahlen(w.plan, w.leute, a).warnungen });
+  assert.ok(kennzahlen(w.plan, w.leute, a).warnungen > 0, "Mira ist am 6. und 7. nicht da");
+  assert.deepEqual(kennzahlen(w.plan, w.leute, w.plan.varianten()[1].id), { von: "", bis: "", premiere: "", probentage: 0, vorstellungen: 0, termine: 0, warnungen: 0 });
+});

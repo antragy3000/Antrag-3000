@@ -29,7 +29,7 @@
 
   // Personen und Räume gehören dem Projekt, nicht einem Blatt.
   const leuteHolen = () => oeffnen({ id: LEUTE, art: LEUTE, inhalt: projekt.leute?.inhalt });
-  const zaehlen = (id) => plaene.reduce((n, b) => n + (oeffnen(b).eintrag?.doc.termine().filter((x) => x.raum === id || x.wer.includes(id)).length ?? 0), 0);
+  const zaehlen = (id) => plaene.reduce((n, b) => n + (oeffnen(b).eintrag?.doc.alleTermine().filter((x) => x.raum === id || x.wer.includes(id)).length ?? 0), 0);
 
   // Vom Moodboard auf eine Tafel: rechts neben alles andere legen und hingehen.
   let tafeln = $derived(projekt.blaetter.filter((b) => b.art === "tafel"));

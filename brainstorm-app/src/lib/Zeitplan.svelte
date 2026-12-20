@@ -3,13 +3,15 @@
   // (Termine einer Woche), diese als Tabelle (Räume × Tage) oder als Zeitstrahl
   // (Tage × Uhrzeit, der Baustein aus Dispo 3000). Hier liegen Knopfzeile, Fenster und alles, was etwas ändert.
   // Warnungen rechnet Dispos konflikte.js über ALLE Termine (ohne Grenzwerte, planung.js); „bewusst so“ steht im Zeitplan.
-  // Personenplan und Varianten kommen mit B4c.
+  // Varianten: ganze Fassungen des Zeitplans (zeitplan.js); man wechselt oben und vergleicht sie nebeneinander.
   import { tick, untrack } from "svelte";
   import Blattleiste from "./Blattleiste.svelte";
   import PhasenBalken from "./PhasenBalken.svelte";
   import PhaseFenster from "./PhaseFenster.svelte";
   import TafelHilfe from "./TafelHilfe.svelte";
   import TerminFenster from "./TerminFenster.svelte";
+  import VarianteFenster from "./VarianteFenster.svelte";
+  import Vergleich from "./Vergleich.svelte";
   import Ueberblick from "./Ueberblick.svelte";
   import Woche from "./Woche.svelte";
   import Zeitstrahl from "../../../dispo-app/src/lib/Zeitstrahl.svelte";
@@ -20,15 +22,16 @@
   import { neueId } from "./kennung.js";
   import { datenAus, personenVon, phaseVon, warnungen } from "./planung.js";
   import { heuteTag, tagOk } from "./tage.js";
-  import { phasenArt, vorschlag } from "./zeitplan.js";
+  import { phasenArt, variantenName, vorschlag } from "./zeitplan.js";
 
   // eintrag kommt aus offeneTafeln.js: {doc, hin, sicht}; hin = gerade von der Tafel gekommene Phase
   // leute: Personen und Räume des Projekts (leute.js)
   let { eintrag, leute, name } = $props();
   const plan = untrack(() => eintrag.doc);
   const heute = heuteTag();
+  plan.variante = untrack(() => eintrag.sicht?.variante ?? plan.variante);
 
-  const lesen = () => ({ phasen: plan.phasen(), daten: datenAus(plan, leute), tage: plan.vorstellungstage(), zurueck: plan.kannZurueck(), vor: plan.kannVor() });
+  const lesen = () => ({ varianten: plan.varianten(), aktiv: plan.aktiveVariante(), phasen: plan.phasen(), daten: datenAus(plan, leute), tage: plan.vorstellungstage(), zurueck: plan.kannZurueck(), vor: plan.kannVor() });
   let s = $state.raw(untrack(lesen));
   $effect(() => {
     const ab = [plan, leute].map((d) => d.beobachten(() => (s = lesen())));
@@ -72,10 +75,12 @@
   let grob = $state(untrack(() => !!eintrag.hin || (eintrag.sicht?.grob ?? true)));
   let fein = $state(untrack(() => eintrag.sicht?.fein ?? "woche")); // zuletzt gewählte Feinansicht
   let stufe = $state(untrack(() => eintrag.sicht?.stufe ?? null)); // Zoom der Grobplanung
+  let vergleich = $state(untrack(() => !eintrag.hin && !!eintrag.sicht?.vergleich)); // Varianten nebeneinander
+  let vergleichen = $derived(vergleich && s.varianten.length > 1);
   let wochenText = $state(null);
   let woche = $state(untrack(() => eintrag.sicht?.woche ?? null)); // Montag
   $effect(() => {
-    eintrag.sicht = { grob, fein, woche, stufe };
+    eintrag.sicht = { grob, fein, woche, stufe, variante: s.aktiv, vergleich };
   });
   /** Wo man sinnvoll anfängt: beim nächsten Termin, sonst bei der ersten Probenphase. */
   function startTag() {
@@ -85,11 +90,17 @@
   function zurFeinplanung() {
     woche ??= p.wochenStart(startTag());
     grob = false;
+    vergleich = false;
+  }
+  function zurGrobplanung() {
+    grob = true;
+    vergleich = false;
   }
   /** In die Feinplanung springen, in die Woche dieses Tages. */
   async function zurWoche(datum) {
     woche = p.wochenStart(datum);
     grob = false;
+    vergleich = false;
     await tick();
     wochenText?.focus(); // das Angeklickte gibt es hier nicht mehr
   }
@@ -123,6 +134,45 @@
     untrack(() => melde("Als Phase eingetragen."));
     ueberblick.zeigen(id);
   });
+
+  // ---- Varianten ----
+  let nummer = $derived(Math.max(0, s.varianten.findIndex((v) => v.id === s.aktiv)));
+  let aktivName = $derived(s.varianten.length ? variantenName(s.varianten[nummer], nummer) : "");
+  function waehlen(id) {
+    plan.variante = id;
+    s = lesen();
+  }
+  async function ansehen(id) {
+    waehlen(id);
+    zurGrobplanung();
+    await tick();
+    document.querySelector(`[data-variante="${CSS.escape(id)}"]`)?.focus();
+  }
+  const varianteAuf = (id) => (fenster = { variante: s.varianten.find((v) => v.id === id) });
+  /** Neue Variante; beim ersten Mal bekommt das Bisherige (A) im selben Schritt seinen Namen. */
+  function varianteAnlegen({ text, leer, alt }) {
+    const erste = !s.varianten.length;
+    const id = plan.varianteDazu(text, { leer });
+    if (erste && alt) plan.setzen(plan.varianten()[0].id, { text: alt }, true);
+    const quelle = erste ? variantenName(plan.varianten()[0], 0) : aktivName;
+    zu();
+    waehlen(id);
+    if (!vergleich) grob = true;
+    const i = s.varianten.findIndex((v) => v.id === id);
+    melde(`${variantenName(s.varianten[i], i)} angelegt, ${leer ? "noch leer" : `eine Kopie von ${quelle}`}. Was du hier änderst, bleibt in dieser Variante.`);
+  }
+  function varianteSpeichern(id, felder) {
+    plan.setzen(id, felder);
+    zu();
+    melde("Gespeichert.");
+  }
+  function varianteWeg(id) {
+    const i = s.varianten.findIndex((v) => v.id === id), name = variantenName(s.varianten[i], i);
+    plan.varianteLoeschen(id);
+    zu();
+    if (id === s.aktiv || plan.variante === id) waehlen(null);
+    melde(`${name} gelöscht. Strg+Z holt sie zurück.`);
+  }
 
   // ---- Phasen ----
   let hilfe = $state(false);
@@ -239,7 +289,9 @@
 <svelte:window onkeydown={taste} />
 
 <Blattleiste name="Zeitplan bearbeiten" kannZurueck={s.zurueck} kannVor={s.vor} {zurueck} {vor} hilfe={() => (hilfe = true)}>
-  {#if grob}
+  {#if vergleichen}
+    <!-- Beim Vergleichen wird nichts eingetragen; „Ansehen“ führt in eine Variante. -->
+  {:else if grob}
     <button class="knopf-2" onclick={() => neuIn(startTag(), null)}>Termin dazu</button>
     <button class="knopf" onclick={() => (fenster = { phaseNeu: vorschlag("", s.phasen, heute) })}>Phase dazu</button>
   {:else}
@@ -248,20 +300,28 @@
 </Blattleiste>
 <div class="unterkopf">
   <div class="seg" role="group" aria-label="Planung">
-    <button aria-pressed={grob} onclick={() => (grob = true)}>Grobplanung</button>
-    <button aria-pressed={!grob} onclick={zurFeinplanung}>Feinplanung</button>
+    <button aria-pressed={grob && !vergleichen} onclick={zurGrobplanung}>Grobplanung</button>
+    <button aria-pressed={!grob && !vergleichen} onclick={zurFeinplanung}>Feinplanung</button>
+    {#if s.varianten.length > 1}<button aria-pressed={vergleichen} onclick={() => (vergleich = true)}>Vergleichen</button>{/if}
   </div>
+  {#if s.varianten.length > 1 && !vergleichen}
+      <div class="seg" role="group" aria-label="Variante">
+        {#each s.varianten as v, i (v.id)}<button data-variante={v.id} aria-pressed={v.id === s.aktiv} onclick={() => waehlen(v.id)}>{variantenName(v, i)}</button>{/each}
+      </div>
+    <button class="knopf-2 klein" onclick={() => varianteAuf(s.aktiv)}>Variante ändern …</button>
+  {/if}
+  <button class="knopf-2 klein" onclick={() => (fenster = { varianteNeu: true })}>Variante dazu …</button>
   {#if warnOffen.length}
     <button class="warnknopf" onclick={naechsteWarnung}><span aria-hidden="true">⚠</span> {warnOffen.length === 1 ? "1 Warnung" : `${warnOffen.length} Warnungen`}<span class="nur-vorleser">, zur nächsten Woche mit Warnung</span></button>
   {/if}
-  {#if grob && (s.phasen.length || s.tage.length)}
+  {#if grob && !vergleichen && (s.phasen.length || s.tage.length)}
     <div class="seg" role="group" aria-label="Zoom">
       <button aria-label="Gröber" title="Gröber (Strg + Minus)" onclick={() => ueberblick.zoom(1 / 1.5)}>−</button>
       <button aria-label="Feiner" title="Feiner (Strg + Plus)" onclick={() => ueberblick.zoom(1.5)}>+</button>
       <button aria-pressed={stufe === null} onclick={() => ueberblick.alles()}>Alles zeigen</button>
     </div>
   {/if}
-  {#if !grob}
+  {#if !grob && !vergleichen}
     <div class="seg" role="group" aria-label="Ansicht der Woche">
       {#each FEIN as [wert, text] (wert)}<button aria-pressed={fein === wert} onclick={() => (fein = wert)}>{text}</button>{/each}
     </div>
@@ -274,7 +334,9 @@
 </div>
 
 <div class="platz">
-  {#if grob}
+  {#if vergleichen}
+    <Vergleich {plan} {leute} stand={s} aktiv={s.aktiv} {ansehen} bearbeiten={varianteAuf} />
+  {:else if grob}
     <Ueberblick bind:this={ueberblick} bind:stufe merk={eintrag} {plan} phasen={s.phasen} tage={s.tage} {zahlen} {warnZahlen} {name} {melde} {gewandert} {phaseAuf} {phaseWeg} {zurWoche} />
   {:else if fein === "woche"}
     <div class="rolle">
@@ -301,7 +363,12 @@
 {/snippet}
 
 {#if hilfe}<TafelHilfe art="zeitplan" schliessen={() => (hilfe = false)} />{/if}
-{#if fenster?.phaseNeu}
+{#if fenster?.varianteNeu}
+  <VarianteFenster neu={{ aktuell: aktivName, erste: !s.varianten.length }} nummer={Math.max(1, s.varianten.length)} speichern={varianteAnlegen} schliessen={zu} />
+{:else if fenster?.variante}
+  {@const i = s.varianten.findIndex((v) => v.id === fenster.variante.id)}
+  <VarianteFenster variante={fenster.variante} nummer={i} speichern={(felder) => varianteSpeichern(fenster.variante.id, felder)} loeschen={s.varianten.length > 1 ? () => varianteWeg(fenster.variante.id) : null} schliessen={zu} />
+{:else if fenster?.phaseNeu}
   <PhaseFenster titel="Phase dazu" knopf="Eintragen" phase={fenster.phaseNeu} speichern={phaseSpeichern} {termineDaraus} schliessen={zu} />
 {:else if fenster?.phase}
   <PhaseFenster titel="Phase ändern" phase={fenster.phase} termine={zahlen.get(fenster.phase.id) ?? 0} speichern={phaseSpeichern} {termineDaraus} zurWoche={(datum) => (zu(), zurWoche(datum))} loeschen={() => phaseWeg(fenster.phase.id)} schliessen={zu} />
@@ -321,6 +388,7 @@
   .seg button[aria-pressed="true"]{background:var(--marke-ziegel-tint);color:var(--marke-ziegel-dunkel);font-weight:600}
   .warnknopf{border:1px solid var(--sig-warnung-rand);background:var(--sig-warnung-bg);color:var(--sig-warnung-text);border-radius:var(--radius);font:inherit;font-size:var(--fs-sm);font-weight:600;padding:6px 13px;cursor:pointer}
   .warnknopf:hover{border-color:var(--sig-warnung)}
+  .unterkopf .klein{padding:6px 13px;font-size:var(--fs-sm)}
   .welche:focus{outline:none}
   .welche{margin:0;font-size:var(--fs-sm)}
   .welche span{color:var(--n-text-2)}

@@ -6,7 +6,14 @@
 //   termin: {typ, datum, von, bis, raum, wer, serie} text = Titel; raum und wer sind Kennungen (leute.js)
 //   serie:  {vorlage, muster, ausnahmen}            wie in Dispo 3000, siehe planung.js
 //   quittung: {schluessel, grund, wert, am}         eine Warnung, als „bewusst so“ bestätigt (konflikte.js)
-// Varianten (B4c) kommen dazu. Unbekannte Arten bleiben gespeichert, werden aber nicht gezeigt.
+//   variante: {nr, dafuer, dagegen}                 text = Name; eine ganze Fassung des Zeitplans (B4c)
+// Unbekannte Arten bleiben gespeichert, werden aber nicht gezeigt.
+//
+// VARIANTEN: Phasen, Termine, Serien und Bestätigungen tragen `v`, die
+// Kennung ihrer Variante. Solange es keine Variante gibt, fehlt `v` und alles
+// gehört zur einzigen Fassung. Die erste Kopie macht aus dem Bisherigen
+// Variante A. Eine unbekannte `v` zählt zur ersten Variante, so geht nie etwas
+// verloren. Personen und Räume gelten für alle Varianten (leute.js).
 //
 // Datum immer als "2027-04-05". Gerechnet wird mit denselben Funktionen wie in
 // Dispo 3000 (termine.js), damit beide Programme nie verschieden zählen.
@@ -30,6 +37,12 @@ export const PHASENNAME_MAX = 120;
 
 const kennung = (v) => typeof v === "string" && /^[a-z0-9]{16}$/.test(v);
 
+/** Felder, die eine Variante hat (Name, Dafür, Dagegen), und die Arten, die zu einer Variante gehören. */
+export const VARIANTE_TEXT_MAX = 600;
+const TEILE = new Set(["phase", "termin", "serie", "quittung"]);
+/** `v` übernehmen, wenn es eine Kennung ist; sonst fehlt das Feld (wie vor den Varianten). */
+const mitV = (roh, k) => (k && kennung(roh?.v) ? { ...k, v: roh.v } : k);
+
 /** Was ein Termin und die Vorlage einer Serie gemeinsam haben, oder null. */
 function terminKern(k) {
   if (!TERMIN_ARTEN.some((a) => a.wert === k?.typ) || !zeitGueltig(k.von) || !zeitGueltig(k.bis) || k.von === k.bis) return null;
@@ -38,6 +51,10 @@ function terminKern(k) {
 
 /** Angaben einer Karte prüfen und begrenzen. Unbekannte Art oder kaputtes Datum -> null. */
 export function sauber(k) {
+  if (k?.art === "variante") return { art: "variante", text: textSauber(k.text, PHASENNAME_MAX), nr: Number.isInteger(k.nr) && k.nr >= 0 ? k.nr : 0, dafuer: textSauber(k.dafuer, VARIANTE_TEXT_MAX), dagegen: textSauber(k.dagegen, VARIANTE_TEXT_MAX) };
+  return mitV(k, teil(k));
+}
+function teil(k) {
   if (k?.art === "termin") {
     const kern = terminKern(k);
     const serie = kennung(k.serie?.id) && tagOk(k.serie.tag) ? { id: k.serie.id, tag: k.serie.tag } : null;
@@ -105,21 +122,81 @@ export function verschiebung(alt, neu) {
   return a === tagNummer(neu.bis ?? alt.bis) - tagNummer(alt.bis) ? a : 0;
 }
 
+/** "A", "B" … – der Buchstabe einer Variante nach ihrer Stelle. */
+export const buchstabe = (i) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1));
+/** "A: Premiere im Juni", ohne Namen "Variante A". */
+export const variantenName = (v, i) => (v?.text ? `${buchstabe(i)}: ${v.text}` : `Variante ${buchstabe(i)}`);
+
 export class Zeitplan extends Blattinhalt {
   constructor(inhalt) {
     super(inhalt, sauber);
   }
 
-  #alle = (art) => [...this._fertig.values()].filter((k) => k.art === art);
-  termine = () => this.#alle("termin");
-  serien = () => this.#alle("serie");
-  quittungen = () => this.#alle("quittung");
+  /** Die gewählte Variante (Kennung). null oder unbekannt = die erste. Nicht gespeichert, das merkt sich die Ansicht. */
+  variante = null;
+  /** Alle Varianten in ihrer Reihenfolge; leer, solange es keine gibt. */
+  varianten = () => [...this._fertig.values()].filter((k) => k.art === "variante").sort((a, b) => a.nr - b.nr || (a.id < b.id ? -1 : 1));
+  /** Kennung der Variante, die `v` meint, oder null, wenn es keine Varianten gibt. */
+  aktiveVariante(v = this.variante) {
+    const vs = this.varianten();
+    return vs.some((x) => x.id === v) ? v : (vs[0]?.id ?? null);
+  }
+  #alle(art, v = this.variante) {
+    const alle = [...this._fertig.values()].filter((k) => k.art === art), vs = this.varianten();
+    if (!vs.length) return alle;
+    const ids = new Set(vs.map((x) => x.id)), ziel = this.aktiveVariante(v);
+    return alle.filter((k) => (ids.has(k.v) ? k.v : vs[0].id) === ziel);
+  }
+  /** Was neue Karten mitbekommen, damit sie in der gewählten Variante landen. */
+  #v = () => (this.aktiveVariante() ? { v: this.aktiveVariante() } : {});
+  termine = (v) => this.#alle("termin", v);
+  /** Termine aller Varianten, etwa um zu zählen, wo eine Person vorkommt. */
+  alleTermine = () => [...this._fertig.values()].filter((k) => k.art === "termin");
+  serien = (v) => this.#alle("serie", v);
+  quittungen = (v) => this.#alle("quittung", v);
 
   /** Alle Phasen, die früheste zuerst. */
-  phasen = () => this.#alle("phase").sort((a, b) => a.von.localeCompare(b.von) || a.bis.localeCompare(b.bis) || (a.id < b.id ? -1 : 1));
+  phasen = (v) => this.#alle("phase", v).sort((a, b) => a.von.localeCompare(b.von) || a.bis.localeCompare(b.bis) || (a.id < b.id ? -1 : 1));
 
   /** -> Kennung */
-  anlegen = (felder) => this._neu({ ...felder, art: "phase" });
+  anlegen = (felder) => this._neu({ ...felder, art: "phase", ...this.#v() });
+
+  /**
+   * Neue Variante, eine Kopie von `von` (Kennung, null = die erste) oder leer.
+   * Gibt es noch keine, wird das Bisherige zu Variante A. Ein Schritt zurück. -> Kennung
+   */
+  varianteDazu(name, { leer = false, von = this.variante } = {}) {
+    const vs = this.varianten(), erste = vs.length ? null : neueId(), id = neueId();
+    const quelle = leer ? [] : [...TEILE].flatMap((art) => this.#alle(art, von));
+    const nr = vs.length ? Math.max(...vs.map((x) => x.nr)) + 1 : 1;
+    // Neue Kennungen für die Kopien; die Serie und die Schlüssel der Bestätigungen zeigen dann auf sie.
+    const neu = new Map(quelle.map((k) => [k.id, neueId()]));
+    const um = (s) => s.replace(/[a-z0-9]{16}/g, (x) => neu.get(x) ?? x);
+    this._handlung(() => {
+      if (erste) {
+        this._setzen(erste, sauber({ art: "variante", text: "", nr: 0 }));
+        for (const k of this._fertig.values()) if (TEILE.has(k.art)) this._karten.get(k.id).set("v", erste);
+      }
+      this._setzen(id, sauber({ art: "variante", text: name, nr }));
+      for (const { id: alt, ...k } of quelle) {
+        const kopie = { ...k, v: id };
+        if (kopie.serie) kopie.serie = { ...kopie.serie, id: neu.get(kopie.serie.id) ?? kopie.serie.id };
+        if (kopie.art === "quittung") kopie.schluessel = um(kopie.schluessel);
+        this._setzen(neu.get(alt), sauber(kopie));
+      }
+    });
+    return id;
+  }
+
+  /** Variante samt allem, was zu ihr gehört, löschen. Die letzte bleibt. */
+  varianteLoeschen(id) {
+    if (this.varianten().length < 2 || !this.varianten().some((x) => x.id === id)) return;
+    const weg = [...TEILE].flatMap((art) => this.#alle(art, id));
+    this._handlung(() => {
+      for (const k of weg) this._karten.delete(k.id);
+      this._karten.delete(id);
+    });
+  }
 
   /** Phase ändern, Name und Zeitraum zusammen sind ein Schritt zurück. */
   setzen(id, { text, ...felder }, weiter = false) {
@@ -146,7 +223,7 @@ export class Zeitplan extends Blattinhalt {
       for (const [id, roh] of neu) {
         if (this.karte(id)) this.setzen(id, roh, true);
         else {
-          const k = sauber(roh);
+          const k = sauber({ ...roh, ...this.#v() });
           if (!k) throw new Error("Dieser Termin lässt sich nicht speichern.");
           this._setzen(id, k);
         }
@@ -162,7 +239,7 @@ export class Zeitplan extends Blattinhalt {
       if (!soll) this._karten.delete(q.id);
       else if (soll.grund !== q.grund || soll.wert !== q.wert || soll.am !== q.am) this.aendern({ [q.id]: { grund: soll.grund, wert: soll.wert, am: soll.am } }, true);
     }
-    for (const k of neu.values()) if (k) this._setzen(neueId(), k);
+    for (const k of neu.values()) if (k) this._setzen(neueId(), { ...k, ...this.#v() });
   }
 
   /** Kennungen der Termine, die zu einer Phase gehören. */
@@ -181,9 +258,9 @@ export class Zeitplan extends Blattinhalt {
   }
 
   /** Tage mit Vorstellung, jeder einmal: [{datum, anzahl}] */
-  vorstellungstage() {
+  vorstellungstage(v) {
     const je = new Map();
-    for (const t of this.termine()) if (t.typ === "vorstellung") je.set(t.datum, (je.get(t.datum) ?? 0) + 1);
+    for (const t of this.termine(v)) if (t.typ === "vorstellung") je.set(t.datum, (je.get(t.datum) ?? 0) + 1);
     return [...je].sort(([a], [b]) => a.localeCompare(b)).map(([datum, anzahl]) => ({ datum, anzahl }));
   }
 
