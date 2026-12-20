@@ -5,14 +5,18 @@
   import Symbol from "./Symbol.svelte";
   import Tafel from "./Tafel.svelte";
   import Moodboard from "./Moodboard.svelte";
+  import SeiteLeute from "./SeiteLeute.svelte";
   import Zeitplan from "./Zeitplan.svelte";
+  import { LEUTE } from "./brainstorm.js";
   import { grenzen } from "./geometrie.js";
-  import { heuteTag, vorschlag } from "./zeitplan.js";
+  import { heuteTag } from "./tage.js";
+  import { vorschlag } from "./zeitplan.js";
 
   // tafelHolen(blatt) -> offenes Blatt (offeneTafeln.js); wirft, wenn es sich nicht lesen lässt
   // blattAnlegen(name, art) -> Kennung des neuen Blatts (zeigt es noch nicht)
   let { projekt, tafelHolen, bilder, zurueck, bearbeiten, blattDazu, blattAnlegen, blattBearbeiten, blattId = $bindable() } = $props();
   let blatt = $derived(projekt.blaetter.find((b) => b.id === blattId) ?? projekt.blaetter[0]);
+  let leuteOffen = $derived(blattId === LEUTE);
   let titel = $state(null);
 
   function oeffnen(b) {
@@ -22,6 +26,10 @@
       return { fehler: e?.message ?? String(e) };
     }
   }
+
+  // Personen und Räume gehören dem Projekt, nicht einem Blatt.
+  const leuteHolen = () => oeffnen({ id: LEUTE, art: LEUTE, inhalt: projekt.leute?.inhalt });
+  const zaehlen = (id) => plaene.reduce((n, b) => n + (oeffnen(b).eintrag?.doc.termine().filter((x) => x.raum === id || x.wer.includes(id)).length ?? 0), 0);
 
   // Vom Moodboard auf eine Tafel: rechts neben alles andere legen und hingehen.
   let tafeln = $derived(projekt.blaetter.filter((b) => b.art === "tafel"));
@@ -77,21 +85,27 @@
   <ul>
     {#each projekt.blaetter as b (b.id)}
       <li>
-        <button class="reiter" class:ziel={reiterZiel === b.id} data-zeitplan={b.art === "zeitplan" ? b.id : undefined} aria-current={b.id === blatt?.id ? "page" : undefined} onclick={() => gehe(b.id)}><Symbol name={b.art} />{b.name}</button>
-        {#if b.id === blatt?.id}<button class="mehr" aria-label={`Blatt „${b.name}“ umbenennen oder löschen`} title="Umbenennen oder löschen" onclick={() => blattBearbeiten(b)}><Symbol name="mehr" /></button>{/if}
+        <button class="reiter" class:ziel={reiterZiel === b.id} data-zeitplan={b.art === "zeitplan" ? b.id : undefined} aria-current={!leuteOffen && b.id === blatt?.id ? "page" : undefined} onclick={() => gehe(b.id)}><Symbol name={b.art} />{b.name}</button>
+        {#if !leuteOffen && b.id === blatt?.id}<button class="mehr" aria-label={`Blatt „${b.name}“ umbenennen oder löschen`} title="Umbenennen oder löschen" onclick={() => blattBearbeiten(b)}><Symbol name="mehr" /></button>{/if}
       </li>
     {/each}
     <li><button class="reiter" onclick={blattDazu}><Symbol name="plus" />Blatt dazu</button></li>
+    {#if plaene.length}<li class="rechts"><button class="reiter" aria-current={leuteOffen ? "page" : undefined} onclick={() => gehe(LEUTE)}><Symbol name="leute" />Personen und Räume</button></li>{/if}
   </ul>
 </nav>
-{#if blatt}
+{#if leuteOffen}
+  {@const l = leuteHolen()}
+  <h1 class="nur-vorleser" tabindex="-1" bind:this={titel}>Personen und Räume</h1>
+  {#if l.eintrag}<SeiteLeute eintrag={l.eintrag} {zaehlen} />{:else}<div class="scroll"><div class="fehler" role="alert">Personen und Räume lassen sich nicht lesen. Sie bleiben unverändert gespeichert. ({l.fehler})</div></div>{/if}
+{:else if blatt}
   {#key blatt.id}
     {@const t = oeffnen(blatt)}
     <h1 class="nur-vorleser" tabindex="-1" bind:this={titel}>{blatt.name}</h1>
     {#if t.eintrag && blatt.art === "moodboard"}
       <Moodboard eintrag={t.eintrag} name={blatt.name} {bilder} {tafeln} {aufTafel} />
     {:else if t.eintrag && blatt.art === "zeitplan"}
-      <Zeitplan eintrag={t.eintrag} name={blatt.name} />
+      {@const l = leuteHolen()}
+      {#if l.eintrag}<Zeitplan eintrag={t.eintrag} leute={l.eintrag.doc} name={blatt.name} />{:else}<div class="scroll"><div class="fehler" role="alert">Personen und Räume dieses Projekts lassen sich nicht lesen. Alles bleibt unverändert gespeichert. ({l.fehler})</div></div>{/if}
     {:else if t.eintrag}
       <Tafel eintrag={t.eintrag} name={blatt.name} {bilder} {plan} />
     {:else}
@@ -108,6 +122,7 @@
   .ort :global(svg){width:13px;height:13px}
   nav{flex:none;background:#fff;border-bottom:1px solid var(--n-rand);padding:0 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
   ul{list-style:none;margin:0;padding:0;display:flex;min-width:max-content}
+  .rechts{margin-left:auto}
   li{display:flex;align-items:center}
   .mehr{border:0;background:none;border-radius:6px;padding:4px;margin-left:-8px;cursor:pointer;color:var(--marke-ziegel-dunkel);line-height:0}
   .mehr:hover{background:var(--marke-ziegel-tint)}

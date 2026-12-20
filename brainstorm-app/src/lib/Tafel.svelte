@@ -13,6 +13,7 @@
   import TafelHilfe from "./TafelHilfe.svelte";
   import PhaseFenster from "./PhaseFenster.svelte";
   import { ARTEN, FARBEN, STRICHFARBEN, FORMEN, MIN_B, MIN_H } from "./tafel.js";
+  import { zoomFaktor } from "./zoomgeste.js";
   import * as geo from "./geometrie.js";
   import { einlagern } from "./bildlager.js";
 
@@ -125,7 +126,7 @@
     const fn = (e) => {
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.04 : 0.0013)), e.clientX - r.left, e.clientY - r.top);
+      zoom(e.ctrlKey ? zoomFaktor(e) : Math.exp(-e.deltaY * (e.deltaMode ? 0.04 : 0.0013)), e.clientX - r.left, e.clientY - r.top);
     };
     el.addEventListener("wheel", fn, { passive: false });
     return { destroy: () => el.removeEventListener("wheel", fn) };

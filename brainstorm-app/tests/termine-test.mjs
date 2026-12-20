@@ -1,0 +1,171 @@
+// Prüft Termine, Serien, Personen und Räume. Aufruf: npm test
+// Serien und Raster rechnet Dispo 3000: Ändert dort jemand etwas, fällt es hier auf.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as t from "../../dispo-app/src/lib/termine.js";
+import { raster, zeitstrahl, ziele } from "../../dispo-app/src/lib/plan.js";
+import { neueId } from "../src/lib/kennung.js";
+import { Leute, wegPruefen } from "../src/lib/leute.js";
+import { datenAus, personenVon, phaseVon } from "../src/lib/planung.js";
+import { Zeitplan, balken, sauber, verschiebung } from "../src/lib/zeitplan.js";
+import { OffeneTafeln } from "../src/lib/offeneTafeln.js";
+import { LEUTE, blattAendern, neueOrganisation, projektAnlegen } from "../src/lib/brainstorm.js";
+
+function welt() {
+  const leute = new Leute(), plan = new Zeitplan();
+  const mira = leute.anlegen("person", "Mira", { aufgabe: "Regie", weg: [{ von: "2027-04-06", bis: "2027-04-07" }] });
+  const tarek = leute.anlegen("person", "Tarek"), studio = leute.anlegen("raum", "Studio 1");
+  const daten = () => datenAus(plan, leute);
+  const aendern = (fn) => plan.uebernehmen(fn(daten()));
+  const termin = (datum, mehr = {}) => ({ ...t.neuerTermin(neueId(), datum), raum_id: studio, beteiligte: [{ typ: "person", person_id: mira }, { typ: "person", person_id: tarek }], ...mehr });
+  const serie = (von, bis, wochentage = [1, 2, 3, 4, 5], mehr = {}) => aendern((d) => t.serieAnlegen(d, termin(von, mehr), { wochentage, von_datum: von, bis_datum: bis }, neueId));
+  const tage = () => plan.termine().map((x) => x.datum).sort();
+  return { leute, plan, mira, tarek, studio, daten, aendern, termin, serie, tage };
+}
+
+test("Termin anlegen, speichern, wieder öffnen: alles gleich", () => {
+  const w = welt(), k = w.termin("2027-04-05", { titel: "Leseprobe", von: "18:00", bis: "00:30" });
+  w.aendern((d) => t.terminSetzen(d, k));
+  const n = new Zeitplan(w.plan.inhalt());
+  assert.deepEqual(n.termine(), w.plan.termine());
+  const { id, ...rest } = n.termine()[0];
+  assert.deepEqual(rest, { art: "termin", typ: "probe", text: "Leseprobe", von: "18:00", bis: "00:30", raum: w.studio, wer: [w.mira, w.tarek], datum: "2027-04-05", serie: null });
+  assert.deepEqual(w.daten().termine[0], k, "hin und zurück unverändert, sonst läuft Dispos Rechnung falsch");
+  assert.deepEqual(n.phasen(), [], "Termine stehen nicht zwischen den Phasen");
+});
+
+test("Prüfung: kaputte Termine und Serien fallen weg", () => {
+  const gut = { art: "termin", typ: "probe", datum: "2027-04-05", von: "10:00", bis: "14:00" };
+  assert.deepEqual(sauber({ ...gut, raum: "quatsch", wer: ["x", 3, "a".repeat(16), "a".repeat(16)], serie: { id: 1 } }), { ...gut, text: "", raum: "", wer: ["a".repeat(16)], serie: null });
+  for (const schlecht of [{ typ: "party" }, { datum: "2027-02-30" }, { von: "25:00" }, { bis: "10:00" }, { bis: undefined }]) assert.equal(sauber({ ...gut, ...schlecht }), null);
+  assert.equal(sauber({ art: "serie", vorlage: gut, muster: { wochentage: [], von_datum: "2027-04-05", bis_datum: "2027-04-09" } }), null);
+  assert.equal(sauber({ art: "serie", vorlage: {}, muster: { wochentage: [1], von_datum: "2027-04-05", bis_datum: "2027-04-09" } }), null);
+});
+
+test("Serie: anlegen, ab einem Tag ändern, einen Tag und den Rest löschen", () => {
+  const w = welt();
+  w.serie("2027-04-05", "2027-04-23");
+  assert.equal(w.plan.termine().length, 15);
+  const am = (d) => w.daten().termine.find((x) => x.datum === d);
+  // Einen Tag eigens ändern, dann die Serie ab der zweiten Woche später beginnen lassen.
+  w.aendern((d) => t.terminSetzen(d, { ...am("2027-04-13"), raum_id: null }));
+  const s = w.daten().serien[0];
+  w.aendern((d) => t.serienPlan(d, s.id, { vorlage: { ...am("2027-04-12"), von: "11:00", bis: "15:00" }, muster: s.muster, ab: "2027-04-12" }, neueId).daten);
+  assert.deepEqual(["2027-04-09", "2027-04-12", "2027-04-13"].map((d) => [am(d).von, am(d).raum_id]), [["10:00", w.studio], ["11:00", w.studio], ["11:00", null]]);
+  assert.equal(w.plan.serien().length, 2);
+  w.plan.zurueck();
+  assert.deepEqual([w.plan.serien().length, am("2027-04-12").von], [1, "10:00"], "ein Schritt zurück nimmt alles zurück");
+  w.aendern((d) => t.terminLoeschen(d, am("2027-04-07").id));
+  assert.deepEqual(w.plan.serien()[0].ausnahmen, ["2027-04-07"]);
+  w.aendern((d) => t.serienPlan(d, s.id, { ab: "2027-04-12", loeschen: true }, neueId).daten);
+  assert.deepEqual(w.tage(), ["2027-04-05", "2027-04-06", "2027-04-08", "2027-04-09"]);
+});
+
+test("Speichern ohne Änderung ist kein Schritt zurück", () => {
+  const w = welt();
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-04-05")));
+  w.aendern((d) => ({ ...d, termine: d.termine.map((x) => JSON.parse(JSON.stringify(x))) }));
+  w.plan.zurueck();
+  assert.equal(w.plan.termine().length, 0);
+});
+
+test("Phase verschieben nimmt ihre Termine mit, ein Schritt zurück", () => {
+  const w = welt();
+  const a = w.plan.anlegen({ text: "Proben", typ: "probe", von: "2027-04-05", bis: "2027-04-23" });
+  w.plan.anlegen({ text: "Endproben", typ: "endprobe", von: "2027-04-19", bis: "2027-04-30" });
+  w.serie("2027-04-05", "2027-04-23");
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-04-21", { art: "aufbau" })));
+  const mit = w.plan.termineZu(a);
+  assert.equal(mit.length, 15, "der Aufbau gehört zu den Endproben");
+  w.plan.phaseSetzen(a, { von: "2027-04-12", bis: "2027-04-30" }, mit);
+  assert.deepEqual([w.tage()[0], w.tage().at(-1), w.plan.termine().length], ["2027-04-12", "2027-04-30", 16]);
+  assert.deepEqual(w.plan.serien()[0].muster, { wochentage: [1, 2, 3, 4, 5], von_datum: "2027-04-12", bis_datum: "2027-04-30" });
+  assert.deepEqual(w.plan.serien()[0].ausnahmen, []);
+  w.plan.zurueck();
+  assert.deepEqual([w.tage()[0], w.plan.karte(a).von], ["2027-04-05", "2027-04-05"]);
+  w.plan.phaseSetzen(a, { bis: "2027-04-30" }, mit); // nur länger: Termine bleiben
+  assert.equal(w.tage()[0], "2027-04-05");
+  assert.equal(verschiebung({ von: "2027-04-05", bis: "2027-04-23" }, { von: "2027-04-04", bis: "2027-04-22" }), -1);
+});
+
+test("Wandert nur ein Teil einer Serie mit, wird er eine eigene Serie", () => {
+  const w = welt();
+  const a = w.plan.anlegen({ text: "Woche 2", typ: "probe", von: "2027-04-12", bis: "2027-04-16" });
+  w.serie("2027-04-05", "2027-04-23");
+  w.aendern((d) => t.terminLoeschen(d, d.termine.find((x) => x.datum === "2027-04-14").id));
+  w.plan.phaseSetzen(a, { von: "2027-04-25", bis: "2027-04-29" }, w.plan.termineZu(a)); // 13 Tage: Mo wird So
+  const s = w.plan.serien().sort((x, y) => x.muster.von_datum.localeCompare(y.muster.von_datum));
+  assert.equal(s.length, 2);
+  assert.deepEqual(s[0].ausnahmen, ["2027-04-12", "2027-04-13", "2027-04-14", "2027-04-15", "2027-04-16"]);
+  assert.deepEqual(s[1], { ...s[1], muster: { wochentage: [1, 2, 3, 4, 7], von_datum: "2027-04-25", bis_datum: "2027-04-29" }, ausnahmen: ["2027-04-27"] });
+  // Jeder Tag der beiden Serien ist genau einmal da: Ein späteres Ändern legt nichts doppelt an.
+  for (const x of w.daten().serien) {
+    const r = t.serienPlan(w.daten(), x.id, { vorlage: x.vorlage, muster: x.muster, ab: x.muster.von_datum }, neueId);
+    assert.deepEqual([r.neu, r.entfallen.length, r.geaendert.length], [0, 0, 0]);
+  }
+});
+
+test("phaseVon: passende Art vor kürzerer Phase, außerhalb keine", () => {
+  const p = [{ id: "a", typ: "konzept", von: "2027-04-01", bis: "2027-04-30" }, { id: "b", typ: "probe", von: "2027-04-05", bis: "2027-04-23" }, { id: "c", typ: "vorstellung", von: "2027-04-20", bis: "2027-04-22" }];
+  assert.deepEqual(["probe", "vorstellung", "besprechung", "reise"].map((art) => phaseVon(p, art, "2027-04-21").id), ["b", "c", "a", "c"]);
+  assert.equal(phaseVon(p, "probe", "2027-05-01"), null);
+  assert.equal(phaseVon(p, "vorstellung", "2027-04-12"), null, "Proben verschieben verlegt keine Premiere");
+});
+
+test("Dispos Wochenraster und Zeitstrahl kommen mit unseren Daten zurecht", () => {
+  const w = welt();
+  w.serie("2027-04-05", "2027-04-09");
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-04-09", { art: "vorstellung", von: "20:00", bis: "01:00", raum_id: null })));
+  const r = raster(w.daten(), "2027-04-05", "raeume");
+  assert.deepEqual(r.zeilen.map((z) => [z.titel, z.zellen.map((c) => c.length).join("")]), [["Studio 1", "1111100"], ["Ohne Raum", "0000100"]]);
+  assert.equal(r.zeilen[1].fortsetzungen[5].length, 1);
+  assert.equal(ziele(r).filter((z) => z.id).length, 7);
+  assert.deepEqual(zeitstrahl(w.daten(), "2027-04-05").spalten.map((s) => s.length), [1, 1, 1, 1, 2, 1, 0]);
+  const p = raster(w.daten(), "2027-04-05", "personen").zeilen[0];
+  assert.deepEqual([p.titel, p.sperren.map((s) => s.length).join("")], ["Mira", "0110000"]);
+  assert.deepEqual(w.plan.vorstellungstage(), [{ datum: "2027-04-09", anzahl: 1 }]);
+  assert.equal(w.plan.vorschau().k.length, 1);
+});
+
+test("Phasen als Balken über der Woche: Überschneidung, Ränder, freie Zeile", () => {
+  const ph = (id, von, bis) => ({ id, von, bis });
+  const b = balken([ph("a", "2027-03-01", "2027-04-07"), ph("b", "2027-04-07", "2027-04-09"), ph("c", "2027-04-08", "2027-05-01"), ph("d", "2027-04-12", "2027-04-13"), ph("e", "2027-04-01", "2027-04-04")], "2027-04-05");
+  assert.equal(b.zeilen, 2);
+  assert.deepEqual(b.liste.map((x) => [x.phase.id, x.s, x.e, x.zeile, x.vorher, x.nachher]), [["a", 0, 2, 0, true, false], ["b", 2, 4, 1, false, false], ["c", 3, 6, 0, false, true]]);
+  assert.deepEqual(balken([], "2027-04-05"), { zeilen: 0, liste: [] });
+});
+
+test("Personen und Räume: Namen einmalig, Löschen lässt sich zurücknehmen", () => {
+  const w = welt();
+  assert.throws(() => w.leute.anlegen("person", " mira "), /gibt es schon/);
+  assert.throws(() => w.leute.anlegen("raum", ""), /Namen/);
+  w.leute.anlegen("raum", "Mira"); // Raum und Person dürfen gleich heißen
+  assert.equal(w.leute.pruefen("person", "Mira", w.mira).fehler, "");
+  w.aendern((d) => t.terminSetzen(d, w.termin("2027-04-05")));
+  w.leute.loeschen(w.mira);
+  const x = () => personenVon(w.daten(), w.daten().termine[0]).map((p) => p.rufname);
+  assert.deepEqual(x(), ["Tarek"]);
+  w.leute.zurueck();
+  assert.deepEqual(x(), ["Mira", "Tarek"]);
+  w.leute.setzen(w.mira, { text: "Mira K.", aufgabe: "", weg: [{ von: "2027-05-02", bis: "2027-05-01" }, { von: "2027-05-03", bis: "2027-05-03" }] });
+  assert.deepEqual(w.leute.karte(w.mira), { id: w.mira, art: "person", text: "Mira K.", aufgabe: "", weg: [{ von: "2027-05-03", bis: "2027-05-03" }] });
+  assert.deepEqual(new Leute(w.leute.inhalt()).personen(), w.leute.personen());
+  assert.deepEqual(wegPruefen([{ von: "2027-05-03", bis: "" }, { von: "", bis: "" }]), { fehler: "", weg: [{ von: "2027-05-03", bis: "2027-05-03" }] });
+  assert.match(wegPruefen([{ von: "2027-05-03", bis: "2027-05-01" }]).fehler, /vor dem Anfang/);
+  assert.match(wegPruefen([{ von: "", bis: "2027-05-01" }]).fehler, /prüfe/);
+});
+
+test("Personen und Räume liegen am Projekt, jedes Projekt hat seine eigenen", async () => {
+  let d = projektAnlegen(neueOrganisation("Org", "x", "0"), "Eins", "buehne", "x").daten;
+  d = projektAnlegen(d, "Zwei", "buehne", "x").daten;
+  const [a, b] = d.projekte.map((p) => p.id);
+  const o = new OffeneTafeln(async (ort, stand) => void (d = blattAendern(d, ort.projekt, ort.blatt, stand, "y")), () => {}, 1e6);
+  const eins = o.hole({ org: "o", projekt: a, blatt: LEUTE }, undefined, LEUTE);
+  assert.notEqual(o.hole({ org: "o", projekt: b, blatt: LEUTE }, undefined, LEUTE), eins);
+  eins.doc.anlegen("person", "Mira");
+  await o.alleSichern();
+  o.vergessen();
+  assert.equal(new Leute(d.projekte[0].leute.inhalt).personen()[0].text, "Mira");
+  assert.equal(d.projekte[1].leute, undefined);
+  assert.equal(d.projekte[0].blaetter.length, 3);
+});

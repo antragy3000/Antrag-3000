@@ -6,7 +6,8 @@
 // BLÄTTERN (Tafel, Moodboard, Zeitplan). Ein Blatt hat dazu `inhalt` (siehe
 // tafel.js, moodboard.js, zeitplan.js), `vorschau` für die Übersicht und
 // `bilder` (Kennungen der Bilder darauf; die Bilder selbst sind eigene Dateien,
-// bildlager.js).
+// bildlager.js). Personen und Räume gelten fürs ganze Projekt und stehen in
+// `leute` (leute.js).
 //
 // Grundregeln (wie in Dispo 3000):
 // - Jeder Eintrag hat eine zufällige Kennung (id).
@@ -136,7 +137,7 @@ export const blattNamePruefen = (projekt, name, eigeneId = null) =>
 export const BLATT_DAZU = [
   { wert: "tafel", name: "Tafel", text: "freie Fläche für Zettel, Pfeile und Zeichnungen" },
   { wert: "moodboard", name: "Moodboard", text: "Bilder, Farben, Stimmungen" },
-  { wert: "zeitplan", name: "Zeitplan", text: "Phasen auf einer Zeitachse" },
+  { wert: "zeitplan", name: "Zeitplan", text: "Phasen und Termine" },
 ];
 
 /** Neues leeres Blatt ans Projekt hängen. -> { daten, id } */
@@ -151,8 +152,12 @@ export function blattDazu(daten, projektId, art, name, jetzt) {
   return { daten: neu, id };
 }
 
+/** Anstelle einer Blatt-Kennung: Personen und Räume des Projekts. */
+export const LEUTE = "leute";
+
 /** Felder eines Blatts ändern, z. B. {name} oder {inhalt, vorschau}. */
 export function blattAendern(daten, projektId, blattId, felder, jetzt) {
+  if (blattId === LEUTE) return projektErsetzen(daten, projektId, (p) => ({ ...p, geaendert_am: jetzt, leute: { inhalt: felder.inhalt } }));
   return projektErsetzen(daten, projektId, (p) => {
     const alt = p.blaetter.find((b) => b.id === blattId);
     if (!alt) throw new Error("Dieses Blatt gibt es nicht mehr.");

@@ -1,14 +1,14 @@
 <script>
-  // Knopfzeile über Moodboard und Zeitplan: links Rückgängig, Wiederholen und
+  // Knopfzeile über Moodboard, Zeitplan, Personen und Räumen: links Rückgängig, Wiederholen und
   // Bedienung, rechts die Knöpfe des Blatts (children). Auf der Tafel schwebt
   // das Gleiche über der Fläche, darum hat sie eine eigene.
-  let { name, kannZurueck, kannVor, zurueck, vor, hilfe, children } = $props();
+  let { name, kannZurueck, kannVor, zurueck, vor, hilfe = null, children } = $props();
 </script>
 
 <div class="oben" role="toolbar" aria-label={name}>
   <button class="klein-knopf" disabled={!kannZurueck} onclick={zurueck} title="Strg+Z">Rückgängig</button>
   <button class="klein-knopf" disabled={!kannVor} onclick={vor} title="Strg+Y">Wiederholen</button>
-  <button class="klein-knopf" onclick={hilfe}>Bedienung</button>
+  {#if hilfe}<button class="klein-knopf" onclick={hilfe}>Bedienung</button>{/if}
   <span class="luecke"></span>
   {@render children()}
 </div>

@@ -19,7 +19,8 @@
         "minWidth": 900,
         "minHeight": 600,
         "dragDropEnabled": false,
-        "generalAutofillEnabled": false
+        "generalAutofillEnabled": false,
+        "zoomHotkeysEnabled": true
       }
     ],
     "security": {

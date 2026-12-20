@@ -1,7 +1,8 @@
 // Prüft Phasen und Zeitachse. Aufruf: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Zeitplan, sauber, gezogen, bereich, spanne, dauerText, zeitraumText, vorschlag, phasePruefen } from "../src/lib/zeitplan.js";
+import { Zeitplan, sauber, gezogen, bereich, raster, spanne, dauerText, zeitraumText, vorschlag, phasePruefen } from "../src/lib/zeitplan.js";
+import { zoomFaktor } from "../src/lib/zoomgeste.js";
 import { tagNummer } from "../../dispo-app/src/lib/termine.js";
 import { OffeneTafeln } from "../src/lib/offeneTafeln.js";
 
@@ -61,6 +62,33 @@ test("Achse: Luft an beiden Seiten, mindestens neun Monate, auch über den Jahre
   assert.equal(b.von, tagNummer("2026-12-01"));
   assert.equal(b.bis, tagNummer("2028-05-01"));
   assert.ok(b.monate.every((m, i) => !i || m.n > b.monate[i - 1].n));
+});
+
+test("Zoom: Achse füllt das Bild, Beschriftung passt zur Breite", () => {
+  const p = [P("2027-04-05", "2027-04-23")], a = bereich(p, "2026-12-20");
+  assert.equal(a.monate.length, 9);
+  const weit = bereich(p, "2026-12-20", 1000);
+  assert.ok(weit.bis - weit.von === 1000 && weit.von === a.von, "wächst nur nach hinten");
+  const texte = (proTag, von = weit.von, bis = weit.bis) => raster(weit, proTag, von, bis);
+  assert.deepEqual(texte(4).monate.slice(0, 2).map((m) => m.text), ["März", "April"]);
+  assert.equal(texte(4).monate.find((m) => m.n === tagNummer("2028-01-01")).text, "Jan. 2028");
+  assert.deepEqual([texte(4).tage, texte(4).enden], [[], []]);
+  assert.deepEqual(texte(0.8).monate.slice(0, 4).map((m) => m.text), ["April", "Juli", "Okt.", "2028"], "nur jeder dritte Monat");
+  assert.deepEqual(texte(0.8).linien.slice(0, 3).map((l) => l.name), [false, true, false]);
+  assert.deepEqual(texte(0.1).monate.map((m) => m.text), ["2028", "2029"], "ganz grob nur Jahre");
+  const apr = tagNummer("2027-04-05");
+  assert.deepEqual(texte(6, apr, apr + 14).tage.map((t) => t.text), ["5.", "12."], "Wochen: die Montage");
+  assert.deepEqual(texte(30, apr, apr + 3).tage.map((t) => t.text), ["5.", "6.", "7."]);
+  assert.deepEqual(texte(50, apr + 4, apr + 7).tage.map((t) => t.text), ["Fr 9.", "Sa 10.", "So 11."]);
+  assert.deepEqual(texte(50, apr, apr + 7).enden, [apr + 5]);
+});
+
+test("Zoom-Geste: folgt den Fingern, ein Schritt am Mausrad bleibt zahm, hin und zurück hebt sich auf", () => {
+  const finger = (n, d) => Array.from({ length: n }).reduce((f) => f * zoomFaktor({ deltaY: d, deltaMode: 0 }), 1);
+  assert.ok(Math.abs(finger(23, -3) - 2) < 0.02, "Finger doppelt so weit auseinander = doppelt so groß");
+  assert.ok(Math.abs(finger(10, -3) * finger(10, 3) - 1) < 1e-9);
+  for (const e of [{ deltaY: -100, deltaMode: 0 }, { deltaY: -120, deltaMode: 0 }, { deltaY: -3, deltaMode: 1 }]) assert.ok(zoomFaktor(e) > 1.2 && zoomFaktor(e) < 1.3);
+  assert.equal(zoomFaktor({ deltaY: 0, deltaMode: 0 }), 1);
 });
 
 test("Texte zu Zeitraum und Dauer", () => {

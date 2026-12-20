@@ -1,234 +1,286 @@
 <script>
-  // Der Zeitplan im Überblick: Phasen als Balken auf einer Zeitachse, die
-  // früheste oben. Ziehen verschiebt, an den Enden ziehen ändert die Länge,
-  // Anklicken öffnet das Fenster. Alles geht auch mit der Tastatur.
-  // Woche, Termine und Warnungen kommen mit B4b und B4c.
+  // Ein Zeitplan: Grobplanung (Phasen auf einer Zeitachse) und Feinplanung
+  // (Termine einer Woche), diese als Tabelle (Räume × Tage) oder als Zeitstrahl
+  // (Tage × Uhrzeit, der Baustein aus Dispo 3000). Hier liegen Knopfzeile, Fenster und alles, was etwas ändert.
+  // Warnungen, Personenplan und Varianten kommen mit B4c.
   import { tick, untrack } from "svelte";
   import Blattleiste from "./Blattleiste.svelte";
+  import PhasenBalken from "./PhasenBalken.svelte";
   import PhaseFenster from "./PhaseFenster.svelte";
   import TafelHilfe from "./TafelHilfe.svelte";
-  import { tagNummer } from "../../../dispo-app/src/lib/termine.js";
-  import { bereich, dauerText, gezogen, heuteTag, phasenArt, spanne, vorschlag } from "./zeitplan.js";
+  import TerminFenster from "./TerminFenster.svelte";
+  import Ueberblick from "./Ueberblick.svelte";
+  import Woche from "./Woche.svelte";
+  import Zeitstrahl from "../../../dispo-app/src/lib/Zeitstrahl.svelte";
+  import * as p from "../../../dispo-app/src/lib/plan.js";
+  import * as t from "../../../dispo-app/src/lib/termine.js";
+  import { neueId } from "./kennung.js";
+  import { datenAus, personenVon, phaseVon } from "./planung.js";
+  import { heuteTag, tagOk } from "./tage.js";
+  import { phasenArt, vorschlag } from "./zeitplan.js";
 
-  // eintrag kommt aus offeneTafeln.js: {doc, hin}; hin = gerade von der Tafel gekommene Phase
-  let { eintrag, name } = $props();
+  // eintrag kommt aus offeneTafeln.js: {doc, hin, sicht}; hin = gerade von der Tafel gekommene Phase
+  // leute: Personen und Räume des Projekts (leute.js)
+  let { eintrag, leute, name } = $props();
   const plan = untrack(() => eintrag.doc);
+  const heute = heuteTag();
 
-  let phasen = $state.raw(plan.phasen());
-  let kannZurueck = $state(plan.kannZurueck());
-  let kannVor = $state(plan.kannVor());
-  $effect(() =>
-    plan.beobachten(() => {
-      phasen = plan.phasen();
-      kannZurueck = plan.kannZurueck();
-      kannVor = plan.kannVor();
-    }),
-  );
+  const lesen = () => ({ phasen: plan.phasen(), daten: datenAus(plan, leute), tage: plan.vorstellungstage(), zurueck: plan.kannZurueck(), vor: plan.kannVor() });
+  let s = $state.raw(untrack(lesen));
+  $effect(() => {
+    const ab = [plan, leute].map((d) => d.beobachten(() => (s = lesen())));
+    return () => ab.forEach((fn) => fn());
+  });
+  let zahlen = $derived.by(() => {
+    const je = new Map();
+    for (const x of s.daten.termine) {
+      const id = phaseVon(s.phasen, x.art, x.datum)?.id;
+      if (id) je.set(id, (je.get(id) ?? 0) + 1);
+    }
+    return je;
+  });
 
   let meldung = $state("");
   let meldUhr;
-  function melde(t) {
-    meldung = t;
+  function melde(text) {
+    meldung = text;
     clearTimeout(meldUhr);
-    meldUhr = setTimeout(() => (meldung = ""), 4500);
+    meldUhr = setTimeout(() => (meldung = ""), 5500);
   }
 
-  let liste = $state(null);
-  let hilfe = $state(false);
-  let fenster = $state.raw(null); // {phase} = ändern, {neu} = anlegen
-  const element = (id) => liste?.querySelector(`[data-phase="${id}"]`);
-  async function zeigen(id) {
-    await tick();
-    element(id)?.focus({ preventScroll: true });
-    element(id)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  // ---- Ansicht ----
+  const FEIN = [["woche", "Woche"], ["strahl", "Zeitstrahl"]];
+  let grob = $state(untrack(() => !!eintrag.hin || (eintrag.sicht?.grob ?? true)));
+  let fein = $state(untrack(() => eintrag.sicht?.fein ?? "woche")); // zuletzt gewählte Feinansicht
+  let stufe = $state(untrack(() => eintrag.sicht?.stufe ?? null)); // Zoom der Grobplanung
+  let wochenText = $state(null);
+  let woche = $state(untrack(() => eintrag.sicht?.woche ?? null)); // Montag
+  $effect(() => {
+    eintrag.sicht = { grob, fein, woche, stufe };
+  });
+  /** Wo man sinnvoll anfängt: beim nächsten Termin, sonst bei der ersten Probenphase. */
+  function startTag() {
+    const kommend = s.daten.termine.map((x) => x.datum).filter((d) => d >= heute).sort()[0];
+    return kommend ?? s.phasen.find((x) => phasenArt(x.typ).woche)?.von ?? s.phasen[0]?.von ?? heute;
   }
+  function zurFeinplanung() {
+    woche ??= p.wochenStart(startTag());
+    grob = false;
+  }
+  /** In die Feinplanung springen, in die Woche dieses Tages. */
+  async function zurWoche(datum) {
+    woche = p.wochenStart(datum);
+    grob = false;
+    await tick();
+    wochenText?.focus(); // das Angeklickte gibt es hier nicht mehr
+  }
+  function blaettern(tage) {
+    const neu = t.tagPlus(woche, tage);
+    if (tagOk(neu)) woche = neu;
+  }
+
+  let ueberblick = $state(null);
+  let tabelle = $state(null);
   $effect(() => {
     const id = untrack(() => eintrag.hin);
-    if (!liste || !id) return;
+    if (!ueberblick || !id) return;
     eintrag.hin = null;
     untrack(() => melde("Als Phase eingetragen."));
-    zeigen(id);
+    ueberblick.zeigen(id);
   });
 
-  // ---- Achse ----
-  // Während des Ziehens bleibt die Achse stehen, sonst liefe sie unter der Maus weg.
-  let achse = $derived(bereich(phasen, heuteTag()));
-  const pos = (n) => (100 * (n - achse.von)) / (achse.bis - achse.von);
-  const lage = (p) => {
-    const l = pos(tagNummer(p.von)), r = pos(tagNummer(p.bis) + 1);
-    return { l, r };
-  };
-  const ansage = (p) => `${p.text}, ${phasenArt(p.typ).name}, ${spanne(p, true)}, ${dauerText(p.von, p.bis)}`;
-
-  // ---- Anlegen, Ändern, Löschen ----
-  function speichern(felder) {
-    const id = fenster.neu ? plan.anlegen(felder) : fenster.phase.id;
-    if (!fenster.neu) plan.setzen(id, felder);
-    melde(fenster.neu ? "Phase eingetragen." : "Gespeichert.");
-    fenster = null;
-    zeigen(id);
+  // ---- Phasen ----
+  let hilfe = $state(false);
+  let fenster = $state.raw(null); // {phase} | {phaseNeu} | {termin, neu, muster}
+  const zu = () => (fenster = null);
+  const gewandert = (n) => (n ? ` ${n === 1 ? "1 Termin ist" : `${n} Termine sind`} mitgewandert.` : "");
+  /** -> Kennung */
+  function phaseMerken(felder, mit) {
+    if (fenster.phaseNeu) return plan.anlegen(felder);
+    const { id } = fenster.phase, termine = mit ? plan.termineZu(id) : [];
+    plan.phaseSetzen(id, felder, termine);
+    melde(`Gespeichert.${gewandert(termine.length)}`);
+    return id;
   }
-  function weg(id) {
-    const i = phasen.findIndex((p) => p.id === id), naechste = phasen[i + 1] ?? phasen[i - 1];
+  async function phaseSpeichern(felder, _ziel, mit) {
+    const neu = !!fenster.phaseNeu, id = phaseMerken(felder, mit);
+    if (neu) melde("Phase eingetragen.");
+    zu();
+    await tick();
+    ueberblick?.zeigen(id);
+  }
+  function phaseWeg(id) {
+    const n = zahlen.get(id), i = s.phasen.findIndex((x) => x.id === id), naechste = s.phasen[i + 1] ?? s.phasen[i - 1];
     plan.loeschen(id);
-    fenster = null;
-    melde("Phase gelöscht. Strg+Z holt sie zurück.");
-    if (naechste) zeigen(naechste.id);
-    else tick().then(() => liste?.focus());
+    zu();
+    melde(`Phase gelöscht.${n ? ` ${n === 1 ? "Ihr Termin bleibt" : "Ihre Termine bleiben"}.` : ""} Strg+Z holt sie zurück.`);
+    ueberblick?.zeigen(naechste?.id);
   }
-  function zurueck() {
-    if (plan.zurueck()) melde("Rückgängig gemacht.");
-  }
-  function vor() {
-    if (plan.vor()) melde("Wiederholt.");
-  }
-
-  // ---- Ziehen ----
-  let zug = $state.raw(null); // {id, teil, x, proTag, von, bis, bewegt} während des Ziehens
-  let schluck = false; // Klick am Ende eines Ziehens öffnet kein Fenster
-  function runter(e, p) {
-    schluck = false;
-    if (e.button) return;
-    zug = { id: p.id, teil: e.target.dataset.teil ?? "mitte", x: e.clientX, proTag: e.currentTarget.parentElement.clientWidth / (achse.bis - achse.von), von: p.von, bis: p.bis };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  }
-  function bewegen(e, p) {
-    if (zug?.id !== p.id) return;
-    if (!schluck && Math.abs(e.clientX - zug.x) < 4) return; // Zittern beim Klicken ist kein Ziehen
-    schluck = true;
-    if (!zug.bewegt) zug = { ...zug, bewegt: true };
-    const neu = gezogen(p, zug.teil, (e.clientX - zug.x) / zug.proTag);
-    if (neu.von !== zug.von || neu.bis !== zug.bis) zug = { ...zug, ...neu };
-  }
-  function hoch(p) {
-    const z = zug;
-    zug = null;
-    if (z && (z.von !== p.von || z.bis !== p.bis)) verschieben(p, z);
-  }
-  function verschieben(p, { von, bis }, weiter = false) {
-    plan.setzen(p.id, { von, bis }, weiter);
-    melde(`${p.text}: ${spanne({ ...p, von, bis })}, ${dauerText(von, bis)}.`);
-    tick().then(() => {
-      // Wechselt die Phase den Platz in der Liste, verliert sie den Fokus.
-      if (document.activeElement === document.body) element(p.id)?.focus({ preventScroll: true });
-    });
+  /** Phase speichern und gleich eine Serie dafür vorschlagen. */
+  function termineDaraus(felder, mit) {
+    phaseMerken(felder, mit);
+    const art = t.TERMIN_ARTEN.some((a) => a.wert === felder.typ) ? felder.typ : "besprechung";
+    const tage = art === "vorstellung" ? [5, 6] : [1, 2, 3, 4, 5];
+    const raeume = s.daten.spielstaetten;
+    const neu = terminNeu(felder.von, raeume.length === 1 ? raeume[0].id : null, art);
+    neu.beteiligte = s.daten.personen.map((x) => ({ typ: "person", person_id: x.id }));
+    fenster = { termin: neu, neu: true, muster: { wochentage: tage, bis_datum: felder.bis } };
   }
 
-  // ---- Tastatur ----
-  let letztes = { id: null, uhr: 0 };
+  // ---- Termine ----
+  const aendern = (fn, weiter) => plan.uebernehmen(fn(datenAus(plan, leute)), weiter);
+  function terminNeu(datum, raum, art = "probe") {
+    const neu = { ...t.neuerTermin(neueId(), datum), raum_id: raum, art };
+    return art === "vorstellung" ? { ...neu, von: "19:30", bis: "22:00" } : neu;
+  }
+  const neuIn = (datum, raum) => (fenster = { termin: terminNeu(datum, raum), neu: true });
+  // Zeitstrahl: Tag als Spalte, dazu die angeklickte Stunde (oder null).
+  function neuAm(spalte, stunde) {
+    const neu = terminNeu(t.tagPlus(woche, spalte), null);
+    if (stunde !== null) [neu.von, neu.bis] = [p.stundeText(stunde), p.stundeText((stunde + 2) % 24)];
+    fenster = { termin: neu, neu: true };
+  }
+  // Zeitstrahl: über eine leere Stelle gezogen, zeit = {von, bis}.
+  const neuVonBis = (spalte, zeit) => (fenster = { termin: { ...terminNeu(t.tagPlus(woche, spalte), null), ...zeit }, neu: true });
+  const phaseAuf = (phase) => (fenster = { phase });
+  const oeffnen = (id) => {
+    const termin = s.daten.termine.find((x) => x.id === id);
+    if (termin) fenster = { termin, neu: false };
+  };
+  async function terminFertig(text, datum, id) {
+    zu();
+    melde(text);
+    if (grob) return;
+    if (id && (datum < woche || datum > t.tagPlus(woche, 6))) woche = p.wochenStart(datum);
+    await tick();
+    const da = s.daten.termine.find((x) => x.id === id) ?? s.daten.termine.find((x) => x.datum === datum);
+    if (id && da) tabelle?.zeigen(da.id);
+  }
+  /** Termin verschieben; undefined = bleibt, wie es ist. -> true, wenn sich etwas geändert hat */
+  async function verschieben(id, datum, raum = undefined, zeit = undefined) {
+    const alt = s.daten.termine.find((x) => x.id === id);
+    if (!alt || !tagOk(datum)) return false;
+    const neu = { ...alt, datum, ...(raum !== undefined ? { raum_id: raum || null } : {}), ...(zeit ?? {}) };
+    if (neu.datum === alt.datum && neu.raum_id === alt.raum_id && neu.von === alt.von && neu.bis === alt.bis) return false;
+    aendern((d) => t.terminSetzen(d, neu));
+    if (datum < woche || datum > t.tagPlus(woche, 6)) woche = p.wochenStart(datum);
+    const ort = t.raumText(s.daten, neu.raum_id);
+    melde(`${neu.titel || t.artText(neu.art)}: ${t.tagText(datum)}, ${t.zeitText(neu)}${ort ? `, ${ort}` : neu.raum_id === alt.raum_id ? "" : ", noch kein Raum"}.`);
+    await tick();
+    return true;
+  }
+  function terminWeg(id) {
+    aendern((d) => t.terminLoeschen(d, id));
+    melde("Termin gelöscht. Strg+Z holt ihn zurück.");
+  }
+
+  // ---- Anzeige eines Termins ----
+  const artKlasse = (a) => (a === "vorstellung" || a === "endprobe" ? "vor" : ["technik", "aufbau", "abbau"].includes(a) ? "tech" : a === "reise" ? "reise" : "");
+  const beschreibung = (x) =>
+    [x.titel || t.artText(x.art), t.zeitText(x), t.raumText(s.daten, x.raum_id) || "noch kein Raum", t.namenKurz(personenVon(s.daten, x)), x.serie ? "Serie" : ""].filter(Boolean).join(", ");
+  const fortBeschreibung = (x, tag) => `Fortsetzung vom ${p.tagLang(t.tagPlus(tag, -1))}: ${beschreibung(x)}`;
+
+  // ---- Rückgängig und Tastatur ----
+  const zurueck = () => plan.zurueck() && melde("Rückgängig gemacht.");
+  const vor = () => plan.vor() && melde("Wiederholt.");
   function taste(e) {
-    if (e.defaultPrevented || hilfe || fenster || document.querySelector(".schleier") || e.target.closest?.("input,textarea,select")) return;
-    const t = e.key.toLowerCase();
+    if (e.defaultPrevented || document.querySelector(".schleier") || e.target.closest?.("input,textarea,select")) return;
+    const k = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
-      const tun = { z: () => (e.shiftKey ? vor() : zurueck()), y: vor }[t];
+      const tun = { z: e.shiftKey ? vor : zurueck, y: vor }[k];
       if (tun) e.preventDefault(), tun();
       return;
     }
-    if (t === "escape" && zug) return void (zug = null); // schluck bleibt an: Loslassen öffnet nichts
-    const p = plan.karte(e.target.closest?.("[data-phase]")?.dataset.phase);
-    if (!p || zug) return;
-    if (t === "delete" || t === "backspace") {
-      e.preventDefault();
-      return weg(p.id);
-    }
-    const r = { arrowleft: -1, arrowright: 1 }[t];
-    if (!r) return;
+    if (k !== "delete" && k !== "backspace") return;
+    // data-k = "t:Kennung:…" (Woche) bzw. "z:Kennung:…" (Zeitstrahl)
+    const id = e.target.closest?.("[data-k]")?.dataset.k.split(":")[1];
+    if (!s.daten.termine.some((x) => x.id === id)) return;
     e.preventDefault();
-    const neu = gezogen(p, e.shiftKey ? "bis" : "mitte", e.shiftKey || !phasenArt(p.typ).woche ? r : r * 7);
-    if (neu.von === p.von && neu.bis === p.bis) return;
-    // Mehrmals schnell hintereinander ist ein Schritt zurück.
-    const jetzt = Date.now();
-    verschieben(p, neu, letztes.id === p.id && jetzt - letztes.uhr < 900);
-    letztes = { id: p.id, uhr: jetzt };
-    zeigen(p.id);
+    terminWeg(id);
   }
 </script>
 
 <svelte:window onkeydown={taste} />
 
-<Blattleiste name="Zeitplan bearbeiten" {kannZurueck} {kannVor} {zurueck} {vor} hilfe={() => (hilfe = true)}>
-  <button class="knopf" onclick={() => (fenster = { neu: vorschlag("", phasen, heuteTag()) })}>Phase dazu</button>
+<Blattleiste name="Zeitplan bearbeiten" kannZurueck={s.zurueck} kannVor={s.vor} {zurueck} {vor} hilfe={() => (hilfe = true)}>
+  {#if grob}
+    <button class="knopf-2" onclick={() => neuIn(startTag(), null)}>Termin dazu</button>
+    <button class="knopf" onclick={() => (fenster = { phaseNeu: vorschlag("", s.phasen, heute) })}>Phase dazu</button>
+  {:else}
+    <button class="knopf" onclick={() => neuIn(woche, null)}>Termin dazu</button>
+  {/if}
 </Blattleiste>
+<div class="unterkopf">
+  <div class="seg" role="group" aria-label="Planung">
+    <button aria-pressed={grob} onclick={() => (grob = true)}>Grobplanung</button>
+    <button aria-pressed={!grob} onclick={zurFeinplanung}>Feinplanung</button>
+  </div>
+  {#if grob && (s.phasen.length || s.tage.length)}
+    <div class="seg" role="group" aria-label="Zoom">
+      <button aria-label="Gröber" title="Gröber (Strg + Minus)" onclick={() => ueberblick.zoom(1 / 1.5)}>−</button>
+      <button aria-label="Feiner" title="Feiner (Strg + Plus)" onclick={() => ueberblick.zoom(1.5)}>+</button>
+      <button aria-pressed={stufe === null} onclick={() => ueberblick.alles()}>Alles zeigen</button>
+    </div>
+  {/if}
+  {#if !grob}
+    <div class="seg" role="group" aria-label="Ansicht der Woche">
+      {#each FEIN as [wert, text] (wert)}<button aria-pressed={fein === wert} onclick={() => (fein = wert)}>{text}</button>{/each}
+    </div>
+    <div class="seg" role="group" aria-label="Blättern">
+      <button aria-label="Woche zurück" onclick={() => blaettern(-7)}>‹</button>
+      <button aria-label="Woche vor" onclick={() => blaettern(7)}>›</button>
+    </div>
+    <p class="welche" aria-live="polite" tabindex="-1" bind:this={wochenText}><strong>{p.wochenTitel(woche)}</strong> <span>{p.kwText(woche)}</span></p>
+  {/if}
+</div>
 
 <div class="platz">
-  <div class="rolle" bind:this={liste} role="group" aria-label={`Zeitplan „${name}“, ${phasen.length === 1 ? "1 Phase" : `${phasen.length} Phasen`}`} tabindex="-1">
-    {#if phasen.length}
-      {#snippet gitter()}{#each achse.monate as m (m.n)}<span class="monat" style="left:{pos(m.n)}%"></span>{/each}{/snippet}
-      <div class="achse" style="min-width:{180 + achse.monate.length * 90}px">
-        <div class="zeile kopf" aria-hidden="true">
-          <div class="name">{achse.monate[0].jahr}</div>
-          <div class="bahn">
-            {#each achse.monate as m, i (m.n)}<span class="monat" style="left:{pos(m.n)}%">{m.name}{#if i && m.name === "Jan."}{" "}{m.jahr}{/if}</span>{/each}
-          </div>
-        </div>
-        <ul>
-          {#each phasen as p (p.id)}
-            {@const z = zug?.id === p.id ? { ...p, von: zug.von, bis: zug.bis } : p}
-            {@const o = lage(z)}
-            {@const art = phasenArt(p.typ)}
-            <li class="zeile">
-              <div class="name">{p.text}{#if art.name.toLowerCase() !== p.text.toLowerCase()}<small>{art.name}</small>{/if}</div>
-              <div class="bahn">
-                {@render gitter()}
-                <button
-                  class="phase"
-                  class:ungefaehr={p.ungefaehr}
-                  class:zieht={zug?.id === p.id && zug.bewegt}
-                  data-phase={p.id}
-                  aria-label={ansage(z)}
-                  style="left:{o.l}%;width:{o.r - o.l}%;--f:{art.farbe}"
-                  onpointerdown={(e) => runter(e, p)}
-                  onpointermove={(e) => bewegen(e, p)}
-                  onpointerup={() => hoch(p)}
-                  onpointercancel={() => (zug = null)}
-                  onclick={(e) => (schluck && e.detail ? null : (fenster = { phase: p }))}
-                ><span class="rand" data-teil="von"></span><span class="rand rechts" data-teil="bis"></span></button>
-                <span class="daten" aria-hidden="true" style="left:{o.l}%">{spanne(z)}</span>
-              </div>
-            </li>
-          {/each}
-        </ul>
-      </div>
-      <p class="leise klein">Phase ziehen verschiebt sie, Proben immer um ganze Wochen. An den Enden ziehen ändert die Länge, Anklicken öffnet sie. Gestrichelt heißt: noch ungefähr.</p>
-    {:else}
-      <div class="leer"><strong>Noch keine Phase</strong><span>Leg oben mit „Phase dazu“ eine erste an, zum Beispiel „Proben“.<br />Oder wähle auf der Tafel einen Zettel und dann „In den Zeitplan“.</span></div>
-    {/if}
-  </div>
+  {#if grob}
+    <Ueberblick bind:this={ueberblick} bind:stufe merk={eintrag} {plan} phasen={s.phasen} tage={s.tage} {zahlen} {name} {melde} {gewandert} {phaseAuf} {phaseWeg} {zurWoche} />
+  {:else if fein === "woche"}
+    <div class="rolle">
+      <Woche bind:this={tabelle} daten={s.daten} start={woche} phasen={s.phasen} {phaseAuf} {heute} {beschreibung} {fortBeschreibung} {artKlasse} {oeffnen} {neuIn} {verschieben} />
+      <p class="klein">Leere Stelle anklicken legt einen Termin an, Anklicken öffnet ihn, Ziehen verschiebt ihn auf einen anderen Tag oder Raum.</p>
+    </div>
+  {:else}
+    <div class="strahl">
+      <Zeitstrahl daten={s.daten} start={woche} entwuerfe abgesagte={false} {heute} warnungen={() => null} {beschreibung} {fortBeschreibung} {artKlasse} {oeffnen} {neuAm} {neuVonBis} {verschieben} melden={melde}>
+        {#snippet kopf()}<PhasenBalken phasen={s.phasen} start={woche} oeffnen={phaseAuf} />{/snippet}
+      </Zeitstrahl>
+      <p class="klein">Über eine leere Stelle ziehen legt einen Termin von Beginn bis Ende an, Anklicken einen von zwei Stunden. Termine lassen sich ebenfalls ziehen, am unteren Rand ändert sich die Länge.</p>
+    </div>
+  {/if}
   <div class="meldung" class:da={meldung} role="status">{meldung}</div>
 </div>
 
 {#if hilfe}<TafelHilfe art="zeitplan" schliessen={() => (hilfe = false)} />{/if}
-{#if fenster?.neu}
-  <PhaseFenster titel="Phase dazu" knopf="Eintragen" phase={fenster.neu} {speichern} schliessen={() => (fenster = null)} />
-{:else if fenster}
-  <PhaseFenster titel="Phase ändern" phase={fenster.phase} {speichern} loeschen={() => weg(fenster.phase.id)} schliessen={() => (fenster = null)} />
+{#if fenster?.phaseNeu}
+  <PhaseFenster titel="Phase dazu" knopf="Eintragen" phase={fenster.phaseNeu} speichern={phaseSpeichern} {termineDaraus} schliessen={zu} />
+{:else if fenster?.phase}
+  <PhaseFenster titel="Phase ändern" phase={fenster.phase} termine={zahlen.get(fenster.phase.id) ?? 0} speichern={phaseSpeichern} {termineDaraus} zurWoche={(datum) => (zu(), zurWoche(datum))} loeschen={() => phaseWeg(fenster.phase.id)} schliessen={zu} />
+{:else if fenster?.termin}
+  {#key fenster.termin.id}
+    <TerminFenster daten={s.daten} termin={fenster.termin} neu={fenster.neu} muster={fenster.muster} {leute} {aendern} fertig={terminFertig} schliessen={zu} />
+  {/key}
 {/if}
 
 <style>
+  .unterkopf{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:10px 18px;background:#f3f7f6;border-bottom:1px solid var(--n-flaeche-3)}
+  .seg{display:inline-flex;border:1px solid var(--n-muted);border-radius:var(--radius);overflow:hidden}
+  .seg button{border:0;background:#fff;color:var(--n-text-2);font:inherit;font-size:var(--fs-sm);padding:6px 13px;cursor:pointer}
+  .seg button+button{border-left:1px solid var(--n-rand)}
+  .seg button:hover{background:var(--n-flaeche-2)}
+  .seg button:focus-visible{outline-offset:-3px}
+  .seg button[aria-pressed="true"]{background:var(--marke-ziegel-tint);color:var(--marke-ziegel-dunkel);font-weight:600}
+  .welche:focus{outline:none}
+  .welche{margin:0;font-size:var(--fs-sm)}
+  .welche span{color:var(--n-text-2)}
   .platz{flex:1;min-height:0;display:flex;position:relative}
-  .rolle{flex:1;min-width:0;overflow:auto;padding:18px;background:#f3f7f6;position:relative}
-  .rolle:focus{outline:none}
-  /* clip statt hidden: Die Namen links sollen beim Schieben stehen bleiben (sticky). */
-  .achse{background:#fff;border:1px solid var(--n-rand);border-radius:12px;overflow:clip}
-  ul{list-style:none;margin:0;padding:0}
-  .zeile{display:grid;grid-template-columns:180px 1fr;border-top:1px solid var(--n-flaeche-3)}
-  .kopf{border-top:0}
-  .name{position:sticky;left:-18px;z-index:2;background:#fff;border-right:1px solid var(--n-rand);padding:9px 14px;font-weight:600;font-size:var(--fs-sm);overflow-wrap:anywhere;line-height:1.3}
-  .name small{display:block;font-weight:400;font-size:var(--fs-xs);color:var(--n-text-2)}
-  .bahn{position:relative;min-height:74px}
-  .kopf .bahn{min-height:36px}
-  .monat{position:absolute;top:0;bottom:0;border-left:1px solid var(--n-flaeche-3)}
-  .kopf .monat{padding:8px;font-size:var(--fs-sm);font-weight:600;color:var(--n-text-2);white-space:nowrap}
-  .phase{position:absolute;top:9px;height:34px;min-width:6px;border:0;border-radius:7px;padding:0;background:var(--f);cursor:grab;touch-action:none;scroll-margin:60px 170px 60px 200px}
-  .phase:hover{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--f)}
-  .phase:focus-visible{z-index:1}
-  .zieht{cursor:grabbing;box-shadow:var(--schatten-3)}
-  .ungefaehr{background:repeating-linear-gradient(135deg,#fff 0 7px,color-mix(in srgb,var(--f) 18%,#fff) 7px 14px);border:2px dashed var(--f)}
-  .rand{position:absolute;top:0;bottom:0;left:0;width:min(10px,25%);cursor:ew-resize}
-  .rand.rechts{left:auto;right:0}
-  .daten{position:absolute;top:47px;font-size:13px;color:var(--n-text-2);white-space:nowrap;pointer-events:none;font-variant-numeric:tabular-nums;background:#fff;padding:0 3px 0 1px;border-radius:3px}
-  p{margin:10px 0 0;max-width:820px;position:sticky;left:0}
-  p.leise{color:var(--n-text-2)}
-  .leer{position:absolute;inset:0;display:grid;place-content:center;text-align:center;gap:6px;pointer-events:none;color:var(--n-text-2);padding:20px}
-  .leer strong{font-size:var(--fs-lg);color:var(--n-text)}
+  .rolle{flex:1;min-width:0;overflow:auto;padding:18px;background:#f3f7f6}
+  .rolle p,.strahl p{margin:10px 0 0;color:var(--n-text-2)}
+  /* Dispos Zeitstrahl in den Farben von Brainstorm; hier ist alles Entwurf, darum zeigt die Füllung die Art. */
+  .strahl{--marke-beere:var(--marke-ziegel);--marke-beere-dunkel:var(--marke-ziegel-dunkel);--marke-beere-tint:var(--marke-ziegel-tint);flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;padding:18px;background:#f3f7f6}
+  .strahl :global(.zs-rahmen){flex:1;min-height:0;max-height:none;border-radius:12px}
+  .strahl :global(.b.vor){background:var(--marke-ziegel-tint)}
+  .strahl :global(.b.tech),.strahl :global(.b.reise){background:var(--n-flaeche-2)}
 </style>

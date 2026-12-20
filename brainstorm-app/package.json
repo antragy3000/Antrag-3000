@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node tests/brainstorm-test.mjs && node tests/tafel-test.mjs && node tests/moodboard-test.mjs && node tests/zeitplan-test.mjs && node tests/offeneTafeln-test.mjs && node tests/bildlager-test.mjs && node tests/organisationen-test.mjs && node tests/tresor-test.mjs && node tests/geruest-test.mjs",
+    "test": "node tests/brainstorm-test.mjs && node tests/tafel-test.mjs && node tests/moodboard-test.mjs && node tests/zeitplan-test.mjs && node tests/termine-test.mjs && node tests/offeneTafeln-test.mjs && node tests/bildlager-test.mjs && node tests/organisationen-test.mjs && node tests/tresor-test.mjs && node tests/geruest-test.mjs",
     "tauri": "tauri"
   },
   "license": "GPL-3.0-or-later",

@@ -5,15 +5,17 @@
 // Änderung. Wechselt man schnell das Blatt und zurück, darf nie ein älterer
 // gespeicherter Stand wieder auftauchen. Darum bleibt ein einmal geöffnetes
 // Blatt bis zum Sperren hier liegen, samt Rückgängig-Schritten und Ausschnitt.
+import { Leute } from "./leute.js";
 import { Moodboard } from "./moodboard.js";
 import { Tafel } from "./tafel.js";
 import { Zeitplan } from "./zeitplan.js";
 
-const KERNE = { tafel: Tafel, moodboard: Moodboard, zeitplan: Zeitplan };
+const KERNE = { tafel: Tafel, moodboard: Moodboard, zeitplan: Zeitplan, leute: Leute };
 
 // Organisation UND Blatt: Eine eingelesene Sicherung hat dieselben Blatt-Kennungen
-// wie das Original. Ohne die Organisation teilten sich beide eine Tafel.
-const schluessel = (ort) => `${ort.org}/${ort.blatt}`;
+// wie das Original. Ohne die Organisation teilten sich beide eine Tafel. Das
+// Projekt gehört dazu, weil „Personen und Räume“ überall dieselbe Kennung hat.
+const schluessel = (ort) => `${ort.org}/${ort.projekt}/${ort.blatt}`;
 
 export class OffeneTafeln {
   #liste = new Map(); // schluessel(ort) -> Eintrag

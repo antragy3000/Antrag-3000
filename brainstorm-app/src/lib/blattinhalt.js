@@ -1,5 +1,5 @@
 // Gemeinsame Grundlage für den Inhalt eines Blatts: Tafel (tafel.js),
-// Moodboard (moodboard.js) und Zeitplan (zeitplan.js). Reine Logik ohne Fenster, mit `npm test` prüfbar.
+// Moodboard (moodboard.js), Zeitplan (zeitplan.js), Personen und Räume (leute.js). Reine Logik ohne Fenster, mit `npm test` prüfbar.
 //
 // WARUM Yjs: Es merkt sich jede Änderung so, dass später zwei Leute
 // gleichzeitig an einem Blatt arbeiten können, ohne dass einer den anderen
@@ -24,6 +24,9 @@ export function zuText(bytes) {
   return btoa(s);
 }
 export const ausText = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+// Listen (z. B. Beteiligte eines Termins) sind nach dem Lesen neue Objekte, darum nach Inhalt vergleichen.
+const gleich = (a, b) => a === b || (typeof a === "object" && JSON.stringify(a) === JSON.stringify(b));
 
 export const zahl = (v, sonst, min = -1e6, max = 1e6) => (Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : sonst);
 export const textSauber = (v, max = TEXT_MAX) => String(v ?? "").slice(0, max);
@@ -113,7 +116,7 @@ export class Blattinhalt {
       for (const [id, felder] of Object.entries(je)) {
         const m = this._karten.get(id), alt = this._fertig.get(id);
         const neu = m && alt ? this.#sauber({ ...alt, ...felder }) : null;
-        if (neu) for (const f of Object.keys(felder)) if (f !== "text" && f in neu && neu[f] !== alt[f]) m.set(f, neu[f]);
+        if (neu) for (const f of Object.keys(felder)) if (f !== "text" && f in neu && !gleich(neu[f], alt[f])) m.set(f, neu[f]);
       }
     }, weiter);
   }
