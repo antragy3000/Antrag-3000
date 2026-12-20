@@ -8,7 +8,7 @@
   import * as bn from "./lib/benachrichtigung.js";
   import * as tresor from "./lib/tresor.js";
   import zeichen from "../../branding/icons/dispo-3000/icon.svg";
-  import { mitlaufen, ABFRAGEN_MS } from "./lib/mitlaufen.js";
+  import { mitlaufen, kopfStatus, ABFRAGEN_MS } from "./lib/mitlaufen.js";
   import { mitAktuellemTeam, beigetreteneOrganisation } from "./lib/team.js";
   import { neueOrganisation } from "./lib/dispo.js";
   import { mitAktuellenLinks } from "./lib/weblinks.js";
@@ -44,7 +44,12 @@
   import SicherungEinlesen from "./lib/SicherungEinlesen.svelte";
   import NeuAufsetzen from "./lib/NeuAufsetzen.svelte";
   import Sperrbildschirm from "./lib/Sperrbildschirm.svelte";
-  import OrgAuswahl from "./lib/OrgAuswahl.svelte";
+  // Gemeinsamer Rahmen aller performing-soft-Programme (gemeinsam/oberflaeche,
+  // Vorbild Antrag 3000): Kopfleiste oben, Fuß der Seitenleiste unten.
+  import Kopfleiste from "../../gemeinsam/oberflaeche/Kopfleiste.svelte";
+  import OrgAuswahl from "../../gemeinsam/oberflaeche/OrgAuswahl.svelte";
+  import LeisteFuss from "../../gemeinsam/oberflaeche/LeisteFuss.svelte";
+  import { sicherungsAlter, heuteIso } from "../../src/lib/sicherungsAlter.js";
   import OrgNeu from "./lib/OrgNeu.svelte";
   import TeamBeitreten from "./lib/TeamBeitreten.svelte";
   import UpdateFenster from "./lib/UpdateFenster.svelte";
@@ -95,6 +100,41 @@
       // egal: dann eben die erste
     }
   }
+
+  // Wann wurde auf DIESEM Computer zuletzt gesichert? Je Organisation nur das
+  // Datum (und seit wann gezählt wird), unverschlüsselt im App-Fenster wie
+  // „zuletzt offen“ – kein Inhalt. WARUM nicht im Tresor: Die Sicherung
+  // betrifft diesen Computer; ein anderer Planungsrechner sichert selbst.
+  // Die Rechnung („vor 12 Tagen“, ab 30 Tagen gelb) teilt Dispo mit Antrag 3000.
+  const SICHERUNG = "dispo.sicherung.";
+  let sicherungStaende = $state({});
+  function sicherungLesen(id) {
+    try {
+      const s = JSON.parse(speicher?.getItem(SICHERUNG + id) ?? "null");
+      if (s && typeof s === "object") return s;
+    } catch {
+      // kaputt: neu anfangen
+    }
+    return null;
+  }
+  function sicherungSchreiben(id, s) {
+    try {
+      speicher?.setItem(SICHERUNG + id, JSON.stringify(s));
+    } catch {
+      // egal: dann zeigt die Leiste es beim nächsten Mal
+    }
+    sicherungStaende[id] = s;
+  }
+  // Beim ersten Mal anfangen zu zählen (sonst wäre jede Organisation sofort „fällig“).
+  $effect(() => {
+    const id = aktiv?.id;
+    if (!id || sicherungStaende[id]) return;
+    untrack(() => sicherungSchreiben(id, sicherungLesen(id) ?? { zuletzt: "", beobachtetSeit: heuteIso() }));
+  });
+  function gesichert(ids) {
+    for (const id of ids) sicherungSchreiben(id, { ...(sicherungLesen(id) ?? { beobachtetSeit: heuteIso() }), zuletzt: heuteIso() });
+  }
+  let sicherungStand = $derived(aktiv && sicherungStaende[aktiv.id] ? sicherungsAlter(sicherungStaende[aktiv.id]) : null);
 
   // laden -> sperre (Sperrbildschirm, auch der Willkommens-Fall) -> offen
   let phase = $state("laden");
@@ -238,8 +278,10 @@
   });
 
   // ---- Updates (aktualisierung.rs) ----
-  // Nach dem ersten Entsperren und dann alle sechs Stunden still nachsehen;
-  // gefunden = Knopf unten in der Seitenleiste. Installiert wird nur auf Klick.
+  // Wie in Antrag 3000: Nach dem ersten Entsperren still nachsehen; gibt es
+  // eine neue Version, geht das Update-Fenster EINMAL je Sitzung von selbst
+  // auf. Danach steht unten in der Leiste „Update auf …“. Alle sechs Stunden
+  // wird erneut nachgesehen (ohne Fenster). Installiert wird nur auf Klick.
   // Gelesen wird eine feste Datei auf dem Server, gesendet nichts.
   const UPDATE_MS = 6 * 60 * 60 * 1000;
   let update = $state(null); // { version, notizen } oder null
@@ -251,7 +293,12 @@
   $effect(() => {
     if (phase !== "offen" || updateGesucht) return;
     updateGesucht = true;
-    updateSuchen().catch(() => {}); // offline: beim nächsten Mal
+    updateSuchen()
+      .then((u) => {
+        // Nicht über ein offenes Fenster legen; dann bleibt es beim Hinweis unten.
+        if (u && orgFenster === null && !document.querySelector(".schleier")) orgFenster = "update";
+      })
+      .catch(() => {}); // offline: beim nächsten Mal
   });
   $effect(() => {
     const takt = setInterval(() => updateGesucht && updateSuchen().catch(() => {}), UPDATE_MS);
@@ -705,7 +752,6 @@
     },
     { titel: "Publikum", punkte: [{ text: "Spielplan", seite: "spielplan" }, { text: "Vorstellungen & Verkauf", baustein: "vorstellungen" }] },
     { titel: "Team", punkte: [{ text: "Pläne & Versand", seite: "versand" }, { text: "Eingang", seite: "eingang" }, { text: "Links für Mitwirkende", seite: "links" }, { text: "Berichte", seite: "berichte" }, { text: "Honorare", seite: "honorare" }] },
-    { titel: "Daten", punkte: [{ text: "Sicherung", seite: "sicherung" }] },
   ];
 </script>
 
@@ -727,15 +773,19 @@
   {/if}
 {:else}
   <div class="rahmen">
+    <Kopfleiste {zeichen} name="Dispo" verbindung={aktiv ? kopfStatus(teilStatus[aktiv.id], aktiv.daten.team, tresor.heute()) : null} {sperren}>
+      {#snippet auswahl()}
+        <OrgAuswahl
+          liste={orgEintraege}
+          wechseln={orgWechseln}
+          oeffnen={(e) => (orgFenster = { oeffnen: e })}
+          neu={() => (orgFenster = "neu")}
+          bearbeiten={() => (orgFenster = "bearbeiten")}
+        />
+      {/snippet}
+    </Kopfleiste>
+    <div class="rumpf">
     <aside class="seite">
-      <div class="logo"><img class="marke" src={zeichen} alt="" /><div>Dispo 3000<small>Disposition</small></div></div>
-      <OrgAuswahl
-        liste={orgEintraege}
-        wechseln={orgWechseln}
-        oeffnen={(e) => (orgFenster = { oeffnen: e })}
-        neu={() => (orgFenster = "neu")}
-        bearbeiten={() => (orgFenster = "bearbeiten")}
-      />
       <nav aria-label="Hauptnavigation">
         <ul>
           <li>
@@ -761,12 +811,16 @@
           {/if}
         {/each}
       </nav>
-      <!-- Unten wie in Papierkram 3000: Einstellungen und Sperren. -->
-      <div class="fuss">
-        {#if update}<button class="knopf" onclick={() => (orgFenster = "update")}>Update auf {update.version}</button>{/if}
-        <button class="punkt" class:an={seite === "einstellungen"} aria-current={seite === "einstellungen" ? "page" : undefined} onclick={() => gehe("einstellungen")}>Einstellungen</button>
-        <button class="knopf-2" onclick={sperren}>Sperren</button>
-      </div>
+      <!-- Unten wie in allen Programmen: Einstellungen, Sicherung, Version und Update. -->
+      <LeisteFuss
+        einstellungen={{ an: seite === "einstellungen", oeffnen: () => gehe("einstellungen") }}
+        sicherung={sicherungStand ? { an: seite === "sicherung", text: sicherungStand.text, faellig: sicherungStand.faellig, oeffnen: () => gehe("sicherung") } : null}
+        programm="Dispo 3000"
+        {version}
+        {update}
+        {updateSuchen}
+        updateOeffnen={() => (orgFenster = "update")}
+      />
     </aside>
     <main class="inhalt" bind:this={hauptbereich}>
       {#if aktiv}
@@ -807,7 +861,7 @@
         {:else if seite === "honorare"}
           <SeiteHonorare {daten} aendern={speichern} heute={tresor.heute()} {zuVersand} />
         {:else if seite === "sicherung"}
-          <SeiteSicherung org={{ id: aktiv.id, name: daten.name }} eintraege={orgEintraege} warten={() => warteschlange} einlesen={sicherungEinlesen} />
+          <SeiteSicherung org={{ id: aktiv.id, name: daten.name }} eintraege={orgEintraege} warten={() => warteschlange} einlesen={sicherungEinlesen} {gesichert} />
         {:else if seite === "einstellungen"}
           {@const orgId = aktiv.id}
           <SeiteEinstellungen
@@ -831,6 +885,7 @@
         {/key}
       {/if}
     </main>
+    </div>
   </div>
   {#if orgFenster === "neu" && aktiv}
     <OrgNeu {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} anlegen={orgAnlegen} {einladungOeffnen} schliessen={() => (orgFenster = null)} />
@@ -855,16 +910,15 @@
 
 <style>
   .mitte{min-height:100vh;display:grid;place-items:center;padding:20px}
-  .logo{display:flex;align-items:center;gap:8px;font-weight:700}
-  .logo small{display:block;font-weight:400;color:var(--n-muted);font-size:var(--fs-xs)}
-  .marke{width:28px;height:28px;flex:none}
   /* Fester Rahmen: Das Fenster selbst scrollt nie. Seitenleiste und Inhalt
      scrollen jeder für sich – so federt am Ende nichts nach, nichts rutscht
-     quer, und die Seitenleiste reicht immer bis ganz unten. */
-  .rahmen{display:flex;height:100vh;height:100dvh;overflow:hidden}
+     quer, und die Seitenleiste reicht immer bis ganz unten.
+     Oben die gemeinsame Kopfleiste (gemeinsam/oberflaeche), darunter der Rumpf. */
+  .rahmen{display:flex;flex-direction:column;height:100vh;height:100dvh;overflow:hidden}
+  .rumpf{flex:1;min-height:0;display:flex}
   .seite{width:236px;flex:none;background:#fff;border-right:1px solid var(--n-rand);padding:12px 10px;display:flex;flex-direction:column;gap:12px;min-height:0;position:relative}
-  /* Nur das Menü scrollt, wenn das Fenster niedrig ist; Logo, Organisation
-     und unten Einstellungen/Sperren bleiben stehen. Der kleine Innenrand
+  /* Nur das Menü scrollt, wenn das Fenster niedrig ist; unten Einstellungen,
+     Sicherung und Version bleiben stehen. Der kleine Innenrand
      hält Platz für den Fokusrahmen (3 px + 2 px Abstand), sonst würde er
      beim Tabben abgeschnitten. */
   nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:none;margin:0 -6px;padding:2px 6px}
@@ -876,7 +930,6 @@
   .punkt.an{background:var(--marke-beere-tint);color:var(--marke-beere-dunkel);font-weight:600}
   .punkt.bald{color:var(--n-muted)}
   .nb{font-size:var(--fs-xs);color:var(--n-muted);white-space:nowrap}
-  .fuss{margin-top:auto;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--n-flaeche-3);padding-top:10px}
   /* scrollbar-gutter: Der Platz für die Scrollleiste ist immer reserviert –
      sonst springt der Inhalt beim Seitenwechsel um ihre Breite zur Seite.
      position:relative: unsichtbare Vorlese-Texte (.nur-vorleser) bleiben im

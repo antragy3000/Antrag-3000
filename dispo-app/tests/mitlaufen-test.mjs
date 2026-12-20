@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as tm from "../src/lib/team.js";
 import * as st from "../src/lib/stufen.js";
 import * as ta from "../src/lib/teamabgleich.js";
-import { mitlaufen, statusText, zeitText, holenAktiv, WARTEN_MS, NOCHMAL_MS } from "../src/lib/mitlaufen.js";
+import { mitlaufen, statusText, kopfStatus, zeitText, holenAktiv, WARTEN_MS, NOCHMAL_MS } from "../src/lib/mitlaufen.js";
 import { neueOrganisation, normalisieren } from "../src/lib/dispo.js";
 import * as vs from "../src/lib/vorschlaege.js";
 import * as anf from "../src/lib/anfragen.js";
@@ -1022,6 +1022,21 @@ await test("Festgehalten oder nicht geteilt: Links und Anfragen gehen nicht von 
   const c = aufbau(beispiel({ version: null, geteilt_am: null }), undefined, { sonst: nachServer() });
   await c.aendern(mitBeidem);
   assert.deepEqual([c.uhr.offen(), c.befehle()], [[], []]);
+});
+
+await test("Kopfleiste: Punkt und Wort passen zum Zustand", async () => {
+  assert.equal(kopfStatus(null, null, HEUTE), null);
+  const nichtGeteilt = { ausweis_pem: AUSWEIS, geteilt_am: null, plan_urheber: true };
+  assert.deepEqual(kopfStatus(null, nichtGeteilt, HEUTE).klasse, "grau");
+  const geteilt = { ausweis_pem: AUSWEIS, geteilt_am: "2026-11-29", plan_urheber: true };
+  const ok = kopfStatus(null, geteilt, HEUTE);
+  assert.deepEqual([ok.klasse, ok.kurz], ["gruen", "Plan geteilt"]);
+  assert.match(ok.text, /zuletzt geteilt am 29.11.2026/);
+  assert.equal(kopfStatus({ art: "sendet" }, geteilt, HEUTE).klasse, "blau");
+  const f = kopfStatus({ art: "fehler", text: "Server nicht erreichbar" }, geteilt, HEUTE);
+  assert.deepEqual([f.klasse, f.kurz], ["orange", "Noch nicht gesendet"]);
+  assert.match(f.text, /Server nicht erreichbar/);
+  assert.equal(kopfStatus({ art: "zurueckgezogen" }, geteilt, HEUTE).klasse, "rot");
 });
 
 console.log(`  ${n} Tests bestanden.`);

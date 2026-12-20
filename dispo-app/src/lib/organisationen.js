@@ -16,7 +16,7 @@ import { nameBereinigen, NAME_MAX } from "./dispo.js";
 export const NAME_UNBEKANNT = "Gesperrte Organisation";
 
 /**
- * Liste für die Auswahl in der Seitenleiste: alle Organisationen auf diesem
+ * Liste für die Auswahl in der Kopfleiste: alle Organisationen auf diesem
  * Computer. Offene mit ihrem Namen aus dem Tresor, gesperrte mit dem
  * gemerkten Namen. Sortiert nach Name.
  * @param {{id: string, daten: any}[]} offene

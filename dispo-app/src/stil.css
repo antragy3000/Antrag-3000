@@ -1,6 +1,8 @@
 /* Grundstil von Dispo 3000. Farben kommen aus tokens.css (gemeinsame
    Quelle: design/tokens.css). Akzent = Beere. */
 *{box-sizing:border-box}
+/* Farbe des Programms für den gemeinsamen Rahmen (gemeinsam/oberflaeche). */
+:root{--prog-akzent:var(--marke-beere);--prog-tint:var(--marke-beere-tint);--prog-dunkel:var(--marke-beere-dunkel)}
 /* overscroll-behavior:none – kein Nachfedern („Gummiband“) am Ende und kein
    Wisch-Zurück mit dem Touchpad, das die ganze Seite quer verschiebt. */
 html,body{margin:0;height:100%;overscroll-behavior:none}

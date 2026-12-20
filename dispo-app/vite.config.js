@@ -16,9 +16,16 @@ const sicherheitDatei = fileURLToPath(new URL("../src/lib/sicherheit.js", import
 const geldDatei = fileURLToPath(new URL("../papierkram-app/src/lib/geld.js", import.meta.url));
 // Und das Programm-Zeichen (Kopf der Leiste, Sperrbildschirm).
 const zeichenDatei = fileURLToPath(new URL("../branding/icons/dispo-3000/icon.svg", import.meta.url));
+// Der gemeinsame Rahmen aller Programme (Kopfleiste, Fuß der Seitenleiste)
+// und die Rechnung „wie lange ist die Sicherung her“ aus Antrag 3000.
+const gemeinsamOrdner = fileURLToPath(new URL("../gemeinsam/oberflaeche", import.meta.url));
+const sicherungsAlterDatei = fileURLToPath(new URL("../src/lib/sicherungsAlter.js", import.meta.url));
 
 export default defineConfig({
   plugins: [svelte()],
+  // Svelte nur EINMAL laden, auch für die gemeinsamen Bausteine außerhalb
+  // dieses Ordners – zwei Kopien würden sich gegenseitig nicht verstehen.
+  resolve: { dedupe: ["svelte"] },
   clearScreen: false,
   server: {
     port: 1440,
@@ -28,7 +35,7 @@ export default defineConfig({
     // Vite wuerde abstuerzen.
     // Dasselbe gilt fuer release/bau (dort baut veroeffentlichen.ps1).
     watch: { ignored: ["**/src-tauri/**", "**/release/bau/**"] },
-    fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei, sicherheitDatei, geldDatei, zeichenDatei] },
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), dialogDatei, sicherheitDatei, geldDatei, zeichenDatei, gemeinsamOrdner, sicherungsAlterDatei] },
   },
   build: { outDir: "dist", emptyOutDir: true },
 });

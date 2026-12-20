@@ -171,9 +171,10 @@ pruefe(blasseSchrift(".a { color: var(--grau-4); }").length === 1, "Linien-Grau 
 pruefe(blasseSchrift(".a { color: var(--text-leise); background-color: var(--grau-3); border-color: var(--grau-4); }").length === 0, "leise Schrift, Hintergrund und Rahmen ok");
 
 // Geprüfte Oberflächen: die Nutzer-App, Dispo 3000 und Brainstorm 3000 (von
-// Anfang an nach diesen Regeln gebaut), Papierkram 3000 (seit Dezember 2026) und die
+// Anfang an nach diesen Regeln gebaut), Papierkram 3000 (seit Dezember 2026), der
+// gemeinsame Rahmen aller Programme (gemeinsam/oberflaeche) und die
 // Handy-Seite der Mitwirkenden (HTML).
-const ORDNER = ["src", "dispo-app/src", "brainstorm-app/src", "papierkram-app/src", "server/mitwirken"];
+const ORDNER = ["src", "dispo-app/src", "brainstorm-app/src", "papierkram-app/src", "server/mitwirken", "gemeinsam"];
 const dateien = [];
 function lauf(d) {
   for (const e of readdirSync(d, { withFileTypes: true })) {

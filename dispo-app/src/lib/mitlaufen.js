@@ -510,3 +510,30 @@ export function statusText(status, team, heute) {
       return `Plan ${zuletzt}.`;
   }
 }
+
+/**
+ * Kurze Anzeige für die Kopfleiste (Punkt + Wort, wie in Antrag 3000):
+ * { klasse, kurz, text } oder null (nicht mit einem Team verbunden).
+ * text = der ausführliche Satz aus statusText (Tooltip, Vorleseprogramm).
+ */
+export function kopfStatus(status, team, heute) {
+  if (!team?.ausweis_pem) return null;
+  const text = statusText(status, team, heute);
+  const s = (klasse, kurz) => ({ klasse, kurz, text: text || kurz });
+  switch (status?.art) {
+    case "zurueckgezogen":
+    case "nicht_zu_oeffnen":
+      return s("rot", "Angehalten");
+    case "alter_stand":
+    case "konflikt":
+    case "fehler":
+      return s("orange", "Noch nicht gesendet");
+    case "holt":
+      return s("blau", "Holt …");
+    case "wartet":
+    case "sendet":
+      return s("blau", "Sendet …");
+  }
+  if (!aktiv(team)) return { klasse: "grau", kurz: "Team verbunden", text: "Mit dem Team verbunden. Der Plan ist noch nicht geteilt." };
+  return s("gruen", "Plan geteilt");
+}

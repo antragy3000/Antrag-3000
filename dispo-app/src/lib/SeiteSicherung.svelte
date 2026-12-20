@@ -7,7 +7,8 @@
   // bei neuem/kaputtem Computer, NICHT bei vergessenem Passwort.
   import * as tresor from "./tresor.js";
 
-  let { org, eintraege, warten, einlesen } = $props();
+  // gesichert(ids): merkt das Datum für die Anzeige unten in der Seitenleiste.
+  let { org, eintraege, warten, einlesen, gesichert = () => {} } = $props();
 
   let umfang = $state("diese"); // "diese" | "alle"
   let arbeitet = $state(false);
@@ -23,10 +24,16 @@
       if (umfang === "alle" && mehrere) {
         const namen = Object.fromEntries(eintraege.map((e) => [e.id, e.name]));
         const dateien = await tresor.sicherungAlleSpeichern(org.id, namen);
-        if (dateien) meldung = `Gesichert: ${dateien.length} Dateien (${dateien.join(", ")}).`;
+        if (dateien) {
+          meldung = `Gesichert: ${dateien.length} Dateien (${dateien.join(", ")}).`;
+          gesichert(eintraege.map((e) => e.id));
+        }
       } else {
         const pfad = await tresor.sicherungSpeichern(org.id, org.name);
-        if (pfad) meldung = `Gesichert: ${pfad}`;
+        if (pfad) {
+          meldung = `Gesichert: ${pfad}`;
+          gesichert([org.id]);
+        }
       }
     } catch (e) {
       fehler = e?.message ?? String(e);
