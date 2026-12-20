@@ -53,7 +53,7 @@
 //    Vorschlag läuft – damit eine Absage als Warnung erscheint (V4b) – und
 //    die Raumbuchungen, sobald ein Raum buchbar ist oder war (R4).
 import * as tm from "./team.js";
-import { teamstandVon } from "./teamabgleich.js";
+import { teamstandVon, standFremd } from "./teamabgleich.js";
 import * as bn from "./benachrichtigung.js";
 import * as eingang from "./berichtEingang.js";
 
@@ -429,7 +429,9 @@ export function mitlaufen({ lesen, speichern, aufruf, heute, melden = () => {}, 
     if (!holenAktiv(nun?.team) || nun.team.plan_id !== team.plan_id || e.halten || e.laeuft) return;
     const bekannt = teamstandVon(nun).version;
     const war = Number.isInteger(nun.team.version) || !!nun.team.geteilt_am;
-    const neuer = version === null ? war : bekannt === null || version > bekannt;
+    // Auch eine KLEINERE Nummer ist neu: Dann ist der gemerkte Stand von einem
+    // früheren Team (teamabgleich.standFremd) – der Abgleich bringt das in Ordnung.
+    const neuer = version === null ? war : bekannt === null || version !== bekannt || standFremd(nun);
     if (!neuer || (e.fehlVersion !== null && version === e.fehlVersion)) return;
     e.pausiert = false;
     weckerAus(id); // der Abgleich sendet eigene Änderungen gleich mit

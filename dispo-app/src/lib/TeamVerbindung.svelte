@@ -27,6 +27,7 @@
   import * as vs from "./vorschlaege.js";
   import { leeren as buchungenLeeren, kommende as kommendeBuchungen } from "./buchungen.js";
   import * as eingang from "./berichtEingang.js";
+  import { teamstandVergessen } from "./teamabgleich.js";
   import { stufe3Paket } from "./stufen.js";
   import { statusText } from "./mitlaufen.js";
 
@@ -62,11 +63,11 @@
     );
 
   // Neue Verbindung oder getrennt: Links müssen beim (neuen) Server neu
-  // angemeldet werden.
+  // angemeldet werden, und der gemerkte Stand des alten Teams gilt nicht mehr.
   const verbindungSetzen = (neu) =>
     aendern(
       (d) => {
-        const n = buchungenLeeren(vs.alleUngemeldet(anf.alleUngemeldet(wl.alleUngemeldet(d))));
+        const n = teamstandVergessen(buchungenLeeren(vs.alleUngemeldet(anf.alleUngemeldet(wl.alleUngemeldet(d)))));
         if (neu) n.team = neu;
         else delete n.team;
         return n;

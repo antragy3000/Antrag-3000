@@ -492,6 +492,24 @@ await test("Wer fragt nach (holenAktiv): geteilt immer, beigetreten auch vorher,
   assert.ok(!holenAktiv(null));
 });
 
+await test("Takt (abfragen): Nummer vom alten Team gemerkt = trotzdem holen, danach nur noch nachfragen", async () => {
+  const a = await aufbauAktuell();
+  a.orgs.A = { ...a.orgs.A, teamstand: { ...a.orgs.A.teamstand, version: 50 } };
+  a.m.abfragen("A");
+  await ruhe();
+  assert.ok(a.aufrufe.some((x) => x.befehl === "plan_holen"), "kleinere Nummer als gemerkt wird geholt");
+  assert.equal(a.orgs.A.teamstand.version, 1);
+  const n = a.aufrufe.filter((x) => x.befehl === "plan_holen").length;
+  a.m.abfragen("A");
+  await ruhe();
+  assert.equal(a.aufrufe.filter((x) => x.befehl === "plan_holen").length, n, "kein Dauer-Holen");
+});
+
+await test("Getrennt oder neu verbunden: TeamVerbindung.svelte vergisst den Stand des alten Teams", async () => {
+  const quelle = await (await import("node:fs/promises")).readFile(new URL("../src/lib/TeamVerbindung.svelte", import.meta.url), "utf8");
+  assert.match(quelle.slice(quelle.indexOf("const verbindungSetzen"), quelle.indexOf("function oeffnen")), /teamstandVergessen\(/);
+});
+
 await test("Takt (abfragen): gleiche Nummer = nur nachfragen; neuere = holen + einarbeiten; keine Wecker", async () => {
   const a = await aufbauAktuell();
   a.m.abfragen("A");

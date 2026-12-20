@@ -290,6 +290,78 @@ await test("Getrennt während des Holens: nichts wird gespeichert oder gesendet"
   assert.equal(b.daten.termine, vorher);
 });
 
+/** A war lange in einem alten Team und gründet dann ein neues; B tritt dort bei. */
+async function nachAltemTeam({ vergessen }) {
+  const alt = teamServer();
+  const vorher = computer(alt, "A", gruenderDaten());
+  await vorher.abgleichen({ teilen: true });
+  for (let i = 0; i < 6; i++) {
+    vorher.daten = aendern(vorher.daten, "t1", { titel: "alt " + i });
+    assert.equal((await vorher.abgleichen()).art, "gesendet");
+  }
+  assert.equal(ta.teamstandVon(vorher.daten).version, 7);
+  const server = teamServer();
+  const d = vergessen ? ta.teamstandVergessen(vorher.daten) : vorher.daten;
+  const a = computer(server, "A", { ...d, team: { ...gruenderDaten().team, plan_id: "plan-neu" } });
+  assert.equal((await a.abgleichen({ teilen: true })).art, "gesendet");
+  const b = computer(server, "B", beigetreten());
+  b.daten = { ...b.daten, team: { ...b.daten.team, plan_id: "plan-neu" } };
+  assert.equal((await b.abgleichen()).art, "aktuell");
+  return { server, a, b };
+}
+
+await test("Neues Team nach einem alten: die alte Stand-Nummer zählt nicht mehr (Nutzerfund 20.12.)", async () => {
+  const { a, b } = await nachAltemTeam({ vergessen: true });
+  assert.equal(ta.teamstandVon(a.daten).version, 1);
+  b.daten = { ...aendern(b.daten, "t2", { titel: "von B" }), termine: aendern(b.daten, "t2", { titel: "von B" }).termine.filter((t) => t.id !== "t3") };
+  assert.equal((await b.abgleichen()).art, "gesendet");
+  a.daten = aendern(a.daten, "t1", { titel: "von A" });
+  assert.equal((await a.abgleichen()).art, "gesendet");
+  assert.equal(finde(a.daten, "t2").titel, "von B");
+  assert.equal(finde(a.daten, "t3"), undefined, "Löschen von B kommt an");
+  await bisRuhe(a, b);
+  assert.equal(stand(a.daten), stand(b.daten));
+});
+
+await test("Schon festgefahren (bis 0.3.0): heilt beim nächsten Abgleich, nichts geht verloren", async () => {
+  // runden = so oft sendet B, bevor A abgleicht: Server-Nummer unter, GLEICH
+  // und über der alten (7). Gleich ist der heikle Fall: sieht aus wie bekannt.
+  for (const runden of [1, 5, 6, 7, 9]) {
+    const { server, a, b } = await nachAltemTeam({ vergessen: false });
+    assert.ok(ta.standFremd(a.daten), "Ausgangslage wie auf dem Rechner des Nutzers");
+    for (let i = 1; i <= runden; i++) {
+      b.daten = aendern(b.daten, "t2", { titel: "B " + i });
+      assert.equal((await b.abgleichen()).art, "gesendet");
+    }
+    b.daten = { ...b.daten, termine: [...b.daten.termine, termin("bneu", { titel: "neu von B" })] };
+    assert.equal((await b.abgleichen()).art, "gesendet");
+    a.daten = { ...a.daten, termine: [...a.daten.termine, termin("aneu", { titel: "neu von A" })] };
+    assert.equal((await a.abgleichen()).art, "gesendet", `${runden} Runden`);
+    assert.ok(!ta.standFremd(a.daten));
+    assert.equal(ta.teamstandVon(a.daten).version, server.zeile().version);
+    assert.equal(a.daten.honorare[0].notiz, "nur A");
+    // t2: beide Fassungen bleiben sichtbar (hier gilt die eigene, die von B steht im Konflikt).
+    assert.equal(ta.teamstandVon(a.daten).konflikte.find((k) => k.id === "t2").team.titel, "B " + runden);
+    await bisRuhe(a, b);
+    for (const d of [a.daten, b.daten]) assert.ok(finde(d, "aneu") && finde(d, "bneu"), "Neues von beiden da");
+    assert.equal(stand(a.daten), stand(b.daten));
+  }
+});
+
+await test("Server-Nummer kleiner als bekannt (z. B. Server aus Sicherung): Fehlendes gilt nie als gelöscht", async () => {
+  const { server, a } = await zweiRechner();
+  const frueher = JSON.parse(JSON.stringify(server.zeile()));
+  for (const id of ["x1", "x2"]) {
+    a.daten = { ...a.daten, termine: [...a.daten.termine, termin(id)] };
+    await a.abgleichen();
+  }
+  Object.assign(server.zeile(), frueher);
+  assert.equal((await a.abgleichen()).art, "gesendet");
+  assert.ok(finde(a.daten, "x1") && finde(a.daten, "x2"));
+  assert.ok(JSON.stringify(server.zeile().stufe3).includes("x2"), "steht wieder beim Team");
+  assert.equal((await a.abgleichen()).art, "aktuell", "danach Ruhe");
+});
+
 await test("Nur holen (Takt): arbeitet ein, sendet aber nie", async () => {
   const { server, a, b } = await zweiRechner();
   a.daten = aendern(a.daten, "t1", { titel: "neu von A" });

@@ -106,8 +106,7 @@ export const mitwirkendeErlaubt = (team) => !!team?.ausweis_pem && !!team.geteil
  */
 async function standNeuester(daten, aufruf) {
   const version = await planVersion(daten, aufruf);
-  const bekannt = ta.teamstandVon(daten).version;
-  return version !== null && bekannt !== null && version <= bekannt;
+  return version !== null && version === ta.teamstandVon(daten).version && !ta.standFremd(daten);
 }
 
 /** Schlüssel für „genau diesen Stand hat der Server nicht angenommen“. */
@@ -356,6 +355,7 @@ export async function abgleichen({ lesen, speichern, aufruf, heute, jetzt = () =
       team = daten?.team;
       if (!schluesselOk(team?.team_schluessel)) return ende("getrennt");
     }
+    const vorher = ta.teamstandVon(daten).version;
     const h = await planHolen(daten, aufruf);
     daten = lesen(); // nach dem Warten: inzwischen getrennt?
     if (!dieselbe(daten?.team, team)) return ende("getrennt");
@@ -384,8 +384,14 @@ export async function abgleichen({ lesen, speichern, aufruf, heute, jetzt = () =
       return ende("nicht_zu_oeffnen", { grund: h.grund, version: h.version });
     } else {
       // geöffnet: einarbeiten, wenn neuer als der zuletzt eingearbeitete.
+      // Oder wenn der gemerkte Stand gar nicht zu diesem Plan gehört: Der
+      // Server zählt je Plan nur aufwärts – eine kleinere Nummer als VOR dem
+      // Holen bekannt gibt es sonst nie. WARUM hier nicht einfach die Nummer
+      // des Servers als Basis fürs Senden nehmen: Dann überschriebe dieser
+      // Computer Änderungen der anderen, die er nie eingearbeitet hat.
+      const fremd = (d) => ta.standFremd(d) || (vorher !== null && h.version < vorher && ta.teamstandVon(d).version === vorher);
       const ts = ta.teamstandVon(daten);
-      if (ts.version === null || h.version > ts.version) {
+      if (ts.version === null || h.version > ts.version || fremd(daten)) {
         let r = null;
         daten = await speichern(async (d) => {
           r = null;
@@ -396,7 +402,7 @@ export async function abgleichen({ lesen, speichern, aufruf, heute, jetzt = () =
           // Organisation). Sonst ginge eine eigene Änderung daran verloren –
           // oder zwei Rechner schickten sich ihren Namen ewig hin und her.
           const sauber = !d.team.geteilt_stand || (await paketStand(d)) === d.team.geteilt_stand;
-          const e = ta.einarbeiten(d, h.team, { version: h.version, jetzt: jetzt(), heute });
+          const e = ta.einarbeiten(fremd(d) ? ta.teamstandUnbekannt(d) : d, h.team, { version: h.version, jetzt: jetzt(), heute });
           if (e.veraltet) return d;
           r = e;
           const neu = { ...e.daten, team: { ...e.daten.team, version: h.version, geteilt_am: e.daten.team.geteilt_am || heute } };

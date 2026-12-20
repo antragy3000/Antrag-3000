@@ -36,6 +36,14 @@ import { linkGrabstein, raumsperrenAufraeumen } from "./bestand.js";
 /** Ausgangsstand einer neuen, leeren Organisation (Beitreten, D3b-2). */
 export const LEER = Object.freeze({ org: Object.freeze({}), listen: Object.freeze({}) });
 
+/**
+ * Ausgangsstand, wenn der gemerkte nicht zu diesem Plan gehört: „wir wissen
+ * nicht, wer was geändert hat“. Anders als LEER (frisch beigetreten, das Team
+ * gibt die Arbeitszeit-Regeln vor) gilt hier auch für sie: verschieden =
+ * Konflikt, beide Fassungen bleiben sichtbar.
+ */
+export const unbekannterStand = () => ({ org: {}, listen: Object.fromEntries(Object.keys(GETEILT).map((l) => [l, []])) });
+
 const nachId = (liste) => new Map((Array.isArray(liste) ? liste : []).filter((e) => e && typeof e.id === "string").map((e) => [e.id, e]));
 
 /** Gleicher Inhalt? (Reihenfolge der Felder egal, Reihenfolge in Listen nicht.) */

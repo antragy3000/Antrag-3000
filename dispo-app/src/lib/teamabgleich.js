@@ -21,7 +21,7 @@
 // Rutsch im Tresor gespeichert. Getrennt gespeichert könnte nach einem
 // Absturz die Basis nicht mehr zum Plan passen – dann hielte der nächste
 // Abgleich eigene Änderungen fürs Team und umgekehrt.
-import { zusammenfuehren, teamFassungNehmen, LEER, gleich } from "./teamstand.js";
+import { zusammenfuehren, teamFassungNehmen, unbekannterStand, LEER, gleich } from "./teamstand.js";
 import { geteilterStand } from "./stufen.js";
 import { beteiligtText, raumText, sperrText } from "./termine.js";
 import { zeitraumText } from "./anfragen.js";
@@ -41,6 +41,38 @@ export function teamstandVon(daten) {
     konflikte: Array.isArray(t.konflikte) ? t.konflikte : [],
   };
 }
+
+/**
+ * Neue Verbindung oder getrennt: Basis und Nummer gehören zum ALTEN Plan und
+ * müssen weg. WARUM: Jeder Plan zählt auf dem Server von vorn. Mit der hohen
+ * alten Nummer hielte dieser Computer jeden Stand des neuen Teams für veraltet,
+ * holte ihn nie – und jedes Senden endete als Konflikt. Hinweise, Konflikte
+ * und die Runde (Strg+Z) bleiben.
+ */
+export function teamstandVergessen(daten) {
+  if (!daten?.teamstand) return daten;
+  return { ...daten, teamstand: { ...teamstandVon(daten), basis: null, version: null } };
+}
+
+/**
+ * Gehört der gemerkte Stand gar nicht zu diesem Plan? Nach jedem Holen und
+ * Senden sind beide Nummern gleich (team.version = Basis fürs Senden,
+ * teamstand.version = eingearbeitet). Verschieden = Rest von einem früheren
+ * Team (bis Dispo 0.3.0 blieb er beim Neuverbinden stehen).
+ */
+export function standFremd(daten) {
+  const v = daten?.team?.version;
+  const ts = teamstandVon(daten).version;
+  return Number.isInteger(v) && ts !== null && v !== ts;
+}
+
+/**
+ * Den fremden Stand durch „unbekannt“ ersetzen, damit der nächste Abgleich
+ * den echten einarbeitet. WARUM nicht mit der alten Basis weiterrechnen: Was
+ * darin steht und dem Team fehlt, sähe wie „vom Team gelöscht“ aus und wäre
+ * hier weg. So bleibt im Zweifel beides erhalten.
+ */
+export const teamstandUnbekannt = (daten) => ({ ...daten, teamstand: { ...teamstandVon(daten), basis: unbekannterStand(), version: null } });
 
 const schluessel = (x) => `${x.liste}:${x.id}`;
 const datum = (d) => (typeof d === "string" && /^\d{4}-\d\d-\d\d$/.test(d) ? d.split("-").reverse().join(".") : "");
