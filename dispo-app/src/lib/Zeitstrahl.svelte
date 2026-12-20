@@ -9,6 +9,9 @@
   //   Seite auf einen anderen Tag, nach oben/unten auf eine andere Uhrzeit
   //   (Viertelstunden, Dauer bleibt). Beim Ziehen zeigt ein gestrichelter
   //   Rahmen mit Uhrzeit, wo der Termin landet.
+  // - Mit `neuVonBis` (freiwillig): Über eine leere Stelle ziehen legt einen
+  //   Termin in genau dieser Länge an. Ohne legt nur der Klick an. Esc bricht
+  //   ab. Tastatur-Ersatz: „+“ bzw. N, die Zeiten stehen im Fenster.
   // - Tastatur: ↑/↓ früher/später am selben Tag, ←/→ zum Nachbartag, Enter
   //   öffnet, N legt am selben Tag an, Alt+←/→ verschiebt um einen Tag,
   //   Alt+↑/↓ um 15 Minuten, Umschalt+Alt+↑/↓ 15 Minuten kürzer/länger.
@@ -28,7 +31,10 @@
 
   // fristen: Förderfristen aus Antrag 3000 im Tageskopf zeigen (D5-6a).
   // buchungen: Raumbuchungen vom Handy im Tageskopf zeigen (R4, nur ansehen).
-  let { daten, start, entwuerfe, abgesagte, fristen = true, buchungen = true, heute, warnungen, beschreibung, fortBeschreibung, artKlasse, oeffnen, neuAm, verschieben, melden, blass = () => false } = $props();
+  // neuVonBis(s, {von, bis}): Termin durch Ziehen anlegen, s = Spalte wie bei neuAm.
+  // kopf: Snippet für eine Zeile über den Tagen, etwa Phasen als Balken. Es liefert
+  // Elemente fürs selbe Raster: Spalte 1 = Uhrzeiten, 2 bis 8 = Mo bis So.
+  let { daten, start, entwuerfe, abgesagte, fristen = true, buchungen = true, heute, warnungen, beschreibung, fortBeschreibung, artKlasse, oeffnen, neuAm, verschieben, melden, blass = () => false, neuVonBis = null, kopf = null } = $props();
 
   const H = 40; // Pixel je Stunde
   let z = $derived(p.zeitstrahl(daten, start, { entwuerfe, abgesagte }));
@@ -51,6 +57,7 @@
   let aktiv = $state("");
   let aktivGueltig = $derived(liste.some((x) => x.schluessel === aktiv) ? aktiv : (liste[0]?.schluessel ?? ""));
   let rahmen = $state(null);
+  let kopfHoehe = $state(0);
 
   async function fokus(schluessel) {
     aktiv = schluessel;
@@ -111,8 +118,44 @@
 
   // Leere Stelle angeklickt: Stunde aus der Klickhöhe.
   function leerKlick(e, s) {
+    if (geradeAufgezogen) return;
     const stunde = e.detail === 0 ? null : Math.min(23, z.vonStunde + Math.floor(e.offsetY / H));
     neuAm(s, stunde);
+  }
+
+  // ---- Neuer Termin: über eine leere Stelle ziehen ----
+  let aufziehen = $state(null); // { s, y, flaeche, los } – los: wirklich gezogen, nicht nur geklickt
+  let geradeAufgezogen = false; // der Klick nach dem Loslassen soll nicht noch einen Termin anlegen
+  const minutenBei = (y) => z.vonStunde * 60 + (y / H) * 60;
+  const zeigerY = (e) => e.clientY - aufziehen.flaeche.getBoundingClientRect().top;
+  function leerPacken(e, s) {
+    geradeAufgezogen = false;
+    if (!neuVonBis || e.button) return;
+    aufziehen = { s, y: e.offsetY, flaeche: e.currentTarget, los: false };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+  function leerZiehen(e) {
+    if (!aufziehen) return;
+    const y = zeigerY(e);
+    if (!aufziehen.los && Math.abs(y - aufziehen.y) < 5) return; // Zittern beim Klicken ist kein Ziehen
+    if (!aufziehen.los) aufziehen = { ...aufziehen, los: true };
+    geradeAufgezogen = true;
+    vorschau = { s: aufziehen.s, zeit: p.zeitGezogen(minutenBei(aufziehen.y), minutenBei(y)) };
+  }
+  function leerLoslassen(e) {
+    const a = aufziehen, zeit = a?.los && p.zeitGezogen(minutenBei(a.y), minutenBei(zeigerY(e)));
+    leerAbbrechen();
+    setTimeout(() => (geradeAufgezogen = false), 0);
+    if (zeit) neuVonBis(a.s, zeit);
+  }
+  function leerAbbrechen() {
+    if (aufziehen) vorschau = null;
+    aufziehen = null;
+  }
+  function abbruchTaste(e) {
+    if (e.key !== "Escape" || !aufziehen) return;
+    e.preventDefault();
+    leerAbbrechen(); // geradeAufgezogen bleibt an: Loslassen legt nichts an
   }
 
   // Ziehen auf einen anderen Tag und/oder eine andere Uhrzeit
@@ -192,8 +235,11 @@
   };
 </script>
 
+<svelte:window onkeydown={abbruchTaste} />
+
 <div class="zs-rahmen" bind:this={rahmen}>
-  <div class="zs" style="--h:{H}px;grid-template-columns:{spalten}">
+  <div class="zs" style="--h:{H}px;--kopf:{kopf ? kopfHoehe : 0}px;grid-template-columns:{spalten}">
+    {#if kopf}<div class="kopfreihe" bind:offsetHeight={kopfHoehe}>{@render kopf()}</div>{/if}
     <div class="ecke" aria-hidden="true"></div>
     {#each z.tage as d, s (d)}
       <div class="tag-kopf" class:heute={d === heute}>
@@ -221,7 +267,7 @@
         ondrop={(e) => ablegen(e, s)}
       >
         <!-- Fläche hinter den Blöcken: Klick legt zur angeklickten Stunde an. Für die Tastatur gibt es „+“ im Tageskopf. -->
-        <button class="flaeche" tabindex="-1" aria-hidden="true" aria-label={`Termin am ${p.tagLang(z.tage[s])} anlegen`} onclick={(e) => leerKlick(e, s)}></button>
+        <button class="flaeche" tabindex="-1" aria-hidden="true" aria-label={`Termin am ${p.tagLang(z.tage[s])} anlegen`} onclick={(e) => leerKlick(e, s)} onpointerdown={(e) => leerPacken(e, s)} onpointermove={leerZiehen} onpointerup={leerLoslassen} onpointercancel={leerAbbrechen}></button>
         {#each bloecke as b (b.schluessel)}
           {@const w = warnungen(b.termin)}
           <button
@@ -274,7 +320,8 @@
 <style>
   .zs-rahmen{overflow:auto;max-height:72vh;background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius)}
   .zs{display:grid;font-size:var(--fs-xs)}
-  .ecke,.tag-kopf{position:sticky;top:0;background:#fff;z-index:4;border-bottom:1px solid var(--n-rand)}
+  .kopfreihe{grid-column:1/-1;display:grid;grid-template-columns:subgrid;position:sticky;top:0;z-index:6;background:#fff}
+  .ecke,.tag-kopf{position:sticky;top:var(--kopf);background:#fff;z-index:4;border-bottom:1px solid var(--n-rand)}
   .ecke{left:0;z-index:5}
   .tag-kopf{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 6px;font-weight:600;color:var(--n-text-2);border-left:1px solid var(--n-flaeche-3)}
   .tag-kopf.heute{color:var(--marke-beere-dunkel)}

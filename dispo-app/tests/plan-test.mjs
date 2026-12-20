@@ -193,6 +193,15 @@ test("Zeitstrahl: Länge ändern behält den Beginn", () => {
   assert.deepEqual(p.dauerGeaendert({ von: "22:00", bis: "01:00" }, 1440 + 120), { von: "22:00", bis: "02:00" });
 });
 
+test("Zeitstrahl: neuen Termin aufziehen", () => {
+  assert.deepEqual(p.zeitGezogen(10 * 60 + 5, 12 * 60 + 40), { von: "10:00", bis: "12:45" });
+  assert.deepEqual(p.zeitGezogen(760, 600), { von: "10:00", bis: "12:45" }, "auch von unten nach oben");
+  assert.deepEqual(p.zeitGezogen(600, 603), { von: "10:00", bis: "10:15" }, "mindestens 15 Minuten");
+  assert.deepEqual(p.zeitGezogen(1300, 1600), { von: "21:45", bis: "00:00" }, "höchstens bis Mitternacht");
+  assert.deepEqual(p.zeitGezogen(-30, 20), { von: "00:00", bis: "00:15" });
+  assert.deepEqual(p.zeitGezogen(1439, 1440), { von: "23:45", bis: "00:00" });
+});
+
 test("Zeitstrahl: Pfeiltasten", () => {
   const d = beispiel();
   d.termine.push({ ...d.termine[0], id: "spaet", datum: "2027-01-15", von: "13:00", bis: "15:00" });

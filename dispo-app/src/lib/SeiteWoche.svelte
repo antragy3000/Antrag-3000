@@ -7,6 +7,8 @@
   // Bedienung:
   // - Maus: Termin anklicken öffnet ihn; leere Stelle anklicken legt dort
   //   einen an; Termin ziehen verschiebt ihn (Tag, bei "Räume" auch Raum).
+  //   Im Zeitstrahl legt Ziehen über eine leere Stelle einen Termin in genau
+  //   dieser Länge an (Esc bricht ab). Tastatur: N oder „+“, Zeiten im Fenster.
   // - Tastatur (Pflicht laut Barrierefreiheits-Regeln): Pfeiltasten wandern
   //   durchs Raster, Enter öffnet bzw. legt an, N legt in der aktuellen Zelle
   //   einen Termin an, Alt+Pfeil verschiebt den Termin (← → um einen Tag,
@@ -136,17 +138,18 @@
     if (modus === "personen") termin.beteiligte = [{ typ: "person", person_id: zeile.schluessel }];
     offen = { termin, neu: true };
   }
-  // Im Zeitstrahl: an Tag s, ab der angeklickten Stunde (2 Std. lang).
-  function neuAm(s, stunde) {
+  // Im Zeitstrahl: an Tag s, genau in dieser Zeit (aufgezogen) – ohne Zeit mit
+  // den üblichen Vorgaben.
+  function neuVonBis(s, zeit) {
     if (version?.nurLesen) return melden(nurLesenText());
     const aktive = daten.produktionen.filter((x) => !x.archiviert);
     const termin = t.neuerTermin(b.neueId(), r.tage[s], aktive.length === 1 ? aktive[0].id : null);
-    if (stunde !== null) {
-      termin.von = p.stundeText(stunde);
-      termin.bis = p.stundeText((stunde + 2) % 24);
-    }
+    if (zeit) Object.assign(termin, { von: zeit.von, bis: zeit.bis });
     offen = { termin, neu: true };
   }
+  // Im Zeitstrahl: an Tag s, ab der angeklickten Stunde (2 Std. lang).
+  const neuAm = (s, stunde) =>
+    neuVonBis(s, stunde === null ? null : { von: p.stundeText(stunde), bis: p.stundeText((stunde + 2) % 24) });
   const melden = (text) => (meldung = pdfMeldung = text);
   const oeffnen = (id) => {
     const termin = daten.termine.find((x) => x.id === id);
@@ -333,11 +336,12 @@
     {artKlasse}
     {oeffnen}
     {neuAm}
+    neuVonBis={version?.nurLesen ? null : neuVonBis}
     {verschieben}
     {melden}
     blass={ausPlan}
   />
-  <p class="leise klein">Gleichzeitige Termine stehen nebeneinander. Block anklicken öffnet ihn · leere Stelle anklicken legt dort einen an · Block ziehen verschiebt ihn: zur Seite auf einen anderen Tag, nach oben oder unten auf eine andere Uhrzeit (in Viertelstunden, die Dauer bleibt) · unteren Rand ziehen ändert die Länge. Tastatur: Pfeiltasten wandern, Enter öffnet, N legt an, Alt+←/→ verschiebt um einen Tag, Alt+↑/↓ um 15 Minuten, Umschalt+Alt+↑/↓ macht 15 Minuten kürzer/länger, Strg+Z macht rückgängig.</p>
+  <p class="leise klein">Gleichzeitige Termine stehen nebeneinander. Block anklicken öffnet ihn · leere Stelle anklicken legt dort einen an · über eine leere Stelle ziehen legt einen in genau dieser Länge an (Esc bricht ab) · Block ziehen verschiebt ihn: zur Seite auf einen anderen Tag, nach oben oder unten auf eine andere Uhrzeit (in Viertelstunden, die Dauer bleibt) · unteren Rand ziehen ändert die Länge. Tastatur: Pfeiltasten wandern, Enter öffnet, N legt an, Alt+←/→ verschiebt um einen Tag, Alt+↑/↓ um 15 Minuten, Umschalt+Alt+↑/↓ macht 15 Minuten kürzer/länger, Strg+Z macht rückgängig.</p>
   {#if !version}<Warnungen {daten} liste={wochenWarnungen} {aendern} {heute} oeffnen={oeffnen} ueberschrift="Warnungen dieser Woche" leer={wochenIds.length ? "Keine Warnungen in dieser Woche." : ""} />{/if}
 {:else if !r.zeilen.length}
   <div class="leer-hinweis">

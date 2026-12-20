@@ -341,3 +341,15 @@ export function dauerGeaendert(termin, ende) {
   const e = Math.min(von + 1440 - ZEIT_RASTER, Math.max(von + ZEIT_RASTER, Math.round(ende / ZEIT_RASTER) * ZEIT_RASTER));
   return { von: termin.von, bis: zeitAus(e % 1440) };
 }
+
+/**
+ * Neuer Termin durch Ziehen über eine leere Stelle: zwei Minutenwerte ab
+ * 0:00, gleich in welcher Richtung gezogen wurde. Gerundet auf 15 Minuten,
+ * mindestens 15 Minuten lang, bleibt am selben Tag (Ende höchstens 24 Uhr).
+ * -> { von, bis }
+ */
+export function zeitGezogen(a, b) {
+  const rund = (m) => Math.min(1440, Math.max(0, Math.round(m / ZEIT_RASTER) * ZEIT_RASTER));
+  const von = Math.min(rund(Math.min(a, b)), 1440 - ZEIT_RASTER);
+  return { von: zeitAus(von), bis: zeitAus(Math.max(von + ZEIT_RASTER, rund(Math.max(a, b))) % 1440) };
+}
