@@ -129,9 +129,21 @@ jobs:
           DMG=$(ls src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1)
           ZIEL="Antrag-3000_${VERSION}_universal.dmg"
           HASH=$(shasum -a 256 "$DMG" | awk '{print $1}')
-          NOTES=$(git log -1 --pretty=%s | sed 's/["\\]/\\&/g')
-          printf '{\n  "version": "%s",\n  "url": "https://sync.antrag3000.de/updates/mac/%s",\n  "sha256": "%s",\n  "notes": "%s"\n}\n' \
-            "$VERSION" "$ZIEL" "$HASH" "$NOTES" > mac.json
+          # Neuigkeiten-Text: derselbe wie unter Windows (latest.json auf dem Server,
+          # dort schon veroeffentlicht, bevor gepusht wird). Gilt er fuer eine andere
+          # Version, ersatzweise die Betreffzeile des Commits. node schreibt die
+          # Datei, damit Anfuehrungszeichen im Text die JSON-Datei nie zerbrechen.
+          WIN_NOTES=$(curl -fsS --max-time 20 https://sync.antrag3000.de/updates/latest.json || echo '{}')
+          export VERSION ZIEL HASH WIN_NOTES
+          export COMMIT_NOTES="$(git log -1 --pretty=%s)"
+          node -e '
+            const e = process.env;
+            let w = {};
+            try { w = JSON.parse(e.WIN_NOTES); } catch {}
+            const notes = w.version === e.VERSION && typeof w.notes === "string" && w.notes.trim() ? w.notes : e.COMMIT_NOTES;
+            const m = { version: e.VERSION, url: "https://sync.antrag3000.de/updates/mac/" + e.ZIEL, sha256: e.HASH, notes };
+            require("fs").writeFileSync("mac.json", JSON.stringify(m, null, 2) + "\n");
+          '
           echo "mac.json:"; cat mac.json
 
           install -d -m 700 ~/.ssh
