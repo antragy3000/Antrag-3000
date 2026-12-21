@@ -1,7 +1,8 @@
 // Ein Konto für alle Programme (K2, CLAUDE.md Grundprinzip 5) – reine Logik
 // ohne Fenster, darum mit `npm test` prüfbar (tests/verbindungen-test.mjs).
 //
-// Was hier passiert („Antrag 3000 auch verbinden“, Konto-Konzept §4.1):
+// Was hier passiert („Antrag 3000 auch verbinden“, Konto-Konzept §4.1;
+// genauso für Brainstorm 3000, sichtbar erst mit BRAINSTORM_FREIGESCHALTET):
 //   1. Dispo fragt den Team-Server, zu welchem Konto es gehört und welche
 //      Programme auf DIESEM Computer schon verbunden sind (konto_lesen).
 //   2. Fehlt Antrag 3000 und hat dieser Computer das Team gegründet, holt Dispo
@@ -52,36 +53,53 @@ export function kontoPruefen(json) {
   };
 }
 
+/** Die Programme, die Dispo dazuholen kann, mit ihrer Kopplung und ihrem Postfach-Befehl. */
+const ZIELE = {
+  antrag: { kopplung: (d) => vb.antragVon(d), ablegen: "antrag_konto_code_ablegen" },
+  brainstorm: { kopplung: (d) => vb.brainstormVon(d), ablegen: "brainstorm_konto_code_ablegen" },
+};
+function ziel(app) {
+  const z = ZIELE[app];
+  if (!z) throw new Error("Dieses Programm kann nicht ins Team geholt werden.");
+  return z;
+}
+
 /**
- * Was die Karte „Antrag 3000“ über das Team sagt.
+ * Was die Karte eines Programms über das Team sagt.
  * -> { zustand, text }
  *   zustand: "kein-team" | "nicht-gekoppelt" | "unbekannt" | "verbunden" | "anbieten" | "nur-gruender"
  * @param {any} daten  Planung
  * @param {ReturnType<typeof kontoPruefen> | null} konto  null = (noch) nicht gefragt
+ * @param {"antrag" | "brainstorm"} app
  */
-export function antragKontoStand(daten, konto) {
+export function kontoStand(daten, konto, app = "antrag") {
+  const name = PROGRAMM_NAME[app];
   if (!daten?.team?.ausweis_pem) return { zustand: "kein-team", text: "" };
-  if (vb.antragVon(daten)?.status !== vb.GEKOPPELT) return { zustand: "nicht-gekoppelt", text: "" };
+  if (ziel(app).kopplung(daten)?.status !== vb.GEKOPPELT) return { zustand: "nicht-gekoppelt", text: "" };
   if (!konto) return { zustand: "unbekannt", text: "" };
   const team = konto.name ? `„${konto.name}“` : "dieses Teams";
-  if (konto.programme.includes("antrag")) {
-    return { zustand: "verbunden", text: `Gleiches Konto ✓ – Antrag 3000 ist auf diesem Computer im Team ${team}.` };
+  if (konto.programme.includes(app)) {
+    return { zustand: "verbunden", text: `Gleiches Konto ✓ – ${name} ist auf diesem Computer im Team ${team}.` };
   }
   if (!konto.gruender) {
     return {
       zustand: "nur-gruender",
-      text: `Antrag 3000 ist noch nicht im Team ${team}. Dazuholen geht nur auf dem Computer, der das Team gegründet hat.`,
+      text: `${name} ist noch nicht im Team ${team}. Dazuholen geht nur auf dem Computer, der das Team gegründet hat.`,
     };
   }
-  return { zustand: "anbieten", text: `Antrag 3000 ist noch nicht im Team ${team}.` };
+  return { zustand: "anbieten", text: `${name} ist noch nicht im Team ${team}.` };
 }
 
+/** Für die Karte „Antrag 3000“ (K2a). */
+export const antragKontoStand = (daten, konto) => kontoStand(daten, konto, "antrag");
+
 /**
- * Manifest für das Postfach von Antrag 3000 (genau diese Felder; Rust prüft
- * dieselbe Liste).
- * @param {{ code: any, konto: ReturnType<typeof kontoPruefen>, team: any, server: string, jetzt: string }} p
+ * Manifest für das Postfach des anderen Programms (genau diese Felder; Rust
+ * prüft dieselbe Liste).
+ * @param {{ code: any, konto: ReturnType<typeof kontoPruefen>, team: any, server: string, jetzt: string, app?: "antrag" | "brainstorm" }} p
  */
-export function codeManifest({ code, konto, team, server, jetzt }) {
+export function codeManifest({ code, konto, team, server, jetzt, app = "antrag" }) {
+  ziel(app);
   if (!code || typeof code.token !== "string" || !/^[A-Za-z0-9]{1,200}$/.test(code.token)) {
     throw new Error("Der Server hat keinen gültigen Code geliefert.");
   }
@@ -91,7 +109,7 @@ export function codeManifest({ code, konto, team, server, jetzt }) {
   return {
     format: FORMAT_CODE,
     version: 1,
-    fuer_app: "antrag",
+    fuer_app: app,
     von_app: "dispo",
     token: code.token,
     ablauf: text(code.ablauf),
@@ -118,29 +136,34 @@ export async function kontoLesen(daten, aufruf) {
 }
 
 /**
- * „Antrag 3000 auch verbinden“: Code holen und ins Postfach legen.
+ * „… auch verbinden“: Code holen und ins Postfach des Programms legen.
  * -> { konto, ablauf }  (ablauf = bis wann der Code gilt)
- * @param {{ daten: any, aufruf: (befehl: string, args?: any) => Promise<any>, server: string, jetzt: string }} p
+ * @param {{ daten: any, aufruf: (befehl: string, args?: any) => Promise<any>, server: string, jetzt: string, app?: "antrag" | "brainstorm" }} p
  */
-export async function antragDazuholen({ daten, aufruf, server, jetzt }) {
-  const kopplung = vb.antragVon(daten);
-  if (kopplung?.status !== vb.GEKOPPELT) throw new Error("Koppel diese Planung zuerst mit Antrag 3000.");
+export async function dazuholen({ daten, aufruf, server, jetzt, app = "antrag" }) {
+  const z = ziel(app);
+  const name = PROGRAMM_NAME[app];
+  const kopplung = z.kopplung(daten);
+  if (kopplung?.status !== vb.GEKOPPELT) throw new Error(`Koppel diese Planung zuerst mit ${name}.`);
   const konto = await kontoLesen(daten, aufruf);
-  const stand = antragKontoStand(daten, konto);
-  if (stand.zustand === "verbunden") throw new Error("Antrag 3000 ist auf diesem Computer schon mit dem Team verbunden.");
+  const stand = kontoStand(daten, konto, app);
+  if (stand.zustand === "verbunden") throw new Error(`${name} ist auf diesem Computer schon mit dem Team verbunden.`);
   if (stand.zustand === "nur-gruender") throw new Error("Ein Programm dazuholen geht nur auf dem Computer, der das Team gegründet hat.");
   let code;
   try {
-    code = JSON.parse(await aufruf("programm_code", { ...ausweis(daten.team), app: "antrag" }));
+    code = JSON.parse(await aufruf("programm_code", { ...ausweis(daten.team), app }));
   } catch (e) {
     if (e instanceof SyntaxError) throw new Error("Der Server hat keinen gültigen Code geliefert.");
     throw e;
   }
-  const manifest = codeManifest({ code, konto, team: daten.team, server, jetzt });
-  await aufruf("antrag_konto_code_ablegen", {
+  const manifest = codeManifest({ code, konto, team: daten.team, server, jetzt, app });
+  await aufruf(z.ablegen, {
     kopplungId: kopplung.kopplung_id,
     schluessel: kopplung.schluessel,
     manifest: JSON.stringify(manifest),
   });
   return { konto, ablauf: manifest.ablauf };
 }
+
+/** Für die Karte „Antrag 3000“ (K2a). */
+export const antragDazuholen = (p) => dazuholen({ ...p, app: "antrag" });

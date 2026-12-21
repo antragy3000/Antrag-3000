@@ -411,11 +411,12 @@ const FORMAT_KONTO_CODE: &str = "konto-programm-code";
 /// Dateiname-Teil: Ein neuer Code ersetzt einen noch nicht abgeholten.
 const TEIL_KONTO: &str = "konto";
 
-/// Prüft das Manifest: genau die erlaubten Felder, von Dispo an Antrag 3000.
-/// WARUM so streng: Der Befehl soll nur diesen Code transportieren – nie den
-/// Ausweis oder den Team-Schlüssel von Dispo (Grundprinzip 5).
-fn konto_code_pruefen(manifest: &str) -> Result<(), String> {
-    let kaputt = || "Interner Fehler: Der Code für Antrag 3000 ist fehlerhaft aufgebaut.".to_string();
+/// Prüft das Manifest: genau die erlaubten Felder, von Dispo an das Programm
+/// `fuer` („antrag“ oder „brainstorm“). WARUM so streng: Der Befehl soll nur
+/// diesen Code transportieren – nie den Ausweis oder den Team-Schlüssel von
+/// Dispo (Grundprinzip 5).
+fn konto_code_pruefen(manifest: &str, fuer: &str) -> Result<(), String> {
+    let kaputt = || "Interner Fehler: Der Code für das andere Programm ist fehlerhaft aufgebaut.".to_string();
     let v: serde_json::Value = serde_json::from_str(manifest).map_err(|_| kaputt())?;
     const FELDER: &[&str] = &[
         "format", "version", "fuer_app", "von_app", "token", "ablauf", "service_ca_pem", "server", "adresse",
@@ -425,7 +426,7 @@ fn konto_code_pruefen(manifest: &str) -> Result<(), String> {
     if objekt.keys().any(|k| !FELDER.contains(&k.as_str())) {
         return Err(kaputt());
     }
-    if v["format"] != FORMAT_KONTO_CODE || v["version"].as_u64() != Some(1) || v["fuer_app"] != "antrag" || v["von_app"] != "dispo" {
+    if v["format"] != FORMAT_KONTO_CODE || v["version"].as_u64() != Some(1) || v["fuer_app"] != fuer || v["von_app"] != "dispo" {
         return Err(kaputt());
     }
     if v["dateien"].as_array().map(|d| d.is_empty()) != Some(true) {
@@ -442,23 +443,44 @@ fn konto_code_pruefen(manifest: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn konto_code_ablegen(antrag: &Path, kopplung_id: &str, schluessel: &str, manifest: &str) -> Result<String, String> {
-    konto_code_pruefen(manifest)?;
+/// Code ins Postfach `ziel` des Programms `fuer` legen. `fehlt` = Satz, wenn
+/// das Postfach (noch) nicht da ist – wir legen es nie selbst an.
+fn konto_code_ablegen(ziel: &Path, fuer: &str, fehlt: &str, kopplung_id: &str, schluessel: &str, manifest: &str) -> Result<String, String> {
+    konto_code_pruefen(manifest, fuer)?;
     let id = uebergabe::id_aus_hex(kopplung_id)?;
     let key = uebergabe::schluessel_aus_hex(schluessel)?;
-    if !antrag.is_dir() {
-        return Err(ANTRAG_FEHLT.into());
+    if !ziel.is_dir() {
+        return Err(fehlt.into());
     }
     let paket = uebergabe::post_verpacken(&id, &key, manifest, &[])?;
     let name = uebergabe::nachricht_dateiname(&id, TEIL_KONTO)?;
-    uebergabe::postfach_schreiben(antrag, &name, &paket)?;
+    uebergabe::postfach_schreiben(ziel, &name, &paket)?;
     Ok(name)
 }
 
 /// „Antrag 3000 auch verbinden“: Code verschlüsselt ins Postfach von Antrag 3000.
 #[tauri::command]
 pub fn antrag_konto_code_ablegen(app: tauri::AppHandle, kopplung_id: String, schluessel: String, manifest: String) -> Result<String, String> {
-    konto_code_ablegen(&antrag_ordner(&app)?, &kopplung_id, &schluessel, &manifest)
+    konto_code_ablegen(&antrag_ordner(&app)?, "antrag", ANTRAG_FEHLT, &kopplung_id, &schluessel, &manifest)
+}
+
+const BRAINSTORM_FEHLT: &str = "Brainstorm 3000 ist auf diesem Computer nicht eingerichtet \
+     (oder noch nicht mit Dispo gekoppelt).";
+
+/// Das Postfach von Brainstorm 3000 (legt Brainstorm beim Koppeln selbst an,
+/// wir nie – wie bei Antrag 3000).
+fn brainstorm_ordner(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if let Some(p) = test_ordner("BRAINSTORM_POSTFACH") {
+        return Ok(p);
+    }
+    Ok(datenordner(app)?.join(BRAINSTORM_KENNUNG).join(uebergabe::POSTFACH_ORDNER))
+}
+
+/// „Brainstorm 3000 auch verbinden“ (K2, sichtbar erst mit
+/// BRAINSTORM_FREIGESCHALTET): Code ins Postfach von Brainstorm 3000.
+#[tauri::command]
+pub fn brainstorm_konto_code_ablegen(app: tauri::AppHandle, kopplung_id: String, schluessel: String, manifest: String) -> Result<String, String> {
+    konto_code_ablegen(&brainstorm_ordner(&app)?, "brainstorm", BRAINSTORM_FEHLT, &kopplung_id, &schluessel, &manifest)
 }
 
 // ------------------------------------------------------------
@@ -731,14 +753,15 @@ mod tests {
             "server": "https://sync.antrag3000.de", "adresse": "team.antrag3000.de:8443", "konto_kennung": "K1",
             "team_name": "Freie Bühne", "geraet_name": "Laptop Büro", "erstellt_am": "2026-12-21T18:00:00Z", "dateien": [] });
 
-        assert!(konto_code_ablegen(&antrag, &kid, &key, &gut().to_string()).unwrap_err().contains("nicht eingerichtet"));
+        let ablegen = |m: &str| konto_code_ablegen(&antrag, "antrag", ANTRAG_FEHLT, &kid, &key, m);
+        assert!(ablegen(&gut().to_string()).unwrap_err().contains("nicht eingerichtet"));
         assert!(!antrag.exists(), "fremder Ordner wird nie angelegt");
         std::fs::create_dir_all(&antrag).unwrap();
-        let name = konto_code_ablegen(&antrag, &kid, &key, &gut().to_string()).unwrap();
+        let name = ablegen(&gut().to_string()).unwrap();
         assert_eq!(name, uebergabe::nachricht_dateiname(&k.id, "konto").unwrap());
         let (m, _) = uebergabe::post_auspacken(&uebergabe::postfach_lesen(&antrag, &name).unwrap(), &k.schluessel).unwrap();
         assert_eq!(m, gut().to_string());
-        konto_code_ablegen(&antrag, &kid, &key, &gut().to_string()).unwrap();
+        ablegen(&gut().to_string()).unwrap();
         assert_eq!(namen(&antrag).len(), 1, "neuer Code ersetzt den alten");
 
         let mit = |feld: &str, wert: serde_json::Value| {
@@ -758,9 +781,20 @@ mod tests {
             mit("dateien", serde_json::json!([{ "groesse": 1 }])),
         ];
         for f in falsch {
-            assert!(konto_code_ablegen(&antrag, &kid, &key, &f).is_err(), "abgelehnt: {f}");
+            assert!(ablegen(&f).is_err(), "abgelehnt: {f}");
         }
         assert_eq!(namen(&antrag).len(), 1, "nichts Abgelehntes geschrieben");
+
+        // Brainstorm: eigener Ordner, nur mit fuer_app „brainstorm“ – ein
+        // Code für Antrag geht nie dorthin und umgekehrt.
+        let bs = basis.join("bs-postfach");
+        let fuer_bs = mit("fuer_app", "brainstorm".into());
+        assert!(konto_code_ablegen(&bs, "brainstorm", BRAINSTORM_FEHLT, &kid, &key, &fuer_bs).unwrap_err().contains("Brainstorm"));
+        std::fs::create_dir_all(&bs).unwrap();
+        assert!(konto_code_ablegen(&bs, "brainstorm", BRAINSTORM_FEHLT, &kid, &key, &gut().to_string()).is_err());
+        assert!(ablegen(&fuer_bs).is_err());
+        konto_code_ablegen(&bs, "brainstorm", BRAINSTORM_FEHLT, &kid, &key, &fuer_bs).unwrap();
+        assert_eq!(namen(&bs).len(), 1);
         std::fs::remove_dir_all(&basis).ok();
     }
 

@@ -162,6 +162,7 @@ fn main() {
             postfach::antrag_post_entfernen,
             postfach::antrag_zahlen_senden,
             postfach::antrag_konto_code_ablegen,
+            postfach::brainstorm_konto_code_ablegen,
             // Kopplung mit Brainstorm 3000 (B6a)
             postfach::brainstorm_da,
             postfach::brainstorm_angebot_ablegen,

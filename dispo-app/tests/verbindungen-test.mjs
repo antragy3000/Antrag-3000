@@ -257,4 +257,28 @@ await test("Antrag dazuholen: klare Gründe, wenn es nicht geht", async () => {
   await assert.rejects(p(imTeam(gekoppelt()), mit(konto(), JSON.stringify({ token: "a/b", service_ca_pem: "-----BEGIN CERTIFICATE-----" }))), /keinen gültigen Code/);
 });
 
+await test("Brainstorm dazuholen: eigene Kopplung, eigenes Postfach, fuer_app brainstorm", async () => {
+  const BK = { kopplung_id: "ef".repeat(16), schluessel: "12".repeat(32) };
+  const mitBs = (d) => vb.gekoppeltSetzen(vb.brainstormAngebotSetzen(d, BK, JETZT), BK.kopplung_id, { id: "bs", name: "Ideen" }, JETZT, "brainstorm");
+  const k = (x) => kt.kontoPruefen(konto(x));
+  // Nur mit Antrag gekoppelt: für Brainstorm gibt es nichts anzubieten.
+  assert.equal(kt.kontoStand(imTeam(gekoppelt()), k(), "brainstorm").zustand, "nicht-gekoppelt");
+  const d = imTeam(mitBs(org()));
+  assert.equal(kt.kontoStand(d, k(), "brainstorm").zustand, "anbieten");
+  assert.match(kt.kontoStand(d, k({ programme: ["brainstorm", "dispo"] }), "brainstorm").text, /Gleiches Konto ✓ – Brainstorm 3000/);
+  assert.equal(kt.kontoStand(d, k({ programme: ["brainstorm", "dispo"] }), "antrag").zustand, "nicht-gekoppelt");
+  const aufrufe = [];
+  const aufruf = async (befehl, args) => {
+    aufrufe.push([befehl, args]);
+    return befehl === "konto_lesen" ? konto() : befehl === "programm_code" ? CODE : "datei";
+  };
+  await kt.dazuholen({ daten: d, aufruf, server: "https://sync.antrag3000.de", jetzt: JETZT, app: "brainstorm" });
+  assert.deepEqual(aufrufe.map((a) => a[0]), ["konto_lesen", "programm_code", "brainstorm_konto_code_ablegen"]);
+  assert.equal(aufrufe[1][1].app, "brainstorm");
+  assert.equal(aufrufe[2][1].kopplungId, BK.kopplung_id);
+  assert.equal(JSON.parse(aufrufe[2][1].manifest).fuer_app, "brainstorm");
+  await assert.rejects(kt.dazuholen({ daten: d, aufruf, server: "x", jetzt: JETZT, app: "papierkram" }), /nicht ins Team/);
+  await assert.rejects(kt.dazuholen({ daten: imTeam(gekoppelt()), aufruf, server: "x", jetzt: JETZT, app: "brainstorm" }), /zuerst mit Brainstorm/);
+});
+
 console.log(`\n${n} Prüfungen bestanden.`);
