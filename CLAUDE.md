@@ -112,7 +112,18 @@ nutzbare internationale Förderungen).
    selbst keine Mail; der Entwurf geht nur an das Mail-Programm auf dem
    eigenen Computer. Interne Übersichten (Honorare, Gagen, Zuschauerzahlen)
    haben nie einen Versand-Weg.
-
+5. EIN KONTO FÜR ALLE PROGRAMME (vom Nutzer freigegeben am 20.12.2026): Sind
+   zwei Programme auf demselben Computer gekoppelt und mit dem Team-Server
+   verbunden, gehören sie zum selben Konto. Dispo 3000 ist dabei das zentrale
+   Programm: Sein Team bestimmt Namen und Gründer des Kontos. Der Server weiß
+   dazu: Konto (Kennung, Name), Computer (Name), welche Programme dort
+   verbunden sind und wer das Team gegründet hat. Jedes Programm hat einen
+   eigenen Ausweis und sieht nur seine eigenen Daten. Verbinden und
+   Zusammenlegen geschehen nur nach einem Klick; ein Programm dazuholen darf
+   sofort nur, wer das Team gegründet hat, andere brauchen dessen Zustimmung.
+   Passwörter, Team-Schlüssel und Ausweise wandern nie von Programm zu
+   Programm; jedes Programm behält sein eigenes Passwort. Papierkram 3000 hat
+   kein Konto und keine Verbindung ins Netz.
 6. AUSNAHME FÜR BRAINSTORM 3000 – „geteilte Projekte“ (vom Nutzer freigegeben
    am 21.12.2026): Jedes Projekt ist zunächst Stufe 1 und verlässt das Gerät
    nie. Teilt der Nutzer ein Projekt ausdrücklich, dürfen dessen Blätter,
