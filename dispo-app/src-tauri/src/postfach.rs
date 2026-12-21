@@ -43,6 +43,25 @@ const FORMAT_ANGEBOT: &str = "dispo3000-kopplung";
 /// Formate, die wir von Antrag 3000 annehmen (Bauplan §4.1, §3.3).
 const FORMATE_VON_ANTRAG: &[&str] = &["antrag3000-dispo-ok", "antrag3000-projekte"];
 
+// Brainstorm 3000 (B6a, 21.12.2026): eigene Kopplung, eigenes Angebots-Format.
+// WARUM ein eigenes Format: Ein Code für Brainstorm darf nie Antrag 3000
+// koppeln und umgekehrt (beide prüfen das Format auf genaue Gleichheit).
+// Beide Angebote liegen in unserem Postfach; getrennt werden sie über die
+// Kopplungs-Kennung im Dateinamen – jeder Befehl fasst nur Dateien SEINER
+// Kopplung an.
+const BRAINSTORM_KENNUNG: &str = "com.antrag3000.brainstorm";
+const FORMAT_ANGEBOT_BRAINSTORM: &str = "dispo3000-kopplung-brainstorm";
+/// Von Brainstorm nehmen wir (bisher) nur die Bestätigung an.
+const FORMATE_VON_BRAINSTORM: &[&str] = &["brainstorm3000-dispo-ok"];
+
+/// Mit wem eine Nachricht in unserem Postfach ausgetauscht wird.
+struct Partner {
+    name: &'static str,
+    formate: &'static [&'static str],
+}
+const ANTRAG: Partner = Partner { name: "Antrag 3000", formate: FORMATE_VON_ANTRAG };
+const BRAINSTORM: Partner = Partner { name: "Brainstorm 3000", formate: FORMATE_VON_BRAINSTORM };
+
 /// Nur für Tests (Debug-Bau): Eine Umgebungsvariable ersetzt den Ordner.
 /// Im fertigen Programm gibt es das nicht.
 fn test_ordner(_variable: &str) -> Option<PathBuf> {
@@ -99,11 +118,16 @@ pub fn kopplung_neu() -> NeueKopplung {
 /// Code zurückgeben. Der Code steht nur im Angebot (als Schloss), nie im
 /// Tresor, nie in einer Datei.
 fn angebot_ablegen(ordner: &Path, kopplung_id: &str, schluessel: &str, organisation: &str, jetzt: &str) -> Result<String, String> {
+    angebot_ablegen_als(ordner, FORMAT_ANGEBOT, kopplung_id, schluessel, organisation, jetzt)
+}
+
+/// Wie angebot_ablegen, mit dem Format des Partners (Antrag oder Brainstorm).
+fn angebot_ablegen_als(ordner: &Path, format: &str, kopplung_id: &str, schluessel: &str, organisation: &str, jetzt: &str) -> Result<String, String> {
     let id = uebergabe::id_aus_hex(kopplung_id)?;
     let key = uebergabe::schluessel_aus_hex(schluessel)?;
     std::fs::create_dir_all(ordner).map_err(|e| format!("Das Postfach von Dispo ließ sich nicht anlegen: {e}"))?;
     let json = serde_json::json!({
-        "format": FORMAT_ANGEBOT,
+        "format": format,
         "version": 1,
         "kopplung_id": uebergabe::hex(&id),
         "schluessel": uebergabe::hex(key.as_ref()),
@@ -191,10 +215,10 @@ fn post_liste(ordner: &Path, kopplung_id: &str) -> Result<Vec<Post>, String> {
 }
 
 /// Gehört dieser Dateiname zu einer Nachricht DIESER Kopplung?
-fn unsere_nachricht(name: &str, id: &[u8; uebergabe::KOPPLUNG_ID_LAENGE]) -> Result<(), String> {
+fn unsere_nachricht(name: &str, id: &[u8; uebergabe::KOPPLUNG_ID_LAENGE], p: &Partner) -> Result<(), String> {
     match uebergabe::postfach_name_lesen(name) {
         Some(uebergabe::PostfachDatei::Nachricht { id: nid, .. }) if nid == *id => Ok(()),
-        _ => Err("Diese Datei gehört nicht zur Kopplung mit Antrag 3000.".into()),
+        _ => Err(format!("Diese Datei gehört nicht zur Kopplung mit {}.", p.name)),
     }
 }
 
@@ -202,23 +226,27 @@ fn unsere_nachricht(name: &str, id: &[u8; uebergabe::KOPPLUNG_ID_LAENGE]) -> Res
 /// Fenster genau (verbindungen.js); hier nur: richtige Kopplung, richtiger
 /// Schlüssel, ein Format von Antrag 3000, keine Dateien.
 fn post_oeffnen(ordner: &Path, kopplung_id: &str, schluessel: &str, name: &str) -> Result<String, String> {
+    post_oeffnen_von(ordner, &ANTRAG, kopplung_id, schluessel, name)
+}
+
+fn post_oeffnen_von(ordner: &Path, p: &Partner, kopplung_id: &str, schluessel: &str, name: &str) -> Result<String, String> {
     let id = uebergabe::id_aus_hex(kopplung_id)?;
     let key = uebergabe::schluessel_aus_hex(schluessel)?;
-    unsere_nachricht(name, &id)?;
+    unsere_nachricht(name, &id, p)?;
     let bytes = uebergabe::postfach_lesen(ordner, name)?;
     if uebergabe::post_kopplung_id(&bytes)? != id {
-        return Err("Diese Datei gehört nicht zur Kopplung mit Antrag 3000.".into());
+        return Err(format!("Diese Datei gehört nicht zur Kopplung mit {}.", p.name));
     }
     let (manifest, dateien) = uebergabe::post_auspacken(&bytes, &key)?;
-    let kaputt = || "Die Nachricht von Antrag 3000 ist fehlerhaft aufgebaut.".to_string();
+    let kaputt = || format!("Die Nachricht von {} ist fehlerhaft aufgebaut.", p.name);
     let v: serde_json::Value = serde_json::from_str(&manifest).map_err(|_| kaputt())?;
-    if !FORMATE_VON_ANTRAG.contains(&v["format"].as_str().unwrap_or("")) {
-        return Err("Diese Nachricht ist nicht von Antrag 3000 (unbekanntes Format).".into());
+    if !p.formate.contains(&v["format"].as_str().unwrap_or("")) {
+        return Err(format!("Diese Nachricht ist nicht von {} (unbekanntes Format).", p.name));
     }
     match v["version"].as_u64() {
         Some(1) => {}
         Some(n) if n > 1 => {
-            return Err("Diese Nachricht stammt aus einer neueren Version von Antrag 3000. Bitte beide Programme aktualisieren.".into())
+            return Err(format!("Diese Nachricht stammt aus einer neueren Version von {}. Bitte beide Programme aktualisieren.", p.name))
         }
         _ => return Err(kaputt()),
     }
@@ -230,8 +258,12 @@ fn post_oeffnen(ordner: &Path, kopplung_id: &str, schluessel: &str, name: &str) 
 
 /// Nachricht löschen – nur, wenn sie zu DIESER Kopplung gehört.
 fn post_entfernen(ordner: &Path, kopplung_id: &str, name: &str) -> Result<(), String> {
+    post_entfernen_von(ordner, &ANTRAG, kopplung_id, name)
+}
+
+fn post_entfernen_von(ordner: &Path, p: &Partner, kopplung_id: &str, name: &str) -> Result<(), String> {
     let id = uebergabe::id_aus_hex(kopplung_id)?;
-    unsere_nachricht(name, &id)?;
+    unsere_nachricht(name, &id, p)?;
     uebergabe::postfach_entfernen(ordner, name)
 }
 
@@ -248,6 +280,58 @@ pub fn antrag_post_oeffnen(app: tauri::AppHandle, kopplung_id: String, schluesse
 #[tauri::command]
 pub fn antrag_post_entfernen(app: tauri::AppHandle, kopplung_id: String, name: String) -> Result<(), String> {
     post_entfernen(&eigener_ordner(&app)?, &kopplung_id, &name)
+}
+
+// ---------- Brainstorm 3000 (B6a) ----------
+//
+// Gleicher Ablauf wie mit Antrag 3000: Dispo legt ein Angebot (mit Code) in
+// SEIN Postfach, Brainstorm legt die Bestätigung daneben. Die Befehle hier
+// fassen nur Dateien der Brainstorm-Kopplung an (Kennung im Dateinamen).
+// In der Oberfläche sichtbar erst mit BRAINSTORM_FREIGESCHALTET (verbindungen.js).
+
+/// Ist Brainstorm 3000 auf diesem Computer eingerichtet? (Nur als Hinweis.)
+#[tauri::command]
+pub fn brainstorm_da(app: tauri::AppHandle) -> bool {
+    if test_ordner("DISPO_POSTFACH").is_some() {
+        return true;
+    }
+    datenordner(&app).map(|d| d.join(BRAINSTORM_KENNUNG).is_dir()).unwrap_or(false)
+}
+
+#[tauri::command]
+pub async fn brainstorm_angebot_ablegen(
+    app: tauri::AppHandle,
+    kopplung_id: String,
+    schluessel: String,
+    organisation: String,
+    jetzt: String,
+) -> Result<String, String> {
+    angebot_ablegen_als(&eigener_ordner(&app)?, FORMAT_ANGEBOT_BRAINSTORM, &kopplung_id, &schluessel, &organisation, &jetzt)
+}
+
+#[tauri::command]
+pub fn brainstorm_angebot_entfernen(app: tauri::AppHandle, kopplung_id: String) -> Result<(), String> {
+    angebot_entfernen(&eigener_ordner(&app)?, &kopplung_id)
+}
+
+#[tauri::command]
+pub fn brainstorm_kopplung_aufraeumen(app: tauri::AppHandle, kopplung_id: String) -> Result<(), String> {
+    kopplung_aufraeumen(&eigener_ordner(&app)?, &kopplung_id)
+}
+
+#[tauri::command]
+pub fn brainstorm_post_liste(app: tauri::AppHandle, kopplung_id: String) -> Result<Vec<Post>, String> {
+    post_liste(&eigener_ordner(&app)?, &kopplung_id)
+}
+
+#[tauri::command]
+pub fn brainstorm_post_oeffnen(app: tauri::AppHandle, kopplung_id: String, schluessel: String, name: String) -> Result<String, String> {
+    post_oeffnen_von(&eigener_ordner(&app)?, &BRAINSTORM, &kopplung_id, &schluessel, &name)
+}
+
+#[tauri::command]
+pub fn brainstorm_post_entfernen(app: tauri::AppHandle, kopplung_id: String, name: String) -> Result<(), String> {
+    post_entfernen_von(&eigener_ordner(&app)?, &BRAINSTORM, &kopplung_id, &name)
 }
 
 // ---------- Senden: Zahlen für den Sachbericht (Weg 3, D5-7) ----------
@@ -386,6 +470,64 @@ pub fn antrag_konto_code_ablegen(app: tauri::AppHandle, kopplung_id: String, sch
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B6a: Liegen die Kopplungen mit Antrag und Brainstorm im selben Postfach,
+    /// fasst jede nur ihre eigenen Dateien an – und nimmt nur ihre Formate an.
+    #[test]
+    fn antrag_und_brainstorm_getrennt() {
+        let ordner = testordner("getrennt");
+        let a = kopplung_neu();
+        let b = kopplung_neu();
+        // Angebote: je ein eigenes Format (eine Code-Rechnung je Angebot).
+        let code_b = angebot_ablegen_als(&ordner, FORMAT_ANGEBOT_BRAINSTORM, &b.kopplung_id, &b.schluessel, "Freie Bühne", "2026-12-21T10:00:00Z").unwrap();
+        let id_a = uebergabe::id_aus_hex(&a.kopplung_id).unwrap();
+        let id_b = uebergabe::id_aus_hex(&b.kopplung_id).unwrap();
+        let bytes = uebergabe::postfach_lesen(&ordner, &uebergabe::angebot_dateiname(&id_b)).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&uebergabe::angebot_auspacken(&bytes, &code_b).unwrap()).unwrap();
+        assert_eq!(v["format"], FORMAT_ANGEBOT_BRAINSTORM);
+        // Das Antrag-Angebot ohne Code-Rechnung danebenlegen (nur der Dateiname zählt).
+        uebergabe::postfach_schreiben(&ordner, &uebergabe::angebot_dateiname(&id_a), b"angebot").unwrap();
+
+        // Bestätigungen beider Programme
+        let post = |id: &[u8; uebergabe::KOPPLUNG_ID_LAENGE], key: &str, format: &str| {
+            let m = serde_json::json!({ "format": format, "version": 1, "dateien": [] }).to_string();
+            let p = uebergabe::post_verpacken(id, &uebergabe::schluessel_aus_hex(key).unwrap(), &m, &[]).unwrap();
+            let name = uebergabe::nachricht_dateiname(id, uebergabe::TEIL_OK).unwrap();
+            uebergabe::postfach_schreiben(&ordner, &name, &p).unwrap();
+            name
+        };
+        let ok_a = post(&id_a, &a.schluessel, "antrag3000-dispo-ok");
+        let ok_b = post(&id_b, &b.schluessel, "brainstorm3000-dispo-ok");
+
+        // Listen zeigen nur die eigene Kopplung.
+        let namen = |l: Vec<Post>| l.into_iter().map(|p| p.name).collect::<Vec<_>>();
+        assert_eq!(namen(post_liste(&ordner, &a.kopplung_id).unwrap()), vec![ok_a.clone()]);
+        assert_eq!(namen(post_liste(&ordner, &b.kopplung_id).unwrap()), vec![ok_b.clone()]);
+        // Öffnen: nur eigene Dateien, nur eigene Formate.
+        assert!(post_oeffnen(&ordner, &a.kopplung_id, &a.schluessel, &ok_a).is_ok());
+        assert!(post_oeffnen(&ordner, &a.kopplung_id, &a.schluessel, &ok_b).unwrap_err().contains("nicht zur Kopplung mit Antrag"));
+        assert!(post_oeffnen_von(&ordner, &BRAINSTORM, &b.kopplung_id, &b.schluessel, &ok_b).is_ok());
+        assert!(post_oeffnen_von(&ordner, &BRAINSTORM, &b.kopplung_id, &b.schluessel, &ok_a).unwrap_err().contains("nicht zur Kopplung mit Brainstorm"));
+        // Auch mit dem richtigen Schlüssel: ein Antrag-Format von „Brainstorm“ wird abgelehnt und umgekehrt.
+        let falsch_b = post(&id_b, &b.schluessel, "antrag3000-projekte");
+        assert!(post_oeffnen_von(&ordner, &BRAINSTORM, &b.kopplung_id, &b.schluessel, &falsch_b).unwrap_err().contains("nicht von Brainstorm"));
+        let falsch_a = post(&id_a, &a.schluessel, "brainstorm3000-dispo-ok");
+        assert!(post_oeffnen(&ordner, &a.kopplung_id, &a.schluessel, &falsch_a).unwrap_err().contains("nicht von Antrag"));
+        // Löschen: nur eigene Dateien.
+        assert!(post_entfernen(&ordner, &a.kopplung_id, &falsch_b).is_err());
+        assert!(post_entfernen_von(&ordner, &BRAINSTORM, &b.kopplung_id, &falsch_a).is_err());
+        // Aufräumen und Angebot entfernen für Antrag lassen Brainstorm unberührt.
+        angebot_entfernen(&ordner, &a.kopplung_id).unwrap();
+        kopplung_aufraeumen(&ordner, &a.kopplung_id).unwrap();
+        let rest: Vec<String> = uebergabe::postfach_auflisten(&ordner).unwrap().into_iter().map(|e| e.name).collect();
+        assert!(rest.contains(&uebergabe::angebot_dateiname(&id_b)));
+        assert!(rest.contains(&falsch_b));
+        assert!(!rest.iter().any(|n| n.starts_with(&a.kopplung_id) || *n == uebergabe::angebot_dateiname(&id_a)));
+        // … und umgekehrt.
+        kopplung_aufraeumen(&ordner, &b.kopplung_id).unwrap();
+        assert!(uebergabe::postfach_auflisten(&ordner).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
 
     /// Leerer Ordner nur für diesen Test (wird am Ende entfernt).
     fn testordner(name: &str) -> PathBuf {

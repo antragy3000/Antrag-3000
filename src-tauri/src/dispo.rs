@@ -600,6 +600,28 @@ mod tests {
         assert!(angebot_lesen("kein json", &id).is_err());
     }
 
+    /// B6a (21.12.2026): Dispo legt auch Angebote für Brainstorm 3000 in sein
+    /// Postfach. Antrag 3000 nimmt nur GENAU „dispo3000-kopplung“ an und lässt
+    /// das Brainstorm-Angebot liegen.
+    #[test]
+    fn brainstorm_angebot_wird_nicht_angenommen() {
+        let dispo = testordner("bs-angebot");
+        let eigen = testordner("bs-eigen");
+        let (k_bs, code_bs) = angebot_wie_dispo(&dispo, "dispo3000-kopplung-brainstorm");
+        let (k_antrag, code_antrag) = angebot_wie_dispo(&dispo, FORMAT_ANGEBOT);
+        assert!(angebot_suchen(&dispo, &code_bs).is_err(), "Brainstorm-Code darf hier nicht koppeln");
+        let k = angebot_suchen(&dispo, &code_antrag).unwrap();
+        assert_eq!(k.kopplung_id, uebergabe::hex(&k_antrag.id));
+        let org = serde_json::json!({ "id": "o1", "name": "Org" });
+        bestaetigung_ablegen(&dispo, &eigen, &k.kopplung_id, &k.schluessel, &org, "0.7.1", "2026-12-21T10:00:00Z").unwrap();
+        // Das Brainstorm-Angebot liegt unberührt da; nur unser eigenes ist verbraucht.
+        let namen: Vec<String> = uebergabe::postfach_auflisten(&dispo).unwrap().into_iter().map(|e| e.name).collect();
+        assert!(namen.contains(&uebergabe::angebot_dateiname(&k_bs.id)));
+        assert!(!namen.contains(&uebergabe::angebot_dateiname(&k_antrag.id)));
+        let _ = std::fs::remove_dir_all(&dispo);
+        let _ = std::fs::remove_dir_all(&eigen);
+    }
+
     #[test]
     fn projekte_pruefung() {
         assert!(projekte_pruefen(&projekte(1)).is_ok());

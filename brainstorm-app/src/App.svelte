@@ -24,6 +24,7 @@
   import BlattFenster from "./lib/BlattFenster.svelte";
   import ProjektFenster from "./lib/ProjektFenster.svelte";
   import SeiteSicherung from "./lib/SeiteSicherung.svelte";
+  import SeiteVerbindungen from "./lib/SeiteVerbindungen.svelte";
   import SicherungEinlesen from "./lib/SicherungEinlesen.svelte";
   import SeiteProjekte from "./lib/SeiteProjekte.svelte";
   import SeiteProjekt from "./lib/SeiteProjekt.svelte";
@@ -62,7 +63,7 @@
   let gemerkt = $state({}); // gemerkte Namen dazu
   let organisationen = $state.raw([]); // die offenen: [{id, daten, schutz}]
   let aktivId = $state(null);
-  let seite = $state("projekte"); // projekte | sicherung
+  let seite = $state("projekte"); // projekte | sicherung | verbindungen
   let projektId = $state(null); // null = Übersicht
   let blattId = $state(null); // null = erstes Blatt
   let aktiv = $derived(organisationen.find((o) => o.id === aktivId) ?? organisationen[0] ?? null);
@@ -412,7 +413,7 @@
         />
         <nav aria-label="Hauptnavigation">
           <ul>
-            {#each [["projekte", "tafel", "Projekte"], ["sicherung", "sicherung", "Sicherung"]] as [s, symbol, text] (s)}
+            {#each [["projekte", "tafel", "Projekte"], ["sicherung", "sicherung", "Sicherung"], ["verbindungen", "verbindung", "Verbindungen"]] as [s, symbol, text] (s)}
               <li><button class="punkt" aria-current={seite === s ? "page" : undefined} onclick={() => seiteZeigen(s)}><Symbol name={symbol} />{text}</button></li>
             {/each}
           </ul>
@@ -441,6 +442,10 @@
       {:else if seite === "sicherung"}
         {#key aktiv.id}
           <SeiteSicherung org={{ id: aktiv.id, name: aktiv.daten.name, schutz: aktiv.schutz }} eintraege={orgEintraege} {sichernVorher} einlesen={sicherungWaehlen} />
+        {/key}
+      {:else if seite === "verbindungen"}
+        {#key aktiv.id}
+          <SeiteVerbindungen org={{ id: aktiv.id }} daten={aktiv.daten} speichern={(fn) => aendern(aktiv.id, fn)} {version} />
         {/key}
       {:else}
         {#key aktiv.id}

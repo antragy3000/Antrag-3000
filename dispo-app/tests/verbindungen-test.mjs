@@ -129,6 +129,73 @@ await test("Kopplung steht in keinem Team-Paket (Stufe 1)", () => {
   }
 });
 
+// ---- B6a: Kopplung mit Brainstorm 3000 (gleicher Ablauf, eigener Eintrag) ----
+const B = { kopplung_id: "ef".repeat(16), schluessel: "12".repeat(32) };
+const okBs = (extra = {}) =>
+  JSON.stringify({
+    format: "brainstorm3000-dispo-ok",
+    version: 1,
+    kopplung_id: B.kopplung_id,
+    organisation: { id: "org-bs", name: "Kollektiv Nord" },
+    app: { name: "Brainstorm 3000", version: "0.1.0" },
+    erstellt_am: JETZT,
+    dateien: [],
+    ...extra,
+  });
+
+await test("Brainstorm: Schalter ist aus, bis Brainstorm veröffentlicht ist", () => {
+  assert.equal(vb.BRAINSTORM_FREIGESCHALTET, false);
+});
+
+await test("Brainstorm: eigener Eintrag neben Antrag, beide überleben normalisieren", () => {
+  let d = vb.angebotSetzen(org(), K, JETZT);
+  d = vb.brainstormAngebotSetzen(d, B, JETZT);
+  assert.equal(vb.antragVon(d).kopplung_id, K.kopplung_id);
+  assert.equal(vb.brainstormVon(d).kopplung_id, B.kopplung_id);
+  assert.equal(vb.statusText(d, "brainstorm"), "Wartet auf Brainstorm 3000: Dort den Code eingeben.");
+  const n = normalisieren(JSON.parse(JSON.stringify(d)));
+  assert.deepEqual(n.verbindungen.brainstorm, vb.brainstormVon(d));
+  // Lösen trifft nur Brainstorm; Antrag-Daten (Eingang, Fristen) bleiben.
+  const g = vb.brainstormLoesen({ ...d, antrag_eingang: { x: 1 }, foerderfristen: [{ id: "f" }] });
+  assert.equal(vb.brainstormVon(g), null);
+  assert.equal(vb.antragVon(g).kopplung_id, K.kopplung_id);
+  assert.deepEqual(g.antrag_eingang, { x: 1 });
+  assert.equal(g.foerderfristen.length, 1);
+  assert.equal("verbindungen" in vb.brainstormLoesen(vb.brainstormAngebotSetzen(org(), B, JETZT)), false);
+});
+
+await test("Brainstorm: Bestätigung finden, nur das eigene Format, dann gekoppelt", async () => {
+  const d = vb.brainstormAngebotSetzen(org(), B, JETZT);
+  const aufrufe = [];
+  const aufruf = async (cmd, args) => {
+    aufrufe.push(cmd);
+    if (cmd === "brainstorm_post_liste") return [{ name: `${B.kopplung_id}-ok.a3kpost`, teil: "ok" }];
+    if (cmd === "brainstorm_post_oeffnen") return okBs();
+    throw new Error(cmd);
+  };
+  const r = await vb.bestaetigungSuchen(d, aufruf, "brainstorm");
+  assert.deepEqual(aufrufe, ["brainstorm_post_liste", "brainstorm_post_oeffnen"]);
+  assert.deepEqual(r.partner, { id: "org-bs", name: "Kollektiv Nord" });
+  const g = vb.gekoppeltSetzen(d, r.kopplung_id, r.partner, JETZT, "brainstorm");
+  assert.equal(vb.brainstormVon(g).status, vb.GEKOPPELT);
+  assert.equal(vb.antragVon(g), null, "Antrag bleibt ungekoppelt");
+  assert.equal(vb.statusText(g, "brainstorm"), "Gekoppelt mit Brainstorm 3000 („Kollektiv Nord“) seit 05.12.2026.");
+  assert.throws(() => vb.brainstormAngebotSetzen(g, B, JETZT), /schon mit Brainstorm 3000/);
+  // Eine Antrag-Bestätigung zählt für Brainstorm nicht und umgekehrt.
+  assert.throws(() => vb.okPruefen(okBs({ format: "antrag3000-dispo-ok" }), B, "brainstorm"), /Brainstorm 3000 ist fehlerhaft/);
+  assert.throws(() => vb.okPruefen(okBs({ kopplung_id: K.kopplung_id }), K), /Antrag 3000 ist fehlerhaft/);
+  // gekoppeltSetzen mit der falschen Art ändert nichts.
+  assert.equal(vb.gekoppeltSetzen(d, B.kopplung_id, r.partner, JETZT), d);
+});
+
+await test("Brainstorm: Kopplung steht in keinem Team-Paket (Stufe 1)", () => {
+  const d = vb.gekoppeltSetzen(vb.brainstormAngebotSetzen(org(), B, JETZT), B.kopplung_id, { id: "GEHEIM-ID", name: "GEHEIM-NAME" }, JETZT, "brainstorm");
+  for (const paket of [stufe3Paket(d), stufe2Paket(d)]) {
+    const s = JSON.stringify(paket);
+    for (const x of [B.schluessel, B.kopplung_id, "GEHEIM", "verbindungen", "brainstorm"]) assert.ok(!s.includes(x), `${x} im Paket`);
+  }
+});
+
 // ---- K2: Antrag 3000 ins Team holen (src/lib/konto.js) ----
 const kt = await import("../src/lib/konto.js");
 const AUSWEIS = "-----BEGIN PRIVATE KEY-----\nGEHEIM-DISPO\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n";

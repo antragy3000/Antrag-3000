@@ -379,6 +379,28 @@
       antragLaeuft.delete(id);
     }
   }
+  // Brainstorm 3000 (B6a): nur die Bestätigung der Kopplung abholen – mehr
+  // schickt Brainstorm (noch) nicht. Fehler stehen auf der Karte.
+  const brainstormLaeuft = new Set();
+  const brainstormFehler = $state({});
+  async function brainstormNachsehen(id) {
+    if (brainstormLaeuft.has(id) || vb.brainstormVon(antragDaten(id))?.status !== vb.ANGEBOTEN) return;
+    brainstormLaeuft.add(id);
+    try {
+      const r = await vb.bestaetigungSuchen(antragDaten(id), invoke, "brainstorm");
+      if (r) {
+        await aendern(id, (d) => vb.gekoppeltSetzen(d, r.kopplung_id, r.partner, new Date().toISOString(), "brainstorm"), { verlauf: false });
+        // Erst nach dem Speichern aufräumen. Scheitert das, ist es harmlos.
+        await invoke("brainstorm_post_entfernen", { kopplungId: r.kopplung_id, name: r.name }).catch(() => {});
+        await invoke("brainstorm_angebot_entfernen", { kopplungId: r.kopplung_id }).catch(() => {});
+      }
+      delete brainstormFehler[id];
+    } catch (e) {
+      if (antragDaten(id)) brainstormFehler[id] = e?.message ?? String(e);
+    } finally {
+      brainstormLaeuft.delete(id);
+    }
+  }
   let antragGeoeffnet = new Set();
   $effect(() => {
     const ids = organisationen.map((o) => o.id);
@@ -389,7 +411,7 @@
   });
   $effect(() => {
     let takt = 0;
-    const alle = () => organisationen.forEach((o) => antragNachsehen(o.id));
+    const alle = () => organisationen.forEach((o) => (antragNachsehen(o.id), brainstormNachsehen(o.id)));
     // Antrag 3000 sendet 1,5 s nach dem Speichern: Wer gleich herüberwechselt,
     // käme zu früh – darum nach 3 s noch einmal.
     let spaeter = null;
@@ -402,6 +424,7 @@
       takt = (takt + 1) % ANTRAG_TAKTE;
       organisationen.forEach((o) => {
         if (takt === 0 || vb.antragVon(o.daten)?.status === vb.ANGEBOTEN) antragNachsehen(o.id);
+        brainstormNachsehen(o.id); // tut nur etwas, solange ein Angebot offen ist
       });
     }, ANTRAG_ANGEBOT_MS);
     window.addEventListener("focus", vorn);
@@ -877,6 +900,7 @@
             updateOeffnen={() => (orgFenster = "update")}
             fragebogen={() => (orgFenster = "anpassen")}
             antragFehler={antragFehler[orgId] ?? ""}
+            brainstormFehler={brainstormFehler[orgId] ?? ""}
             teilen={{ status: teilStatus[orgId] ?? null, jetzt: () => automatik.teilen(orgId), suchen: () => automatik.suchen(orgId), anhalten: () => automatik.anhalten(orgId) }}
           />
         {:else}

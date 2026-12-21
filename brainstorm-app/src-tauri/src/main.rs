@@ -50,6 +50,8 @@ mod aufnahme;
 mod uebergabe;
 #[allow(dead_code)]
 mod teilen;
+// Kopplung mit Dispo 3000 über Postfach-Ordner auf diesem Computer (seit B6a).
+mod postfach;
 
 fn main() {
     tauri::Builder::default()
@@ -90,6 +92,10 @@ fn main() {
             ausgabe::pdf_speichern,
             aufnahme::aufnahme_machen,
             aufnahme::aufnahme_speichern,
+            // Kopplung mit Dispo 3000 (B6a)
+            postfach::dispo_da,
+            postfach::dispo_kopplung_annehmen,
+            postfach::dispo_kopplung_bestaetigen,
         ])
         .run(tauri::generate_context!())
         .expect("Brainstorm 3000 konnte nicht gestartet werden");

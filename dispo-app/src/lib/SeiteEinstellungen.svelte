@@ -13,13 +13,16 @@
   import RegelnFelder from "./RegelnFelder.svelte";
   import TeamVerbindung from "./TeamVerbindung.svelte";
   import VerbindungAntrag from "./VerbindungAntrag.svelte";
+  // Kopplung mit Brainstorm 3000 (B6a) – erst sichtbar, wenn freigeschaltet.
+  import VerbindungBrainstorm from "./VerbindungBrainstorm.svelte";
+  import { BRAINSTORM_FREIGESCHALTET } from "./verbindungen.js";
   import * as k from "./konflikte.js";
   import * as tresor from "./tresor.js";
   import * as bst from "./bausteine.js";
   import * as bn from "./benachrichtigung.js";
   import { invoke } from "@tauri-apps/api/core";
 
-  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null, fragebogen = null, antragFehler = "", update = null, updateSuchen = null, updateOeffnen = null } = $props();
+  let { daten, aendern, orgId, merkenMoeglich = false, version, bearbeiten, beitreten = null, teilen = null, fragebogen = null, antragFehler = "", brainstormFehler = "", update = null, updateSuchen = null, updateOeffnen = null } = $props();
 
   // Updates: update = gefundene neuere Version (App.svelte) oder null.
   let upArbeitet = $state(false);
@@ -321,6 +324,7 @@
   <p class="text">Hier verbindest du Dispo mit anderen Programmen. Antrag 3000 koppelst du über einen Ordner auf diesem Computer, das geht nicht ins Internet. Ins Internet geht nur, was du oben unter „Team“ teilst, und die Anmeldung der Links für Mitwirkende (nur Fingerabdrücke). Außerdem sieht Dispo auf unserem Server nach, ob es eine neue Version gibt.</p>
   <ul class="verbindungen">
     <VerbindungAntrag {daten} {aendern} {antragFehler} />
+    {#if BRAINSTORM_FREIGESCHALTET}<VerbindungBrainstorm {daten} {aendern} {brainstormFehler} />{/if}
     {#each VERBINDUNGEN as v (v.name)}
       <li>
         <div>

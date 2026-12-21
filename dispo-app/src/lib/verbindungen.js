@@ -19,10 +19,26 @@
 //   2. In Antrag 3000 wird der Code eingegeben; dort entsteht die
 //      Bestätigung „antrag3000-dispo-ok“ in unserem Postfach.
 //   3. Dispo findet sie (bestaetigungSuchen) -> „gekoppelt“.
+//
+// Seit B6a (21.12.2026) genauso mit Brainstorm 3000 in
+// daten.verbindungen.brainstorm (gleicher Aufbau, eigenes Angebots-Format
+// „dispo3000-kopplung-brainstorm“, Bestätigung „brainstorm3000-dispo-ok“).
+// Ebenfalls Stufe 1. Sichtbar erst mit BRAINSTORM_FREIGESCHALTET – solange
+// Brainstorm nicht veröffentlicht ist, bleibt der Knopf weg.
 
 export const ANGEBOTEN = "angeboten";
 export const GEKOPPELT = "gekoppelt";
 export const FORMAT_OK = "antrag3000-dispo-ok";
+export const FORMAT_OK_BRAINSTORM = "brainstorm3000-dispo-ok";
+
+/** Erst einschalten, wenn Brainstorm 3000 veröffentlicht ist (Absprache 21.12.2026). */
+export const BRAINSTORM_FREIGESCHALTET = false;
+
+// Was je Partner anders ist. Die Rust-Befehle heißen antrag_… bzw. brainstorm_….
+const PARTNER = {
+  antrag: { name: "Antrag 3000", format: FORMAT_OK },
+  brainstorm: { name: "Brainstorm 3000", format: FORMAT_OK_BRAINSTORM },
+};
 
 const HEX32 = /^[0-9a-f]{32}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -36,7 +52,7 @@ function partnerPruefen(p) {
   return p && typeof p === "object" ? { id: text(p.id), name: text(p.name) } : null;
 }
 
-/** Ein gespeicherter Eintrag – oder null, wenn er unbrauchbar ist. */
+/** Ein gespeicherter Eintrag – oder null, wenn er unbrauchbar ist (Antrag und Brainstorm gleich). */
 function antragPruefen(a) {
   if (!a || typeof a !== "object") return null;
   if (!HEX32.test(a.kopplung_id ?? "") || !HEX64.test(a.schluessel ?? "")) return null;
@@ -56,16 +72,21 @@ export function verbindungenNormalisieren(v) {
   const raus = {};
   const a = antragPruefen(v?.antrag);
   if (a) raus.antrag = a;
+  const b = antragPruefen(v?.brainstorm);
+  if (b) raus.brainstorm = b;
   return raus;
 }
 
 /** Die Kopplung mit Antrag 3000 – oder null. */
 export const antragVon = (daten) => antragPruefen(daten?.verbindungen?.antrag);
+/** Die Kopplung mit Brainstorm 3000 – oder null. */
+export const brainstormVon = (daten) => antragPruefen(daten?.verbindungen?.brainstorm);
+const von = (daten, art) => antragPruefen(daten?.verbindungen?.[art]);
 
-function antragSetzen(daten, eintrag) {
+function antragSetzen(daten, eintrag, art = "antrag") {
   const v = { ...(daten?.verbindungen ?? {}) };
-  if (eintrag) v.antrag = eintrag;
-  else delete v.antrag;
+  if (eintrag) v[art] = eintrag;
+  else delete v[art];
   const neu = { ...daten, verbindungen: v };
   if (!Object.keys(v).length) delete neu.verbindungen;
   return neu;
@@ -75,14 +96,20 @@ function antragSetzen(daten, eintrag) {
  * Schritt 1: neue Kopplung merken (vor dem Ablegen des Angebots).
  * @param {{kopplung_id:string, schluessel:string}} k  aus Rust (kopplung_neu)
  */
-export function angebotSetzen(daten, k, jetzt) {
-  if (antragVon(daten)?.status === GEKOPPELT) {
-    throw new Error("Diese Planung ist schon mit Antrag 3000 gekoppelt. Löse erst die Kopplung.");
+export function angebotSetzen(daten, k, jetzt, art = "antrag") {
+  if (von(daten, art)?.status === GEKOPPELT) {
+    throw new Error(`Diese Planung ist schon mit ${PARTNER[art].name} gekoppelt. Löse erst die Kopplung.`);
   }
   const eintrag = antragPruefen({ ...k, status: ANGEBOTEN, angeboten_am: jetzt });
   if (!eintrag) throw new Error("Interner Fehler: Die neue Kopplung ist ungültig.");
-  return antragSetzen(daten, eintrag);
+  return antragSetzen(daten, eintrag, art);
 }
+
+/** Wie angebotSetzen, für Brainstorm 3000. */
+export const brainstormAngebotSetzen = (daten, k, jetzt) => angebotSetzen(daten, k, jetzt, "brainstorm");
+
+/** Kopplung mit Brainstorm lösen. Von dort kommt (noch) nichts, das mit weg müsste. */
+export const brainstormLoesen = (daten) => antragSetzen(daten, null, "brainstorm");
 
 /**
  * Kopplung lösen (oder Angebot abbrechen): der eigene Schlüssel geht und mit
@@ -104,17 +131,18 @@ export function loesen(daten) {
  * @param {string} json  Manifest aus Rust (antrag_post_oeffnen)
  * @param {{kopplung_id:string}} antrag  unsere Kopplung
  */
-export function okPruefen(json, antrag) {
-  const kaputt = () => new Error("Die Bestätigung von Antrag 3000 ist fehlerhaft aufgebaut.");
+export function okPruefen(json, antrag, art = "antrag") {
+  const P = PARTNER[art];
+  const kaputt = () => new Error(`Die Bestätigung von ${P.name} ist fehlerhaft aufgebaut.`);
   let m;
   try {
     m = JSON.parse(json);
   } catch {
     throw kaputt();
   }
-  if (!m || typeof m !== "object" || m.format !== FORMAT_OK) throw kaputt();
+  if (!m || typeof m !== "object" || m.format !== P.format) throw kaputt();
   if (Number.isInteger(m.version) && m.version > 1) {
-    throw new Error("Die Bestätigung stammt aus einer neueren Version von Antrag 3000. Bitte Dispo aktualisieren.");
+    throw new Error(`Die Bestätigung stammt aus einer neueren Version von ${P.name}. Bitte Dispo aktualisieren.`);
   }
   if (m.version !== 1) throw kaputt();
   if (m.kopplung_id !== antrag?.kopplung_id) throw kaputt();
@@ -129,10 +157,10 @@ export function okPruefen(json, antrag) {
  * Schritt 3: gekoppelt. Nur, wenn noch DIESELBE Kopplung angeboten ist –
  * wurde inzwischen abgebrochen oder neu angeboten, ändert sich nichts.
  */
-export function gekoppeltSetzen(daten, kopplungId, partner, jetzt) {
-  const a = antragVon(daten);
+export function gekoppeltSetzen(daten, kopplungId, partner, jetzt, art = "antrag") {
+  const a = von(daten, art);
   if (!a || a.kopplung_id !== kopplungId || a.status !== ANGEBOTEN) return daten;
-  return antragSetzen(daten, { ...a, status: GEKOPPELT, gekoppelt_am: text(jetzt), partner: partnerPruefen(partner) });
+  return antragSetzen(daten, { ...a, status: GEKOPPELT, gekoppelt_am: text(jetzt), partner: partnerPruefen(partner) }, art);
 }
 
 /**
@@ -140,14 +168,14 @@ export function gekoppeltSetzen(daten, kopplungId, partner, jetzt) {
  * zurück (name = Datei, die nach dem Speichern weg kann) – oder null.
  * aufruf = invoke aus @tauri-apps/api (im Test eine Attrappe).
  */
-export async function bestaetigungSuchen(daten, aufruf) {
-  const a = antragVon(daten);
+export async function bestaetigungSuchen(daten, aufruf, art = "antrag") {
+  const a = von(daten, art);
   if (a?.status !== ANGEBOTEN) return null;
-  const liste = await aufruf("antrag_post_liste", { kopplungId: a.kopplung_id });
+  const liste = await aufruf(`${art}_post_liste`, { kopplungId: a.kopplung_id });
   const ok = (liste ?? []).find((p) => p?.teil === "ok");
   if (!ok) return null;
-  const json = await aufruf("antrag_post_oeffnen", { kopplungId: a.kopplung_id, schluessel: a.schluessel, name: ok.name });
-  return { kopplung_id: a.kopplung_id, partner: okPruefen(json, a), name: ok.name };
+  const json = await aufruf(`${art}_post_oeffnen`, { kopplungId: a.kopplung_id, schluessel: a.schluessel, name: ok.name });
+  return { kopplung_id: a.kopplung_id, partner: okPruefen(json, a, art), name: ok.name };
 }
 
 /** Für Strg+Z: Der Plan geht zurück, die Kopplung bleibt, wie sie jetzt ist. */
@@ -161,11 +189,12 @@ export function mitAktuellenVerbindungen(vorher, jetzt) {
 const datum = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso ?? "") ? iso.slice(0, 10).split("-").reverse().join(".") : "");
 
 /** Ein Satz für die Karte. */
-export function statusText(daten) {
-  const a = antragVon(daten);
+export function statusText(daten, art = "antrag") {
+  const a = von(daten, art);
+  const P = PARTNER[art];
   if (!a) return "Nicht gekoppelt.";
-  if (a.status === ANGEBOTEN) return "Wartet auf Antrag 3000: Dort den Code eingeben.";
+  if (a.status === ANGEBOTEN) return `Wartet auf ${P.name}: Dort den Code eingeben.`;
   const name = a.partner?.name ? ` („${a.partner.name}“)` : "";
   const seit = datum(a.gekoppelt_am);
-  return `Gekoppelt mit Antrag 3000${name}${seit ? ` seit ${seit}` : ""}.`;
+  return `Gekoppelt mit ${P.name}${name}${seit ? ` seit ${seit}` : ""}.`;
 }
