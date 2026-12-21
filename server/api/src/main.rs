@@ -114,6 +114,8 @@ const TEXT_MAX: usize = 1000;
 /// Gültigkeitsdauer einer Einmal-Einladung (Sekunden). 24 h = genug Zeit, den
 /// Token zu übermitteln, aber kurz genug, dass er nicht lange „herumliegt".
 const EINLADUNG_TTL_S: i64 = 86_400;
+/// Gültigkeit eines Codes fürs Dazuholen eines Programms (K1b): 24 Stunden.
+const PROGRAMM_CODE_TTL_S: i64 = 86_400;
 /// Größenlimit für den mitgeschickten öffentlichen Geräteschlüssel (PEM).
 const PUBKEY_MAX_BYTES: usize = 4096;
 
@@ -396,6 +398,8 @@ async fn main() {
         .route("/api/mitglieder", get(mitglieder_liste))
         // Ein Konto für alle Programme (K1): „In welchem Konto bin ich?“
         .route("/api/konto", get(konto_lesen))
+        // K1b: Code fürs Dazuholen eines Programms am selben Computer.
+        .route("/api/programm-code", post(programm_code))
         .route("/api/mitglieder/:geraet_id", put(mitglied_status))
         .route("/api/ausweis/erneuern", post(ausweis_erneuern))
         .route("/api/ausweis/grace", post(ausweis_grace))
@@ -649,6 +653,15 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     let _ = sqlx::query("ALTER TABLE foerderer ADD COLUMN cert_fingerprint_vorher TEXT")
         .execute(pool)
         .await;
+    // K1b: Eine Einladung kann für ein bestimmtes Programm auf einem
+    // bestimmten Computer gelten („Programm dazuholen“). Dann sind nutzer_id
+    // (der Computer) und app gesetzt; bei normalen Einladungen bleiben sie leer.
+    let _ = sqlx::query("ALTER TABLE einladung ADD COLUMN nutzer_id INTEGER REFERENCES nutzer(id)")
+        .execute(pool)
+        .await;
+    let _ = sqlx::query("ALTER TABLE einladung ADD COLUMN app TEXT")
+        .execute(pool)
+        .await;
     // Ein Konto für alle Programme (K1, CLAUDE.md Grundprinzip 5): Jedes Konto
     // bekommt eine zufällige Kennung. WARUM nicht die Zahl: Die laufende
     // Nummer verrät, wie viele Teams es gibt, und ließe sich erraten. Die
@@ -828,7 +841,9 @@ async fn abo_gate_ok(pool: &SqlitePool, konto_id: i64, zusatz_geraet: i64) -> bo
 /// aber von Caddy gegen unsere CA geprüfte Geräte werden – sofern erlaubt –
 /// automatisch dem Standard-Team-Konto zugeordnet ("Trust on first use").
 /// Die Apps, die ein Gerät haben kann. Unbekanntes wird abgewiesen.
-pub(crate) const APPS: [&str; 2] = ["antrag", "dispo"];
+/// „brainstorm“ seit K1b (21.12.2026): Brainstorm 3000 teilt Projekte nur
+/// verschlossen (CLAUDE.md Grundprinzip 6) und braucht dafür einen Ausweis.
+pub(crate) const APPS: [&str; 3] = ["antrag", "dispo", "brainstorm"];
 
 /// App aus einer Anfrage (Enroll/Team erstellen): leer = „antrag“ (ältere
 /// Antrag-Versionen schicken nichts mit).
@@ -867,6 +882,17 @@ async fn konto_und_geraet_jede_app(
 pub(crate) async fn dispo_geraet(pool: &SqlitePool, headers: &HeaderMap) -> Result<(i64, i64), StatusCode> {
     let (konto_id, geraet_id, app) = geraet_pruefen(pool, headers, false).await?;
     if app != "dispo" {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    Ok((konto_id, geraet_id))
+}
+
+/// Gerät für die BRAINSTORM-Daten (geteilte, verschlossene Projekte). Nur
+/// Brainstorm-Geräte, nie automatisch angelegt – wie bei Dispo.
+#[allow(dead_code)] // erster Nutzer: die Projekt-Ablage (Brainstorm B7b)
+pub(crate) async fn brainstorm_geraet(pool: &SqlitePool, headers: &HeaderMap) -> Result<(i64, i64), StatusCode> {
+    let (konto_id, geraet_id, app) = geraet_pruefen(pool, headers, false).await?;
+    if app != "brainstorm" {
         return Err(StatusCode::FORBIDDEN);
     }
     Ok((konto_id, geraet_id))
@@ -1665,6 +1691,95 @@ async fn einladung_erstellen(
 }
 
 #[derive(Deserialize)]
+struct ProgrammCodeBody {
+    /// Welches Programm auf DIESEM Computer dazukommen soll.
+    app: String,
+}
+
+/// Code fürs Dazuholen eines Programms (POST /api/programm-code, mTLS, K1b).
+///
+/// Ein schon verbundenes Programm holt hier einen Einmal-Code für GENAU EIN
+/// anderes Programm auf demselben Computer. Es legt ihn verschlüsselt ins
+/// Postfach (das macht das Programm, nicht der Server); das andere Programm
+/// erzeugt seinen EIGENEN Schlüssel und löst den Code über /api/enroll ein.
+/// Ausweise und Schlüssel wandern so nie von Programm zu Programm
+/// (CLAUDE.md Grundprinzip 5).
+///
+/// Regeln: nur der Computer, der das Team gegründet hat (Entscheidung B1; für
+/// andere kommt die Zustimmung des Gründers später, K3) · nur ein anderes,
+/// bekanntes Programm · nur wenn es dort noch keinen aktiven Ausweis hat ·
+/// 24 Stunden gültig · ein neuer Code ersetzt einen offenen alten.
+/// Antworten: 400 unbekanntes/eigenes Programm, 403 nicht Gründer,
+/// 409 schon verbunden, 429 zu schnell, 503 keine CA.
+async fn programm_code(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<ProgrammCodeBody>,
+) -> Result<Json<EinladungAntwort>, StatusCode> {
+    let (konto_id, geraet_id, eigene_app) = geraet_pruefen(&st.pool, &headers, false).await?;
+    let app = app_aus(Some(&body.app))?;
+    if app == eigene_app {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    let (computer, gruender): (i64, i64) = sqlx::query_as(
+        "SELECT n.id, n.ist_eigentuemer FROM geraet g JOIN nutzer n ON n.id = g.nutzer_id WHERE g.id = ?",
+    )
+    .bind(geraet_id)
+    .fetch_one(&st.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if gruender == 0 {
+        return Err(StatusCode::FORBIDDEN);
+    }
+    if !tempo_ok(&st, geraet_id) {
+        return Err(StatusCode::TOO_MANY_REQUESTS);
+    }
+    let service_ca: &Option<StufenCa> = &st.service_ca;
+    let ca = service_ca.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let schon_da: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM geraet WHERE nutzer_id = ? AND app = ? AND status = 'aktiv'",
+    )
+    .bind(computer)
+    .bind(app)
+    .fetch_one(&st.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    if schon_da > 0 {
+        return Err(StatusCode::CONFLICT);
+    }
+    // Offene alte Codes für dasselbe Programm auf diesem Computer verfallen.
+    sqlx::query("DELETE FROM einladung WHERE nutzer_id = ? AND app = ? AND benutzt = 0")
+        .bind(computer)
+        .bind(app)
+        .execute(&st.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let token = neuer_token();
+    sqlx::query(
+        "INSERT INTO einladung (token, konto_id, ablauf, nutzer_id, app)
+         VALUES (?, ?, datetime('now', ?), ?, ?)",
+    )
+    .bind(&token)
+    .bind(konto_id)
+    .bind(format!("+{PROGRAMM_CODE_TTL_S} seconds"))
+    .bind(computer)
+    .bind(app)
+    .execute(&st.pool)
+    .await
+    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let (ablauf,): (String,) = sqlx::query_as("SELECT ablauf FROM einladung WHERE token = ?")
+        .bind(&token)
+        .fetch_one(&st.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(EinladungAntwort {
+        token,
+        ablauf,
+        service_ca_pem: ca.wurzel_cert_pem.clone(),
+    }))
+}
+
+#[derive(Deserialize)]
 struct EnrollBody {
     token: String,
     /// Der ÖFFENTLICHE Geräteschlüssel (SubjectPublicKeyInfo-PEM). Der private
@@ -1742,16 +1857,17 @@ async fn enroll(
     }
     let pk_fp = pubkey_fingerprint(&body.pubkey_pem);
 
-    // Einladung nachschlagen.
-    let row: Option<(i64, String, i64, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT konto_id, ablauf, benutzt, ausweis_pem, pubkey_fingerprint
+    // Einladung nachschlagen. ziel_computer/ziel_app sind nur bei einem Code
+    // fürs Dazuholen gesetzt (K1b).
+    let row: Option<(i64, String, i64, Option<String>, Option<String>, Option<i64>, Option<String>)> = sqlx::query_as(
+        "SELECT konto_id, ablauf, benutzt, ausweis_pem, pubkey_fingerprint, nutzer_id, app
          FROM einladung WHERE token = ?",
     )
     .bind(token)
     .fetch_optional(&st.pool)
     .await
     .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
-    let Some((konto_id, ablauf, benutzt, ausweis_gesp, pk_gesp)) = row else {
+    let Some((konto_id, ablauf, benutzt, ausweis_gesp, pk_gesp, ziel_computer, ziel_app)) = row else {
         return Err(StatusCode::UNAUTHORIZED);
     };
 
@@ -1786,10 +1902,38 @@ async fn enroll(
         return Err(StatusCode::GONE);
     }
 
-    // Abo-Gate (Schritt 5): das neue Gerät zählt mit (zusatz = 1). Das erste
-    // Gerät (Einzelplatz) bleibt frei; ab dem 2. braucht das Konto ein Abo.
+    // Code fürs Dazuholen (K1b): gilt nur für das genannte Programm und nur,
+    // solange der Computer noch dabei ist und dieses Programm dort noch
+    // keinen aktiven Ausweis hat.
+    if let Some(computer) = ziel_computer {
+        if ziel_app.as_deref() != Some(app) {
+            return Err(StatusCode::FORBIDDEN);
+        }
+        let (aktive, schon_da): (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(SUM(app = ?), 0) FROM geraet
+             WHERE nutzer_id = ? AND status = 'aktiv'
+               AND nutzer_id IN (SELECT id FROM nutzer WHERE konto_id = ?)",
+        )
+        .bind(app)
+        .bind(computer)
+        .bind(konto_id)
+        .fetch_one(&st.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if aktive == 0 {
+            return Err(StatusCode::GONE); // Computer gesperrt oder entfernt
+        }
+        if schon_da > 0 {
+            return Err(StatusCode::CONFLICT);
+        }
+    }
+
+    // Abo-Gate (Schritt 5): ein neuer Computer zählt mit (zusatz = 1). Der
+    // erste (Einzelplatz) bleibt frei; ab dem 2. braucht das Konto ein Abo.
+    // Ein Programm am SELBEN Computer (K1b) zählt nicht extra.
     // Solange ABO_GATING aus ist, immer erlaubt.
-    if !abo_gate_ok(&st.pool, konto_id, 1).await {
+    let zusatz = if ziel_computer.is_some() { 0 } else { 1 };
+    if !abo_gate_ok(&st.pool, konto_id, zusatz).await {
         return Err(StatusCode::PAYMENT_REQUIRED);
     }
 
@@ -1820,20 +1964,26 @@ async fn enroll(
     // Erst nach gewonnenem Anspruch: Mitglied-Nutzer + Gerät anlegen. Der
     // Fingerabdruck ist der des ausgestellten Zertifikats – genau den weist das
     // Gerät später über Caddy vor, sodass konto_und_geraet es wiedererkennt.
-    let nutzer = sqlx::query(
-        "INSERT INTO nutzer (konto_id, anzeigename, rolle, ist_eigentuemer)
-         VALUES (?, ?, 'mitglied', 0)",
-    )
-    .bind(konto_id)
-    .bind(name)
-    .execute(&st.pool)
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    // Beim Dazuholen (K1b) kommt KEIN neuer Nutzer dazu: Der Ausweis hängt am
+    // selben Computer, dessen Rechte (z. B. „hat gegründet“) damit auch hier gelten.
+    let nutzer_id = match ziel_computer {
+        Some(computer) => computer,
+        None => sqlx::query(
+            "INSERT INTO nutzer (konto_id, anzeigename, rolle, ist_eigentuemer)
+             VALUES (?, ?, 'mitglied', 0)",
+        )
+        .bind(konto_id)
+        .bind(name)
+        .execute(&st.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+        .last_insert_rowid(),
+    };
     sqlx::query(
         "INSERT INTO geraet (nutzer_id, bezeichnung, cert_fingerprint, status, app)
          VALUES (?, ?, ?, 'aktiv', ?)",
     )
-    .bind(nutzer.last_insert_rowid())
+    .bind(nutzer_id)
     .bind(name)
     .bind(&cert_fp)
     .bind(app)
@@ -4625,5 +4775,112 @@ mod tests {
             .unwrap();
         assert_eq!(logo_text(&st.pool, a.konto_id, "l1").await.as_deref(), Some("data:gemeinsam"));
         assert_eq!(logo_text(&st.pool, a.konto_id, "fehlt").await, None);
+    }
+
+    // ---- K1b: ein Programm am selben Computer dazuholen ----
+
+    async fn code_holen(st: &AppState, kopf: &HeaderMap, app: &str) -> Result<String, StatusCode> {
+        programm_code(State(st.clone()), kopf.clone(), Json(ProgrammCodeBody { app: app.into() }))
+            .await
+            .map(|a| a.0.token)
+    }
+
+    async fn einloesen(st: &AppState, token: &str, app: Option<&str>) -> Result<EnrollAntwort, StatusCode> {
+        let key = rcgen::KeyPair::generate().unwrap();
+        enroll(
+            State(st.clone()),
+            Json(EnrollBody { token: token.into(), pubkey_pem: key.public_key_pem(), name: Some("Laptop Büro".into()), app: app.map(Into::into) }),
+        )
+        .await
+        .map(|a| a.0)
+    }
+
+    /// Dispo hat das Team gegründet und holt Antrag und Brainstorm dazu: beide
+    /// hängen am SELBEN Computer, gelten als Gründer, das Abo zählt einen
+    /// Computer, und jedes Programm sieht weiter nur seine eigenen Daten.
+    #[tokio::test]
+    async fn k1b_programm_dazuholen() {
+        let st = test_state().await;
+        let d = team_gruenden(&st, "dispo", "Freie Bühne").await;
+        let k_dispo = kopf_von_ausweis(&d.ausweis_pem);
+
+        let code = code_holen(&st, &k_dispo, "antrag").await.unwrap();
+        let a = einloesen(&st, &code, None).await.expect("Antrag löst ein (ohne app = antrag)");
+        assert_eq!(a.app, "antrag");
+        let k_antrag = kopf_von_ausweis(&a.ausweis_pem);
+
+        let code = code_holen(&st, &k_antrag, "brainstorm").await.expect("auch Antrag darf als Gründer-Computer");
+        let b = einloesen(&st, &code, Some("brainstorm")).await.unwrap();
+        let k_brain = kopf_von_ausweis(&b.ausweis_pem);
+
+        let ka = konto_lesen(State(st.clone()), k_antrag.clone()).await.unwrap().0;
+        let kd = konto_lesen(State(st.clone()), k_dispo.clone()).await.unwrap().0;
+        assert_eq!(ka.kennung, kd.kennung);
+        assert!(ka.gruender, "Gründer-Rechte gelten auch für das dazugeholte Programm");
+        assert_eq!(ka.programme, vec!["antrag".to_string(), "brainstorm".to_string(), "dispo".to_string()]);
+        let nutzer: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM nutzer WHERE konto_id = ?").bind(d.konto_id).fetch_one(&st.pool).await.unwrap();
+        assert_eq!(nutzer, 1, "kein zweiter Computer-Eintrag");
+        assert_eq!(computer_zahl(&st.pool, d.konto_id).await, 1);
+        assert!(eigentuemer_pruefen(&st.pool, &k_antrag).await.is_ok());
+
+        // Jedes Programm nur an seine Daten.
+        assert!(board_lesen(State(st.clone()), k_antrag.clone()).await.is_ok());
+        assert_eq!(board_lesen(State(st.clone()), k_brain.clone()).await.err(), Some(StatusCode::FORBIDDEN));
+        assert_eq!(dispo_geraet(&st.pool, &k_brain).await.unwrap_err(), StatusCode::FORBIDDEN);
+        assert!(brainstorm_geraet(&st.pool, &k_brain).await.is_ok());
+        assert_eq!(brainstorm_geraet(&st.pool, &k_dispo).await.unwrap_err(), StatusCode::FORBIDDEN);
+
+        // Schon verbunden: kein weiterer Code.
+        assert_eq!(code_holen(&st, &k_dispo, "antrag").await.unwrap_err(), StatusCode::CONFLICT);
+    }
+
+    /// Der Code gilt nur für das genannte Programm, nur einmal, nur für
+    /// Gründer-Computer, und er verfällt, wenn der Computer gesperrt ist.
+    #[tokio::test]
+    async fn k1b_code_grenzen() {
+        let st = test_state().await;
+        let d = team_gruenden(&st, "dispo", "Freie Bühne").await;
+        let k_dispo = kopf_von_ausweis(&d.ausweis_pem);
+
+        assert_eq!(code_holen(&st, &k_dispo, "dispo").await.unwrap_err(), StatusCode::BAD_REQUEST, "nicht das eigene");
+        assert_eq!(code_holen(&st, &k_dispo, "papierkram").await.unwrap_err(), StatusCode::BAD_REQUEST, "Papierkram hat kein Konto");
+
+        // Falsches Programm löst nicht ein, der Code bleibt dabei gültig.
+        let code = code_holen(&st, &k_dispo, "brainstorm").await.unwrap();
+        assert_eq!(einloesen(&st, &code, None).await.unwrap_err(), StatusCode::FORBIDDEN);
+        // Ein neuer Code ersetzt den alten.
+        let neu = code_holen(&st, &k_dispo, "brainstorm").await.unwrap();
+        assert_eq!(einloesen(&st, &code, Some("brainstorm")).await.unwrap_err(), StatusCode::UNAUTHORIZED);
+        einloesen(&st, &neu, Some("brainstorm")).await.unwrap();
+        // Ein zweites Mal mit anderem Schlüssel: nein.
+        assert_eq!(einloesen(&st, &neu, Some("brainstorm")).await.unwrap_err(), StatusCode::CONFLICT);
+
+        // Ein Mitglied (anderer Computer, nicht Gründer) bekommt keinen Code.
+        sqlx::query("INSERT INTO einladung (token, konto_id, ablauf) VALUES ('t-m', ?, datetime('now', '+1 hour'))")
+            .bind(d.konto_id)
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        let m = einloesen(&st, "t-m", Some("dispo")).await.unwrap();
+        assert_eq!(code_holen(&st, &kopf_von_ausweis(&m.ausweis_pem), "antrag").await.unwrap_err(), StatusCode::FORBIDDEN);
+
+        // Computer gesperrt -> sein offener Code verfällt.
+        let code = code_holen(&st, &k_dispo, "antrag").await.unwrap();
+        sqlx::query("UPDATE geraet SET status = 'gesperrt' WHERE nutzer_id = (SELECT nutzer_id FROM geraet WHERE cert_fingerprint = ?)")
+            .bind(service_ca::fingerprint_von_pem(&d.ausweis_pem).unwrap())
+            .execute(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(einloesen(&st, &code, None).await.unwrap_err(), StatusCode::GONE);
+    }
+
+    /// Brainstorm kann ein Team auch selbst gründen (ohne Dispo auf dem Computer).
+    #[tokio::test]
+    async fn k1b_brainstorm_gruendet() {
+        let st = test_state().await;
+        let b = team_gruenden(&st, "brainstorm", "Ideenwerkstatt").await;
+        assert_eq!(b.app, "brainstorm");
+        let k = konto_lesen(State(st.clone()), kopf_von_ausweis(&b.ausweis_pem)).await.unwrap().0;
+        assert_eq!((k.app.as_str(), k.gruender), ("brainstorm", true));
     }
 }
