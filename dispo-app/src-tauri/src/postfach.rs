@@ -320,6 +320,63 @@ pub fn antrag_zahlen_senden(app: tauri::AppHandle, kopplung_id: String, schluess
     zahlen_ablegen(&antrag_ordner(&app)?, &kopplung_id, &schluessel, &manifest)
 }
 
+// ---------- Senden: Code fürs Dazuholen ins Team (K2) ----------
+
+/// Format des Codes (Konto-Konzept §4.1, mit Brainstorm abgestimmt 21.12.2026).
+const FORMAT_KONTO_CODE: &str = "konto-programm-code";
+/// Dateiname-Teil: Ein neuer Code ersetzt einen noch nicht abgeholten.
+const TEIL_KONTO: &str = "konto";
+
+/// Prüft das Manifest: genau die erlaubten Felder, von Dispo an Antrag 3000.
+/// WARUM so streng: Der Befehl soll nur diesen Code transportieren – nie den
+/// Ausweis oder den Team-Schlüssel von Dispo (Grundprinzip 5).
+fn konto_code_pruefen(manifest: &str) -> Result<(), String> {
+    let kaputt = || "Interner Fehler: Der Code für Antrag 3000 ist fehlerhaft aufgebaut.".to_string();
+    let v: serde_json::Value = serde_json::from_str(manifest).map_err(|_| kaputt())?;
+    const FELDER: &[&str] = &[
+        "format", "version", "fuer_app", "von_app", "token", "ablauf", "service_ca_pem", "server", "adresse",
+        "konto_kennung", "team_name", "geraet_name", "erstellt_am", "dateien",
+    ];
+    let objekt = v.as_object().ok_or_else(kaputt)?;
+    if objekt.keys().any(|k| !FELDER.contains(&k.as_str())) {
+        return Err(kaputt());
+    }
+    if v["format"] != FORMAT_KONTO_CODE || v["version"].as_u64() != Some(1) || v["fuer_app"] != "antrag" || v["von_app"] != "dispo" {
+        return Err(kaputt());
+    }
+    if v["dateien"].as_array().map(|d| d.is_empty()) != Some(true) {
+        return Err(kaputt());
+    }
+    let token = v["token"].as_str().unwrap_or("");
+    if token.is_empty() || token.len() > 200 || !token.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err(kaputt());
+    }
+    // Nie ein privater Schlüssel im Manifest (der Ausweis bleibt in Dispo).
+    if manifest.contains("PRIVATE KEY") {
+        return Err(kaputt());
+    }
+    Ok(())
+}
+
+fn konto_code_ablegen(antrag: &Path, kopplung_id: &str, schluessel: &str, manifest: &str) -> Result<String, String> {
+    konto_code_pruefen(manifest)?;
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    let key = uebergabe::schluessel_aus_hex(schluessel)?;
+    if !antrag.is_dir() {
+        return Err(ANTRAG_FEHLT.into());
+    }
+    let paket = uebergabe::post_verpacken(&id, &key, manifest, &[])?;
+    let name = uebergabe::nachricht_dateiname(&id, TEIL_KONTO)?;
+    uebergabe::postfach_schreiben(antrag, &name, &paket)?;
+    Ok(name)
+}
+
+/// „Antrag 3000 auch verbinden“: Code verschlüsselt ins Postfach von Antrag 3000.
+#[tauri::command]
+pub fn antrag_konto_code_ablegen(app: tauri::AppHandle, kopplung_id: String, schluessel: String, manifest: String) -> Result<String, String> {
+    konto_code_ablegen(&antrag_ordner(&app)?, &kopplung_id, &schluessel, &manifest)
+}
+
 // ------------------------------------------------------------
 // Tests (alle Daten erfunden, alles in eigenen Testordnern)
 //
@@ -514,6 +571,54 @@ mod tests {
         assert!(zahlen_ablegen(&antrag, &kid, "zz", &zahlen("p")).is_err());
         assert_eq!(namen(&antrag).len(), 2, "nichts Abgelehntes geschrieben");
 
+        std::fs::remove_dir_all(&basis).ok();
+    }
+
+    /// K2: Code fürs Dazuholen von Antrag 3000 – nur genau dieses Format,
+    /// nie mit privatem Schlüssel oder fremden Feldern, ersetzt den alten Code.
+    #[test]
+    fn konto_code_an_antrag() {
+        let basis = testordner("konto");
+        let antrag = basis.join("postfach");
+        let k = uebergabe::kopplung_erzeugen();
+        let kid = uebergabe::hex(&k.id);
+        let key = uebergabe::hex(k.schluessel.as_ref());
+        let gut = || serde_json::json!({ "format": "konto-programm-code", "version": 1, "fuer_app": "antrag",
+            "von_app": "dispo", "token": "ABCDEF234567", "ablauf": "2026-12-22 18:00:00",
+            "service_ca_pem": "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n",
+            "server": "https://sync.antrag3000.de", "adresse": "team.antrag3000.de:8443", "konto_kennung": "K1",
+            "team_name": "Freie Bühne", "geraet_name": "Laptop Büro", "erstellt_am": "2026-12-21T18:00:00Z", "dateien": [] });
+
+        assert!(konto_code_ablegen(&antrag, &kid, &key, &gut().to_string()).unwrap_err().contains("nicht eingerichtet"));
+        assert!(!antrag.exists(), "fremder Ordner wird nie angelegt");
+        std::fs::create_dir_all(&antrag).unwrap();
+        let name = konto_code_ablegen(&antrag, &kid, &key, &gut().to_string()).unwrap();
+        assert_eq!(name, uebergabe::nachricht_dateiname(&k.id, "konto").unwrap());
+        let (m, _) = uebergabe::post_auspacken(&uebergabe::postfach_lesen(&antrag, &name).unwrap(), &k.schluessel).unwrap();
+        assert_eq!(m, gut().to_string());
+        konto_code_ablegen(&antrag, &kid, &key, &gut().to_string()).unwrap();
+        assert_eq!(namen(&antrag).len(), 1, "neuer Code ersetzt den alten");
+
+        let mit = |feld: &str, wert: serde_json::Value| {
+            let mut v = gut();
+            v[feld] = wert;
+            v.to_string()
+        };
+        let falsch = [
+            mit("fuer_app", "papierkram".into()),
+            mit("von_app", "antrag".into()),
+            mit("version", 2.into()),
+            mit("token", "abc/../x".into()),
+            mit("token", "".into()),
+            mit("ausweis_pem", "-----BEGIN PRIVATE KEY-----".into()),
+            mit("team_schluessel", "00".into()),
+            mit("team_name", "-----BEGIN PRIVATE KEY-----".into()),
+            mit("dateien", serde_json::json!([{ "groesse": 1 }])),
+        ];
+        for f in falsch {
+            assert!(konto_code_ablegen(&antrag, &kid, &key, &f).is_err(), "abgelehnt: {f}");
+        }
+        assert_eq!(namen(&antrag).len(), 1, "nichts Abgelehntes geschrieben");
         std::fs::remove_dir_all(&basis).ok();
     }
 

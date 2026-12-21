@@ -17,6 +17,8 @@
   import { invoke } from "@tauri-apps/api/core";
   import Dialog from "./Dialog.svelte";
   import * as vb from "./verbindungen.js";
+  import * as kt from "./konto.js";
+  import { STANDARD } from "./team.js";
 
   // antragFehler: letzter Fehler beim Nachsehen im Postfach (App.svelte).
   let { daten, aendern, antragFehler = "" } = $props();
@@ -24,7 +26,7 @@
   let antrag = $derived(vb.antragVon(daten));
   let statusText = $derived(vb.statusText(daten));
   let antragDa = $state(true);
-  let fenster = $state(null); // "code" | "loesen"
+  let fenster = $state(null); // "code" | "loesen" | "team"
   let code = $state(""); // nur bis das Fenster zugeht – nirgends gespeichert
   let arbeitet = $state(false);
   let meldung = $state("");
@@ -104,6 +106,33 @@
   onMount(() => {
     invoke("antrag_da").then((da) => (antragDa = da)).catch(() => {});
   });
+
+  // ---- Gemeinsames Konto (K2): Ist Antrag 3000 auch im Team? ----
+  // Gefragt wird nur, wenn diese Planung im Team UND mit Antrag gekoppelt ist.
+  // Offline bleibt die Zeile einfach weg – es ist nur eine Anzeige.
+  let konto = $state(null);
+  let kontoStand = $derived(kt.antragKontoStand(daten, konto));
+  let kontoFrage = $derived(daten?.team?.ausweis_pem && antrag?.status === vb.GEKOPPELT ? `${daten.team.adresse}|${daten.team.ausweis_pem.length}` : "");
+  $effect(() => {
+    const frage = kontoFrage;
+    if (!frage) return;
+    untrack(() => {
+      kt.kontoLesen(daten, invoke)
+        .then((k) => {
+          if (kontoFrage === frage) konto = k;
+        })
+        .catch(() => {});
+    });
+  });
+
+  // Fehler zeigt das Fenster selbst (Dialog.svelte), es bleibt dann offen.
+  async function antragInsTeam() {
+    meldung = fehler = "";
+    const erg = await kt.antragDazuholen({ daten, aufruf: invoke, server: STANDARD.teamUrl, jetzt: jetzt() });
+    konto = erg.konto;
+    fenster = null;
+    meldung = "Erledigt. Öffne Antrag 3000 auf diesem Computer – dort steht dann „Auch mit dem Team verbinden?“. Der Vorschlag gilt 24 Stunden.";
+  }
 </script>
 
 <li class="eintrag">
@@ -123,7 +152,13 @@
       <button class="knopf-2" onclick={abbrechen} disabled={arbeitet}>Koppeln abbrechen</button>
     </div>
   {:else}
-    <button class="knopf-2" onclick={() => ((meldung = fehler = ""), (fenster = "loesen"))} disabled={arbeitet}>Kopplung lösen …</button>
+    {#if kontoStand.text}<p class="text klein" role="status">{kontoStand.text}</p>{/if}
+    <div class="zeile">
+      {#if kontoStand.zustand === "anbieten"}
+        <button class="knopf-2" onclick={() => ((meldung = fehler = ""), (fenster = "team"))} disabled={arbeitet}>Antrag 3000 auch ins Team holen …</button>
+      {/if}
+      <button class="knopf-2" onclick={() => ((meldung = fehler = ""), (fenster = "loesen"))} disabled={arbeitet}>Kopplung lösen …</button>
+    </div>
   {/if}
   <div role="status">
     {#if meldung}<p class="erfolg">{meldung}</p>{/if}
@@ -137,6 +172,12 @@
     <p class="code" aria-label={`Code: ${code.split("").join(" ")}`}>{code}</p>
     <p class="text">Danach tauschen die beiden Programme Projekte, Fristen und Zahlen verschlüsselt über einen Ordner auf diesem Computer aus. Nichts davon geht ins Internet.</p>
     <p class="hinweis">Dispo zeigt den Code nur jetzt. Ist er verloren, wähle „Neuen Code anzeigen“. Dieses Fenster schließt sich von selbst, sobald Antrag 3000 die Kopplung bestätigt.</p>
+  </Dialog>
+{:else if fenster === "team"}
+  <Dialog titel="Antrag 3000 auch ins Team holen?" speichern={antragInsTeam} schliessen={() => (fenster = null)} knopf="Ja, vorschlagen">
+    <p class="text">Dispo legt Antrag 3000 auf diesem Computer einen Vorschlag hin: „Auch mit dem Team{konto?.name ? ` „${konto.name}“` : ""} verbinden?“ Erst wenn du dort zustimmst, verbindet sich Antrag 3000.</p>
+    <p class="text">Antrag 3000 bekommt dabei einen <b>eigenen</b> Ausweis. Es sieht nur seine eigenen Daten (Merkliste, Status, Katalog) – nie deinen Plan. Dispos Passwort und Team-Schlüssel bleiben hier.</p>
+    <p class="hinweis">Der Vorschlag liegt verschlüsselt im Ordner von Antrag 3000 und gilt 24 Stunden.</p>
   </Dialog>
 {:else if fenster === "loesen"}
   <Dialog titel="Kopplung mit Antrag 3000 lösen?" speichern={loesen} schliessen={() => (fenster = null)} knopf="Ja, lösen">

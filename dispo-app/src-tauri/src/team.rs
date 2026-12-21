@@ -1026,6 +1026,57 @@ pub async fn plan_zurueckziehen(zugang_adresse: String, ausweis_pem: String, ca_
     Ok(())
 }
 
+// ---- Ein Konto für alle Programme (K2, CLAUDE.md Grundprinzip 5) ----------
+
+/// Welches Konto, welcher Computer, welche Programme hier verbunden sind
+/// (GET /api/konto). Antwort roh (JSON: kennung, name, computer, gruender,
+/// programme, app) – geprüft wird sie in konto.js.
+#[tauri::command]
+pub async fn konto_lesen(zugang_adresse: String, ausweis_pem: String, ca_pem: String) -> Result<String, String> {
+    let r = client_team(&ausweis_pem, &ca_pem)?
+        .get(format!("{}/api/konto", basis_url(&zugang_adresse)?))
+        .send()
+        .await
+        .map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))?;
+    let status = r.status().as_u16();
+    let text = r.text().await.unwrap_or_default();
+    match status {
+        200..=299 => Ok(text),
+        404 => Err("Der Team-Server kennt das gemeinsame Konto noch nicht (er braucht ein Update).".into()),
+        s => Err(status_text(s, &text)),
+    }
+}
+
+/// Programme, für die Dispo einen Code holen darf. Papierkram hat kein Konto.
+const PROGRAMME_DAZU: &[&str] = &["antrag", "brainstorm"];
+
+/// Einmal-Code fürs Dazuholen eines anderen Programms auf DIESEM Computer
+/// (POST /api/programm-code). Der Code ist keine Vollmacht für Dispo-Daten:
+/// Der Server gibt damit nur einen Ausweis für genau dieses Programm aus.
+/// Antwort roh (JSON: token, ablauf, service_ca_pem).
+#[tauri::command]
+pub async fn programm_code(zugang_adresse: String, ausweis_pem: String, ca_pem: String, app: String) -> Result<String, String> {
+    if !PROGRAMME_DAZU.contains(&app.as_str()) {
+        return Err("Dieses Programm kann nicht ins Team geholt werden.".into());
+    }
+    let r = client_team(&ausweis_pem, &ca_pem)?
+        .post(format!("{}/api/programm-code", basis_url(&zugang_adresse)?))
+        .header("content-type", "application/json")
+        .body(serde_json::json!({ "app": app }).to_string())
+        .send()
+        .await
+        .map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))?;
+    let status = r.status().as_u16();
+    let text = r.text().await.unwrap_or_default();
+    match status {
+        200..=299 => Ok(text),
+        403 => Err("Ein Programm dazuholen geht nur auf dem Computer, der das Team gegründet hat.".into()),
+        404 => Err("Der Team-Server kennt „Programm dazuholen“ noch nicht (er braucht ein Update).".into()),
+        409 => Err("Dieses Programm ist auf diesem Computer schon mit dem Team verbunden.".into()),
+        s => Err(status_text(s, &text)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

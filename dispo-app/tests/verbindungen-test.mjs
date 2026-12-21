@@ -129,4 +129,65 @@ await test("Kopplung steht in keinem Team-Paket (Stufe 1)", () => {
   }
 });
 
+// ---- K2: Antrag 3000 ins Team holen (src/lib/konto.js) ----
+const kt = await import("../src/lib/konto.js");
+const AUSWEIS = "-----BEGIN PRIVATE KEY-----\nGEHEIM-DISPO\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n";
+const imTeam = (d) => ({ ...d, team: { adresse: "team.antrag3000.de:8443", geraet_name: "Laptop Büro", ausweis_pem: AUSWEIS, ca_pem: "CA", team_schluessel: { id: "11".repeat(16), wert: "TEAMGEHEIM".padEnd(64, "0") } } });
+const gekoppelt = () => vb.gekoppeltSetzen(vb.angebotSetzen(org(), K, JETZT), K.kopplung_id, { id: "org-a3k", name: "Freie Bühne" }, JETZT);
+const konto = (extra = {}) => JSON.stringify({ kennung: "KONTO1", name: "Freie Bühne", computer: 7, gruender: true, programme: ["dispo"], app: "dispo", ...extra });
+const CODE = JSON.stringify({ token: "ABCDEFGH2345", ablauf: "2026-12-22 18:00:00", service_ca_pem: "-----BEGIN CERTIFICATE-----\nCA\n-----END CERTIFICATE-----\n" });
+
+await test("Konto-Antwort wird geprüft und bereinigt", () => {
+  const k = kt.kontoPruefen(konto({ programme: ["dispo", "papierkram", "antrag"], app: "böse" }));
+  assert.deepEqual(k.programme, ["antrag", "dispo"]);
+  assert.equal(k.app, "");
+  assert.throws(() => kt.kontoPruefen("kein json"), /nicht lesbar/);
+  assert.throws(() => kt.kontoPruefen(JSON.stringify({ name: "x" })), /nicht lesbar/);
+});
+
+await test("Karte zeigt den Konto-Stand", () => {
+  const k = (x) => kt.kontoPruefen(konto(x));
+  assert.equal(kt.antragKontoStand(gekoppelt(), k()).zustand, "kein-team");
+  assert.equal(kt.antragKontoStand(imTeam(org()), k()).zustand, "nicht-gekoppelt");
+  assert.equal(kt.antragKontoStand(imTeam(gekoppelt()), null).zustand, "unbekannt");
+  assert.equal(kt.antragKontoStand(imTeam(gekoppelt()), k()).zustand, "anbieten");
+  assert.equal(kt.antragKontoStand(imTeam(gekoppelt()), k({ gruender: false })).zustand, "nur-gruender");
+  const v = kt.antragKontoStand(imTeam(gekoppelt()), k({ programme: ["antrag", "dispo"] }));
+  assert.equal(v.zustand, "verbunden");
+  assert.match(v.text, /Gleiches Konto ✓.*Freie Bühne/);
+});
+
+await test("Antrag dazuholen: Code ins Postfach, nie Ausweis oder Team-Schlüssel", async () => {
+  const aufrufe = [];
+  const aufruf = async (befehl, args) => {
+    aufrufe.push([befehl, args]);
+    if (befehl === "konto_lesen") return konto();
+    if (befehl === "programm_code") return CODE;
+    if (befehl === "antrag_konto_code_ablegen") return "datei";
+    throw new Error("unerwartet " + befehl);
+  };
+  const erg = await kt.antragDazuholen({ daten: imTeam(gekoppelt()), aufruf, server: "https://sync.antrag3000.de", jetzt: JETZT });
+  assert.equal(erg.ablauf, "2026-12-22 18:00:00");
+  assert.deepEqual(aufrufe.map((a) => a[0]), ["konto_lesen", "programm_code", "antrag_konto_code_ablegen"]);
+  assert.equal(aufrufe[1][1].app, "antrag");
+  const ab = aufrufe[2][1];
+  assert.equal(ab.kopplungId, K.kopplung_id);
+  const m = JSON.parse(ab.manifest);
+  assert.deepEqual(Object.keys(m).sort(), ["ablauf", "adresse", "dateien", "erstellt_am", "format", "fuer_app", "geraet_name", "konto_kennung", "server", "service_ca_pem", "team_name", "token", "version", "von_app"]);
+  assert.equal(m.format, "konto-programm-code");
+  assert.equal(m.konto_kennung, "KONTO1");
+  for (const geheim of ["PRIVATE KEY", "GEHEIM-DISPO", "TEAMGEHEIM", K.schluessel]) assert.ok(!ab.manifest.includes(geheim), `${geheim} im Manifest`);
+});
+
+await test("Antrag dazuholen: klare Gründe, wenn es nicht geht", async () => {
+  const mit = (k, code = CODE) => async (befehl) => (befehl === "konto_lesen" ? k : befehl === "programm_code" ? code : "datei");
+  const p = (daten, aufruf) => kt.antragDazuholen({ daten, aufruf, server: "https://x", jetzt: JETZT });
+  await assert.rejects(p(imTeam(org()), mit(konto())), /zuerst mit Antrag 3000/);
+  await assert.rejects(p(gekoppelt(), mit(konto())), /keinem Team/);
+  await assert.rejects(p(imTeam(gekoppelt()), mit(konto({ programme: ["antrag", "dispo"] }))), /schon mit dem Team/);
+  await assert.rejects(p(imTeam(gekoppelt()), mit(konto({ gruender: false }))), /gegründet hat/);
+  await assert.rejects(p(imTeam(gekoppelt()), mit(konto(), "kaputt")), /keinen gültigen Code/);
+  await assert.rejects(p(imTeam(gekoppelt()), mit(konto(), JSON.stringify({ token: "a/b", service_ca_pem: "-----BEGIN CERTIFICATE-----" }))), /keinen gültigen Code/);
+});
+
 console.log(`\n${n} Prüfungen bestanden.`);
