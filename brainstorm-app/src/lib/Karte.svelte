@@ -72,7 +72,7 @@
     <span class="titel">{@render inhalt()}</span>
   {:else if k.art === "bild"}
     {#await adresseVom}
-      <span class="platz"></span>
+      <span class="platz" data-bild-laedt></span>
     {:then adresse}
       <img src={adresse} alt="" draggable="false" />
     {:catch}

@@ -6,7 +6,9 @@
   import { tick, untrack } from "svelte";
   import Blattleiste from "./Blattleiste.svelte";
   import MoodAngaben from "./MoodAngaben.svelte";
+  import Festhalten from "./Festhalten.svelte";
   import MoodKarte from "./MoodKarte.svelte";
+  import { nachweise } from "./festhalten.js";
   import Pipette from "./Pipette.svelte";
   import TafelHilfe from "./TafelHilfe.svelte";
   import { ARTEN, alsTafelkarte, ausTafelkarten } from "./moodboard.js";
@@ -15,7 +17,7 @@
   // eintrag kommt aus offeneTafeln.js: {doc, scroll, hin}
   // bilder: {org, adresse(id), ablegen(blob)}, siehe bildlager.js
   // tafeln: [{id, name}] dieses Projekts; aufTafel(tafelId, karte) legt sie dort ab
-  let { eintrag, name, bilder, tafeln, aufTafel } = $props();
+  let { eintrag, name, projekt = "", bilder, tafeln, aufTafel } = $props();
   const mood = untrack(() => eintrag.doc);
 
   const ZWISCHENABLAGE = "application/x-brainstorm-3000"; // dieselbe wie auf der Tafel
@@ -45,6 +47,7 @@
   let liste = $state(null);
   let angaben = $state(null);
   let hilfe = $state(false);
+  let festhalten = $state(false); // Fenster „Als Bild oder PDF“
   let pipette = $state(null); // Bild-Karte, aus der Farben geholt werden
   const element = (id) => liste?.querySelector(`[data-k="${id}"]`);
   async function fokus(id) {
@@ -252,6 +255,7 @@
 <svelte:window onkeydown={taste} oncopy={kopieren} oncut={kopieren} onpaste={einfuegen} />
 
 <Blattleiste name="Moodboard bearbeiten" {kannZurueck} {kannVor} {zurueck} {vor} hilfe={() => (hilfe = true)}>
+  <button class="knopf-2" onclick={() => (festhalten = true)} disabled={!karten.length}>Als Bild oder PDF …</button>
   <button class="knopf-2" onclick={() => dazu("notiz")}>Notiz dazu</button>
   <button class="knopf-2" onclick={() => farbreihe(["#8fa79a"])}>Farbreihe dazu</button>
   <button class="knopf" onclick={() => bildWahl.click()}>Bild dazu</button>
@@ -316,6 +320,21 @@
 </div>
 
 {#if hilfe}<TafelHilfe art="moodboard" schliessen={() => (hilfe = false)} />{/if}
+{#if festhalten}
+  <Festhalten wort="Moodboard" blatt={name} {projekt} nachweiseFuer={() => nachweise(karten)} fertig={(pfad) => ((festhalten = false), melde(`Gespeichert: ${pfad}`))} schliessen={() => (festhalten = false)}>
+    {#snippet inhalt(o)}
+      <!-- Das Moodboard zum Festhalten: dieselben Karten in fester Breite, ohne Auswahl. -->
+      <div class="mood-blatt" data-fertig>
+        {#each karten as k (k.id)}
+          <div class="mood-platz">
+            <MoodKarte {k} bildAdresse={bilder.adresse} an={false} gezogen={false} marke="" waehlen={() => {}} schreiben={() => {}} ziehen={() => {}} ziehEnde={() => {}} />
+            {#if o.nachweise.has(k.id)}<span class="nr">{o.nachweise.get(k.id).nr}</span>{/if}
+          </div>
+        {/each}
+      </div>
+    {/snippet}
+  </Festhalten>
+{/if}
 {#if pipette}<Pipette k={pipette} bildAdresse={bilder.adresse} {reihen} fertig={pipetteFertig} schliessen={() => (pipette = null)} />{/if}
 
 <style>
@@ -331,4 +350,7 @@
     .mood{flex-direction:column}
     .angaben{width:auto;max-height:45%;border-left:0;border-top:1px solid var(--n-rand)}
   }
+  .mood-blatt{width:1030px;padding:20px;columns:230px;column-gap:14px;background:#fff}
+  .mood-platz{position:relative;break-inside:avoid}
+  .mood-platz .nr{position:absolute;left:6px;top:6px;min-width:22px;height:22px;padding:0 5px;border-radius:11px;background:#fff;color:var(--n-text);font-size:13px;font-weight:700;line-height:22px;text-align:center;box-shadow:0 0 0 1px var(--n-text-2)}
 </style>

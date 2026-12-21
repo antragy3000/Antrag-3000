@@ -34,7 +34,9 @@
 >
   {#if k.art === "bild"}
     <span class="foto" style="aspect-ratio:{k.b}/{k.h}">
-      {#await adresseVom then adresse}
+      {#await adresseVom}
+        <span data-bild-laedt></span>
+      {:then adresse}
         <img src={adresse} alt="" draggable="false" decoding="async" />
       {:catch}
         <span class="fehlt">Bild fehlt</span>

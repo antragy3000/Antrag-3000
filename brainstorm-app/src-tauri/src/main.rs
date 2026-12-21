@@ -36,6 +36,8 @@ mod pdf;
 #[allow(dead_code)]
 #[path = "../../../dispo-app/src-tauri/src/ausgabe.rs"]
 mod ausgabe;
+// Tafel und Moodboard als Bild oder PDF, so wie sie auf dem Bildschirm aussehen.
+mod aufnahme;
 
 fn main() {
     tauri::Builder::default()
@@ -43,6 +45,7 @@ fn main() {
         // selbst bekommt kein Recht dafür (capabilities/default.json).
         .plugin(tauri_plugin_dialog::init())
         .manage(tresor::TresorZustand::default())
+        .manage(aufnahme::Aufnahme::default())
         .invoke_handler(tauri::generate_handler![
             tresor::tresor_erstellen,
             tresor::tresor_entsperren,
@@ -73,6 +76,8 @@ fn main() {
             sicherung::sicherung_lesen,
             sicherung::sicherung_einlesen,
             ausgabe::pdf_speichern,
+            aufnahme::aufnahme_machen,
+            aufnahme::aufnahme_speichern,
         ])
         .run(tauri::generate_context!())
         .expect("Brainstorm 3000 konnte nicht gestartet werden");

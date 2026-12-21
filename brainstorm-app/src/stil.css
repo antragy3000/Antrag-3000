@@ -48,3 +48,22 @@ fieldset.feld legend{font-size:var(--fs-xs);color:var(--n-text-2);font-weight:60
 .meldung.da{opacity:1}
 /* Nur für Vorleseprogramme: unsichtbar, aber vorgelesen. */
 .nur-vorleser{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Tafel und Moodboard als Bild oder PDF (Festhalten.svelte, B5b). Die Hülle
+   liegt unsichtbar bereit. Fürs Bild ist kurz nur sie zu sehen, fürs PDF
+   zeigt die Druckansicht nur sie – auf eine Seite verkleinert. */
+.ausgabe-huelle{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;z-index:-1;background:#fff;color:var(--n-text)}
+.ausgabe{display:inline-block;background:#fff}
+.ausgabe-kopf{display:flex;gap:6px;align-items:baseline;padding:14px 20px 4px;font-size:14px;color:var(--n-text-2)}
+.ausgabe-kopf strong{color:var(--n-text)}
+.ausgabe-kopf span{margin-left:auto;padding-left:24px}
+.ausgabe-nachweise{margin:0;padding:6px 20px 16px 44px;font-size:12px;color:var(--n-text-2);max-width:900px}
+html.festhalten-bild body > :not(.ausgabe-huelle){visibility:hidden}
+html.festhalten-bild .ausgabe-huelle{visibility:visible;z-index:2147483647}
+@media print{
+  @page{margin:0}
+  html,body{background:#fff;height:auto}
+  body > :not(.ausgabe-huelle){display:none !important}
+  .ausgabe-huelle{position:static;visibility:visible;box-sizing:border-box;width:var(--seite-b);height:var(--seite-h);padding:var(--rand);overflow:hidden}
+  .ausgabe-huelle .ausgabe{transform:scale(var(--s));transform-origin:0 0}
+}

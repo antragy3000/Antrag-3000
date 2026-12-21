@@ -8,7 +8,10 @@
   // - KEIN will-change auf der Welt: In der Probe B0a fiel es damit von 60 auf
   //   9 Bilder je Sekunde.
   import { tick, untrack } from "svelte";
+  import Festhalten from "./Festhalten.svelte";
   import Karte from "./Karte.svelte";
+  import TafelBlatt from "./TafelBlatt.svelte";
+  import { nachweise } from "./festhalten.js";
   import Symbol from "./Symbol.svelte";
   import TafelHilfe from "./TafelHilfe.svelte";
   import PhaseFenster from "./PhaseFenster.svelte";
@@ -20,7 +23,7 @@
   // eintrag kommt aus offeneTafeln.js: {doc, sicht, farbe, hin}
   // bilder: {adresse(id), ablegen(blob)}, siehe bildlager.js
   // plan: {liste: [{id, name}], vorschlag(text, id), eintragen(phase, id), ueber(id | null)}, siehe SeiteProjekt
-  let { eintrag, name, bilder, plan } = $props();
+  let { eintrag, name, projekt = "", bilder, plan } = $props();
   const tafel = untrack(() => eintrag.doc);
 
   const WERKZEUGE = [["auswahl", "Auswahl"], ["zettel", "Zettel"], ["text", "Text"], ["bild", "Bild"], ["form", "Form"], ["pfeil", "Pfeil"], ["stift", "Stift"], ["rahmen", "Rahmen"]];
@@ -55,6 +58,9 @@
   let stiftFarbe = $state(0);
   let dicke = $state(4);
   let hilfe = $state(false);
+  let festhalten = $state(false); // Fenster „Als Bild oder PDF“
+  // Was festgehalten wird: alles oder die Auswahl samt Rahmen-Inhalt, unterste zuerst.
+  const festKarten = (nur) => (nur ? ((ids) => karten.filter((k) => ids.has(k.id)))(new Set(geo.mitInhalt(karten, wahl))) : karten);
   let gewaehlt = $derived(karten.filter((k) => wahl.has(k.id)));
   let einzige = $derived(gewaehlt.length === 1 ? gewaehlt[0] : null);
 
@@ -674,6 +680,7 @@
     />
     <span class="zahl" aria-live="polite">{suchtext.trim() ? (treffer.length ? `${Math.max(1, trefferNr + 1)} von ${treffer.length}` : "nichts gefunden") : ""}</span>
     <button onclick={() => (hilfe = true)}>Bedienung</button>
+    <button onclick={() => (festhalten = true)} disabled={!karten.length}>Als Bild oder PDF …</button>
   </div>
 
   <!-- role="application": Vorleseprogramme reichen die Pfeiltasten an uns weiter. -->
@@ -774,6 +781,11 @@
 </div>
 
 {#if hilfe}<TafelHilfe schliessen={() => (hilfe = false)} />{/if}
+{#if festhalten}
+  <Festhalten wort="Tafel" blatt={name} {projekt} auswahl={wahl.size} nachweiseFuer={(nur) => nachweise(festKarten(nur))} fertig={(pfad) => ((festhalten = false), melde(`Gespeichert: ${pfad}`))} schliessen={() => (festhalten = false)}>
+    {#snippet inhalt(o)}<TafelBlatt karten={festKarten(o.nur)} {pfeile} bildAdresse={bilder.adresse} nachweise={o.nachweise} />{/snippet}
+  </Festhalten>
+{/if}
 {#if phaseAus}<PhaseFenster titel="In den Zeitplan" knopf="Eintragen" phase={phaseAus.phase} plaene={plan.liste} planId={phaseAus.planId} speichern={plan.eintragen} schliessen={() => (phaseAus = null)} />{/if}
 
 <style>

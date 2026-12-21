@@ -102,12 +102,12 @@
     {@const t = oeffnen(blatt)}
     <h1 class="nur-vorleser" tabindex="-1" bind:this={titel}>{blatt.name}</h1>
     {#if t.eintrag && blatt.art === "moodboard"}
-      <Moodboard eintrag={t.eintrag} name={blatt.name} {bilder} {tafeln} {aufTafel} />
+      <Moodboard eintrag={t.eintrag} name={blatt.name} projekt={projekt.name} {bilder} {tafeln} {aufTafel} />
     {:else if t.eintrag && blatt.art === "zeitplan"}
       {@const l = leuteHolen()}
       {#if l.eintrag}<Zeitplan eintrag={t.eintrag} leute={l.eintrag.doc} name={blatt.name} projekt={projekt.name} />{:else}<div class="scroll"><div class="fehler" role="alert">Personen und Räume dieses Projekts lassen sich nicht lesen. Alles bleibt unverändert gespeichert. ({l.fehler})</div></div>{/if}
     {:else if t.eintrag}
-      <Tafel eintrag={t.eintrag} name={blatt.name} {bilder} {plan} />
+      <Tafel eintrag={t.eintrag} name={blatt.name} projekt={projekt.name} {bilder} {plan} />
     {:else}
       <div class="scroll"><div class="fehler" role="alert">Dieses Blatt lässt sich nicht lesen. Es bleibt unverändert gespeichert. ({t.fehler})</div></div>
     {/if}

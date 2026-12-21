@@ -31,10 +31,19 @@ zeroize = "1"
 # Bibliothek fürs Projekt: dieselbe Version wie in Antrag 3000, Papierkram
 # 3000 und Dispo 3000. Den Zeichen-Code (pdf.rs) teilen wir mit ihnen.
 genpdf = "0.2"
+# base64 (seit B5b): Der Browser-Kern liefert Bild und PDF als Text in
+# base64-Schreibweise; das hier macht wieder Bytes daraus. Keine neue
+# Bibliothek: Tauri selbst bringt genau diese Version schon mit.
+base64 = "0.23"
 
 # Windows-Anmeldedatenschutz (DPAPI) – für „Auf diesem Computer merken“.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_Memory"] }
+# Tafel und Moodboard als Bild oder PDF (seit B5b, aufnahme.rs): der Zugang
+# zum Browser-Kern von Windows (WebView2). Keine neuen Bibliotheken: Tauri
+# baut damit sein Fenster, wir nutzen genau dieselben Versionen mit.
+webview2-com = "0.39"
+windows = "0.62"
 
 [profile.release]
 opt-level = "z"

@@ -240,12 +240,15 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "argon2",
+ "base64 0.23.1",
  "genpdf",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "webview2-com",
+ "windows",
  "windows-sys 0.59.0",
  "zeroize",
 ]
