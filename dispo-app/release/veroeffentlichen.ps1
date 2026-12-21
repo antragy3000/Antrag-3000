@@ -4,8 +4,11 @@
 # Aufruf (im Ordner dispo-app):
 #   .\release\veroeffentlichen.ps1 "Was ist neu in dieser Version"
 #   .\release\veroeffentlichen.ps1 "Probe" -NurBauen     (nichts hochladen)
+#   .\release\veroeffentlichen.ps1 "..." -Commit 6709633  (genau diesen Commit bauen)
 #
-# Gebaut wird immer der zuletzt COMMITTETE Stand, nicht der Arbeitsordner.
+# Gebaut wird immer der zuletzt COMMITTETE Stand, nicht der Arbeitsordner -
+# oder mit -Commit genau dieser (aeltere) Commit. WARUM: Andere Sitzungen
+# committen weiter, und nicht alles davon darf schon ausgeliefert werden.
 # WARUM: Im Arbeitsordner liegt oft halbfertige Arbeit aus mehreren
 # Sitzungen. Die darf nie in ein ausgeliefertes Programm geraten.
 #
@@ -29,6 +32,7 @@ param(
   [Parameter(Mandatory = $true, Position = 0)]
   [string]$Notes,
   [switch]$NurBauen,
+  [string]$Commit = "HEAD",
 
   [string]$SshUser     = "antrag",
   [string]$Server      = "sync.antrag3000.de",
@@ -50,11 +54,18 @@ function Pruefen($text) { if ($LASTEXITCODE -ne 0) { throw $text } }
 
 # --- 1. Version ----------------------------------------------------------
 Schritt "1/6  Versionsnummer pruefen"
-$commit = git -C $repo rev-parse --short HEAD
-Pruefen "Git nicht gefunden."
-$conf = (git -C $repo show "HEAD:dispo-app/src-tauri/tauri.conf.json") -join "`n" | ConvertFrom-Json
+$voll = git -C $repo rev-parse --verify --quiet "$Commit^{commit}"
+Pruefen "Commit $Commit nicht gefunden."
+$Commit = "$voll".Trim()
+git -C $repo merge-base --is-ancestor $Commit HEAD
+Pruefen "Commit $Commit liegt nicht auf diesem Zweig."
+$kurz = git -C $repo rev-parse --short $Commit
+$conf = (git -C $repo show "${Commit}:dispo-app/src-tauri/tauri.conf.json") -join "`n" | ConvertFrom-Json
 $version = $conf.version
-Write-Host "  Gebaut wird Dispo $version aus Commit $commit" -ForegroundColor Green
+Write-Host "  Gebaut wird Dispo $version aus Commit $kurz" -ForegroundColor Green
+if ($Commit -ne "$(git -C $repo rev-parse HEAD)".Trim()) {
+  Write-Host "  Hinweis: Das ist NICHT der neueste Commit. Spaetere Commits kommen nicht mit." -ForegroundColor Yellow
+}
 
 $offen = @(git -C $repo status --porcelain --untracked-files=no -- dispo-app)
 if ($offen.Count -gt 0) {
@@ -89,7 +100,7 @@ if (-not $NurBauen) {
     $bekannt = ($LASTEXITCODE -eq 0)
   }
   if ($bekannt) {
-    $anders = @(git -C $repo diff --name-only $serverCommit HEAD -- server)
+    $anders = @(git -C $repo diff --name-only $serverCommit $Commit -- server)
     if ($anders.Count -gt 0) {
       Write-Host "  Auf dem Server liegt $($serverCommit.Substring(0,7)). Seitdem geaendert:" -ForegroundColor Yellow
       $anders | ForEach-Object { Write-Host "    $_" -ForegroundColor Yellow }
@@ -120,7 +131,7 @@ if (-not (Test-Path (Join-Path $repo "node_modules"))) { throw "node_modules feh
 if (Test-Path $quelle) { Remove-Item $quelle -Recurse -Force }
 New-Item -ItemType Directory -Force $quelle | Out-Null
 $paket = Join-Path $bau "stand.tar"
-git -C $repo archive --format=tar -o $paket HEAD
+git -C $repo archive --format=tar -o $paket $Commit
 Pruefen "Der committete Stand liess sich nicht auspacken."
 & "$env:SystemRoot\System32\tar.exe" -xf $paket -C $quelle
 Pruefen "Der committete Stand liess sich nicht auspacken."
@@ -194,5 +205,5 @@ if ($m.version -ne $version -or $laenge -ne $setup.Length) {
   throw "Der Server meldet $($m.version) mit $laenge Bytes, erwartet $version mit $($setup.Length) Bytes. Bitte melden."
 }
 Write-Host "  Version $($m.version) liegt vollstaendig bereit." -ForegroundColor Green
-Write-Host "`nFertig: Dispo $version ist veroeffentlicht (Commit $commit)." -ForegroundColor Green
+Write-Host "`nFertig: Dispo $version ist veroeffentlicht (Commit $kurz)." -ForegroundColor Green
 Write-Host "Zum Verteilen an neue Geraete: $url"
