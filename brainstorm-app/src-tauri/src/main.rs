@@ -4,7 +4,7 @@
 //
 // Die Oberfläche (Svelte) erledigt fast alles. Rust macht nur, was das
 // Fenster nicht sicher selbst kann: Verschlüsselung, Dateizugriff und PDF.
-// Einen Weg ins Netz gibt es hier nicht.
+// Einen Weg ins Netz gibt es hier (noch) nicht.
 //
 // Der Tresor ist DERSELBE Code wie in Antrag 3000 (src-tauri/src/tresor.rs),
 // Papierkram 3000 und Dispo 3000. WARUM geteilt statt kopiert: Er ist im
@@ -38,6 +38,18 @@ mod pdf;
 mod ausgabe;
 // Tafel und Moodboard als Bild oder PDF, so wie sie auf dem Bildschirm aussehen.
 mod aufnahme;
+
+// Teilen (seit B7a): Projekte verschlossen als Pakete, mit Schlüsseln nur für
+// das Projekt. Die Verschlüsselung ist DIESELBE geprüfte Übergabe-Datei wie in
+// Papierkram 3000 und Dispo 3000 (unverändert eingebunden). Noch schickt
+// nichts davon etwas ins Netz; die Oberfläche benutzt es erst ab dem Schritt,
+// in dem Brainstorm mit dem Team-Server spricht – darum bis dahin keine
+// Warnungen für unbenutzte Teile.
+#[allow(dead_code)]
+#[path = "../../../papierkram-app/src-tauri/src/uebergabe.rs"]
+mod uebergabe;
+#[allow(dead_code)]
+mod teilen;
 
 fn main() {
     tauri::Builder::default()

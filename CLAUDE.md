@@ -113,6 +113,23 @@ nutzbare internationale Förderungen).
    eigenen Computer. Interne Übersichten (Honorare, Gagen, Zuschauerzahlen)
    haben nie einen Versand-Weg.
 
+6. AUSNAHME FÜR BRAINSTORM 3000 – „geteilte Projekte“ (vom Nutzer freigegeben
+   am 21.12.2026): Jedes Projekt ist zunächst Stufe 1 und verlässt das Gerät
+   nie. Teilt der Nutzer ein Projekt ausdrücklich, dürfen dessen Blätter,
+   Bilder, Titel sowie Personen und Räume des Projekts (Rufnamen, Aufgaben,
+   Tage ohne Angabe von Gründen, an denen jemand nicht da ist) auf den
+   Team-Server, aber AUSSCHLIESSLICH Ende-zu-Ende-verschlüsselt (AES-256-GCM)
+   mit einem Schlüssel nur für dieses Projekt, den nur die Brainstorm-Rechner
+   haben, mit denen das Projekt geteilt ist (je nach Einstellung des Projekts
+   das ganze Team oder nur einzeln Eingeladene). Der Server sieht nur
+   Kennungen, welches Gerät wann wie viel schickt, nie Inhalte. Es gibt keine
+   Stufe 3: nichts im Klartext, kein Kalender-Abo, kein Web-Link (Gäste nur
+   nach eigener Freigabe). Passwort, Schlüssel und Einstellungen bleiben
+   Stufe 1. Ein Wächter-Test prüft bei jedem Bau, dass nichts im Klartext
+   gesendet wird. „Teilen beenden“ löscht das Projekt auf dem Server; wer es
+   einmal hatte, kann eine Kopie behalten. Die Übergabe an Dispo 3000 läuft
+   nur über das verschlüsselte Postfach auf demselben Computer.
+
 ## Technik-Stack
 - Desktop: Tauri 2.x. Frontend: HTML/CSS/JS (React oder Svelte, einfach halten).
 - Rust-Backend so KLEIN wie möglich: nur Dateizugriff, Verschlüsselung,
