@@ -34,6 +34,8 @@ mod dispo_vorschlag;
 mod dispo_buchung;
 mod dispo_push;
 mod service_ca;
+// Brainstorm 3000 (B7b): verschlossene Ablage für geteilte Projekte.
+mod brainstorm;
 use service_ca::{Ca, StufenCa};
 
 use std::collections::HashMap;
@@ -354,6 +356,24 @@ async fn main() {
         // und die eigene Buchung absagen (POST /mitwirken/buchung).
         .route("/api/dispo-oeffentlich/raeume", get(dispo_buchung::raeume_lesen))
         .route("/api/dispo-oeffentlich/buchung", post(dispo_buchung::buchung_schreiben))
+        // Brainstorm 3000 (B7b): geteilte Projekte, nur verschlossen, nur mTLS
+        // und nur Brainstorm-Ausweise. Stand und Bild mit eigener, größerer
+        // Grenze (axum nimmt sonst ~2 MB an).
+        .route("/api/brainstorm/team", get(brainstorm::team_lesen).put(brainstorm::team_schreiben))
+        .route("/api/brainstorm/projekte", get(brainstorm::projekte_lesen))
+        .route("/api/brainstorm/projekte/:projekt", put(brainstorm::projekt_schreiben).delete(brainstorm::projekt_loeschen))
+        .route(
+            "/api/brainstorm/projekte/:projekt/stand",
+            put(brainstorm::stand_schreiben).layer(axum::extract::DefaultBodyLimit::max(brainstorm::STAND_SENDUNG_MAX)),
+        )
+        .route("/api/brainstorm/projekte/:projekt/staende", get(brainstorm::staende_lesen))
+        .route("/api/brainstorm/projekte/:projekt/bilder", get(brainstorm::bilder_lesen))
+        .route(
+            "/api/brainstorm/projekte/:projekt/bilder/:bild",
+            get(brainstorm::bild_lesen)
+                .put(brainstorm::bild_schreiben)
+                .layer(axum::extract::DefaultBodyLimit::max(brainstorm::BILD_SENDUNG_MAX)),
+        )
         .route("/api/katalog", get(katalog_lesen))
         .route("/api/katalog/version", get(katalog_version))
         // Einzelplatz-Modus (ohne mTLS): oeffentlicher Katalog-Abruf. Wird
@@ -691,6 +711,7 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     dispo_buchung::schema_anlegen(pool).await?;
     // Push B1a: braucht dispo_link und dispo_plan (räumt beim Start auf).
     dispo_push::schema_anlegen(pool).await?;
+    brainstorm::schema_anlegen(pool).await?;
     Ok(())
 }
 
@@ -889,7 +910,6 @@ pub(crate) async fn dispo_geraet(pool: &SqlitePool, headers: &HeaderMap) -> Resu
 
 /// Gerät für die BRAINSTORM-Daten (geteilte, verschlossene Projekte). Nur
 /// Brainstorm-Geräte, nie automatisch angelegt – wie bei Dispo.
-#[allow(dead_code)] // erster Nutzer: die Projekt-Ablage (Brainstorm B7b)
 pub(crate) async fn brainstorm_geraet(pool: &SqlitePool, headers: &HeaderMap) -> Result<(i64, i64), StatusCode> {
     let (konto_id, geraet_id, app) = geraet_pruefen(pool, headers, false).await?;
     if app != "brainstorm" {
