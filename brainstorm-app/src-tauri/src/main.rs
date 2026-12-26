@@ -4,8 +4,8 @@
 //
 // Die Oberfläche (Svelte) erledigt fast alles. Rust macht nur, was das
 // Fenster nicht sicher selbst kann: Verschlüsselung, Dateizugriff, PDF und
-// (seit B7c) die Anmeldung beim Team-Server. Ins Netz geht nur team.rs, und
-// nur nach einem Klick.
+// (seit B7c) die Anmeldung beim Team-Server. Ins Netz gehen nur team.rs (nur
+// nach einem Klick) und aktualisierung.rs (sieht nach einer neuen Version).
 //
 // Der Tresor ist DERSELBE Code wie in Antrag 3000 (src-tauri/src/tresor.rs),
 // Papierkram 3000 und Dispo 3000. WARUM geteilt statt kopiert: Er ist im
@@ -53,16 +53,20 @@ mod uebergabe;
 mod teilen;
 // Kopplung mit Dispo 3000 über Postfach-Ordner auf diesem Computer (seit B6a).
 mod postfach;
-// Anmeldung beim Team-Server (seit B7c): der einzige Weg ins Netz.
+// Anmeldung beim Team-Server (seit B7c): der einzige Weg ins Netz für Daten.
 mod team;
+// Neue Versionen suchen, laden, installieren.
+mod aktualisierung;
 
 fn main() {
     tauri::Builder::default()
         // Nur Rust öffnet damit „Speichern unter“ und „Öffnen“. Das Fenster
         // selbst bekommt kein Recht dafür (capabilities/default.json).
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(tresor::TresorZustand::default())
         .manage(aufnahme::Aufnahme::default())
+        .manage(aktualisierung::Geladen::default())
         .invoke_handler(tauri::generate_handler![
             tresor::tresor_erstellen,
             tresor::tresor_entsperren,
@@ -106,6 +110,9 @@ fn main() {
             team::team_schluessel_neu,
             team::team_beitreten,
             team::konto_lesen,
+            aktualisierung::update_suchen,
+            aktualisierung::update_laden,
+            aktualisierung::update_installieren,
         ])
         .run(tauri::generate_context!())
         .expect("Brainstorm 3000 konnte nicht gestartet werden");

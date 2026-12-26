@@ -1,5 +1,5 @@
-// Wächter fürs Grundgerüst: Ins Netz geht nur der Rust-Teil (reqwest seit B7c;
-// was dort erlaubt ist, prüft team-test.mjs), nie das Fenster selbst, und die
+// Wächter fürs Grundgerüst: Ins Netz geht nur der Rust-Teil (reqwest seit B7c,
+// was dort erlaubt ist, prüft team-test.mjs; dazu der Update-Baustein), nie das Fenster selbst, und die
 // Versionsnummer ist überall dieselbe.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,11 +24,20 @@ test("eigene Kennung: andere Programme und ihre Daten bleiben unberührt", () =>
 test("Rust-Teil: nur die erlaubten Bibliotheken", () => {
   const block = lies("src-tauri/Cargo.toml").replace(/^#.*$/gm, "").split(/^\[/m).filter((b) => /^(build-)?dependencies\]|^target.*dependencies\]/.test(b)).join("\n");
   const namen = [...block.matchAll(/^([\w-]+)\s*=/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(namen, ["aes-gcm", "argon2", "base64", "genpdf", "rcgen", "reqwest", "serde", "serde_json", "tauri", "tauri-build", "tauri-plugin-dialog", "webview2-com", "windows", "windows-sys", "zeroize"]);
+  assert.deepEqual(namen, ["aes-gcm", "argon2", "base64", "genpdf", "rcgen", "reqwest", "serde", "serde_json", "tauri", "tauri-build", "tauri-plugin-dialog", "tauri-plugin-updater", "webview2-com", "windows", "windows-sys", "zeroize"]);
 });
 
 test("Oberfläche: nur die erlaubten Bausteine von außen", () => {
   assert.deepEqual(Object.keys(JSON.parse(lies("package.json")).dependencies).sort(), ["@tauri-apps/api", "perfect-freehand", "yjs"]);
+});
+
+// Eine ausgelieferte Version ohne Update-Weg könnte sich nie selbst erneuern.
+test("Update: eigene Adresse, Schlüssel der Familie, wartender Installer, keine Rechte fürs Fenster", () => {
+  const dispo = JSON.parse(lies("../dispo-app/src-tauri/tauri.conf.json"));
+  assert.deepEqual(conf.plugins.updater, { endpoints: ["https://sync.antrag3000.de/updates/brainstorm/latest.json"], pubkey: dispo.plugins.updater.pubkey });
+  assert.match(Buffer.from(conf.plugins.updater.pubkey, "base64").toString(), /minisign public key/);
+  assert.match(lies(path.join("src-tauri", conf.bundle.windows.nsis.installerHooks)), /!macro NSIS_HOOK_PREINSTALL[\s\S]*FindProcess[\s\S]*!macroend/);
+  for (const f of fs.readdirSync(path.join(wurzel, "src-tauri/capabilities"))) assert.doesNotMatch(lies(`src-tauri/capabilities/${f}`), /updater/, f);
 });
 
 test("Fenster darf keine fremde Adresse laden oder ansprechen", () => {

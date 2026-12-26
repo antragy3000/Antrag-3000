@@ -29,6 +29,7 @@
   import SeiteProjekte from "./lib/SeiteProjekte.svelte";
   import SeiteProjekt from "./lib/SeiteProjekt.svelte";
   import Symbol from "./lib/Symbol.svelte";
+  import UpdateFenster from "./lib/UpdateFenster.svelte";
   import { version } from "../package.json";
   import { invoke } from "@tauri-apps/api/core";
   import * as dk from "./lib/dispoKopplung.js";
@@ -75,7 +76,7 @@
   let orgEintraege = $derived(orgListe(organisationen, alleIds, gemerkt, aktiv?.id ?? null));
   let merkenMoeglich = $state(false);
   // Offenes Fenster: null | "neuAufsetzen" | "orgNeu" | "orgBearbeiten" | "orgPasswort" |
-  // "projektNeu" | "projektBearbeiten" | "blattNeu" | {blatt} | {oeffnen: eintrag} | {vergessen: eintrag} | {einlesen: pfad}
+  // "projektNeu" | "projektBearbeiten" | "blattNeu" | "update" | {blatt} | {oeffnen: eintrag} | {vergessen: eintrag} | {einlesen: pfad}
   let fenster = $state(null);
   const zu = () => (fenster = null);
   let hauptbereich = $state(null);
@@ -271,6 +272,46 @@
   }
 
   const allesGespeichert = () => tafeln.alleSichern().then(() => true, () => false);
+
+  // ---- Updates (aktualisierung.rs) ----
+  // Wie in Antrag 3000 und Dispo 3000: Nach dem Öffnen still nachsehen. Gibt es
+  // eine neue Version, geht das Update-Fenster EINMAL je Sitzung von selbst auf,
+  // danach steht unten in der Leiste „Update auf …“. Alle sechs Stunden wird
+  // erneut nachgesehen (ohne Fenster). Installiert wird nur auf Klick. Gelesen
+  // wird eine feste Datei auf dem Server, gesendet nichts aus den Projekten.
+  const UPDATE_MS = 6 * 60 * 60 * 1000;
+  let update = $state(null); // { version, notizen } oder null
+  let updateText = $state(""); // Ergebnis von „Nach Updates suchen“
+  const updateSuchen = async () => (update = await invoke("update_suchen"));
+  let updateGesucht = false;
+  $effect(() => {
+    if (phase !== "offen" || updateGesucht) return;
+    updateGesucht = true;
+    updateSuchen()
+      .then((u) => {
+        // Nicht über ein offenes Fenster oder Projekt legen; dann bleibt es beim Hinweis unten.
+        if (u && fenster === null && projektId === null && !document.querySelector(".schleier")) fenster = "update";
+      })
+      .catch(() => {}); // offline: beim nächsten Mal
+  });
+  $effect(() => {
+    const takt = setInterval(() => updateGesucht && updateSuchen().catch(() => {}), UPDATE_MS);
+    return () => clearInterval(takt);
+  });
+  async function updateVonHand() {
+    updateText = "Wird gesucht …";
+    try {
+      updateText = (await updateSuchen()) ? "" : "Brainstorm ist aktuell.";
+      if (update) fenster = "update";
+    } catch (e) {
+      updateText = e?.message ?? String(e);
+    }
+  }
+  // Beim Installieren beendet sich Brainstorm: vorher alles fertig speichern.
+  async function updateVorbereiten() {
+    if (!(await allesGespeichert())) throw new Error("Ein Blatt ließ sich nicht speichern. Darum wird das Update nicht installiert.");
+    await warteschlange;
+  }
 
   // Fenster schließen: Was in der letzten halben Sekunde dazukam, noch schnell
   // speichern. Klappt das nicht, bleibt das Fenster einmal offen und sagt es.
@@ -497,6 +538,12 @@
         </nav>
         <div class="fuss">
           {#if organisationen.some((o) => o.schutz)}<button class="knopf-2" onclick={sperren}>Sperren</button>{/if}
+          {#if update}
+            <button class="knopf" onclick={() => (fenster = "update")}>Update auf {update.version} …</button>
+          {:else}
+            <button class="knopf-2" onclick={updateVonHand}>Nach Updates suchen</button>
+          {/if}
+          <p class="leise" role="status">{updateText}</p>
           <p class="leise">Version {version}</p>
         </div>
       </aside>
@@ -549,7 +596,9 @@
     </main>
   </div>
 
-  {#if fenster === "projektNeu"}
+  {#if fenster === "update" && update}
+    <UpdateFenster {update} {version} vorbereiten={updateVorbereiten} schliessen={zu} />
+  {:else if fenster === "projektNeu"}
     <ProjektFenster daten={aktiv.daten} speichern={projektAnlegen} schliessen={zu} />
   {:else if fenster === "projektBearbeiten" && projekt}
     <ProjektFenster daten={aktiv.daten} {projekt} speichern={projektUmbenennen} archivieren={projektArchivieren} loeschen={projektLoeschen} schliessen={zu} />
@@ -590,6 +639,7 @@
   .punkt :global(svg){width:18px;height:18px;flex:none}
   .fuss{border-top:1px solid var(--n-flaeche-3);padding-top:10px;display:flex;flex-direction:column;gap:8px}
   .fuss p{margin:0;font-size:var(--fs-xs);text-align:center}
+  .fuss p:empty{display:none}
   .nichtGespeichert{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--sig-gefahr-bg);border-top:1px solid var(--sig-gefahr-rand);color:var(--sig-gefahr-text);font-size:var(--fs-sm)}
   .teamFrage{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 20px;background:var(--marke-ziegel-tint);border-bottom:1px solid var(--n-rand);font-size:var(--fs-sm)}
   .reihe{display:flex;gap:8px}

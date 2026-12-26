@@ -42,6 +42,12 @@ base64 = "0.23"
 # öffentliche Teil geht an den Server.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
 rcgen = { version = "0.13", features = ["x509-parser"] }
+# tauri-plugin-updater: neue Brainstorm-Versionen vom eigenen Server laden.
+# Keine neue Bibliothek fürs Projekt: dieselbe wie in Antrag 3000 und Dispo.
+# Installiert NUR Pakete, deren Unterschrift zum eingebauten öffentlichen
+# Schlüssel passt. Wird nur aus Rust aufgerufen (aktualisierung.rs), das
+# Fenster bekommt keine Rechte.
+tauri-plugin-updater = "2"
 
 # Windows-Anmeldedatenschutz (DPAPI) – für „Auf diesem Computer merken“.
 [target.'cfg(windows)'.dependencies]
