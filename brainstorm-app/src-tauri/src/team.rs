@@ -71,15 +71,24 @@ pub(crate) fn basis_url(adresse: &str) -> Result<String, String> {
     Ok(url.trim_end_matches('/').to_string())
 }
 
-/// Hängt die Ursachen an (reqwest versteckt den TLS-Grund in `source`).
+/// Verständlicher Satz mit nächstem Schritt statt der technischen Meldung.
 pub(crate) fn nicht_erreichbar(e: reqwest::Error) -> String {
-    let mut s = format!("Der Team-Server ist nicht erreichbar: {e}");
+    let mut s = e.to_string();
     let mut grund = std::error::Error::source(&e);
     while let Some(g) = grund {
-        s.push_str(&format!(" → {g}"));
+        s.push_str(&format!(" {g}"));
         grund = g.source();
     }
-    s
+    erreichbar_satz(&s).into()
+}
+
+/// `kette`: alle Ursachen hintereinander (reqwest versteckt den TLS-Grund in `source`).
+fn erreichbar_satz(kette: &str) -> &'static str {
+    let k = kette.to_lowercase();
+    if ["certificate", "zertifikat", "handshake"].iter().any(|w| k.contains(w)) {
+        return "Zum Team-Server kommt keine sichere Verbindung zustande. Prüfe, ob Datum und Uhrzeit stimmen und ob ein Virenscanner oder das Netzwerk hier die Verbindung prüft, und versuche es dann noch einmal.";
+    }
+    "Der Team-Server ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuche es in ein paar Minuten noch einmal."
 }
 
 /// Gemeinsame Einstellungen. Keine Weiterleitungen: Der Code soll nie bei
@@ -88,8 +97,8 @@ fn grundlage() -> reqwest::ClientBuilder {
     reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).redirect(reqwest::redirect::Policy::none())
 }
 
-fn nicht_aufbaubar(e: reqwest::Error) -> String {
-    format!("Verbindung nicht aufbaubar: {e}")
+fn nicht_aufbaubar(_: reqwest::Error) -> String {
+    "Die Verbindung zum Team-Server ließ sich nicht vorbereiten. Starte Brainstorm neu und versuche es noch einmal.".into()
 }
 
 /// Team-Seite (mTLS = beide Seiten zeigen ein Zertifikat): eigener Ausweis,
@@ -299,6 +308,18 @@ pub async fn konto_lesen(adresse: String, ausweis_pem: String) -> Result<String,
 mod tests {
     use super::*;
     use std::io::{Read, Write};
+
+    #[test]
+    fn ohne_verbindung_ein_verstaendlicher_satz() {
+        // Port 1 nimmt nichts an: so sieht „kein Netz“ aus.
+        let e = tauri::async_runtime::block_on(reqwest::Client::new().get("http://127.0.0.1:1").send()).unwrap_err();
+        let s = nicht_erreichbar(e);
+        assert!(s.starts_with("Der Team-Server ist gerade nicht erreichbar. Prüfe"), "{s}");
+        for technisch in ["error", "127.0.0.1", "http", "10061"] {
+            assert!(!s.contains(technisch), "{s}");
+        }
+        assert!(erreichbar_satz("client error (Connect) invalid peer certificate: UnknownIssuer").contains("sichere Verbindung"));
+    }
 
     fn code(server: &str) -> KontoCode {
         KontoCode {
@@ -510,6 +531,6 @@ mod tests {
         let fremd = format!("{}{}", team_schluessel_neu().unwrap(), &pem[pem.find("-----BEGIN CERTIFICATE-----").unwrap()..]);
         assert!(laufen(erneuern(&erst.adresse, &erst.server, &fremd, &w, true)).unwrap_err().contains("erneuert den Ausweis"));
         // Ein Server mit fremdem Zertifikat wird nicht akzeptiert (eingebaute Wurzel).
-        assert!(laufen(konto_fragen(&lies("PROBE_TOR"), &erst.ausweis_pem, &wurzel().unwrap())).unwrap_err().contains("invalid peer certificate"));
+        assert!(laufen(konto_fragen(&lies("PROBE_TOR"), &erst.ausweis_pem, &wurzel().unwrap())).unwrap_err().contains("keine sichere Verbindung"));
     }
 }

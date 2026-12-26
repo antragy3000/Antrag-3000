@@ -69,7 +69,7 @@
     meldung = fehler = "";
     try {
       await tm.ablehnen({ kopplung, daten, aufruf: invoke, speichern });
-      meldung = "Der Vorschlag ist weggelegt. In Dispo kannst du ihn jederzeit neu schicken.";
+      meldung = `Der Vorschlag ist weggelegt.${daten.team_belegt ? "" : " In Dispo kannst du ihn jederzeit neu schicken."}`;
     } catch (e) {
       fehler = fehlerText(e);
     }
@@ -95,7 +95,7 @@
   }
 
   async function loeschen() {
-    await speichern(tm.ohneTeam);
+    await speichern(tm.ausweisGeloescht);
     fenster = null;
     meldung = "Der Ausweis ist auf diesem Computer gelöscht.";
   }
@@ -130,7 +130,7 @@
       {/if}
     </div>
   {:else if !team && !ruht}
-    <p class="hinweis">{kopplung ? "Klicke in Dispo unter „Einstellungen“ → „Verbindungen“ auf „Brainstorm 3000 auch ins Team holen“. Dann erscheint hier die Frage." : "Kopple Brainstorm zuerst mit Dispo 3000 (oben)."}</p>
+    <p class="hinweis">{daten.team_belegt ? tm.NOCH_GEFUEHRT : kopplung ? "Klicke in Dispo unter „Einstellungen“ → „Verbindungen“ auf „Brainstorm 3000 auch ins Team holen“. Dann erscheint hier die Frage." : "Kopple Brainstorm zuerst mit Dispo 3000 (oben)."}</p>
   {/if}
   {#if eingang?.fehler && kopplung}<div class="fehler" role="alert">Vorschlag aus Dispo: {eingang.fehler}</div>{/if}
 

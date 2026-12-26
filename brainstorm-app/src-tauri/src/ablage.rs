@@ -174,6 +174,20 @@ pub struct Stand {
     fehler: String,
 }
 
+/// `portion=1`: Der Server schickt viele große Stände nacheinander statt gar
+/// nicht (über 16 MB). Die Schleife dazu steht in geteilt.js (staendeHolen).
+fn staende_pfad(projekt: &str, seit: i64) -> Result<String, String> {
+    projekt_pfad(projekt, &format!("/staende?seit={seit}&portion=1"))
+}
+
+/// „Zu groß zum Teilen“ passt nur beim Senden; hier ist das Projekt ja schon geteilt.
+fn beim_holen(e: String) -> String {
+    if e == fehler(413) {
+        return "Dieses geteilte Projekt ist zu groß, um es auf einmal zu holen. Auf diesem Computer geht nichts verloren. Schau nach, ob es ein Update für Brainstorm gibt.".into();
+    }
+    e
+}
+
 /// Neue Stände der anderen holen und öffnen.
 #[tauri::command]
 pub async fn teilen_staende_holen(zugang: Zugang, projekt: String, schluessel: Schluessel, seit: i64) -> Result<Vec<Stand>, String> {
@@ -190,7 +204,7 @@ async fn staende_holen(z: &Zugang, w: &str, projekt: &str, s: &Schluessel, seit:
     struct Antwort {
         staende: Vec<Roh>,
     }
-    let t = senden(z, w, reqwest::Method::GET, &projekt_pfad(projekt, &format!("/staende?seit={seit}"))?, Sendung::Nichts).await?;
+    let t = senden(z, w, reqwest::Method::GET, &staende_pfad(projekt, seit)?, Sendung::Nichts).await.map_err(beim_holen)?;
     let a: Antwort = serde_json::from_str(&t).map_err(|_| unlesbar())?;
     Ok(a.staende
         .into_iter()
@@ -297,6 +311,13 @@ mod tests {
         let t = text(&Sendung::Projekt { schluessel_id: &s.id, schluessel_paket: Some(&sp) }).unwrap().unwrap();
         assert!(t.contains(&s.id) && !t.contains(&s.wert) && !t.contains(&team.wert));
         assert_eq!(teilen_schluessel_oeffnen(B64.encode(&sp), team, P.into()).unwrap(), s);
+    }
+
+    #[test]
+    fn staende_kommen_in_portionen_und_zu_gross_heisst_beim_holen_anders() {
+        assert_eq!(staende_pfad(P, 7).unwrap(), format!("projekte/{P}/staende?seit=7&portion=1"));
+        assert!(beim_holen(fehler(413)).contains("zu holen"));
+        assert_eq!(beim_holen(fehler(404)), NICHT_GETEILT, "andere Meldungen bleiben");
     }
 
     #[test]

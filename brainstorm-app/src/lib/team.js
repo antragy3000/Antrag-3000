@@ -23,6 +23,10 @@
 //                         für denselben Computer keinen zweiten Ausweis aus. Mit
 //                         dem alten kommt man selbst wieder hinein. Wird der
 //                         Eintrag gesperrt, weist der Server auch ihn ab.
+//   daten.team_belegt     true: Hier gibt es keinen Ausweis (mehr), aber der
+//                         Server führt Brainstorm auf diesem Computer weiter
+//                         („Ausweis löschen“, Vorschlag „schon benutzt“). Dann
+//                         fehlt in Dispo der Knopf zum Dazuholen.
 // Nichts davon kommt in ein geteiltes Projekt (teilen.js kennt es nicht), und
 // beim Einlesen einer Sicherung fällt alles weg (ohneTeam): Der Ausweis
 // gehört zu DIESEM Computer.
@@ -55,13 +59,16 @@ function zugang(t) {
 
 /** Alles vom Team vergessen, auch den Ausweis – und beim Einlesen einer Sicherung. */
 export function ohneTeam(daten) {
-  if (!daten || !("team" in daten || "team_anmeldung" in daten || "team_ruht" in daten)) return daten;
-  const { team: _t, team_anmeldung: _a, team_ruht: _r, ...rest } = daten;
+  if (!daten || !("team" in daten || "team_anmeldung" in daten || "team_ruht" in daten || "team_belegt" in daten)) return daten;
+  const { team: _t, team_anmeldung: _a, team_ruht: _r, team_belegt: _b, ...rest } = daten;
   return rest;
 }
 
 /** „Verbindung trennen“: Der Ausweis ruht, bis man selbst wieder verbindet. */
 export const getrennt = (daten) => (teamVon(daten) ? { ...ohneTeam(daten), team_ruht: daten.team } : daten);
+
+/** „Ausweis löschen“: Er ist weg, der Server führt Brainstorm aber weiter. */
+export const ausweisGeloescht = (daten) => ({ ...ohneTeam(daten), team_belegt: true });
 
 /** Schlüssel einer angefangenen Anmeldung zu genau diesem Vorschlag, sonst "". */
 function angefangen(daten, v) {
@@ -74,6 +81,8 @@ function angefangen(daten, v) {
 // (offline, Server überlastet) darf man einfach noch einmal versuchen.
 const NEU_HOLEN = "Hol dir einen neuen: Klicke in Dispo unter „Einstellungen“ → „Verbindungen“ auf „Brainstorm 3000 auch ins Team holen“. Das geht auf dem Computer, der das Team gegründet hat. Danach erscheint die Frage hier wieder.";
 export const SPERREN = "Den alten Eintrag sperren kann nur, wer das Team gegründet hat: in Antrag 3000 unter „Team-Synchronisation“ → „Mitglieder verwalten“, wenn Antrag 3000 dort im selben Team ist. In Dispo geht das noch nicht.";
+/** Wie es weitergeht, wenn der alte Eintrag im Weg ist (daten.team_belegt). */
+export const NOCH_GEFUEHRT = `Der Team-Server führt Brainstorm auf diesem Computer noch als verbunden. Ein neuer Ausweis geht erst, wenn der alte Eintrag gesperrt ist; bis dahin fehlt in Dispo auch der Knopf zum Dazuholen. ${SPERREN} Danach klickst du in Dispo unter „Einstellungen“ → „Verbindungen“ auf „Brainstorm 3000 auch ins Team holen“.`;
 const ABSAGE = {
   abgelaufen: { titel: "ist abgelaufen.", text: `Ein Vorschlag gilt 24 Stunden. ${NEU_HOLEN}` },
   ungueltig: { titel: "gilt nicht mehr.", text: `Vielleicht hat Dispo inzwischen einen neueren geschickt. ${NEU_HOLEN}` },
@@ -159,7 +168,11 @@ export async function verbinden({ vorschlag: v, kopplung, daten, aufruf, speiche
 /** „Nicht verbinden“: Vorschlag weglegen. Eine bestehende Verbindung bleibt. */
 export async function ablehnen({ kopplung, daten, aufruf, speichern }) {
   await aufruf("team_vorschlag_entfernen", { kopplungId: kopplung.kopplung_id });
-  if (daten.team_anmeldung) await speichern(({ team_anmeldung: _weg, ...rest }) => rest);
+  if (!daten.team_anmeldung) return;
+  await speichern((d) => {
+    const { team_anmeldung: a, ...rest } = d;
+    return a?.absage === "belegt" && !teamVon(d) && !ruhendVon(d) ? { ...rest, team_belegt: true } : rest;
+  });
 }
 
 /**

@@ -219,6 +219,39 @@ test("Trennen: der Ausweis ruht und wird nirgends benutzt", () => {
   assert.equal(tm.vorschlagStand(tm.getrennt(imTeam({ vorschlag: V.erstellt_am })), V, new Date(T)), "erledigt");
 });
 
+test("Ausweis gelöscht oder „schon benutzt“: erst sperren, dann in Dispo dazuholen", async () => {
+  const d = tm.ausweisGeloescht(tm.getrennt(imTeam()));
+  assert.deepEqual(d, { ...BASIS, team_belegt: true });
+  assert.ok(tm.NOCH_GEFUEHRT.includes(tm.SPERREN), "derselbe Weg wie im Fenster davor");
+  assert.ok(tm.NOCH_GEFUEHRT.indexOf(tm.SPERREN) < tm.NOCH_GEFUEHRT.indexOf("auch ins Team holen"), "erst sperren, dann klicken");
+  // Kommt danach ein Vorschlag, geht alles wie sonst, und der Vermerk ist weg.
+  const c = computer(d);
+  assert.equal(tm.vorschlagStand(c.daten, V, new Date(T)), "offen");
+  await c.verbinden();
+  assert.equal("team_belegt" in c.daten, false);
+  assert.deepEqual(tm.ohneTeam(d), BASIS, "kommt nicht mit einer Sicherung herein");
+  // Einen „schon benutzten“ Vorschlag weggelegt: derselbe Hinweis. Sonst nicht.
+  for (const [grund, belegt] of [["belegt", true], ["abgelaufen", false]]) {
+    const x = computer(org(), () => { throw { message: "x", grund }; });
+    await x.verbinden().catch(() => {});
+    await tm.ablehnen({ kopplung: K, daten: x.daten, aufruf: x.aufruf, speichern: x.speichern });
+    assert.equal(!!x.daten.team_belegt, belegt, grund);
+  }
+});
+
+test("Ohne Verbindung: kein technischer Text am Satz", () => {
+  const ordner = new URL("../src-tauri/src/", import.meta.url);
+  const rs = (f) => fs.readFileSync(new URL(f, ordner), "utf8");
+  for (const n of ["nicht_erreichbar", "nicht_aufbaubar"]) assert.doesNotMatch(rs("team.rs").match(new RegExp(`fn ${n}\\([\\s\\S]*?\\n\\}`))[0], /format!\("[^"]*\{e\}/, n);
+  assert.doesNotMatch(rs("aktualisierung.rs").match(/\.download[\s\S]*?\?;/)[0], /\{e\}/);
+});
+
+test("Stände holen: in Portionen, und eine eigene Meldung bei „zu groß“", () => {
+  const rs = fs.readFileSync(new URL("../src-tauri/src/ablage.rs", import.meta.url), "utf8");
+  assert.equal(rs.match(/staende\?seit=\{seit\}[^"]*/g).join(), "staende?seit={seit}&portion=1");
+  assert.match(rs, /&staende_pfad\(projekt, seit\)\?, Sendung::Nichts\)\.await\.map_err\(beim_holen\)\?/);
+});
+
 test("Wieder verbinden: selbst, mit demselben Ausweis", async () => {
   const c = getrennter(async () => KONTO);
   assert.match(await c.zurueck(), /Gleiches Konto/);

@@ -67,7 +67,7 @@ pub async fn update_laden(app: tauri::AppHandle, geladen: tauri::State<'_, Gelad
     let paket = update
         .download(|_, _| {}, || {})
         .await
-        .map_err(|e| format!("Das Update ließ sich nicht laden oder ist nicht echt. Es wurde nichts installiert. ({e})"))?;
+        .map_err(|_| "Das Update ließ sich nicht vollständig laden oder ist nicht echt. Es wurde nichts installiert. Prüfe deine Internetverbindung und versuche es noch einmal.".to_string())?;
     *geladen.0.lock().unwrap() = Some((update, paket));
     Ok(())
 }
