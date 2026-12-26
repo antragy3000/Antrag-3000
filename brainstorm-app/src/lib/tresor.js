@@ -127,4 +127,16 @@ export const merkenMoeglich = () => invoke("merken_moeglich").catch(() => false)
 export const merkenListe = () => invoke("merken_liste").catch(() => []);
 export const merkenAnlegen = (ids) => invoke("merken_anlegen", { orgs: ids });
 export const merkenVergessen = (ids) => invoke("merken_vergessen", { orgs: ids });
+/**
+ * Nach einem Passwortwechsel: nur merken, wenn es dabei angekreuzt wurde. Sonst
+ * gilt ein früheres Merken nicht weiter. -> Hinweistext, falls es nicht ging, sonst ""
+ */
+export async function merkenNachWechsel(id, merken) {
+  try {
+    await (merken ? merkenAnlegen([id]) : merkenVergessen([id]));
+    return "";
+  } catch {
+    return merken ? "Das Passwort ist geändert, aber das Merken auf diesem Computer hat nicht geklappt. Brainstorm fragt beim nächsten Start danach." : "Das Passwort ist geändert, aber dieser Computer öffnet die Organisation weiterhin ohne Passwort. Klicke auf „Nicht mehr merken“.";
+  }
+}
 export const merkenEntsperren = async () => auspacken(await invoke("merken_entsperren"));

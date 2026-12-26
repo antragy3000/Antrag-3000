@@ -36,3 +36,18 @@ test("Passwort setzen und abschalten: nur diese Organisation", async () => {
   antwort = () => Promise.reject("falsches_passwort");
   await assert.rejects(tresor.passwortAendern("id1", "x", "neu12345", {}), /bisherige Passwort/);
 });
+
+test("Merken nach Passwortwechsel: nur mit Häkchen, sonst wird Früheres vergessen", async () => {
+  assert.equal(await tresor.merkenNachWechsel("id1", false), "");
+  assert.equal(await tresor.merkenNachWechsel("id1", true), "");
+  assert.deepEqual(rufe, [["merken_vergessen", { orgs: ["id1"] }], ["merken_anlegen", { orgs: ["id1"] }]]);
+  assert.ok(!JSON.stringify(rufe).includes("asswort"), "das Passwort selbst geht nie mit");
+  antwort = () => Promise.reject("kein Zugriff");
+  assert.match(await tresor.merkenNachWechsel("id1", true), /nicht geklappt/);
+  assert.match(await tresor.merkenNachWechsel("id1", false), /weiterhin ohne Passwort/);
+});
+
+test("Merken ist überall aus, bis man es ankreuzt", async () => {
+  const fs = await import("node:fs");
+  for (const f of ["OrgPasswort", "OrgNeu", "Sperrbildschirm"]) assert.match(fs.readFileSync(new URL(`../src/lib/${f}.svelte`, import.meta.url), "utf8"), /let merken = \$state\(false\);/, f);
+});

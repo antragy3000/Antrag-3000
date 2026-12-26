@@ -377,20 +377,22 @@
     zu();
   }
 
-  async function orgPasswort(alt, neu) {
+  async function orgPasswort(alt, neu, merken) {
     const id = aktiv.id;
     await tafeln.alleSichern();
     // In der Warteschlange, damit nichts gleichzeitig gespeichert wird.
+    let hinweis = "";
     const auftrag = warteschlange.then(async () => {
       const org = organisationen.find((o) => o.id === id);
       const r = await tresor.passwortAendern(id, alt, neu, org.daten);
       organisationen = organisationen.map((o) => (o.id === id ? { ...o, schutz: !!neu } : o));
+      // Vor jeder Fehlermeldung: Ein früheres Merken darf nie stillschweigend weitergelten.
+      hinweis = await tresor.merkenNachWechsel(id, !!neu && merken);
       if (r?.vorversion_rest) throw new Error("Das Passwort ist geändert, aber eine ältere Sicherheitskopie der Datei ließ sich nicht löschen. Bitte starte Brainstorm 3000 neu und ändere das Passwort noch einmal.");
     });
     warteschlange = auftrag.catch(() => {});
     await auftrag;
-    // Ohne Passwort braucht es kein „Merken“ mehr.
-    if (!neu) await tresor.merkenVergessen([id]).catch(() => {});
+    if (hinweis && neu) throw new Error(hinweis);
     zu();
   }
 
@@ -629,7 +631,7 @@
   {:else if fenster === "orgNeu"}
     <OrgNeu {merkenMoeglich} liste={orgEintraege} aktivName={aktiv.daten.name} aktivSchutz={aktiv.schutz} pruefen={(p) => tresor.passwortPruefen(aktiv.id, p)} anlegen={orgAnlegen} schliessen={zu} />
   {:else if fenster === "orgPasswort"}
-    <OrgPasswort name={aktiv.daten.name} schutz={aktiv.schutz} aendern={orgPasswort} schliessen={zu} />
+    <OrgPasswort name={aktiv.daten.name} schutz={aktiv.schutz} aendern={orgPasswort} schliessen={zu} {merkenMoeglich} gemerktLesen={async () => (await tresor.merkenListe()).includes(aktiv.id)} nichtMerken={() => tresor.merkenVergessen([aktiv.id])} />
   {:else if fenster === "orgBearbeiten"}
     <OrgBearbeiten org={{ id: aktiv.id, name: aktiv.daten.name }} liste={orgEintraege} umbenennen={orgUmbenennen} entfernen={orgEntfernen} schliessen={zu} />
   {:else if fenster?.einlesen}
