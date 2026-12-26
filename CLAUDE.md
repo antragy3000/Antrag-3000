@@ -134,12 +134,31 @@ nutzbare internationale Förderungen).
    haben, mit denen das Projekt geteilt ist (je nach Einstellung des Projekts
    das ganze Team oder nur einzeln Eingeladene). Der Server sieht nur
    Kennungen, welches Gerät wann wie viel schickt, nie Inhalte. Es gibt keine
-   Stufe 3: nichts im Klartext, kein Kalender-Abo, kein Web-Link (Gäste nur
-   nach eigener Freigabe). Passwort, Schlüssel und Einstellungen bleiben
+   Stufe 3: nichts im Klartext, kein Kalender-Abo, kein Web-Link außer dem
+   Zusammenarbeits-Link für Gäste (siehe Ergänzung). Passwort, Schlüssel und Einstellungen bleiben
    Stufe 1. Ein Wächter-Test prüft bei jedem Bau, dass nichts im Klartext
    gesendet wird. „Teilen beenden“ löscht das Projekt auf dem Server; wer es
    einmal hatte, kann eine Kopie behalten. Die Übergabe an Dispo 3000 läuft
    nur über das verschlüsselte Postfach auf demselben Computer.
+   Ergänzung „Zusammenarbeits-Link“ (vom Nutzer freigegeben am 26.12.2026):
+   Für ein geteiltes Projekt kann der Nutzer Links für Gäste ohne Programm
+   anlegen, die im Browser mitarbeiten. Gäste sehen nur die Blätter samt
+   Bildern, die er dafür ankreuzt, und bei einem Zeitplan die Rufnamen, nie
+   Aufgaben oder Abwesenheiten. Diese Auswahl liegt in einem eigenen
+   Gastraum auf dem Team-Server, Ende-zu-Ende-verschlüsselt (AES-256-GCM)
+   mit Schlüsseln nur für diesen Gastraum und seine Bilder. Der Schlüssel
+   steht im Link hinter dem „#“ und geht nie an den Server; Projekt- und
+   Team-Schlüssel stehen nie im Link. Zu jedem Link gehört ein Code, den der
+   Nutzer getrennt weitergibt; ohne ihn öffnet sich der Gastraum nicht. Der
+   Server speichert davon nur einen Prüfwert, zählt Fehlversuche und sperrt
+   den Link nach zehn. Der Server kennt je Link: Kennung, Fingerabdruck,
+   Recht (ansehen oder bearbeiten), Ablauf, gesperrt ja/nein und zuletzt
+   benutzt; dazu, wer wann wie viel schickt, bei „live“ auch, wer
+   gleichzeitig verbunden ist, und kurzzeitig die Internet-Adresse als
+   Schutz vor Missbrauch. Nie Inhalte oder Namen. Jeder Link läuft ab und
+   lässt sich sofort sperren. Der Server löscht den Gastraum, sobald kein
+   gültiger Link übrig ist, und bei „Teilen beenden“. Die Gast-Seite lädt
+   nichts von fremden Servern.
 
 ## Technik-Stack
 - Desktop: Tauri 2.x. Frontend: HTML/CSS/JS (React oder Svelte, einfach halten).
