@@ -131,8 +131,29 @@ fn anmelde_text(code: &KontoCode, oeffentlich_pem: &str) -> String {
     serde_json::json!({ "token": code.token, "pubkeyPem": oeffentlich_pem, "name": code.computer(), "app": APP }).to_string()
 }
 
-fn anmelde_fehler(status: u16) -> String {
-    match status {
+/// Warum das Verbinden nicht klappte. `grund` steht nur bei endgültigen Absagen
+/// da (team.js, ABSAGE): Derselbe Vorschlag klappt dann nie mehr. Ohne `grund`
+/// darf man es einfach noch einmal versuchen.
+#[derive(Serialize, Debug)]
+pub struct Beitrittsfehler {
+    pub message: String,
+    pub grund: Option<&'static str>,
+}
+
+impl<T: Into<String>> From<T> for Beitrittsfehler {
+    fn from(t: T) -> Self {
+        Self { message: t.into(), grund: None }
+    }
+}
+
+fn anmelde_fehler(status: u16) -> Beitrittsfehler {
+    let grund = match status {
+        401 | 403 => Some("ungueltig"),
+        409 => Some("belegt"),
+        410 => Some("abgelaufen"),
+        _ => None,
+    };
+    let message = match status {
         400 => "Der Team-Server kennt Brainstorm 3000 noch nicht. Er braucht erst ein Update.".into(),
         401 | 403 => "Der Vorschlag von Dispo gilt nicht mehr. Hol Brainstorm in Dispo noch einmal ins Team.".into(),
         402 => "Für dieses Team ist kein aktives Abo hinterlegt.".into(),
@@ -141,7 +162,8 @@ fn anmelde_fehler(status: u16) -> String {
         429 => "Zu viele Versuche. Bitte warte kurz.".into(),
         503 => "Der Team-Server kann gerade keine Ausweise ausstellen. Bitte versuch es später noch einmal.".into(),
         s => format!("Der Team-Server antwortete mit {s}."),
-    }
+    };
+    Beitrittsfehler { message, grund }
 }
 
 /// Prüft die Antwort und setzt den Ausweis zusammen.
@@ -161,7 +183,7 @@ fn zugang_bauen(a: AusweisAntwort, schluessel_pem: &str, code: &KontoCode) -> Re
     })
 }
 
-async fn anmelden(code: &KontoCode, schluessel_pem: &str) -> Result<Zugang, String> {
+async fn anmelden(code: &KontoCode, schluessel_pem: &str) -> Result<Zugang, Beitrittsfehler> {
     // Alles prüfen, was ohne Netz geht, BEVOR der Code verbraucht wird.
     let url = format!("{}/api/enroll", basis_url(&code.server)?);
     basis_url(&code.adresse)?;
@@ -180,7 +202,7 @@ async fn anmelden(code: &KontoCode, schluessel_pem: &str) -> Result<Zugang, Stri
         return Err(anmelde_fehler(r.status().as_u16()));
     }
     let a = r.json().await.map_err(|_| "Die Antwort des Team-Servers war nicht lesbar.".to_string())?;
-    zugang_bauen(a, schluessel_pem, code)
+    Ok(zugang_bauen(a, schluessel_pem, code)?)
 }
 
 /// „Verbinden“: Code aus dem Postfach einlösen. `konto_kennung` und
@@ -194,7 +216,7 @@ pub async fn team_beitreten(
     konto_kennung: String,
     erstellt_am: String,
     schluessel_pem: String,
-) -> Result<Zugang, String> {
+) -> Result<Zugang, Beitrittsfehler> {
     let schluessel_pem = Zeroizing::new(schluessel_pem);
     let code = postfach::konto_code_lesen(&postfach::eigener_ordner(&app)?, &kopplung_id, &schluessel)?
         .ok_or("Der Vorschlag von Dispo ist nicht mehr da. Hol Brainstorm in Dispo noch einmal ins Team.")?;
@@ -353,10 +375,18 @@ mod tests {
     #[test]
     fn fehler_und_fremde_ausweise() {
         let pem = team_schluessel_neu().unwrap();
-        for (status, teil) in [("400 Bad Request", "Update"), ("401 Unauthorized", "gilt nicht mehr"), ("409 Conflict", "schon mit dem Team"), ("410 Gone", "abgelaufen")] {
+        for (status, teil, grund) in [
+            ("400 Bad Request", "Update", None),
+            ("401 Unauthorized", "gilt nicht mehr", Some("ungueltig")),
+            ("403 Forbidden", "gilt nicht mehr", Some("ungueltig")),
+            ("409 Conflict", "schon mit dem Team", Some("belegt")),
+            ("410 Gone", "abgelaufen", Some("abgelaufen")),
+            ("429 Too Many Requests", "warte kurz", None),
+            ("503 Service Unavailable", "später noch einmal", None),
+        ] {
             let (url, faden) = attrappe(status, "", String::new());
             let e = laufen(anmelden(&code(&url), &pem)).unwrap_err();
-            assert!(e.contains(teil), "{status}: {e}");
+            assert!(e.message.contains(teil) && e.grund == grund, "{status}: {e:?}");
             faden.join().unwrap();
         }
         // Ausweis für ein anderes Programm oder ein alter Server ohne App-Angabe.
@@ -365,7 +395,7 @@ mod tests {
         assert!(zugang_bauen(ant("", "BEGIN CERTIFICATE"), &pem, &code("x")).is_err());
         assert!(zugang_bauen(ant("brainstorm", ""), &pem, &code("x")).is_err());
         // Kaputter Schlüssel: gar nicht erst senden (die Adresse gibt es nicht).
-        assert!(laufen(anmelden(&code("http://127.0.0.1:1"), "kaputt")).unwrap_err().contains("beschädigt"));
+        assert!(laufen(anmelden(&code("http://127.0.0.1:1"), "kaputt")).unwrap_err().message.contains("beschädigt"));
     }
 
     #[test]
@@ -414,7 +444,7 @@ mod tests {
     #[test]
     fn weiterleitung_wird_nicht_befolgt() {
         let (url, faden) = attrappe("307 Temporary Redirect", "location: http://127.0.0.1:1/api/enroll\r\n", String::new());
-        assert!(laufen(anmelden(&code(&url), &team_schluessel_neu().unwrap())).unwrap_err().contains("307"));
+        assert!(laufen(anmelden(&code(&url), &team_schluessel_neu().unwrap())).unwrap_err().message.contains("307"));
         faden.join().unwrap();
     }
 
@@ -452,7 +482,14 @@ mod tests {
         // Antwort verloren? Derselbe Schlüssel bekommt denselben Ausweis noch einmal.
         assert_eq!(laufen(anmelden(&c, &pem)).unwrap(), erst);
         // Ein anderer Schlüssel nicht.
-        assert!(laufen(anmelden(&c, &team_schluessel_neu().unwrap())).unwrap_err().contains("schon mit dem Team"));
+        let e = laufen(anmelden(&c, &team_schluessel_neu().unwrap())).unwrap_err();
+        assert_eq!(e.grund, Some("belegt"), "{e:?}");
+        // Unbekannter und abgelaufener Code (die Probe hat ihn in der Datenbank ablaufen lassen).
+        for (token, grund) in [("GIBTESNICHT1".to_string(), "ungueltig"), (lies("PROBE_ABGELAUFEN"), "abgelaufen")] {
+            let mut x = code(&server);
+            x.token = token;
+            assert_eq!(laufen(anmelden(&x, &team_schluessel_neu().unwrap())).unwrap_err().grund, Some(grund));
+        }
         // Mit dem Ausweis: dasselbe Konto wie Dispo (über mTLS, wenn kein Virenscanner dazwischensitzt).
         let k: serde_json::Value = serde_json::from_str(&laufen(konto_fragen(&erst.adresse, &erst.ausweis_pem, &lies("PROBE_WURZEL"))).unwrap()).unwrap();
         assert_eq!(k["kennung"], lies("PROBE_KENNUNG").as_str());

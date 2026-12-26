@@ -14,17 +14,27 @@
   let team = $derived(tm.teamVon(daten));
   let kopplung = $derived(kopplungVon(daten));
   let vorschlag = $derived(kopplung ? (eingang?.vorschlag ?? null) : null);
-  let stand = $derived(tm.vorschlagStand(daten, vorschlag));
-  let fenster = $state(null); // null | "trennen" | {verbinden: Vorschlag, so wie er angezeigt wird}
+  let uhr = $state(new Date()); // wird bei jedem Klick gestellt, falls die Seite lange offen blieb
+  let stand = $derived(tm.vorschlagStand(daten, vorschlag, uhr));
+  let absage = $derived(tm.absage(stand));
+  let ruht = $derived(tm.ruhendVon(daten));
+  let fenster = $state(null); // null | "trennen" | "loeschen" | {verbinden: Vorschlag, so wie er angezeigt wird}
   let meldung = $state("");
   let fehler = $state("");
   let arbeitet = $state(false);
 
   const zeit = (d) => d.toLocaleString("de-DE", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  const tag = (d) => d?.toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) ?? "";
   const fehlerText = (e) => e?.message ?? String(e);
   function auf(f) {
     meldung = fehler = "";
     fenster = f;
+  }
+
+  function fragen() {
+    uhr = new Date();
+    if (absage) meldung = fehler = ""; // gerade abgelaufen: Die Seite sagt es, ein Fenster hilft nicht
+    else auf({ verbinden: vorschlag });
   }
 
   async function pruefen() {
@@ -40,8 +50,16 @@
   }
 
   async function verbinden() {
-    // Fehler zeigt das Fenster selbst an und bleibt offen.
-    await tm.verbinden({ vorschlag: fenster.verbinden, kopplung, daten, aufruf: invoke, speichern, jetzt: new Date().toISOString() });
+    try {
+      await tm.verbinden({ vorschlag: fenster.verbinden, kopplung, daten, aufruf: invoke, speichern, jetzt: new Date().toISOString() });
+    } catch (e) {
+      // Andere Fehler zeigt das Fenster selbst an und bleibt für einen neuen Versuch offen.
+      if (!e?.grund) throw e;
+      // Endgültig: Fenster zu, die Seite sagt, warum und wie es weitergeht.
+      uhr = new Date();
+      fenster = null;
+      return;
+    }
     fenster = null;
     nachsehen();
     await pruefen(); // zeigt gleich, ob der neue Ausweis wirklich gilt
@@ -58,10 +76,28 @@
     nachsehen();
   }
 
+  async function wiederVerbinden() {
+    meldung = fehler = "";
+    arbeitet = true;
+    try {
+      meldung = `Wieder verbunden. ${await tm.wiederVerbinden({ daten, aufruf: invoke, speichern })}`;
+    } catch (e) {
+      fehler = fehlerText(e);
+    } finally {
+      arbeitet = false;
+    }
+  }
+
   async function trennen() {
+    await speichern(tm.getrennt);
+    fenster = null;
+    meldung = "Getrennt. Brainstorm benutzt den Team-Server nicht mehr.";
+  }
+
+  async function loeschen() {
     await speichern(tm.ohneTeam);
     fenster = null;
-    meldung = "Die Verbindung zum Team ist auf diesem Computer gelöscht.";
+    meldung = "Der Ausweis ist auf diesem Computer gelöscht.";
   }
 </script>
 
@@ -75,25 +111,25 @@
   {/if}
 
   {#if vorschlag && stand !== "erledigt"}
-    <div class="frage">
-      {#if stand === "abgelaufen"}
-        <p><b>Der Vorschlag für das Team „{vorschlag.team_name}“ ist abgelaufen.</b> Hol Brainstorm in Dispo noch einmal ins Team.</p>
+    <div class="frage" role={absage ? "alert" : undefined}>
+      {#if absage}
+        <p><b>Der Vorschlag für das Team „{vorschlag.team_name}“ {absage.titel}</b> {absage.text}{#if stand === "belegt"}{" "}{ruht ? "Klicke unten auf „Wieder verbinden“." : tm.SPERREN}{/if}</p>
         <button class="knopf-2" onclick={ablehnen}>Weglegen</button>
       {:else if stand === "unterbrochen"}
         <p><b>Die Anmeldung beim Team „{vorschlag.team_name}“ wurde unterbrochen.</b> Versuch es noch einmal. Klappt es weiterhin nicht, leg den Vorschlag weg und hol Brainstorm in Dispo neu ins Team.</p>
         <div class="reihe">
-          <button class="knopf" onclick={() => auf({ verbinden: vorschlag })}>Noch einmal versuchen …</button>
+          <button class="knopf" onclick={fragen}>Noch einmal versuchen …</button>
           <button class="knopf-2" onclick={ablehnen}>Weglegen</button>
         </div>
       {:else}
         <p><b>Auch mit dem Team „{vorschlag.team_name}“ verbinden?</b> Der Vorschlag kommt aus Dispo und gilt bis {zeit(tm.ablaufZeit(vorschlag.ablauf))} Uhr. Bis du zustimmst, wird nichts gesendet.</p>
         <div class="reihe">
-          <button class="knopf" onclick={() => auf({ verbinden: vorschlag })}>Verbinden …</button>
+          <button class="knopf" onclick={fragen}>Verbinden …</button>
           <button class="knopf-2" onclick={ablehnen}>Nicht verbinden</button>
         </div>
       {/if}
     </div>
-  {:else if !team}
+  {:else if !team && !ruht}
     <p class="hinweis">{kopplung ? "Klicke in Dispo unter „Einstellungen“ → „Verbindungen“ auf „Brainstorm 3000 auch ins Team holen“. Dann erscheint hier die Frage." : "Kopple Brainstorm zuerst mit Dispo 3000 (oben)."}</p>
   {/if}
   {#if eingang?.fehler && kopplung}<div class="fehler" role="alert">Vorschlag aus Dispo: {eingang.fehler}</div>{/if}
@@ -104,6 +140,14 @@
       <button class="knopf-2" onclick={() => auf("trennen")}>Verbindung trennen …</button>
     </div>
     {#if !schutz}<p class="hinweis">Diese Organisation hat kein Passwort. Wer an ihre Datei kommt, kann damit auch den Ausweis benutzen.</p>{/if}
+  {/if}
+  {#if ruht}
+    <p>Der Ausweis liegt noch verschlüsselt auf diesem Computer, wird aber nicht benutzt. Mit ihm kommst du{#if tm.rueckwegBis(ruht)}{" "}bis zum {tag(tm.rueckwegBis(ruht))}{/if} selbst wieder ins Team. Du brauchst dafür Internet, aber keinen neuen Vorschlag aus Dispo.</p>
+    <div class="reihe">
+      <button class="knopf" disabled={arbeitet} onclick={wiederVerbinden}>{arbeitet ? "Wird verbunden …" : "Wieder verbinden"}</button>
+      <button class="knopf-2" disabled={arbeitet} onclick={() => auf("loeschen")}>Ausweis löschen …</button>
+    </div>
+    <p class="hinweis">Wurde Brainstorm im Team inzwischen gesperrt, hilft der alte Ausweis nicht mehr. Dann muss Brainstorm in Dispo neu ins Team geholt werden, auf dem Computer, der das Team gegründet hat.</p>
   {/if}
   <div aria-live="polite">{#if meldung}<p class="erfolg">{meldung}</p>{/if}</div>
   {#if fehler}<div class="fehler" role="alert">{fehler}</div>{/if}
@@ -127,8 +171,15 @@
 {:else if fenster === "trennen"}
   <Dialog titel="Verbindung zum Team trennen" knopf="Trennen" speichern={trennen} schliessen={() => (fenster = null)}>
     {#if daten.projekte.some(laeuft)}<p class="achtung">Geteilte Projekte werden dann nicht mehr abgeglichen. Beenden kannst du ihr Teilen nur, solange Brainstorm verbunden ist.</p>{/if}
-    <p>Brainstorm löscht seinen Ausweis auf diesem Computer. Deine Projekte und die Kopplung mit Dispo bleiben.</p>
-    <p class="achtung">Der Team-Server erfährt davon nichts und führt Brainstorm auf diesem Computer weiter. Neu verbinden geht erst, wenn der alte Eintrag dort gesperrt ist. Trenne darum nur, wenn du es wirklich brauchst.</p>
+    <p>Brainstorm benutzt den Team-Server dann nicht mehr. Deine Projekte und die Kopplung mit Dispo bleiben.</p>
+    <p><b>Du kannst selbst zurück{#if tm.rueckwegBis(team)}, bis zum {tag(tm.rueckwegBis(team))}{/if}:</b> Klicke dann hier auf „Wieder verbinden“. Dafür bleibt der Ausweis verschlüsselt auf diesem Computer liegen, unbenutzt.</p>
+    <p>Der Team-Server erfährt vom Trennen nichts. In Dispo steht deshalb weiter, dass Brainstorm im Team ist.</p>
+  </Dialog>
+{:else if fenster === "loeschen"}
+  <Dialog titel="Ausweis fürs Team löschen" knopf="Ausweis löschen" speichern={loeschen} schliessen={() => (fenster = null)}>
+    <p class="achtung"><b>Danach kommst du nicht mehr selbst ins Team zurück.</b> Der Team-Server führt Brainstorm auf diesem Computer weiter und gibt keinen zweiten Ausweis aus, bis der alte Eintrag gesperrt ist.</p>
+    <p>{tm.SPERREN}</p>
+    <p>Deine Projekte und die Kopplung mit Dispo bleiben.</p>
   </Dialog>
 {/if}
 

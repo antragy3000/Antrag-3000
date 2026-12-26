@@ -89,6 +89,39 @@ test("ein neuer Vorschlag bekommt einen neuen Schlüssel", async () => {
   assert.deepEqual(c.schluessel, [GEHEIM]);
 });
 
+test("Absage des Servers: abgelaufen, ungültig, schon benutzt – nie „unterbrochen“", async () => {
+  for (const [grund, titel] of [["abgelaufen", /ist abgelaufen/], ["ungueltig", /gilt nicht mehr/], ["belegt", /schon benutzt/]]) {
+    const c = computer(org(), () => { throw { message: "Text vom Rust-Teil", grund }; });
+    const e = await c.verbinden().catch((e) => e);
+    assert.equal(e.grund, grund);
+    assert.match(e.message, titel);
+    assert.equal(tm.vorschlagStand(c.daten, V, new Date(T)), grund);
+    assert.match(tm.absage(grund).titel, titel);
+    assert.doesNotMatch(JSON.stringify(c.daten.team_anmeldung), /GEHEIM/, "der nutzlose Schlüssel fällt weg");
+    if (grund !== "belegt") assert.match(e.message, /„Brainstorm 3000 auch ins Team holen“/, "sagt, wie man einen neuen bekommt");
+    // Noch einmal klicken: nichts geht hinaus.
+    c.log.length = 0;
+    assert.equal((await c.verbinden().catch((e) => e)).grund, grund);
+    assert.deepEqual(c.log, []);
+    // Ein neuer Vorschlag ist wieder offen, Weglegen räumt auf.
+    assert.equal(tm.vorschlagStand(c.daten, { ...V, erstellt_am: "neu" }, new Date(T)), "offen");
+    await tm.ablehnen({ kopplung: K, daten: c.daten, aufruf: c.aufruf, speichern: c.speichern });
+    assert.equal("team_anmeldung" in c.daten, false);
+  }
+  for (const s of [null, "offen", "unterbrochen", "toString"]) assert.equal(tm.absage(s), null);
+  // Alles andere darf man noch einmal versuchen.
+  const c = computer(org(), () => { throw { message: "Zu viele Versuche.", grund: null }; });
+  assert.equal((await c.verbinden().catch((e) => e)).message, "Zu viele Versuche.");
+  assert.equal(tm.vorschlagStand(c.daten, V, new Date(T)), "unterbrochen");
+});
+
+test("Fenster lag offen, bis der Code ablief: nichts wird gesendet", async () => {
+  const c = computer();
+  const e = await tm.verbinden({ vorschlag: V, kopplung: K, daten: c.daten, aufruf: c.aufruf, speichern: c.speichern, jetzt: "2026-12-27T10:00:01.000Z" }).catch((e) => e);
+  assert.equal(e.grund, "abgelaufen");
+  assert.deepEqual(c.log, []);
+});
+
 test("Stand des Vorschlags", () => {
   assert.equal(tm.vorschlagStand(org(), null), null);
   assert.equal(tm.vorschlagStand(org(), V, new Date("2026-12-27T09:59:59Z")), "offen");
@@ -130,7 +163,7 @@ test("Ausweis: wann erneuern, wann nachholen, wann ist es zu spät", () => {
   assert.equal(tm.ausweisStand(org(), AM(50)), null, "ohne Team gibt es nichts zu erneuern");
   assert.equal(tm.ausweisHinweis(imTeam(), AM(50)), "");
   assert.match(tm.ausweisHinweis(imTeam(), AM(100)), /abgelaufen/);
-  assert.match(tm.ausweisHinweis(imTeam(), AM(200)), /noch einmal ins Team/);
+  assert.match(tm.ausweisHinweis(imTeam(), AM(200)), /Mitglieder verwalten.*noch einmal ins Team/);
 });
 
 test("Ausweis erneuern: neuer Ausweis und neues Datum, sonst bleibt alles", async () => {
@@ -159,6 +192,92 @@ test("Ausweis erneuern: neuer Ausweis und neues Datum, sonst bleibt alles", asyn
   const getrennt = await lauf(50, { dazwischen: tm.ohneTeam });
   assert.equal(getrennt.ergebnis, false);
   assert.equal("team" in getrennt.daten, false);
+});
+
+// ---- Trennen und selbst zurück ----
+const KONTO = '{"kennung":"K1","name":"Freie Bühne","app":"brainstorm","programme":["brainstorm","dispo"]}';
+/** Getrennter Computer; `server` beantwortet die Befehle. */
+function getrennter(server, mehr) {
+  const c = computer(tm.getrennt(imTeam(mehr)));
+  c.rufe = [];
+  c.zurueck = (tage = 1) => tm.wiederVerbinden({ daten: c.daten, jetzt: AM(tage), speichern: c.speichern, aufruf: async (cmd, a) => (c.rufe.push([cmd, a]), server(cmd, a, c)) });
+  return c;
+}
+
+test("Trennen: der Ausweis ruht und wird nirgends benutzt", () => {
+  const d = tm.getrennt({ ...imTeam(), team_anmeldung: { schluessel_pem: "x" } });
+  assert.deepEqual(d, { ...BASIS, team_ruht: imTeam().team });
+  assert.equal(tm.teamVon(d), null);
+  assert.ok(tm.ruhendVon(d));
+  assert.equal(tm.ausweisStand(d, AM(50)), null, "wird im Hintergrund nicht erneuert");
+  assert.match(tm.statusText(d), /^Vom Team.* getrennt/);
+  assert.equal(tm.getrennt(BASIS), BASIS);
+  assert.equal(tm.getrennt(d), d, "zweimal trennen verliert den Ausweis nicht");
+  assert.deepEqual(tm.ohneTeam(d), BASIS, "löschen und Sicherung: auch der ruhende fällt weg");
+  for (const p of d.projekte) assert.doesNotMatch(paketText(p), /GEHEIM|BEGIN|team|ausweis/i);
+  // Ein liegengebliebener, schon eingelöster Vorschlag fragt nicht noch einmal.
+  assert.equal(tm.vorschlagStand(tm.getrennt(imTeam({ vorschlag: V.erstellt_am })), V, new Date(T)), "erledigt");
+});
+
+test("Wieder verbinden: selbst, mit demselben Ausweis", async () => {
+  const c = getrennter(async () => KONTO);
+  assert.match(await c.zurueck(), /Gleiches Konto/);
+  assert.deepEqual(c.rufe, [["konto_lesen", { adresse: ZUGANG.adresse, ausweisPem: ZUGANG.ausweis_pem }]]);
+  assert.deepEqual(c.daten, imTeam());
+});
+
+test("Wieder verbinden: gesperrt, offline oder fremdes Konto heißt getrennt bleiben", async () => {
+  for (const server of [async () => { throw new Error("erkennt den Ausweis nicht an"); }, async () => { throw new Error("nicht erreichbar"); }, async () => KONTO.replace("K1", "K2")]) {
+    const c = getrennter(server);
+    const vorher = c.daten;
+    await assert.rejects(c.zurueck());
+    assert.deepEqual(c.daten, vorher, "bleibt getrennt, später noch einmal möglich");
+  }
+  await assert.rejects(tm.wiederVerbinden({ daten: BASIS, aufruf: () => assert.fail(), speichern: () => assert.fail() }), /keine getrennte/);
+});
+
+test("Wieder verbinden: abgelaufenen Ausweis erst nachholen, zu spät geht nicht", async () => {
+  const NEU = ZUGANG.ausweis_pem.replace("\nX\n", "\nNEU\n");
+  const c = getrennter(async (cmd, a) => {
+    if (cmd === "ausweis_erneuern") return assert.equal(a.nachholen, true), NEU;
+    return assert.equal(a.ausweisPem, NEU, "fragt schon mit dem neuen"), KONTO;
+  });
+  await c.zurueck(100);
+  assert.deepEqual(c.rufe.map((r) => r[0]), ["ausweis_erneuern", "konto_lesen"]);
+  assert.deepEqual(c.daten, imTeam({ ausweis_pem: NEU, ausweis_am: AM(100).toISOString() }));
+  // Nachgeholt, danach riss die Verbindung ab: Der neue Ausweis ist trotzdem gespeichert.
+  const d = getrennter(async (cmd) => { if (cmd === "ausweis_erneuern") return NEU; throw new Error("nicht erreichbar"); });
+  await assert.rejects(d.zurueck(100), /nicht erreichbar/);
+  assert.equal(tm.ruhendVon(d.daten).ausweis_pem, NEU);
+  // Gesperrt: Auch der Nachholweg öffnet nichts.
+  const g = getrennter(async () => { throw new Error("erneuert den Ausweis nicht"); });
+  await assert.rejects(g.zurueck(100), /erneuert den Ausweis nicht/);
+  assert.equal(tm.teamVon(g.daten), null);
+  const s = getrennter(() => assert.fail("darf nichts senden"));
+  await assert.rejects(s.zurueck(200), /Mitglieder verwalten/);
+  assert.equal(tm.rueckwegBis(tm.ruhendVon(s.daten)).toISOString(), AM(179).toISOString());
+  assert.equal(tm.rueckwegBis({ ausweis_am: "kaputt" }), null);
+});
+
+test("Wieder verbinden: inzwischen gelöscht oder neu verbunden gewinnt", async () => {
+  const c = getrennter(async (_cmd, _a, c) => ((c.daten = tm.ohneTeam(c.daten)), KONTO));
+  await assert.rejects(c.zurueck(), /inzwischen geändert/);
+  assert.deepEqual(c.daten, BASIS);
+});
+
+test("Trennen, während der Ausweis erneuert wird: auch der neue ruht", async () => {
+  const NEU = ZUGANG.ausweis_pem.replace("\nX\n", "\nNEU\n");
+  const c = computer(imTeam());
+  await tm.ausweisErneuern({ daten: c.daten, jetzt: AM(50), aufruf: async () => ((c.daten = tm.getrennt(c.daten)), NEU), speichern: c.speichern });
+  assert.equal(tm.teamVon(c.daten), null);
+  assert.equal(tm.ruhendVon(c.daten).ausweis_pem, NEU);
+});
+
+test("ein neuer Vorschlag ersetzt den ruhenden Ausweis", async () => {
+  const c = computer(tm.getrennt({ ...org(), team: imTeam().team }));
+  await c.verbinden();
+  assert.ok(tm.teamVon(c.daten));
+  assert.equal("team_ruht" in c.daten, false);
 });
 
 test("Grundprinzip 6: Ausweis und Schlüssel stehen in keinem geteilten Projekt", async () => {
@@ -202,7 +321,7 @@ test("Oberfläche: gesendet wird nur aus team.js; von selbst nur das Erneuern", 
     const s = fs.readFileSync(new URL(f.replaceAll("\\", "/"), src), "utf8");
     if (!/(^|[\\/])team\.js$/.test(f)) assert.doesNotMatch(s, /["'](team_beitreten|konto_lesen|team_schluessel_neu|ausweis_erneuern)["']/, f);
     if (!/App\.svelte$/.test(f)) assert.doesNotMatch(s, /\.ausweisErneuern\(/, f);
-    if (!/TeamAbschnitt\.svelte$/.test(f)) assert.doesNotMatch(s, /\.(verbinden|pruefen)\(\{/, f);
+    if (!/TeamAbschnitt\.svelte$/.test(f)) assert.doesNotMatch(s, /\.(verbinden|wiederVerbinden|pruefen)\(\{/, f);
   }
   // Im Abschnitt „Team“ hängen beide Aufrufe an Knöpfen.
   const a = fs.readFileSync(new URL("lib/TeamAbschnitt.svelte", src), "utf8");

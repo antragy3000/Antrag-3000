@@ -16,6 +16,8 @@ import https from "node:https";
 import os from "node:os";
 import path from "node:path";
 import tls from "node:tls";
+import { DatabaseSync } from "node:sqlite";
+import { getrennt, ruhendVon, teamVon, wiederVerbinden } from "../src/lib/team.js";
 
 const hier = import.meta.dirname;
 const api = path.join(hier, "../../server/api");
@@ -46,6 +48,11 @@ try {
   const team = await senden("/api/team", { pubkeyPem: publicKey, name: "Laptop Büro", team_name: "Freie Bühne", app: "dispo" });
   const der = team.ausweis_pem.match(/-----BEGIN CERTIFICATE-----([\s\S]+?)-----END/)[1].replace(/\s/g, "");
   const dispo = { "x-client-cert-der": der };
+  // Ein Code, der schon abgelaufen ist (dafür stellen wir die Zeit in der Wegwerf-Datenbank zurück).
+  const alt = await senden("/api/einladung", {}, dispo);
+  const db = new DatabaseSync(path.join(ordner, "probe.sqlite"));
+  db.prepare("UPDATE einladung SET ablauf = datetime('now', '-1 hour') WHERE token = ?").run(alt.token);
+  db.close();
   const code = await senden("/api/programm-code", { app: "brainstorm" }, dispo);
   const konto = await (await fetch(`${server}/api/konto`, { headers: dispo })).json();
 
@@ -85,7 +92,7 @@ try {
   await new Promise((r) => umweg.listen(0, "127.0.0.1", r));
   const umwegAdresse = `http://127.0.0.1:${umweg.address().port}`;
 
-  const env = { ...process.env, PROBE_SERVER: umwegAdresse, PROBE_ADRESSE: abgefangen ? umwegAdresse : torAdresse, PROBE_TOR: torAdresse, PROBE_WURZEL: fs.readFileSync(wCrt, "utf8"), PROBE_KENNUNG: konto.kennung };
+  const env = { ...process.env, PROBE_SERVER: umwegAdresse, PROBE_ADRESSE: abgefangen ? umwegAdresse : torAdresse, PROBE_TOR: torAdresse, PROBE_WURZEL: fs.readFileSync(wCrt, "utf8"), PROBE_KENNUNG: konto.kennung, PROBE_ABGELAUFEN: alt.token };
   const test = spawn("cargo", ["test", "--", "--ignored", "--exact", "team::tests::probe_mit_lokalem_server"], { cwd: path.join(hier, "../src-tauri"), env, stdio: ["pipe", "inherit", "inherit"] });
   test.stdin.end(`${code.token}\n`); // warum nicht als Umgebungsvariable: siehe team.rs
   process.exitCode = await new Promise((r) => test.on("close", r));
@@ -111,6 +118,41 @@ try {
     const t2 = spawn("cargo", ["test", "--", "--ignored", "--exact", "ablage::tests::probe_teilen_mit_lokalem_server"], { cwd: path.join(hier, "../src-tauri"), env: env2, stdio: ["pipe", "inherit", "inherit"] });
     t2.stdin.end("los\n");
     process.exitCode = await new Promise((r) => t2.on("close", r));
+  }
+
+  // Trennen und selbst zurück (team.js gegen den echten Server; den Ausweis setzt
+  // der Umweg ein, so wie Caddy). Danach sperrt der Gründer: Dann nie mehr.
+  if (!process.exitCode) {
+    const pem = "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n";
+    let daten = getrennt({ team: { adresse: "umweg", ausweis_pem: pem, konto_kennung: konto.kennung, ausweis_am: new Date().toISOString() } });
+    const zurueck = () =>
+      wiederVerbinden({
+        daten,
+        speichern: async (fn) => (daten = fn(daten)),
+        aufruf: async (cmd) => {
+          if (cmd !== "konto_lesen") throw new Error(`unerwartet: ${cmd}`);
+          const r = await fetch(`${umwegAdresse}/api/konto`);
+          if (!r.ok) throw new Error(`abgewiesen: ${r.status}`);
+          return r.text();
+        },
+      });
+    await zurueck();
+    if (!teamVon(daten)) throw new Error("Wieder verbinden hat nicht geklappt.");
+    const neuerCode = () => senden("/api/programm-code", { app: "brainstorm" }, dispo).then(() => "ja", (e) => e.message);
+    if (!(await neuerCode()).endsWith("409")) throw new Error("Solange der Eintrag gilt, darf es keinen zweiten Code geben.");
+    daten = getrennt(daten);
+    const liste = await (await fetch(`${server}/api/mitglieder`, { headers: dispo })).json();
+    const eigener = liste.find((g) => g.app === "brainstorm" && g.computer === liste.find((x) => x.dieses_geraet).computer);
+    const sperren = async (status) => {
+      const r = await fetch(`${server}/api/mitglieder/${eigener.id}`, { method: "PUT", headers: { "content-type": "application/json", ...dispo }, body: JSON.stringify({ status }) });
+      if (!r.ok) throw new Error(`Sperren: ${r.status}`);
+    };
+    await sperren("gesperrt");
+    const e = await zurueck().then(() => null, (e) => e);
+    if (!e?.message.endsWith("403") || teamVon(daten) || !ruhendVon(daten)) throw new Error("Ein gesperrter Computer kam zurück!");
+    if ((await neuerCode()) !== "ja") throw new Error("Nach dem Sperren muss ein neuer Code gehen.");
+    await sperren("aktiv");
+    console.log("Trennen und zurück: geht selbst; gesperrt geht es nicht, dann hilft ein neuer Code.");
   }
 
   // Danach sieht auch Dispo: Brainstorm ist im selben Konto.
