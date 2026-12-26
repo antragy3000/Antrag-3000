@@ -1,6 +1,6 @@
 <script>
   // Seite „Verbindungen“ (seit B6a): Kopplung mit Dispo 3000 auf DIESEM
-  // Computer. Später kommt hier auch das Team dazu (Teilen, B7c).
+  // Computer und seit B7c das Team (TeamAbschnitt.svelte).
   //
   // Die Kopplung geht nicht übers Internet: Beide Programme tauschen
   // verschlüsselte Dateien über Ordner auf diesem Computer aus. Brainstorm
@@ -8,11 +8,13 @@
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Dialog from "../../../dispo-app/src/lib/Dialog.svelte";
+  import TeamAbschnitt from "./TeamAbschnitt.svelte";
   import * as dk from "./dispoKopplung.js";
 
   // speichern(fn): ändert die offene Organisation und speichert sie
   // abgleich: letzter Stand der Personen und Räume aus Dispo (App.svelte, B6b)
-  let { org, daten, speichern, version, abgleich = null } = $props();
+  // schutz, teamEingang, teamNachsehen: für den Abschnitt „Team“
+  let { org, daten, speichern, version, abgleich = null, schutz, teamEingang = null, teamNachsehen } = $props();
   const uhrzeit = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
   let kopplung = $derived(dk.kopplungVon(daten));
@@ -56,7 +58,7 @@
 
   <section aria-labelledby="vb-dispo">
     <h2 id="vb-dispo">Dispo 3000</h2>
-    <p>Mit Dispo 3000 auf diesem Computer gekoppelt, übernimmt Brainstorm von selbst Personen und Räume aus Dispo in alle Projekte: Rufnamen, Abteilungen und die Tage, an denen jemand nicht da ist, ohne Grund. Später kann Brainstorm darüber auch gemeinsam mit Dispo ins Team kommen. Die beiden Programme tauschen dafür verschlüsselte Dateien auf diesem Computer aus, nichts davon geht ins Internet.</p>
+    <p>Mit Dispo 3000 auf diesem Computer gekoppelt, übernimmt Brainstorm von selbst Personen und Räume aus Dispo in alle Projekte: Rufnamen, Abteilungen und die Tage, an denen jemand nicht da ist, ohne Grund. Darüber kann Dispo Brainstorm auch ins Team holen. Die beiden Programme tauschen dafür verschlüsselte Dateien auf diesem Computer aus, nichts davon geht ins Internet.</p>
     <p class="status"><b>{dk.statusText(daten)}</b></p>
     {#if kopplung}
       {#if abgleich?.zeit}
@@ -74,6 +76,8 @@
     {/if}
     <div aria-live="polite">{#if meldung}<p class="erfolg">{meldung}</p>{/if}</div>
   </section>
+
+  <TeamAbschnitt {daten} {schutz} {speichern} eingang={teamEingang} nachsehen={teamNachsehen} />
 </div>
 
 {#if fenster === "koppeln"}
@@ -92,7 +96,7 @@
   </Dialog>
 {:else if fenster === "loesen"}
   <Dialog titel="Kopplung mit Dispo 3000 lösen" knopf="Kopplung lösen" speichern={loesen} schliessen={() => (fenster = null)}>
-    <p>Brainstorm vergisst dann den gemeinsamen Schlüssel. Deine Projekte bleiben, wie sie sind. Personen und Räume aus Dispo bleiben stehen, werden aber nicht mehr aktualisiert.</p>
+    <p>Brainstorm vergisst dann den gemeinsamen Schlüssel. Deine Projekte bleiben, wie sie sind. Personen und Räume aus Dispo bleiben stehen, werden aber nicht mehr aktualisiert. Eine Verbindung zum Team bleibt bestehen.</p>
     <p class="hinweis">Löse die Kopplung danach auch in Dispo. Koppeln kannst du jederzeit wieder.</p>
   </Dialog>
 {/if}

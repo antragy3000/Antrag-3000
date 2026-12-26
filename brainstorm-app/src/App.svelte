@@ -33,6 +33,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import * as dk from "./lib/dispoKopplung.js";
   import * as dl from "./lib/dispoLeute.js";
+  import * as tm from "./lib/team.js";
 
   const speicher = (() => {
     try {
@@ -208,9 +209,39 @@
       dispoLaeuft.delete(orgId);
     }
   }
+
+  // ---- Schlägt Dispo vor, Brainstorm ins Team zu holen? (B7c) ----
+  // Nur ein Blick in unser Postfach auf diesem Computer. Ins Netz geht erst
+  // etwas nach dem Klick auf „Verbinden“ (Seite „Verbindungen“).
+  let teamEingang = $state.raw({}); // org -> {vorschlag, fehler}
+  let teamSpaeter = $state.raw(new Set()); // Vorschläge, bei denen „Später“ geklickt wurde
+  const teamMarke = (v) => `${v.konto_kennung} ${v.erstellt_am}`;
+  async function teamNachsehen(orgId) {
+    const k = dk.kopplungVon(organisationen.find((x) => x.id === orgId)?.daten);
+    let neu = { vorschlag: null, fehler: "" };
+    if (k) {
+      try {
+        neu.vorschlag = await invoke("team_vorschlag_lesen", { kopplungId: k.kopplung_id, schluessel: k.schluessel });
+        if (tm.vorschlagStand(organisationen.find((x) => x.id === orgId)?.daten, neu.vorschlag) === "erledigt") {
+          neu.vorschlag = null;
+          await invoke("team_vorschlag_entfernen", { kopplungId: k.kopplung_id }).catch(() => {});
+        }
+      } catch (e) {
+        neu = { vorschlag: null, fehler: e?.message ?? String(e) };
+      }
+    }
+    if (JSON.stringify(teamEingang[orgId]) !== JSON.stringify(neu)) teamEingang = { ...teamEingang, [orgId]: neu };
+  }
+  // Hinweis außerhalb der Seite „Verbindungen“, damit man die Frage nicht suchen muss.
+  let teamFrage = $derived.by(() => {
+    const v = aktiv && teamEingang[aktiv.id]?.vorschlag;
+    if (!v || seite === "verbindungen" || teamSpaeter.has(teamMarke(v))) return null;
+    return tm.vorschlagStand(aktiv.daten, v) === "offen" ? v : null;
+  });
+
   $effect(() => {
     if (phase !== "offen") return;
-    const alle = () => organisationen.forEach((o) => dispoNachsehen(o.id));
+    const alle = () => organisationen.forEach((o) => (dispoNachsehen(o.id), teamNachsehen(o.id)));
     alle();
     const uhr = setInterval(alle, 5000);
     window.addEventListener("focus", alle);
@@ -471,6 +502,17 @@
       </aside>
     {/if}
     <main bind:this={hauptbereich}>
+      <div aria-live="polite">
+        {#if teamFrage && !projekt}
+          <div class="teamFrage">
+            <span><b>Auch mit dem Team „{teamFrage.team_name}“ verbinden?</b> Der Vorschlag kommt aus Dispo 3000.</span>
+            <span class="reihe">
+              <button class="knopf-2" onclick={() => seiteZeigen("verbindungen")}>Ansehen</button>
+              <button class="knopf-2" onclick={() => (teamSpaeter = new Set([...teamSpaeter, teamMarke(teamFrage)]))}>Später</button>
+            </span>
+          </div>
+        {/if}
+      </div>
       {#if projekt}
         {#key projekt.id}
           <SeiteProjekt
@@ -491,7 +533,7 @@
         {/key}
       {:else if seite === "verbindungen"}
         {#key aktiv.id}
-          <SeiteVerbindungen org={{ id: aktiv.id }} daten={aktiv.daten} speichern={(fn) => aendern(aktiv.id, fn)} {version} abgleich={dispoAbgleich[aktiv.id] ?? null} />
+          <SeiteVerbindungen org={{ id: aktiv.id }} daten={aktiv.daten} speichern={(fn) => aendern(aktiv.id, fn)} {version} abgleich={dispoAbgleich[aktiv.id] ?? null} schutz={aktiv.schutz} teamEingang={teamEingang[aktiv.id] ?? null} teamNachsehen={() => teamNachsehen(aktiv.id)} />
         {/key}
       {:else}
         {#key aktiv.id}
@@ -549,5 +591,7 @@
   .fuss{border-top:1px solid var(--n-flaeche-3);padding-top:10px;display:flex;flex-direction:column;gap:8px}
   .fuss p{margin:0;font-size:var(--fs-xs);text-align:center}
   .nichtGespeichert{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 16px;background:var(--sig-gefahr-bg);border-top:1px solid var(--sig-gefahr-rand);color:var(--sig-gefahr-text);font-size:var(--fs-sm)}
+  .teamFrage{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 20px;background:var(--marke-ziegel-tint);border-bottom:1px solid var(--n-rand);font-size:var(--fs-sm)}
+  .reihe{display:flex;gap:8px}
   main{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 </style>

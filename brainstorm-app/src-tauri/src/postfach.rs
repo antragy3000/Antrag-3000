@@ -11,7 +11,7 @@
 // tippt man hier ein; Brainstorm öffnet das Angebot, merkt sich den
 // Kopplungs-Schlüssel im Tresor und legt eine Bestätigung in Dispos Postfach.
 //
-// WOFÜR: Später schickt Dispo darüber Personen und Räume (B6b) und den Code,
+// WOFÜR: Dispo schickt darüber Personen und Räume (B6b) und den Code,
 // mit dem Brainstorm ins gemeinsame Konto kommt (K2). Diese Nachrichten legt
 // Dispo in UNSER Postfach; es wird darum hier beim Koppeln angelegt.
 //
@@ -31,7 +31,7 @@
 
 use std::path::PathBuf;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
 use crate::uebergabe;
@@ -281,6 +281,127 @@ pub fn dispo_leute_lesen(app: tauri::AppHandle, kopplung_id: String, schluessel:
     leute_lesen(&eigener_ordner(&app)?, &kopplung_id, &schluessel, seit)
 }
 
+// ---------- Code fürs gemeinsame Konto (K2 in Dispo, B7c hier) ----------
+//
+// Klickt man in Dispo auf „Brainstorm 3000 auch ins Team holen“, legt Dispo
+// einen Einmal-Code in UNSER Postfach: `<kopplung_id>-konto.a3kpost`,
+// verschlüsselt mit dem Kopplungs-Schlüssel. Gesendet wird damit erst etwas,
+// wenn man hier zustimmt (team.rs). Danach löschen wir die Datei.
+
+const FORMAT_KONTO_CODE: &str = "konto-programm-code";
+const TEIL_KONTO: &str = "konto";
+/// Mehr braucht ein Code nicht (das Größte darin ist ein Zertifikat).
+const KONTO_CODE_MAX: usize = 64 * 1024;
+const KONTO_TEXT_MAX: usize = 200;
+
+/// Inhalt der Datei: GENAU diese Felder (Dispo: postfach.rs konto_code_pruefen).
+/// Fremde Felder lehnen wir ab, damit nie etwas anderes mitreist.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct KontoCode {
+    pub format: String,
+    pub version: u64,
+    pub fuer_app: String,
+    pub von_app: String,
+    /// Der Einmal-Code. Bleibt im Rust-Teil, das Fenster bekommt ihn nie.
+    pub token: String,
+    pub ablauf: String,
+    pub service_ca_pem: String,
+    pub server: String,
+    pub adresse: String,
+    pub konto_kennung: String,
+    pub team_name: String,
+    pub geraet_name: String,
+    pub erstellt_am: String,
+    pub dateien: Vec<serde_json::Value>,
+}
+
+impl KontoCode {
+    /// Name dieses Computers im Team, so wie Dispo ihn nennt.
+    pub fn computer(&self) -> &str {
+        let n = self.geraet_name.trim();
+        if n.is_empty() { "Brainstorm-Computer" } else { n }
+    }
+}
+
+fn konto_code_pruefen(json: &str) -> Result<KontoCode, String> {
+    let kaputt = || "Der Vorschlag von Dispo fürs Team ist fehlerhaft aufgebaut.".to_string();
+    let v: serde_json::Value = serde_json::from_str(json).map_err(|_| kaputt())?;
+    if v["format"] == FORMAT_KONTO_CODE && v["version"].as_u64().is_some_and(|n| n > 1) {
+        return Err("Der Vorschlag fürs Team stammt aus einer neueren Dispo-Version. Bitte aktualisiere Brainstorm 3000.".into());
+    }
+    let c: KontoCode = serde_json::from_value(v).map_err(|_| kaputt())?;
+    let kurz_genug = [&c.ablauf, &c.server, &c.adresse, &c.konto_kennung, &c.team_name, &c.geraet_name, &c.erstellt_am]
+        .iter()
+        .all(|t| t.chars().count() <= KONTO_TEXT_MAX);
+    let token_ok = !c.token.is_empty() && c.token.len() <= 200 && c.token.chars().all(|z| z.is_ascii_alphanumeric());
+    if c.format != FORMAT_KONTO_CODE
+        || c.version != 1
+        || c.fuer_app != "brainstorm"
+        || c.von_app != "dispo"
+        || !c.dateien.is_empty()
+        || !kurz_genug
+        || !token_ok
+        || c.konto_kennung.is_empty()
+        || !c.service_ca_pem.contains("BEGIN CERTIFICATE")
+        || json.contains("PRIVATE KEY")
+    {
+        return Err(kaputt());
+    }
+    Ok(c)
+}
+
+/// Liegt ein Code für diese Kopplung bereit? Nur lesen.
+pub fn konto_code_lesen(ordner: &std::path::Path, kopplung_id: &str, schluessel: &str) -> Result<Option<KontoCode>, String> {
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    let key = uebergabe::schluessel_aus_hex(schluessel)?;
+    let name = uebergabe::nachricht_dateiname(&id, TEIL_KONTO)?;
+    let Ok(meta) = std::fs::metadata(ordner.join(&name)) else { return Ok(None) };
+    let kaputt = || "Der Vorschlag von Dispo fürs Team ist fehlerhaft aufgebaut.".to_string();
+    if meta.len() > KONTO_CODE_MAX as u64 {
+        return Err(kaputt());
+    }
+    let bytes = uebergabe::postfach_lesen(ordner, &name)?;
+    if uebergabe::post_kopplung_id(&bytes)? != id {
+        return Err(kaputt());
+    }
+    let (manifest, dateien) = uebergabe::post_auspacken(&bytes, &key)?;
+    if !dateien.is_empty() {
+        return Err(kaputt());
+    }
+    konto_code_pruefen(&manifest).map(Some)
+}
+
+/// Was das Fenster vom Vorschlag sieht: alles zum Anzeigen, NICHT den Code.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct TeamVorschlag {
+    pub team_name: String,
+    pub konto_kennung: String,
+    pub computer: String,
+    pub server: String,
+    /// UTC, „JJJJ-MM-TT hh:mm:ss“ (so schreibt es der Server).
+    pub ablauf: String,
+    pub erstellt_am: String,
+}
+
+fn als_vorschlag(c: KontoCode) -> TeamVorschlag {
+    TeamVorschlag { computer: c.computer().to_string(), team_name: c.team_name, konto_kennung: c.konto_kennung, server: c.server, ablauf: c.ablauf, erstellt_am: c.erstellt_am }
+}
+
+/// Schlägt Dispo vor, Brainstorm auch mit dem Team zu verbinden? Nur nachsehen,
+/// nichts geht ins Netz.
+#[tauri::command]
+pub fn team_vorschlag_lesen(app: tauri::AppHandle, kopplung_id: String, schluessel: String) -> Result<Option<TeamVorschlag>, String> {
+    Ok(konto_code_lesen(&eigener_ordner(&app)?, &kopplung_id, &schluessel)?.map(als_vorschlag))
+}
+
+/// Vorschlag weglegen: abgelehnt oder eingelöst.
+#[tauri::command]
+pub fn team_vorschlag_entfernen(app: tauri::AppHandle, kopplung_id: String) -> Result<(), String> {
+    let name = uebergabe::nachricht_dateiname(&uebergabe::id_aus_hex(&kopplung_id)?, TEIL_KONTO)?;
+    uebergabe::postfach_entfernen(&eigener_ordner(&app)?, &name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -370,6 +491,67 @@ mod tests {
         assert_eq!(leute_lesen(&eigen, &uebergabe::hex(&fremd.id), &key, 0).unwrap(), None);
         ablegen("dispo3000-zahlen");
         assert!(leute_lesen(&eigen, &kid, &key, 0).unwrap_err().contains("fehlerhaft"));
+        let _ = std::fs::remove_dir_all(&eigen);
+    }
+
+    #[test]
+    fn code_fuers_team_lesen() {
+        let eigen = testordner("konto");
+        let k = uebergabe::kopplung_erzeugen();
+        let (kid, key) = (uebergabe::hex(&k.id), uebergabe::hex(k.schluessel.as_ref()));
+        assert!(konto_code_lesen(&eigen, &kid, &key).unwrap().is_none(), "noch nichts da");
+        // Dieselben Felder wie in Dispo (postfach.rs dort, Test konto_code_an_antrag).
+        let gut = || {
+            serde_json::json!({ "format": "konto-programm-code", "version": 1, "fuer_app": "brainstorm",
+                "von_app": "dispo", "token": "ABCDEFGH2345", "ablauf": "2026-12-27 18:00:00",
+                "service_ca_pem": "-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n",
+                "server": "https://sync.antrag3000.de", "adresse": "team.antrag3000.de:8443", "konto_kennung": "K1",
+                "team_name": "Freie Bühne", "geraet_name": "Laptop Büro", "erstellt_am": "2026-12-26T10:00:00Z", "dateien": [] })
+        };
+        let ablegen = |m: &serde_json::Value| {
+            let p = uebergabe::post_verpacken(&k.id, &k.schluessel, &m.to_string(), &[]).unwrap();
+            uebergabe::postfach_schreiben(&eigen, &uebergabe::nachricht_dateiname(&k.id, TEIL_KONTO).unwrap(), &p).unwrap();
+        };
+        ablegen(&gut());
+        let c = konto_code_lesen(&eigen, &kid, &key).unwrap().unwrap();
+        assert_eq!(c.token, "ABCDEFGH2345");
+        // Das Fenster bekommt den Code nicht.
+        let v = als_vorschlag(c);
+        assert_eq!((v.team_name.as_str(), v.computer.as_str()), ("Freie Bühne", "Laptop Büro"));
+        assert!(!serde_json::to_string(&v).unwrap().contains("ABCDEFGH2345"));
+        // Falscher Schlüssel, andere Kopplung
+        let fremd = uebergabe::kopplung_erzeugen();
+        assert!(konto_code_lesen(&eigen, &kid, &uebergabe::hex(fremd.schluessel.as_ref())).is_err());
+        assert!(konto_code_lesen(&eigen, &uebergabe::hex(&fremd.id), &key).unwrap().is_none());
+        // Fremde Felder, anderes Programm, privater Schlüssel, zu lange Texte …
+        for (feld, wert) in [
+            ("team_schluessel", serde_json::json!("x")),
+            ("fuer_app", serde_json::json!("antrag")),
+            ("von_app", serde_json::json!("papierkram")),
+            ("format", serde_json::json!("dispo3000-leute")),
+            ("token", serde_json::json!("a/b")),
+            ("token", serde_json::json!("")),
+            ("konto_kennung", serde_json::json!("")),
+            ("service_ca_pem", serde_json::json!("-----BEGIN PRIVATE KEY-----")),
+            ("team_name", serde_json::json!("x".repeat(201))),
+        ] {
+            let mut m = gut();
+            m[feld] = wert;
+            ablegen(&m);
+            assert!(konto_code_lesen(&eigen, &kid, &key).unwrap_err().contains("fehlerhaft"), "{feld}");
+        }
+        // Angehängte Dateien gehören nicht dazu
+        let mut m = gut();
+        m["dateien"] = serde_json::json!([{ "name": "x" }]);
+        assert!(konto_code_pruefen(&m.to_string()).is_err());
+        let mut m = gut();
+        m.as_object_mut().unwrap().remove("server");
+        ablegen(&m);
+        assert!(konto_code_lesen(&eigen, &kid, &key).is_err(), "Feld fehlt");
+        let mut m = gut();
+        m["version"] = 2.into();
+        ablegen(&m);
+        assert!(konto_code_lesen(&eigen, &kid, &key).unwrap_err().contains("neueren"));
         let _ = std::fs::remove_dir_all(&eigen);
     }
 

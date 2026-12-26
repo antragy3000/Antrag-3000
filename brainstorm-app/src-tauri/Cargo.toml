@@ -11,8 +11,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 # Bewusst schlank (CLAUDE.md: Rust nur für Datei, Krypto, PDF, Netz).
-# KEINE Netz-Bibliothek: Brainstorm kann gar nichts verschicken. Das ändert
-# sich erst mit dem Teilen (Schritt B7) und nur nach eigener Freigabe.
 tauri = { version = "2", features = [] }
 # Die Fenster „Speichern unter“ und „Öffnen“ des Betriebssystems, für die
 # Sicherung (B2). Derselbe Baustein wie in Dispo und Papierkram.
@@ -35,6 +33,15 @@ genpdf = "0.2"
 # base64-Schreibweise; das hier macht wieder Bytes daraus. Keine neue
 # Bibliothek: Tauri selbst bringt genau diese Version schon mit.
 base64 = "0.23"
+
+# reqwest + rcgen (seit B7c): Anmeldung beim Team-Server (team.rs, der einzige
+# Weg ins Netz und nur nach einem Klick). Keine neuen Bibliotheken fürs
+# Projekt: gleiche Versionen und Einstellungen wie in Antrag 3000 und Dispo.
+# reqwest = verschlüsselte Verbindung mit eigenem Ausweis (mTLS).
+# rcgen = erzeugt den Schlüssel für den Ausweis HIER auf dem Computer; nur der
+# öffentliche Teil geht an den Server.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
+rcgen = { version = "0.13", features = ["x509-parser"] }
 
 # Windows-Anmeldedatenschutz (DPAPI) – für „Auf diesem Computer merken“.
 [target.'cfg(windows)'.dependencies]

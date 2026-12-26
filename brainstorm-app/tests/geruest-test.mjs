@@ -1,5 +1,6 @@
-// Wächter fürs Grundgerüst: Brainstorm 3000 darf (bis zum Teilen, Schritt B7)
-// gar nicht ins Netz können, und die Versionsnummer ist überall dieselbe.
+// Wächter fürs Grundgerüst: Ins Netz geht nur der Rust-Teil (reqwest seit B7c;
+// was dort erlaubt ist, prüft team-test.mjs), nie das Fenster selbst, und die
+// Versionsnummer ist überall dieselbe.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -20,10 +21,10 @@ test("eigene Kennung: andere Programme und ihre Daten bleiben unberührt", () =>
   assert.equal(conf.identifier, "com.antrag3000.brainstorm");
 });
 
-test("Rust-Teil: nur die erlaubten Bibliotheken, keine fürs Netz", () => {
+test("Rust-Teil: nur die erlaubten Bibliotheken", () => {
   const block = lies("src-tauri/Cargo.toml").replace(/^#.*$/gm, "").split(/^\[/m).filter((b) => /^(build-)?dependencies\]|^target.*dependencies\]/.test(b)).join("\n");
   const namen = [...block.matchAll(/^([\w-]+)\s*=/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(namen, ["aes-gcm", "argon2", "base64", "genpdf", "serde", "serde_json", "tauri", "tauri-build", "tauri-plugin-dialog", "webview2-com", "windows", "windows-sys", "zeroize"]);
+  assert.deepEqual(namen, ["aes-gcm", "argon2", "base64", "genpdf", "rcgen", "reqwest", "serde", "serde_json", "tauri", "tauri-build", "tauri-plugin-dialog", "webview2-com", "windows", "windows-sys", "zeroize"]);
 });
 
 test("Oberfläche: nur die erlaubten Bausteine von außen", () => {

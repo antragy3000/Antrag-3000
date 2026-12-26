@@ -3,8 +3,9 @@
 // ============================================================
 //
 // Die Oberfläche (Svelte) erledigt fast alles. Rust macht nur, was das
-// Fenster nicht sicher selbst kann: Verschlüsselung, Dateizugriff und PDF.
-// Einen Weg ins Netz gibt es hier (noch) nicht.
+// Fenster nicht sicher selbst kann: Verschlüsselung, Dateizugriff, PDF und
+// (seit B7c) die Anmeldung beim Team-Server. Ins Netz geht nur team.rs, und
+// nur nach einem Klick.
 //
 // Der Tresor ist DERSELBE Code wie in Antrag 3000 (src-tauri/src/tresor.rs),
 // Papierkram 3000 und Dispo 3000. WARUM geteilt statt kopiert: Er ist im
@@ -52,6 +53,8 @@ mod uebergabe;
 mod teilen;
 // Kopplung mit Dispo 3000 über Postfach-Ordner auf diesem Computer (seit B6a).
 mod postfach;
+// Anmeldung beim Team-Server (seit B7c): der einzige Weg ins Netz.
+mod team;
 
 fn main() {
     tauri::Builder::default()
@@ -97,6 +100,12 @@ fn main() {
             postfach::dispo_kopplung_annehmen,
             postfach::dispo_kopplung_bestaetigen,
             postfach::dispo_leute_lesen,
+            // Mit dem Team verbinden (B7c)
+            postfach::team_vorschlag_lesen,
+            postfach::team_vorschlag_entfernen,
+            team::team_schluessel_neu,
+            team::team_beitreten,
+            team::konto_lesen,
         ])
         .run(tauri::generate_context!())
         .expect("Brainstorm 3000 konnte nicht gestartet werden");
