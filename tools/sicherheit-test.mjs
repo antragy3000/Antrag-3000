@@ -13,7 +13,7 @@
 // ============================================================
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { NETZ_BEFEHLE, zielName, netzFehlerText } from "../src/lib/netzBefehle.js";
+import { NETZ_BEFEHLE, zielName, netzFehlerText, istWartung, wartungStand, WARTUNG_TEXT, WARTUNG_NOCHMAL_MS, WARTUNG_MAX_MS } from "../src/lib/netzBefehle.js";
 import { sichereWebUrl, sichereMailUrl, kappen, macDownloadUrl, foerdererKontakt } from "../src/lib/sicherheit.js";
 import {
   linkPruefen, dokumentPruefen, dokumentAnlegen, dokumentAendern, dokumentLoeschen,
@@ -328,6 +328,26 @@ console.log("\nVerbindungsprotokoll – keine Verbindung am Protokoll vorbei:");
   pruefe(netzFehlerText(offline).includes("Internetverbindung") && netzFehlerText(offline).includes(offline),
     "kein Netz → Hinweis auf Internetverbindung (mit technischer Meldung)");
   pruefe(!netzFehlerText(norton).includes("Internetverbindung"), "Zertifikats-Fehler bleibt beim Virenschutz-Hinweis");
+
+  // Kurze Server-Wartung: Rust und Frontend kennen denselben festen Satz, und
+  // jede Anfrage geht durch senden() – sonst wuerde sie dort nicht erkannt.
+  // Die zweite erlaubte Stelle ist der Trockenlauf (nur dieser Rechner).
+  pruefe(syncRs.includes(`"${WARTUNG_TEXT}"`), "Wartungs-Meldung in sync.rs und netzBefehle.js gleich");
+  pruefe(syncRs.split(".send()").length - 1 === 2, "jede Anfrage in sync.rs geht durch senden()");
+  pruefe(istWartung(WARTUNG_TEXT) && netzFehlerText(WARTUNG_TEXT) === WARTUNG_TEXT, "Wartung: ruhiger Text, kein Hinweis auf die Internetverbindung");
+  pruefe(![norton, offline, "Server antwortete mit 503", null].some(istWartung), "andere Fehler gelten nie als Wartung");
+
+  // Dauert eine Wartung zu lange, gilt sie als Stoerung. Eine spaetere NEUE
+  // Wartung beginnt wieder als kurze Wartung (auch ohne Erfolg dazwischen).
+  let w = { seit: 0, zuletzt: 0, aktiv: false };
+  let uhr = 1_000_000;
+  const melden = (/** @type {number} */ nach, wartung = true) => (w = wartungStand(w, wartung, (uhr += nach))).aktiv;
+  pruefe(melden(0) && melden(WARTUNG_NOCHMAL_MS), "Wartung: erste Meldungen gelten als kurze Wartung");
+  let aktiv = true;
+  for (let t = WARTUNG_NOCHMAL_MS; t < WARTUNG_MAX_MS; t += WARTUNG_NOCHMAL_MS) aktiv = melden(WARTUNG_NOCHMAL_MS);
+  pruefe(!aktiv && !melden(WARTUNG_NOCHMAL_MS), "Wartung: nach 5 Minuten eine Stoerung, auch bei weiteren Meldungen");
+  pruefe(melden(60 * 60 * 1000), "Wartung: eine Stunde spaeter beginnt eine neue Wartung");
+  pruefe(!melden(1000, false) && w.seit === 0, "Wartung: jede andere Antwort beendet sie");
 }
 
 // Der Fenster-Baustein von Windows (WebView2) merkt sich sonst Formular-Eingaben

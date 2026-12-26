@@ -139,6 +139,34 @@ fn fehler_kette(e: &dyn std::error::Error) -> String {
     s
 }
 
+/// Feste Meldung bei einer kurzen Server-Wartung. Das Frontend erkennt sie am
+/// Wortlaut (WARTUNG_TEXT in src/lib/netzBefehle.js, `npm run sicherheit`
+/// vergleicht beide). Der Text steht hier fest und kommt nie vom Server.
+const WARTUNG_TEXT: &str =
+    "Der Server wird gerade aktualisiert. Bitte versuche es in einer Minute noch einmal.";
+
+/// Wird der Server gerade neu gebaut, antwortet sein Eingang (Caddy) ein paar
+/// Sekunden lang mit 503 und der Kopfzeile X-A3K-Wartung. Beides zusammen ist
+/// noetig: ein 503 allein meldet auch der Server selbst (z. B. beim Ausstellen
+/// von Ausweisen) und heisst dann etwas anderes.
+fn ist_wartung(r: &reqwest::Response) -> bool {
+    r.status().as_u16() == 503
+        && r.headers().get("x-a3k-wartung").is_some_and(|w| w.as_bytes() == b"1")
+}
+
+/// Schickt eine Anfrage an den Server – der EINE Weg fuer alle Netz-Befehle,
+/// damit die Wartung ueberall erkannt wird. `vorsatz` sagt, was scheiterte.
+async fn senden(anfrage: reqwest::RequestBuilder, vorsatz: &str) -> Result<reqwest::Response, String> {
+    let r = anfrage
+        .send()
+        .await
+        .map_err(|e| format!("{vorsatz}: {}", fehler_kette(&e)))?;
+    if ist_wartung(&r) {
+        return Err(WARTUNG_TEXT.into());
+    }
+    Ok(r)
+}
+
 fn basis_url(adresse: &str) -> String {
     let a = adresse.trim().trim_end_matches('/');
     if a.starts_with("http://") || a.starts_with("https://") {
@@ -153,11 +181,8 @@ fn basis_url(adresse: &str) -> String {
 pub async fn sync_health(adresse: String, ausweis_pem: String, ca_pem: String) -> Result<bool, String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/health", basis_url(&adresse));
-    let r = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Nicht erreichbar: {}", fehler_kette(&e)))?;
+    let anfrage = client.get(&url);
+    let r = senden(anfrage, "Nicht erreichbar").await?;
     Ok(r.status().is_success())
 }
 
@@ -167,7 +192,8 @@ pub async fn sync_health(adresse: String, ausweis_pem: String, ca_pem: String) -
 pub async fn sync_get_board(adresse: String, ausweis_pem: String, ca_pem: String) -> Result<String, String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/board", basis_url(&adresse));
-    let r = client.get(&url).send().await.map_err(|e| format!("Abruf fehlgeschlagen: {}", fehler_kette(&e)))?;
+    let anfrage = client.get(&url);
+    let r = senden(anfrage, "Abruf fehlgeschlagen").await?;
     if !r.status().is_success() {
         return Err(format!("Server antwortete mit {}", r.status()));
     }
@@ -187,13 +213,11 @@ pub async fn sync_put_board(
 ) -> Result<String, String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/board/{}", basis_url(&adresse), projekt_id);
-    let r = client
+    let anfrage = client
         .put(&url)
         .header("content-type", "application/json")
-        .body(body_json)
-        .send()
-        .await
-        .map_err(|e| format!("Senden fehlgeschlagen: {}", fehler_kette(&e)))?;
+        .body(body_json);
+    let r = senden(anfrage, "Senden fehlgeschlagen").await?;
     if !r.status().is_success() {
         return Err(format!("Server antwortete mit {}", r.status()));
     }
@@ -212,11 +236,8 @@ pub async fn sync_delete_board(
 ) -> Result<(), String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/board/{}", basis_url(&adresse), projekt_id);
-    let r = client
-        .delete(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Loeschen fehlgeschlagen: {}", fehler_kette(&e)))?;
+    let anfrage = client.delete(&url);
+    let r = senden(anfrage, "Loeschen fehlgeschlagen").await?;
     if !r.status().is_success() {
         return Err(format!("Server antwortete mit {}", r.status()));
     }
@@ -271,11 +292,8 @@ pub async fn sync_trockenlauf(ziel_url: String, koerper: Vec<String>) -> Result<
 pub async fn sync_katalog_holen(adresse: String, ausweis_pem: String, ca_pem: String) -> Result<String, String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/katalog", basis_url(&adresse));
-    let r = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Abruf fehlgeschlagen: {}", fehler_kette(&e)))?;
+    let anfrage = client.get(&url);
+    let r = senden(anfrage, "Abruf fehlgeschlagen").await?;
     if !r.status().is_success() {
         return Err(format!("Server antwortete mit {}", r.status()));
     }
@@ -299,11 +317,8 @@ pub async fn katalog_oeffentlich_holen(adresse: String) -> Result<String, String
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| format!("Client-Fehler: {e}"))?;
-    let r = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Abruf fehlgeschlagen: {}", fehler_kette(&e)))?;
+    let anfrage = client.get(&url);
+    let r = senden(anfrage, "Abruf fehlgeschlagen").await?;
     if !r.status().is_success() {
         return Err(format!("Server antwortete mit {}", r.status()));
     }
@@ -323,11 +338,8 @@ pub async fn sync_logo_holen(
 ) -> Result<Option<String>, String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/logos/{}", basis_url(&adresse), logo_id);
-    let r = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Abruf fehlgeschlagen: {}", fehler_kette(&e)))?;
+    let anfrage = client.get(&url);
+    let r = senden(anfrage, "Abruf fehlgeschlagen").await?;
     match r.status().as_u16() {
         404 => Ok(None),
         s if !(200..300).contains(&s) => Err(format!("Server antwortete mit {s}")),
@@ -355,11 +367,8 @@ pub async fn logo_oeffentlich_holen(
         .timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| format!("Client-Fehler: {e}"))?;
-    let r = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Abruf fehlgeschlagen: {}", fehler_kette(&e)))?;
+    let anfrage = client.get(&url);
+    let r = senden(anfrage, "Abruf fehlgeschlagen").await?;
     match r.status().as_u16() {
         404 => Ok(None),
         s if !(200..300).contains(&s) => Err(format!("Server antwortete mit {s}")),
@@ -384,13 +393,11 @@ pub async fn sync_meldung_senden(
 ) -> Result<(), String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/meldung/{}", basis_url(&adresse), meldung_id);
-    let r = client
+    let anfrage = client
         .put(&url)
         .header("content-type", "application/json")
-        .body(body_json)
-        .send()
-        .await
-        .map_err(|e| format!("Senden fehlgeschlagen: {}", fehler_kette(&e)))?;
+        .body(body_json);
+    let r = senden(anfrage, "Senden fehlgeschlagen").await?;
     if r.status().as_u16() == 429 {
         return Err("Zu viele Anfragen – wird später erneut versucht.".into());
     }
@@ -407,7 +414,8 @@ pub async fn sync_meldung_senden(
 pub async fn sync_foerderer_holen(adresse: String, ausweis_pem: String, ca_pem: String) -> Result<String, String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/foerderer", basis_url(&adresse));
-    let r = client.get(&url).send().await.map_err(|e| format!("Abruf fehlgeschlagen: {}", fehler_kette(&e)))?;
+    let anfrage = client.get(&url);
+    let r = senden(anfrage, "Abruf fehlgeschlagen").await?;
     if !r.status().is_success() {
         return Err(format!("Server antwortete mit {}", r.status()));
     }
@@ -427,13 +435,11 @@ pub async fn sync_foerderer_senden(
 ) -> Result<(), String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/foerderer/{}", basis_url(&adresse), foerderer_id);
-    let r = client
+    let anfrage = client
         .put(&url)
         .header("content-type", "application/json")
-        .body(body_json)
-        .send()
-        .await
-        .map_err(|e| format!("Senden fehlgeschlagen: {}", fehler_kette(&e)))?;
+        .body(body_json);
+    let r = senden(anfrage, "Senden fehlgeschlagen").await?;
     if r.status().as_u16() == 429 {
         return Err("Zu viele Anfragen – wird später erneut versucht.".into());
     }
@@ -454,11 +460,8 @@ pub async fn sync_foerderer_loeschen(
 ) -> Result<(), String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/foerderer/{}", basis_url(&adresse), foerderer_id);
-    let r = client
-        .delete(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Loeschen fehlgeschlagen: {}", fehler_kette(&e)))?;
+    let anfrage = client.delete(&url);
+    let r = senden(anfrage, "Loeschen fehlgeschlagen").await?;
     if !r.status().is_success() {
         return Err(format!("Server antwortete mit {}", r.status()));
     }
@@ -571,11 +574,8 @@ pub async fn mac_update_pruefen() -> Result<Option<MacUpdate>, String> {
     // Netz-/Serverfehler als Fehler melden (nicht als "kein Update"): sonst
     // hiesse es beim Klick "neueste Version", obwohl der Server gar nicht
     // erreichbar war – und das Verbindungsprotokoll zeigte ein falsches ✓.
-    let resp = client
-        .get(MAC_UPDATE_URL)
-        .send()
-        .await
-        .map_err(|e| format!("Abruf fehlgeschlagen: {}", fehler_kette(&e)))?;
+    let anfrage = client.get(MAC_UPDATE_URL);
+    let resp = senden(anfrage, "Abruf fehlgeschlagen").await?;
     if !resp.status().is_success() {
         return Err(format!("Server antwortete mit {}", resp.status()));
     }
@@ -705,13 +705,11 @@ pub async fn enroll_annehmen(
         "name": name,
     })
     .to_string();
-    let r = client
+    let anfrage = client
         .post(&url)
         .header("content-type", "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| format!("Verbinden fehlgeschlagen: {}", fehler_kette(&e)))?;
+        .body(body);
+    let r = senden(anfrage, "Verbinden fehlgeschlagen").await?;
     let status = r.status();
     if !status.is_success() {
         return Err(match status.as_u16() {
@@ -767,13 +765,11 @@ pub async fn ausweis_erneuern(
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/ausweis/erneuern", basis_url(&sync_adresse));
     let body = serde_json::json!({ "pubkeyPem": pubkey_pem }).to_string();
-    let r = client
+    let anfrage = client
         .post(&url)
         .header("content-type", "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| format!("Erneuerung fehlgeschlagen: {}", fehler_kette(&e)))?;
+        .body(body);
+    let r = senden(anfrage, "Erneuerung fehlgeschlagen").await?;
     if !r.status().is_success() {
         return Err(format!("Server antwortete mit {}", r.status().as_u16()));
     }
@@ -833,13 +829,11 @@ pub async fn ausweis_grace_erneuern(
         "proof": proof,
     })
     .to_string();
-    let r = client
+    let anfrage = client
         .post(&url)
         .header("content-type", "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| format!("Wiederanmeldung fehlgeschlagen: {}", fehler_kette(&e)))?;
+        .body(body);
+    let r = senden(anfrage, "Wiederanmeldung fehlgeschlagen").await?;
     if !r.status().is_success() {
         return Err(format!("Server antwortete mit {}", r.status().as_u16()));
     }
@@ -887,13 +881,11 @@ pub async fn team_erstellen(
         "team_name": team_name.trim(),
     })
     .to_string();
-    let r = client
+    let anfrage = client
         .post(&url)
         .header("content-type", "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| format!("Team erstellen fehlgeschlagen: {}", fehler_kette(&e)))?;
+        .body(body);
+    let r = senden(anfrage, "Team erstellen fehlgeschlagen").await?;
     let status = r.status();
     if !status.is_success() {
         return Err(match status.as_u16() {
@@ -950,13 +942,11 @@ pub async fn einladung_erstellen(
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/einladung", basis_url(&sync_adresse));
     let body = serde_json::json!({ "name": geraet_name.trim() }).to_string();
-    let r = client
+    let anfrage = client
         .post(&url)
         .header("content-type", "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| format!("Einladung fehlgeschlagen: {}", fehler_kette(&e)))?;
+        .body(body);
+    let r = senden(anfrage, "Einladung fehlgeschlagen").await?;
     let status = r.status();
     if !status.is_success() {
         return Err(match status.as_u16() {
@@ -1054,11 +1044,8 @@ pub async fn mitglieder_holen(
 ) -> Result<String, String> {
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/mitglieder", basis_url(&sync_adresse));
-    let r = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| format!("Abruf fehlgeschlagen: {}", fehler_kette(&e)))?;
+    let anfrage = client.get(&url);
+    let r = senden(anfrage, "Abruf fehlgeschlagen").await?;
     if r.status().as_u16() == 403 {
         return Err("Nur der Team-Eigentuemer sieht die Mitglieder.".into());
     }
@@ -1081,13 +1068,11 @@ pub async fn mitglied_status_setzen(
     let client = client_mit_ausweis(&ausweis_pem, &ca_pem)?;
     let url = format!("{}/api/mitglieder/{}", basis_url(&sync_adresse), geraet_id);
     let body = serde_json::json!({ "status": status }).to_string();
-    let r = client
+    let anfrage = client
         .put(&url)
         .header("content-type", "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| format!("Aenderung fehlgeschlagen: {}", fehler_kette(&e)))?;
+        .body(body);
+    let r = senden(anfrage, "Aenderung fehlgeschlagen").await?;
     match r.status().as_u16() {
         409 => Err("Du kannst dieses Geraet nicht selbst sperren.".into()),
         403 => Err("Nur der Team-Eigentuemer darf das.".into()),
@@ -1149,6 +1134,33 @@ mod tests {
         let pem = paket["ausweis_pem"].as_str().unwrap();
         assert!(pem.contains("BEGIN EC PRIVATE KEY"), "Test muss das alte SEC1-Format pruefen");
         client_mit_ausweis(pem, "").expect("Client sollte mit dem Ausweis baubar sein");
+    }
+
+    /// Kleiner Server auf diesem Rechner, der genau EINE feste Antwort gibt.
+    fn antwort_server(antwort: &'static str) -> String {
+        use std::io::{Read, Write};
+        let lauscher = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let adresse = format!("http://{}", lauscher.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut s, _) = lauscher.accept().unwrap();
+            let _ = s.read(&mut [0u8; 4096]);
+            let _ = s.write_all(antwort.as_bytes());
+        });
+        adresse
+    }
+
+    /// Kurze Wartung wird NUR an 503 + eigener Kopfzeile erkannt.
+    #[test]
+    fn wartung_wird_erkannt() {
+        let holen = |antwort| {
+            tauri::async_runtime::block_on(katalog_oeffentlich_holen(antwort_server(antwort)))
+        };
+        let wartung = "HTTP/1.1 503 Service Unavailable\r\nX-A3K-Wartung: 1\r\nContent-Length: 16\r\nConnection: close\r\n\r\n{\"wartung\":true}";
+        assert_eq!(holen(wartung).unwrap_err(), WARTUNG_TEXT);
+        let nur_503 = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        assert!(holen(nur_503).unwrap_err().contains("503"));
+        let gut = "HTTP/1.1 200 OK\r\nX-A3K-Wartung: 1\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]";
+        assert_eq!(holen(gut).unwrap(), "[]");
     }
 
     /// Kopiersicheres Enrollment (Client-Seite): ein lokal erzeugter Schlüssel

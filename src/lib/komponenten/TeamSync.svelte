@@ -25,6 +25,8 @@
     pruefen,
     syncLaeuft = false,
     syncVerbunden = false,
+    // Der Server wird gerade nur kurz aktualisiert (kein Fehler).
+    syncWartung = false,
     syncMeldung = null,
     zuletztGeprueft = null,
     protokoll = [],
@@ -40,6 +42,7 @@
   } = $props();
 
   let beschaeftigt = $state(false);
+  /** @type {{ ok: boolean, fehler?: string | null, wartung?: boolean } | null} */
   let status = $state(null);
   let pruefe = $state(false);
   let pruefenOffen = $state(false);
@@ -292,8 +295,10 @@
         <span class="wert pfad">{sync.adresse}</span>
       </div>
       {#if status}
-        {#if status.ok}
+        {#if status.ok || (status.wartung && syncVerbunden)}
           <p class="ok">✓ Verbunden – der Team-Server ist erreichbar.</p>
+        {:else if status.wartung}
+          <p class="dezent" role="status">{status.fehler}</p>
         {:else}
           <p class="fehler">⚠ {status.fehler ?? "Der Team-Server ist nicht erreichbar."}</p>
         {/if}
@@ -321,9 +326,11 @@
         <span class="licht {syncLaeuft ? (syncVerbunden ? 'an' : 'warn') : 'aus'}"></span>
         <span class="dezent zustand">
           {#if syncLaeuft}
-            {syncVerbunden ? "Live – synchronisiert fortlaufend" : "Verbindung unterbrochen – versuche weiter …"}
+            {syncVerbunden ? "Live – synchronisiert fortlaufend" : syncWartung ? "Kurze Wartung – versuche weiter …" : "Verbindung unterbrochen – versuche weiter …"}
           {:else if pruefe}
             Prüfe Verbindung …
+          {:else if syncWartung}
+            Kurze Wartung – der Server wird gerade aktualisiert.
           {:else if !syncVerbunden}
             Verbindung steht noch nicht – oben „Verbindung testen“.
           {:else}

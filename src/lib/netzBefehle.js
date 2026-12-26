@@ -61,6 +61,36 @@ export function zielAusArgs(args) {
 }
 
 /**
+ * Kurze Server-Wartung: Wird der Server gerade neu gebaut, meldet der
+ * Rust-Teil genau diesen Satz (WARTUNG_TEXT in sync.rs; `npm run sicherheit`
+ * vergleicht beide). Das ist kein Fehler beim Nutzer – die App sagt es ruhig.
+ */
+export const WARTUNG_TEXT = "Der Server wird gerade aktualisiert. Bitte versuche es in einer Minute noch einmal.";
+/** Abstand der neuen Versuche während einer Wartung. */
+export const WARTUNG_NOCHMAL_MS = 30 * 1000;
+/** Dauert es länger, ist es keine kurze Wartung mehr, sondern eine Störung. */
+export const WARTUNG_MAX_MS = 5 * 60 * 1000;
+
+/** @param {unknown} e */
+export const istWartung = (e) => String(e ?? "").includes(WARTUNG_TEXT);
+
+/**
+ * Merkt sich eine laufende Wartung über mehrere Versuche hinweg.
+ * seit/zuletzt = erste/letzte Wartungs-Meldung (ms, 0 = keine); aktiv = noch
+ * eine KURZE Wartung. WARUM zuletzt: Kam lange keine Meldung mehr, ist es eine
+ * neue Wartung – sonst hieße sie sofort „antwortet seit einigen Minuten nicht“.
+ * @param {{ seit: number, zuletzt: number }} stand
+ * @param {boolean} wartung  Meldete der letzte Versuch eine Wartung?
+ * @param {number} jetzt
+ */
+export function wartungStand(stand, wartung, jetzt) {
+  if (!wartung) return { seit: 0, zuletzt: 0, aktiv: false };
+  const dieselbe = stand.seit > 0 && jetzt - stand.zuletzt < WARTUNG_MAX_MS;
+  const seit = dieselbe ? stand.seit : jetzt;
+  return { seit, zuletzt: jetzt, aktiv: jetzt - seit < WARTUNG_MAX_MS };
+}
+
+/**
  * Macht aus einer technischen Verbindungs-Fehlermeldung einen verständlichen
  * Hinweis, wo möglich. Häufigster Fall: Ein Virenschutz mit „HTTPS-/SSL-Scan"
  * (z. B. Norton) tauscht das Server-Zertifikat gegen ein eigenes aus. Die

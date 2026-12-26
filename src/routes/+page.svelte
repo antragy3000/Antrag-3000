@@ -33,7 +33,7 @@
   // Jede Verbindung ins Internet läuft über netzAufruf/netzMit und landet im
   // Verbindungsprotokoll (Paket 6; erzwungen durch npm run sicherheit).
   import { netzAufruf, netzAufruf as netzAufrufGlobal, netzMit, verbindungen } from "$lib/netzProtokoll.svelte.js";
-  import { UPDATE_SERVER, netzFehlerText } from "$lib/netzBefehle";
+  import { UPDATE_SERVER, netzFehlerText, istWartung, wartungStand, WARTUNG_NOCHMAL_MS, WARTUNG_MAX_MS } from "$lib/netzBefehle";
   import Verbindungsprotokoll from "$lib/komponenten/Verbindungsprotokoll.svelte";
   import { getVersion } from "@tauri-apps/api/app";
   import { formularWordBauen } from "$lib/antrag";
@@ -1842,7 +1842,7 @@
       }, { automatisch });
       return { ok, fehler: ok ? null : "Der Team-Server antwortet, aber nicht wie erwartet. Versuche es später noch einmal." };
     } catch (e) {
-      return { ok: false, fehler: netzFehlerText(e) };
+      return { ok: false, fehler: netzFehlerText(e), wartung: istWartung(e) };
     }
   }
 
@@ -2007,6 +2007,18 @@
   let syncMeldung = $state(null);    // { art: "ok"|"warn"|"info", text }
   let zuletztGeprueft = $state(null); // Zeitpunkt des letzten Takts (Liveness)
   let syncTimer = null;              // Handle des nächsten Takts (kein $state)
+  // Kurze Server-Wartung (Server wird gerade neu gebaut): ruhiger Hinweis statt
+  // „nicht erreichbar“. Nach WARTUNG_MAX_MS gilt es als normale Störung.
+  let syncWartung = $state(false);
+  let wartung = { seit: 0, zuletzt: 0, aktiv: false }; // siehe wartungStand
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let wartungUhr;                    // nächster Versuch bzw. Ablauf des Hinweises
+  /** @param {boolean} gemeldet  Meldete der letzte Versuch eine Wartung? */
+  function wartungMerken(gemeldet) {
+    clearTimeout(wartungUhr);
+    wartung = wartungStand(wartung, gemeldet, Date.now());
+    syncWartung = wartung.aktiv;
+  }
   let tickAktiv = false;            // verhindert überlappende Takte
 
   // --- Statusanzeige im Header (kleiner farbiger Punkt) ---
@@ -2045,6 +2057,8 @@
           ? { klasse: "blau", kurz: "Online", text: "Online, nicht mit einem Team verbunden" }
           : syncVerbunden
             ? { klasse: "gruen", kurz: "Team verbunden", text: "Online und mit dem Team verbunden" }
+            : syncWartung
+              ? { klasse: "orange", kurz: "Server wird aktualisiert", text: "Der Server wird gerade aktualisiert. Deine Daten sind sicher auf diesem Rechner." }
             : { klasse: "orange", kurz: "Server nicht erreichbar", text: "Online, Server zurzeit nicht erreichbar" }
   );
 
@@ -2073,7 +2087,21 @@
     const id = orgId;
     const r = await syncVerbindungTesten(automatisch === true);
     // Inzwischen umgeschaltet? Dann gilt der Punkt nicht für die jetzige.
-    if (orgId === id) syncVerbunden = !!r.ok;
+    if (orgId !== id) return r;
+    syncVerbunden = !!r.ok;
+    wartungMerken(!!r.wartung);
+    if (r.wartung && !syncWartung) {
+      return { ok: false, fehler: "Der Team-Server antwortet seit einigen Minuten nicht. Bitte versuche es später noch einmal." };
+    }
+    if (syncWartung && !syncLaeuft) {
+      // Nur bei „Automatisch" fragt die App von selbst nochmal nach. Bei „Nur
+      // auf Knopfdruck" (Datenschutz-Wahl) läuft bloß der Hinweis ab.
+      wartungUhr = daten.netzModus === "auto"
+        ? setTimeout(() => {
+            if (orgId === id && daten?.sync && daten.netzModus === "auto" && online && !syncLaeuft) verbindungPruefen(true).catch(() => {});
+          }, WARTUNG_NOCHMAL_MS)
+        : setTimeout(() => wartungMerken(false), WARTUNG_MAX_MS);
+    }
     return r;
   }
 
@@ -2458,6 +2486,7 @@
     try {
       const r = await einAbgleich();
       syncVerbunden = true;
+      wartungMerken(false);
       zuletztGeprueft = new Date().toISOString();
       syncMeldung = {
         art: r.konflikte > 0 ? "warn" : "ok",
@@ -2470,7 +2499,10 @@
         syncLoopStoppen();
       } else {
         syncVerbunden = false;
-        syncMeldung = { art: "warn", text: "Verbindung unterbrochen – versuche weiter …" };
+        wartungMerken(syncLaeuft && istWartung(e));
+        syncMeldung = syncWartung
+          ? { art: "info", text: "Der Server wird gerade aktualisiert. Deine Daten sind sicher auf diesem Rechner – es geht gleich von selbst weiter." }
+          : { art: "warn", text: "Verbindung unterbrochen – versuche weiter …" };
       }
     } finally {
       tickAktiv = false;
@@ -2482,6 +2514,7 @@
   function syncLoopStoppen() {
     syncLaeuft = false;
     if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+    wartungMerken(false);
   }
 
   async function autoSyncStarten() {
@@ -2491,7 +2524,9 @@
     // Während der Prüfung umgeschaltet: nicht in der anderen Organisation starten.
     if (orgId !== id) return;
     if (!r.ok) {
-      syncMeldung = { art: "warn", text: "Verbindung steht noch nicht – zuerst „Verbindung testen“." };
+      syncMeldung = syncWartung
+        ? { art: "info", text: "Der Server wird gerade aktualisiert. Bitte starte die Synchronisation in einer Minute noch einmal." }
+        : { art: "warn", text: "Verbindung steht noch nicht – zuerst „Verbindung testen“." };
       return;
     }
     syncLaeuft = true;
@@ -2675,7 +2710,7 @@
         return { ok: false, fehler: "Kein Server eingerichtet." };
       }
     } catch (e) {
-      return { ok: false, fehler: "Vom Server nicht ladbar: " + netzFehlerText(e) };
+      return { ok: false, fehler: istWartung(e) ? netzFehlerText(e) : "Vom Server nicht ladbar: " + netzFehlerText(e) };
     }
     let obj;
     try {
@@ -2732,7 +2767,7 @@
       const n = (r.diff?.neu?.length ?? 0) + (r.diff?.geaendert?.length ?? 0);
       einzelMeldung = n > 0 ? `✓ Katalog aktualisiert (${n} Änderungen).` : "✓ Katalog ist aktuell.";
     } else {
-      einzelMeldung = "⚠ " + (r?.fehler ?? "Konnte nicht laden.");
+      einzelMeldung = (istWartung(r?.fehler) ? "" : "⚠ ") + (r?.fehler ?? "Konnte nicht laden.");
     }
   }
 
@@ -3792,6 +3827,7 @@
               pruefen={verbindungPruefen}
               {syncLaeuft}
               {syncVerbunden}
+              {syncWartung}
               {syncMeldung}
               {zuletztGeprueft}
               {protokoll}
