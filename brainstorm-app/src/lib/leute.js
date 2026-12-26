@@ -7,9 +7,18 @@
 //   raum:   {}                             text = Name
 // Bewusst schlank: Ein Name genügt. Adressen, Kontakte und der Grund einer
 // Abwesenheit gehören in Dispo 3000.
+//
+// Seit B6b (21.12.2026) kann eine Karte aus Dispo 3000 stammen: Feld `dispo`
+// = Kennung der Person bzw. des Raums dort. Solche Karten hält ausDispo()
+// aktuell; in Brainstorm werden sie nicht bearbeitet (dispoLeute.js).
 import { Blattinhalt, textSauber } from "./blattinhalt.js";
+import { neueId } from "./kennung.js";
 import { NAME_MAX, nameBereinigen, namePruefen } from "./brainstorm.js";
 import { tagOk } from "./tage.js";
+
+/** Kennung einer Person oder eines Raums in Dispo 3000. */
+export const DISPO_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const klein = (s) => s.toLocaleLowerCase("de");
 
 const wegSauber = (liste) =>
   (Array.isArray(liste) ? liste : [])
@@ -20,8 +29,9 @@ const wegSauber = (liste) =>
 
 export function sauber(k) {
   const text = textSauber(k?.text, NAME_MAX);
-  if (k?.art === "raum") return { art: "raum", text };
-  if (k?.art === "person") return { art: "person", text, aufgabe: textSauber(k.aufgabe, NAME_MAX), weg: wegSauber(k.weg) };
+  const herkunft = DISPO_ID.test(k?.dispo ?? "") ? { dispo: k.dispo } : {};
+  if (k?.art === "raum") return { art: "raum", text, ...herkunft };
+  if (k?.art === "person") return { art: "person", text, aufgabe: textSauber(k.aufgabe, NAME_MAX), weg: wegSauber(k.weg), ...herkunft };
   return null;
 }
 
@@ -61,6 +71,60 @@ export class Leute extends Blattinhalt {
       if (text !== undefined) this.text(id, nameBereinigen(text), true);
       this.aendern({ [id]: felder }, true);
     });
+  }
+
+  /**
+   * Personen und Räume aus Dispo 3000 einspielen (B6b). `liste` ist schon geprüft
+   * (dispoLeute.js): {personen: [{id, rufname, aufgabe, weg}], raeume: [{id, name}]}.
+   * - Schon aus Dispo: Name, Aufgabe und „nicht da“ werden nachgezogen.
+   * - Selbst angelegt mit gleichem Namen: wird mit Dispo verknüpft (keine Doppelten).
+   * - Neu: kommt dazu.
+   * - In Dispo nicht mehr da (archiviert, gelöscht): Die Karte bleibt als eigene
+   *   Person stehen – Termine, in denen sie vorkommt, sollen nicht leer werden.
+   * Nicht im Strg+Z. -> Zahl der geänderten Karten
+   */
+  ausDispo(liste) {
+    let n = 0;
+    this._vonAussen(() => {
+      for (const art of ["person", "raum"]) {
+        const eintraege = (art === "person" ? liste.personen : liste.raeume) ?? [];
+        // Eigene Liste: Während der Änderung ist _fertig noch auf dem alten Stand.
+        const alle = [...this._fertig.values()].filter((k) => k.art === art).map((k) => ({ ...k }));
+        const da = new Set(eintraege.map((e) => e.id));
+        for (const k of alle) {
+          if (k.dispo && !da.has(k.dispo)) (this._karten.get(k.id).delete("dispo"), delete k.dispo, n++);
+        }
+        for (const e of eintraege) {
+          const name = nameBereinigen(art === "person" ? e.rufname : e.name).slice(0, NAME_MAX);
+          if (!name) continue;
+          const felder = art === "person" ? { aufgabe: textSauber(e.aufgabe, NAME_MAX), weg: wegSauber(e.weg) } : {};
+          const k = alle.find((x) => x.dispo === e.id) ?? alle.find((x) => !x.dispo && klein(x.text) === klein(name));
+          // Gleicher Name schon bei einer anderen Karte? Dann ein Zusatz, sonst wüsste man in der Auswahl nicht, wer wer ist.
+          const belegt = (t) => alle.some((x) => x.id !== k?.id && klein(x.text) === klein(t));
+          const ziel = belegt(name) ? `${name.slice(0, NAME_MAX - 8)} (Dispo)` : name;
+          if (!k) {
+            const id = neueId();
+            this._setzen(id, { art, text: ziel, ...felder, dispo: e.id });
+            alle.push({ id, art, text: ziel, ...felder, dispo: e.id });
+            n++;
+            continue;
+          }
+          const m = this._karten.get(k.id);
+          let geaendert = false;
+          if (k.dispo !== e.id) (m.set("dispo", e.id), (geaendert = true));
+          if (k.text !== ziel) {
+            const t = m.get("text");
+            t.delete(0, t.length);
+            t.insert(0, ziel);
+            geaendert = true;
+          }
+          for (const [f, w] of Object.entries(felder)) if (JSON.stringify(k[f]) !== JSON.stringify(w)) (m.set(f, w), (geaendert = true));
+          Object.assign(k, felder, { text: ziel, dispo: e.id });
+          if (geaendert) n++;
+        }
+      }
+    });
+    return n;
   }
 
   /** Termine behalten den Verweis: Kommt die Person mit Strg+Z zurück, steht sie überall wieder drin. */

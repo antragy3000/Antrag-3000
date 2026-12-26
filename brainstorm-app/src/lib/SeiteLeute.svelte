@@ -1,5 +1,7 @@
 <script>
   // „Personen und Räume“ eines Projekts, gültig für alle seine Zeitpläne.
+  // Einträge „aus Dispo“ (B6b) hält Brainstorm von selbst aktuell; sie werden
+  // in Dispo gepflegt und lassen sich hier nicht ändern.
   import { untrack } from "svelte";
   import Blattleiste from "./Blattleiste.svelte";
   import EintragFenster from "./EintragFenster.svelte";
@@ -11,6 +13,7 @@
 
   const stand = () => ({ personen: leute.personen(), raeume: leute.raeume(), zurueck: leute.kannZurueck(), vor: leute.kannVor() });
   let s = $state.raw(stand());
+  let dispoDa = $derived(s.personen.some((p) => p.dispo) || s.raeume.some((r) => r.dispo));
   $effect(() => leute.beobachten(() => (s = stand())));
 
   let fenster = $state.raw(null); // {art, eintrag}
@@ -50,7 +53,7 @@
           <thead><tr><th scope="col">Name</th><th scope="col">Aufgabe</th><th scope="col">Nicht da</th></tr></thead>
           <tbody>
             {#each s.personen as p (p.id)}
-              <tr><td><button class="textknopf" aria-label={`${p.text} ändern`} onclick={() => (fenster = { art: "person", eintrag: p })}>{p.text}</button></td><td>{p.aufgabe || "–"}</td><td>{p.weg.map((w) => spanne(w, true)).join(", ") || "–"}</td></tr>
+              <tr><td>{#if p.dispo}<b>{p.text}</b> <span class="herkunft">aus Dispo</span>{:else}<button class="textknopf" aria-label={`${p.text} ändern`} onclick={() => (fenster = { art: "person", eintrag: p })}>{p.text}</button>{/if}</td><td>{p.aufgabe || "–"}</td><td>{p.weg.map((w) => spanne(w, true)).join(", ") || "–"}</td></tr>
             {/each}
           </tbody>
         </table>
@@ -61,12 +64,12 @@
     <section>
       <h2>Räume</h2>
       {#if s.raeume.length}
-        <ul>{#each s.raeume as r (r.id)}<li><button class="textknopf" aria-label={`${r.text} ändern`} onclick={() => (fenster = { art: "raum", eintrag: r })}>{r.text}</button></li>{/each}</ul>
+        <ul>{#each s.raeume as r (r.id)}<li>{#if r.dispo}<b>{r.text}</b> <span class="herkunft">aus Dispo</span>{:else}<button class="textknopf" aria-label={`${r.text} ändern`} onclick={() => (fenster = { art: "raum", eintrag: r })}>{r.text}</button>{/if}</li>{/each}</ul>
       {:else}
         <p>Noch kein Raum. Jeder Raum bekommt in der Woche eine eigene Zeile.</p>
       {/if}
     </section>
-    <p class="fuss klein">Nur für die Zeitpläne dieses Projekts. Ein Name genügt, Adressen und Kontaktdaten gehören in Dispo 3000.</p>
+    <p class="fuss klein">Nur für die Zeitpläne dieses Projekts. Ein Name genügt, Adressen und Kontaktdaten gehören in Dispo 3000.{#if dispoDa}{" "}Einträge „aus Dispo“ pflegst du in Dispo 3000, sie kommen von selbst hierher.{/if}</p>
   </div>
   <div class="meldung" class:da={meldung} role="status">{meldung}</div>
 </div>
@@ -87,6 +90,7 @@
   ul{list-style:none;margin:0;padding:0;font-size:var(--fs-sm)}
   li{padding:7px 0;border-bottom:1px solid var(--n-rand);overflow-wrap:anywhere}
   .textknopf{text-align:left;font-weight:600}
+  .herkunft{display:inline-block;margin-left:4px;padding:0 7px;border-radius:999px;background:var(--n-flaeche-3);color:var(--n-text-2);font-size:var(--fs-xs);white-space:nowrap}
   .fuss{grid-column:1/-1}
   @media (max-width:760px){.rolle{grid-template-columns:1fr}}
 </style>

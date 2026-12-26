@@ -96,6 +96,7 @@ fn main() {
             postfach::dispo_da,
             postfach::dispo_kopplung_annehmen,
             postfach::dispo_kopplung_bestaetigen,
+            postfach::dispo_leute_lesen,
         ])
         .run(tauri::generate_context!())
         .expect("Brainstorm 3000 konnte nicht gestartet werden");

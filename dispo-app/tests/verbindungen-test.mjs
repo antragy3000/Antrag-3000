@@ -196,6 +196,52 @@ await test("Brainstorm: Kopplung steht in keinem Team-Paket (Stufe 1)", () => {
   }
 });
 
+// ---- B6b: Personen und Räume an Brainstorm (src/lib/leuteFuerBrainstorm.js) ----
+const lfb = await import("../src/lib/leuteFuerBrainstorm.js");
+const mitLeuten = () => {
+  const d = org();
+  d.personen = [
+    { id: "p1", rufname: "Lea", name: "Lea GEHEIM-Müller", abteilungen: ["Bühne", "Licht"], kontakt: { email: "GEHEIM@example.org", telefon: "GEHEIM-0170" }, archiviert: false,
+      sperrtermine: [
+        { id: "s1", von_datum: "2027-01-10", bis_datum: "2027-01-12", ganztags: true, von: "", bis: "", grund: "GEHEIM-Urlaub" },
+        { id: "s2", von_datum: "2027-01-12", bis_datum: "2027-01-13", ganztags: false, von: "10:00", bis: "12:00", grund: "GEHEIM-Arzt" },
+        { id: "s3", von_datum: "2027-02-01", bis_datum: "2027-02-01", ganztags: true, von: "", bis: "", grund: "", weich: true },
+        { id: "s4", von_datum: "kaputt", bis_datum: "2027-02-01", ganztags: true },
+      ] },
+    { id: "p2", rufname: "Alt", abteilungen: [], kontakt: {}, sperrtermine: [], archiviert: true },
+  ];
+  d.spielstaetten = [
+    { id: "s1", name: "Theater Nord", raeume: [{ id: "r1", name: "Probebühne" }, { id: "r2", name: "Alt", archiviert: true }], vor_ort: { telefon: "GEHEIM-Haus" } },
+    { id: "s2", name: "Werkstatt", raeume: [{ id: "r3", name: "Werkstatt" }] },
+    { id: "s3", name: "Weg", archiviert: true, raeume: [{ id: "r4", name: "Saal" }] },
+  ];
+  d.honorare = [{ id: "h1", betrag: 999, notiz: "GEHEIM-Honorar" }];
+  return d;
+};
+
+await test("Brainstorm-Liste: nur Rufname, Aufgabe, nicht-da-Tage, Räume", () => {
+  const l = lfb.leuteListe(mitLeuten());
+  assert.deepEqual(l.personen, [{ id: "p1", rufname: "Lea", aufgabe: "Bühne, Licht", weg: [{ von: "2027-01-10", bis: "2027-01-13" }] }]);
+  assert.deepEqual(l.raeume, [{ id: "r1", name: "Theater Nord · Probebühne" }, { id: "r3", name: "Werkstatt" }]);
+});
+
+await test("Brainstorm-Liste: Wächter – nichts Geheimes, nur bei Kopplung", () => {
+  let d = mitLeuten();
+  assert.equal(lfb.sendung(d), null, "ohne Kopplung nichts");
+  d = vb.brainstormAngebotSetzen(d, B, JETZT);
+  assert.equal(lfb.sendung(d), null, "nur angeboten: noch nichts");
+  d = vb.gekoppeltSetzen(d, B.kopplung_id, { id: "o", name: "n" }, JETZT, "brainstorm");
+  const s = lfb.sendung(d);
+  const text = JSON.stringify(lfb.manifest(s.kopplung_id, s.liste, JETZT));
+  assert.ok(!text.includes("GEHEIM"), text);
+  assert.ok(!text.includes(B.schluessel));
+  assert.equal(JSON.parse(text).format, "dispo3000-leute");
+  // Gleiche Daten -> gleicher Fingerabdruck; eine Änderung -> neuer.
+  assert.equal(lfb.sendung(d).fingerabdruck, s.fingerabdruck);
+  d.personen[0].rufname = "Lea M.";
+  assert.notEqual(lfb.sendung(d).fingerabdruck, s.fingerabdruck);
+});
+
 // ---- K2: Antrag 3000 ins Team holen (src/lib/konto.js) ----
 const kt = await import("../src/lib/konto.js");
 const AUSWEIS = "-----BEGIN PRIVATE KEY-----\nGEHEIM-DISPO\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\nx\n-----END CERTIFICATE-----\n";

@@ -11,7 +11,9 @@
   import * as dk from "./dispoKopplung.js";
 
   // speichern(fn): ändert die offene Organisation und speichert sie
-  let { org, daten, speichern, version } = $props();
+  // abgleich: letzter Stand der Personen und Räume aus Dispo (App.svelte, B6b)
+  let { org, daten, speichern, version, abgleich = null } = $props();
+  const uhrzeit = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
   let kopplung = $derived(dk.kopplungVon(daten));
   let dispoDa = $state(true);
@@ -54,9 +56,15 @@
 
   <section aria-labelledby="vb-dispo">
     <h2 id="vb-dispo">Dispo 3000</h2>
-    <p>Mit Dispo 3000 auf diesem Computer gekoppelt, kann Brainstorm später Personen und Räume aus Dispo übernehmen und gemeinsam mit Dispo ins Team kommen. Die beiden Programme tauschen dafür verschlüsselte Dateien auf diesem Computer aus, nichts davon geht ins Internet.</p>
+    <p>Mit Dispo 3000 auf diesem Computer gekoppelt, übernimmt Brainstorm von selbst Personen und Räume aus Dispo in alle Projekte: Rufnamen, Abteilungen und die Tage, an denen jemand nicht da ist, ohne Grund. Später kann Brainstorm darüber auch gemeinsam mit Dispo ins Team kommen. Die beiden Programme tauschen dafür verschlüsselte Dateien auf diesem Computer aus, nichts davon geht ins Internet.</p>
     <p class="status"><b>{dk.statusText(daten)}</b></p>
     {#if kopplung}
+      {#if abgleich?.zeit}
+        <p>Personen und Räume aus Dispo sind in allen Projekten: {abgleich.personen === 1 ? "1 Person" : `${abgleich.personen} Personen`}, {abgleich.raeume === 1 ? "1 Raum" : `${abgleich.raeume} Räume`} (zuletzt um {uhrzeit(abgleich.zeit)} Uhr). Ändern kannst du sie nur in Dispo.</p>
+      {:else}
+        <p>Personen und Räume kommen von selbst, sobald Dispo einmal gespeichert hat. Ändern kannst du sie dann nur in Dispo.</p>
+      {/if}
+      {#if abgleich?.fehler}<div class="fehler" role="alert">Beim letzten Abgleich mit Dispo: {abgleich.fehler}</div>{/if}
       <button class="knopf-2" onclick={() => ((meldung = ""), (fenster = "loesen"))}>Kopplung lösen …</button>
     {:else if dispoDa}
       <button class="knopf" onclick={oeffnen}>Mit Dispo 3000 koppeln …</button>
@@ -84,7 +92,7 @@
   </Dialog>
 {:else if fenster === "loesen"}
   <Dialog titel="Kopplung mit Dispo 3000 lösen" knopf="Kopplung lösen" speichern={loesen} schliessen={() => (fenster = null)}>
-    <p>Brainstorm vergisst dann den gemeinsamen Schlüssel. Deine Projekte bleiben, wie sie sind.</p>
+    <p>Brainstorm vergisst dann den gemeinsamen Schlüssel. Deine Projekte bleiben, wie sie sind. Personen und Räume aus Dispo bleiben stehen, werden aber nicht mehr aktualisiert.</p>
     <p class="hinweis">Löse die Kopplung danach auch in Dispo. Koppeln kannst du jederzeit wieder.</p>
   </Dialog>
 {/if}

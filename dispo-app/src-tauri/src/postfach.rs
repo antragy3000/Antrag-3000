@@ -483,6 +483,68 @@ pub fn brainstorm_konto_code_ablegen(app: tauri::AppHandle, kopplung_id: String,
     konto_code_ablegen(&brainstorm_ordner(&app)?, "brainstorm", BRAINSTORM_FEHLT, &kopplung_id, &schluessel, &manifest)
 }
 
+// ---------- Senden: Personen und Räume an Brainstorm 3000 (B6b) ----------
+//
+// Nach jedem Speichern, solange gekoppelt (leuteFuerBrainstorm.js). Eine neue
+// Liste ersetzt die alte (gleicher Dateiname). Brainstorm liest nur.
+
+const FORMAT_LEUTE: &str = "dispo3000-leute";
+const TEIL_LEUTE: &str = "leute";
+
+/// WARUM so streng (wie zahlen_pruefen): Dieser Befehl soll nur Rufnamen,
+/// Abteilungen, „nicht da“-Tage und Raumnamen transportieren – nie einen
+/// vollen Namen, Kontakt, Grund oder sonst etwas aus Stufe 1 (Nutzer 21.12.2026).
+fn leute_pruefen(manifest: &str) -> Result<(), String> {
+    let kaputt = || "Interner Fehler: Die Liste für Brainstorm 3000 ist fehlerhaft aufgebaut.".to_string();
+    let v: serde_json::Value = serde_json::from_str(manifest).map_err(|_| kaputt())?;
+    let nur = |o: &serde_json::Value, felder: &[&str]| o.as_object().is_some_and(|m| m.keys().all(|k| felder.contains(&k.as_str())));
+    let kurz = |w: &serde_json::Value| w.as_str().is_some_and(|t| t.chars().count() <= 200);
+    if !nur(&v, &["format", "version", "kopplung_id", "erstellt_am", "personen", "raeume", "dateien"]) {
+        return Err(kaputt());
+    }
+    if v["format"] != FORMAT_LEUTE || v["version"].as_u64() != Some(1) || v["dateien"].as_array().map(|d| d.is_empty()) != Some(true) {
+        return Err(kaputt());
+    }
+    let personen = v["personen"].as_array().ok_or_else(kaputt)?;
+    let raeume = v["raeume"].as_array().ok_or_else(kaputt)?;
+    if personen.len() > 2000 || raeume.len() > 500 {
+        return Err(kaputt());
+    }
+    for p in personen {
+        let weg = p["weg"].as_array().ok_or_else(kaputt)?;
+        if !nur(p, &["id", "rufname", "aufgabe", "weg"]) || !kurz(&p["id"]) || !kurz(&p["rufname"]) || !kurz(&p["aufgabe"]) || weg.len() > 200 {
+            return Err(kaputt());
+        }
+        if !weg.iter().all(|w| nur(w, &["von", "bis"]) && w["von"].as_str().is_some_and(|t| t.len() == 10) && w["bis"].as_str().is_some_and(|t| t.len() == 10)) {
+            return Err(kaputt());
+        }
+    }
+    if !raeume.iter().all(|r| nur(r, &["id", "name"]) && kurz(&r["id"]) && kurz(&r["name"])) {
+        return Err(kaputt());
+    }
+    Ok(())
+}
+
+fn leute_ablegen(brainstorm: &Path, kopplung_id: &str, schluessel: &str, manifest: &str) -> Result<(), String> {
+    leute_pruefen(manifest)?;
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    let key = uebergabe::schluessel_aus_hex(schluessel)?;
+    let v: serde_json::Value = serde_json::from_str(manifest).map_err(|e| e.to_string())?;
+    if v["kopplung_id"] != uebergabe::hex(&id).as_str() {
+        return Err("Interner Fehler: Die Liste für Brainstorm 3000 gehört zu einer anderen Kopplung.".into());
+    }
+    if !brainstorm.is_dir() {
+        return Err(BRAINSTORM_FEHLT.into());
+    }
+    let paket = uebergabe::post_verpacken(&id, &key, manifest, &[])?;
+    uebergabe::postfach_schreiben(brainstorm, &uebergabe::nachricht_dateiname(&id, TEIL_LEUTE)?, &paket)
+}
+
+#[tauri::command]
+pub fn brainstorm_leute_senden(app: tauri::AppHandle, kopplung_id: String, schluessel: String, manifest: String) -> Result<(), String> {
+    leute_ablegen(&brainstorm_ordner(&app)?, &kopplung_id, &schluessel, &manifest)
+}
+
 // ------------------------------------------------------------
 // Tests (alle Daten erfunden, alles in eigenen Testordnern)
 //
@@ -492,6 +554,47 @@ pub fn brainstorm_konto_code_ablegen(app: tauri::AppHandle, kopplung_id: String,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// B6b: Nur Rufname, Aufgabe, „nicht da“ und Raumnamen gehen an Brainstorm.
+    #[test]
+    fn leute_an_brainstorm() {
+        let bs = testordner("bs-leute");
+        let k = kopplung_neu();
+        let gut = serde_json::json!({ "format": "dispo3000-leute", "version": 1, "kopplung_id": k.kopplung_id, "erstellt_am": "2026-12-21T18:00:00Z",
+            "personen": [{ "id": "p1", "rufname": "Lea", "aufgabe": "Bühne", "weg": [{ "von": "2027-01-10", "bis": "2027-01-12" }] }],
+            "raeume": [{ "id": "r1", "name": "Theater Nord · Probebühne" }], "dateien": [] });
+        leute_ablegen(&bs, &k.kopplung_id, &k.schluessel, &gut.to_string()).unwrap();
+        let name = uebergabe::nachricht_dateiname(&uebergabe::id_aus_hex(&k.kopplung_id).unwrap(), TEIL_LEUTE).unwrap();
+        let bytes = uebergabe::postfach_lesen(&bs, &name).unwrap();
+        assert!(!bytes.windows(3).any(|w| w == b"Lea"), "verschlüsselt");
+        let (m, _) = uebergabe::post_auspacken(&bytes, &uebergabe::schluessel_aus_hex(&k.schluessel).unwrap()).unwrap();
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&m).unwrap(), gut);
+        // Nichts anderes darf mit: Grund, voller Name, Kontakt, Notiz, fremdes Format, andere Kopplung.
+        let mut v = gut.clone();
+        v["personen"][0]["weg"][0]["grund"] = "Urlaub".into();
+        assert!(leute_ablegen(&bs, &k.kopplung_id, &k.schluessel, &v.to_string()).is_err());
+        let mut v = gut.clone();
+        v["personen"][0]["name"] = "Lea Müller".into();
+        assert!(leute_ablegen(&bs, &k.kopplung_id, &k.schluessel, &v.to_string()).is_err());
+        let mut v = gut.clone();
+        v["personen"][0]["kontakt"] = serde_json::json!({ "email": "lea@example.org" });
+        assert!(leute_ablegen(&bs, &k.kopplung_id, &k.schluessel, &v.to_string()).is_err());
+        let mut v = gut.clone();
+        v["raeume"][0]["notiz"] = "Schlüssel beim Hausmeister".into();
+        assert!(leute_ablegen(&bs, &k.kopplung_id, &k.schluessel, &v.to_string()).is_err());
+        let mut v = gut.clone();
+        v["honorare"] = serde_json::json!([]);
+        assert!(leute_ablegen(&bs, &k.kopplung_id, &k.schluessel, &v.to_string()).is_err());
+        let mut v = gut.clone();
+        v["format"] = "dispo3000-zahlen".into();
+        assert!(leute_ablegen(&bs, &k.kopplung_id, &k.schluessel, &v.to_string()).is_err());
+        let fremd = kopplung_neu();
+        assert!(leute_ablegen(&bs, &fremd.kopplung_id, &fremd.schluessel, &gut.to_string()).unwrap_err().contains("anderen Kopplung"));
+        // Ohne Brainstorm-Postfach: nichts anlegen, klare Meldung.
+        assert!(leute_ablegen(&bs.join("fehlt"), &k.kopplung_id, &k.schluessel, &gut.to_string()).unwrap_err().contains("nicht eingerichtet"));
+        assert!(!bs.join("fehlt").exists());
+        let _ = std::fs::remove_dir_all(&bs);
+    }
 
     /// B6a: Liegen die Kopplungen mit Antrag und Brainstorm im selben Postfach,
     /// fasst jede nur ihre eigenen Dateien an – und nimmt nur ihre Formate an.

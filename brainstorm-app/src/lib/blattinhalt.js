@@ -95,6 +95,14 @@ export class Blattinhalt {
     this._doc.transact(fn, LOKAL);
   }
 
+  /**
+   * Änderung, die nicht der Mensch hier gemacht hat (z. B. Personen aus Dispo 3000):
+   * Strg+Z nimmt sie nicht zurück, sie käme sonst beim nächsten Abgleich wieder.
+   */
+  _vonAussen(fn) {
+    this._doc.transact(fn, "aussen");
+  }
+
   _setzen(id, k) {
     const m = new Y.Map();
     for (const [f, w] of Object.entries(k)) m.set(f, f === "text" ? new Y.Text(w) : w);

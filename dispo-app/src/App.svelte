@@ -20,6 +20,7 @@
   import * as eingang from "./lib/berichtEingang.js";
   import { mitAktuellemTeamstand, rueckgaengigErlaubt, RUECKGAENGIG_GESPERRT } from "./lib/teamabgleich.js";
   import * as vb from "./lib/verbindungen.js";
+  import * as lfb from "./lib/leuteFuerBrainstorm.js";
   import * as ae from "./lib/antragEingang.js";
   import * as fr from "./lib/fristen.js";
   import SeiteEingang from "./lib/SeiteEingang.svelte";
@@ -401,6 +402,31 @@
       brainstormLaeuft.delete(id);
     }
   }
+  // Personen und Räume an Brainstorm (B6b): kurz nach jedem Speichern, aber nur,
+  // wenn sich an der Liste wirklich etwas geändert hat. Gemerkt wird nur hier
+  // im Speicher; nach einem Neustart geht die Liste einmal neu hinaus.
+  const leuteGesendet = new Map(); // org -> Fingerabdruck
+  const leuteUhr = new Map();
+  $effect(() => {
+    for (const o of organisationen) {
+      const s = lfb.sendung(o.daten);
+      if (!s || leuteGesendet.get(o.id) === s.fingerabdruck) continue;
+      clearTimeout(leuteUhr.get(o.id));
+      leuteUhr.set(
+        o.id,
+        setTimeout(async () => {
+          try {
+            await invoke("brainstorm_leute_senden", { kopplungId: s.kopplung_id, schluessel: s.schluessel, manifest: JSON.stringify(lfb.manifest(s.kopplung_id, s.liste, new Date().toISOString())) });
+            leuteGesendet.set(o.id, s.fingerabdruck);
+            delete brainstormFehler[o.id];
+          } catch (e) {
+            brainstormFehler[o.id] = e?.message ?? String(e);
+          }
+        }, 1500),
+      );
+    }
+  });
+
   let antragGeoeffnet = new Set();
   $effect(() => {
     const ids = organisationen.map((o) => o.id);

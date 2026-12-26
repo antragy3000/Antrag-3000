@@ -30,6 +30,9 @@
   import SeiteProjekt from "./lib/SeiteProjekt.svelte";
   import Symbol from "./lib/Symbol.svelte";
   import { version } from "../package.json";
+  import { invoke } from "@tauri-apps/api/core";
+  import * as dk from "./lib/dispoKopplung.js";
+  import * as dl from "./lib/dispoLeute.js";
 
   const speicher = (() => {
     try {
@@ -171,6 +174,48 @@
     (f) => (speicherFehler = f),
   );
   const tafelHolen = (b) => tafeln.hole({ org: aktiv.id, projekt: projekt.id, blatt: b.id }, b.inhalt, b.art);
+
+  // ---- Personen und Räume aus Dispo 3000 (B6b) ----
+  // Solange gekoppelt, legt Dispo nach jedem Speichern eine aktuelle Liste in
+  // unser Postfach. Wir sehen alle paar Sekunden nach und spielen sie in alle
+  // Projekte ein (Nutzer 21.12.2026: „wird automatisch synchronisiert“).
+  // Gespeichert wird über die offenen Blätter wie bei jeder anderen Änderung.
+  const dispoStand = new Map(); // org -> {seit, liste}
+  let dispoAbgleich = $state({}); // org -> {zeit, personen, raeume, fehler}
+  const dispoLaeuft = new Set();
+  function dispoEinspielen(orgId) {
+    const o = organisationen.find((x) => x.id === orgId);
+    const liste = dispoStand.get(orgId)?.liste;
+    if (!o || !liste || !dk.kopplungVon(o.daten)) return;
+    dl.inProjekte(o.daten.projekte, liste, (p) => tafeln.hole({ org: orgId, projekt: p.id, blatt: bs.LEUTE }, p.leute?.inhalt, bs.LEUTE).doc);
+  }
+  async function dispoNachsehen(orgId) {
+    const k = dk.kopplungVon(organisationen.find((x) => x.id === orgId)?.daten);
+    if (!k || dispoLaeuft.has(orgId)) return;
+    dispoLaeuft.add(orgId);
+    try {
+      const alt = dispoStand.get(orgId);
+      const r = await invoke("dispo_leute_lesen", { kopplungId: k.kopplung_id, schluessel: k.schluessel, seit: alt?.kopplung === k.kopplung_id ? alt.seit : 0 });
+      if (r) {
+        const liste = dl.listePruefen(r.manifest, k.kopplung_id);
+        dispoStand.set(orgId, { seit: r.geaendert, liste, kopplung: k.kopplung_id });
+        dispoEinspielen(orgId);
+        dispoAbgleich[orgId] = { zeit: new Date().toISOString(), personen: liste.personen.length, raeume: liste.raeume.length, fehler: "" };
+      } else if (dispoAbgleich[orgId]?.fehler) dispoAbgleich[orgId] = { ...dispoAbgleich[orgId], fehler: "" };
+    } catch (e) {
+      dispoAbgleich[orgId] = { ...(dispoAbgleich[orgId] ?? {}), fehler: e?.message ?? String(e) };
+    } finally {
+      dispoLaeuft.delete(orgId);
+    }
+  }
+  $effect(() => {
+    if (phase !== "offen") return;
+    const alle = () => organisationen.forEach((o) => dispoNachsehen(o.id));
+    alle();
+    const uhr = setInterval(alle, 5000);
+    window.addEventListener("focus", alle);
+    return () => (clearInterval(uhr), window.removeEventListener("focus", alle));
+  });
 
   // ---- Bilder ----
   const schluesselVon = (id) => organisationen.find((o) => o.id === id)?.daten.bildschluessel;
@@ -328,6 +373,7 @@
       id = r.id;
       return r.daten;
     });
+    dispoEinspielen(aktiv.id); // ein neues Projekt bekommt die Leute aus Dispo gleich mit
     zu();
     await projektOeffnen(id);
   }
@@ -445,7 +491,7 @@
         {/key}
       {:else if seite === "verbindungen"}
         {#key aktiv.id}
-          <SeiteVerbindungen org={{ id: aktiv.id }} daten={aktiv.daten} speichern={(fn) => aendern(aktiv.id, fn)} {version} />
+          <SeiteVerbindungen org={{ id: aktiv.id }} daten={aktiv.daten} speichern={(fn) => aendern(aktiv.id, fn)} {version} abgleich={dispoAbgleich[aktiv.id] ?? null} />
         {/key}
       {:else}
         {#key aktiv.id}

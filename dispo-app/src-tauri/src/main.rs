@@ -171,6 +171,7 @@ fn main() {
             postfach::brainstorm_post_liste,
             postfach::brainstorm_post_oeffnen,
             postfach::brainstorm_post_entfernen,
+            postfach::brainstorm_leute_senden,
             benachrichtigung::benachrichtigung_zeigen,
             benachrichtigung::benachrichtigung_erlaubt,
             aktualisierung::update_suchen,

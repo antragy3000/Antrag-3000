@@ -222,6 +222,65 @@ pub fn dispo_kopplung_bestaetigen(
     bestaetigung_ablegen(&dispo_pflicht(&app)?, &eigener_ordner(&app)?, &kopplung_id, &schluessel, &organisation, &app_version, &jetzt)
 }
 
+// ---------- Personen und Räume aus Dispo (B6b) ----------
+//
+// Dispo legt nach jedem Speichern still eine aktuelle Liste in UNSER Postfach:
+// `<kopplung_id>-leute.a3kpost`, verschlüsselt mit dem Kopplungs-Schlüssel.
+// Eine neue ersetzt die alte. Wir lesen sie nur (löschen nichts), darum
+// genügt es, nach dem Änderungs-Zeitpunkt zu fragen.
+// Die genaue Prüfung der Felder macht das Fenster (dispoLeute.js); hier nur:
+// richtige Kopplung, richtiger Schlüssel, richtiges Format, keine Dateien.
+
+const FORMAT_LEUTE: &str = "dispo3000-leute";
+const TEIL_LEUTE: &str = "leute";
+/// Mehr braucht eine Liste mit 2000 Personen nicht.
+const LEUTE_MAX: u64 = 4 * 1024 * 1024;
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct DispoPost {
+    /// Millisekunden seit 1970, wann Dispo die Datei geschrieben hat.
+    pub geaendert: u64,
+    /// Manifest (JSON-Text)
+    pub manifest: String,
+}
+
+fn leute_lesen(ordner: &std::path::Path, kopplung_id: &str, schluessel: &str, seit: u64) -> Result<Option<DispoPost>, String> {
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    let key = uebergabe::schluessel_aus_hex(schluessel)?;
+    let name = uebergabe::nachricht_dateiname(&id, TEIL_LEUTE)?;
+    let Ok(meta) = std::fs::metadata(ordner.join(&name)) else { return Ok(None) };
+    let geaendert = meta
+        .modified()
+        .ok()
+        .and_then(|z| z.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    if geaendert != 0 && geaendert <= seit {
+        return Ok(None);
+    }
+    let kaputt = || "Die Liste mit Personen und Räumen aus Dispo ist fehlerhaft aufgebaut.".to_string();
+    if meta.len() > LEUTE_MAX {
+        return Err(kaputt());
+    }
+    let bytes = uebergabe::postfach_lesen(ordner, &name)?;
+    if uebergabe::post_kopplung_id(&bytes)? != id {
+        return Err(kaputt());
+    }
+    let (manifest, dateien) = uebergabe::post_auspacken(&bytes, &key)?;
+    let v: serde_json::Value = serde_json::from_str(&manifest).map_err(|_| kaputt())?;
+    if v["format"] != FORMAT_LEUTE || !dateien.is_empty() {
+        return Err(kaputt());
+    }
+    Ok(Some(DispoPost { geaendert, manifest }))
+}
+
+/// Neue Liste mit Personen und Räumen von Dispo – oder null, wenn es seit
+/// `seit` (Millisekunden) keine neuere gibt.
+#[tauri::command]
+pub fn dispo_leute_lesen(app: tauri::AppHandle, kopplung_id: String, schluessel: String, seit: u64) -> Result<Option<DispoPost>, String> {
+    leute_lesen(&eigener_ordner(&app)?, &kopplung_id, &schluessel, seit)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,6 +345,32 @@ mod tests {
         assert!(!bytes.windows(schluessel.len()).any(|w| w == schluessel.as_bytes()));
         let _ = std::fs::remove_dir_all(&dispo);
         let _ = std::fs::remove_dir_all(eigen.parent().unwrap());
+    }
+
+    #[test]
+    fn leute_von_dispo_lesen() {
+        let eigen = testordner("leute");
+        let k = uebergabe::kopplung_erzeugen();
+        let kid = uebergabe::hex(&k.id);
+        let key = uebergabe::hex(k.schluessel.as_ref());
+        assert_eq!(leute_lesen(&eigen, &kid, &key, 0).unwrap(), None, "noch nichts da");
+        // So legt Dispo die Liste ab.
+        let ablegen = |format: &str| {
+            let m = serde_json::json!({ "format": format, "version": 1, "kopplung_id": kid, "personen": [], "raeume": [], "dateien": [] }).to_string();
+            let p = uebergabe::post_verpacken(&k.id, &k.schluessel, &m, &[]).unwrap();
+            uebergabe::postfach_schreiben(&eigen, &uebergabe::nachricht_dateiname(&k.id, TEIL_LEUTE).unwrap(), &p).unwrap();
+        };
+        ablegen(FORMAT_LEUTE);
+        let p = leute_lesen(&eigen, &kid, &key, 0).unwrap().unwrap();
+        assert!(p.manifest.contains("dispo3000-leute"));
+        assert_eq!(leute_lesen(&eigen, &kid, &key, p.geaendert).unwrap(), None, "nichts Neues");
+        // Falscher Schlüssel, fremde Kopplung, falsches Format
+        let fremd = uebergabe::kopplung_erzeugen();
+        assert!(leute_lesen(&eigen, &kid, &uebergabe::hex(fremd.schluessel.as_ref()), 0).is_err());
+        assert_eq!(leute_lesen(&eigen, &uebergabe::hex(&fremd.id), &key, 0).unwrap(), None);
+        ablegen("dispo3000-zahlen");
+        assert!(leute_lesen(&eigen, &kid, &key, 0).unwrap_err().contains("fehlerhaft"));
+        let _ = std::fs::remove_dir_all(&eigen);
     }
 
     #[test]
