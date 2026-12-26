@@ -73,6 +73,7 @@
       {#if abgleich?.fehler}<div class="fehler" role="alert">Beim letzten Abgleich mit Dispo: {abgleich.fehler}</div>{/if}
       <button class="knopf-2" onclick={() => ((meldung = ""), (fenster = "loesen"))}>Kopplung lösen …</button>
     {:else if dispoDa}
+      <p>Dafür brauchst du Dispo 3000 ab Version 0.5.0.</p>
       <button class="knopf" onclick={oeffnen}>Mit Dispo 3000 koppeln …</button>
     {:else}
       <p class="hinweis">Dispo 3000 ist auf diesem Computer nicht eingerichtet (oder wurde noch nie gestartet).</p>
@@ -92,7 +93,7 @@
   <Dialog titel="Mit Dispo 3000 koppeln" knopf="Koppeln" speichern={koppeln} schliessen={() => (fenster = null)}>
     <ol class="schritte">
       <li>Öffne Dispo 3000 und dort „Einstellungen“ → „Verbindungen“.</li>
-      <li>Klicke auf „Mit Brainstorm 3000 koppeln“. Dispo zeigt einen Code mit 12 Zeichen.</li>
+      <li>Klicke auf „Mit Brainstorm 3000 koppeln“. Dispo zeigt einen Code mit 12 Zeichen. Fehlt der Knopf, ist dein Dispo älter als Version 0.5.0: Aktualisiere es zuerst.</li>
       <li>Gib den Code hier ein.</li>
     </ol>
     <div class="feld">

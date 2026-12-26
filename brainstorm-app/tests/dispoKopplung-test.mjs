@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import * as dk from "../src/lib/dispoKopplung.js";
 import * as bs from "../src/lib/brainstorm.js";
+import { TEILEN_FREIGESCHALTET } from "../src/lib/geteilt.js";
 import { standPaket } from "../src/lib/teilen.js";
 import { ProjektAngaben } from "../src/lib/abgleich.js";
 
@@ -83,10 +84,11 @@ test("Wächter: der Kopplungs-Schlüssel steht in keinem geteilten Projekt", () 
 
 // Der Schalter DISPO_FREIGESCHALTET (26.12.2026): Beide Stellungen sind
 // durchgeklickt. Hier wird festgehalten, dass NICHTS an ihm vorbeiführt.
-test("Schalter aus: kein Dispo, kein Team, kein Nachsehen im Hintergrund", () => {
+test("Schalter: Dispo an, und nichts führt an ihm vorbei; Teilen bleibt aus", () => {
   // Aus git ausgepackt (so baut das Veröffentlichungs-Skript) haben die Dateien Windows-Zeilenenden.
   const lies = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
-  assert.equal(dk.DISPO_FREIGESCHALTET, false, "erst einschalten, wenn ein Dispo mit dem Koppel-Knopf erschienen ist");
+  assert.equal(dk.DISPO_FREIGESCHALTET, true, "seit Brainstorm 0.2.0, zusammen mit Dispo 0.5.0");
+  assert.equal(TEILEN_FREIGESCHALTET, false, "Teilen erst nach dem Einbruchtest (B7f)");
   const app = lies("App.svelte");
   // Nachsehen läuft nur im Takt-Effekt, und der hört beim Schalter sofort auf.
   assert.match(app, /\$effect\(\(\) => \{\s*if \(!dk\.DISPO_FREIGESCHALTET \|\| phase !== "offen"\) return;\s*const alle = [^\n]*dispoNachsehen\(o\.id\), teamNachsehen\(o\.id\)/);
@@ -97,5 +99,6 @@ test("Schalter aus: kein Dispo, kein Team, kein Nachsehen im Hintergrund", () =>
   const seite = lies("lib/SeiteVerbindungen.svelte").split("</script>")[1];
   const [, an, aus] = seite.match(/\{#if dk\.DISPO_FREIGESCHALTET\}([\s\S]*?)\n  \{:else\}\n  <p>([\s\S]*?)\n  \{\/if\}/);
   assert.ok(an.includes('id="vb-dispo"') && an.includes("<TeamAbschnitt"));
+  assert.match(an, /Dispo 3000 ab Version 0\.5\.0/);
   assert.match(aus, /^Die Verbindung mit Dispo 3000 kommt mit einem späteren Update\.<\/p>$/);
 });
