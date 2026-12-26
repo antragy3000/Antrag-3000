@@ -57,7 +57,7 @@
     {#if t.zustand === "beginnt"}<p class="achtung">Das Projekt ist noch nicht beim Team-Server angekommen. Brainstorm versucht es von selbst weiter.</p>
     {:else if stand?.zeit}<p class="hinweis">Zuletzt abgeglichen um {uhrzeit(stand.zeit)} Uhr.</p>{/if}
     {#if problem}<div class="fehler" role="alert">Beim letzten Abgleich: {problem}</div>{/if}
-    <p class="hinweis">Bilder werden noch nicht mit übertragen. Bei den anderen bleibt an ihrer Stelle ein leerer Rahmen.</p>
+    {#if stand?.bilder?.[projekt.id]}<p class="hinweis">{stand.bilder[projekt.id] === 1 ? "1 Bild ist" : `${stand.bilder[projekt.id]} Bilder sind`} noch unterwegs. Bilder kommen nach und nach, viele auf einmal brauchen einige Minuten.</p>{/if}
     {#if fertig}<EinladungFertig einladung={fertig} />{/if}
     <div class="reihe">
       <button type="button" class="knopf-2" onclick={einladen}>{t.art === "team" ? "Weiteren Computer einladen …" : "Jemanden einladen …"}</button>
@@ -84,9 +84,9 @@
         <label class="wahl"><input type="radio" name="tf-art" value={a.wert} bind:group={art} /><span><strong>{a.name}</strong>{a.text}</span></label>
       {/each}
     </fieldset>
-    <p><b>Das wird gesendet</b>, verschlossen mit einem Schlüssel nur für dieses Projekt: alle Blätter, ihre Namen, der Projektname sowie Personen und Räume des Projekts mit den Tagen, an denen jemand nicht da ist.</p>
+    <p><b>Das wird gesendet</b>, verschlossen mit einem Schlüssel nur für dieses Projekt: alle Blätter samt Bildern, ihre Namen, der Projektname sowie Personen und Räume des Projekts mit den Tagen, an denen jemand nicht da ist.</p>
     <p>Der Server kann nichts davon lesen. Er sieht nur, welcher Computer wann wie viel schickt.</p>
-    <p class="hinweis">Bilder werden noch nicht mit übertragen. Alle anderen Projekte bleiben auf diesem Computer.</p>
+    <p class="hinweis">Alle anderen Projekte bleiben auf diesem Computer.</p>
   </Dialog>
 {/if}
 

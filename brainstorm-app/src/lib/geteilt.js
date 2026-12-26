@@ -23,7 +23,7 @@
 // Stand alles enthält, was ein Rechner kennt, kommt die Sache von selbst zur Ruhe.
 import { ProjektAngaben, uebernehmen, zusammenfuehren } from "./abgleich.js";
 import { ausText, zuText } from "./blattinhalt.js";
-import { NAME_MAX, nameBereinigen } from "./brainstorm.js";
+import { mitBildSchluessel, NAME_MAX, nameBereinigen } from "./brainstorm.js";
 import { neueId } from "./kennung.js";
 import { teamVon } from "./team.js";
 import { standLesen, standPaket, TEILEN_ARTEN } from "./teilen.js";
@@ -287,6 +287,57 @@ async function schicken(id, zugang, { lesen, aufruf, speichern }) {
   return true;
 }
 
+// ---- Bilder (B7e) ----
+// Auf den Blättern steht nur die Kennung eines Bildes. Das Bild selbst reist als
+// eigenes Paket, einmal hin und nie wieder. Je Runde nur wenige, damit der
+// Abgleich flott bleibt und der Server nicht bremst (30 Sendungen je Minute).
+export const BILDER_HOCH = 4;
+export const BILDER_RUNTER = 10;
+
+/**
+ * Fehlende Bilder eines Projekts holen, eigene senden. Gesendet wird nur, was auf
+ * einem Blatt DIESES Projekts liegt.
+ * @returns {Promise<{neu: string[], offen: number, fehler: string}>}  neu: hier angekommen; offen: noch unterwegs
+ */
+async function bilderAbgleichen(id, zugang, { lesen, aufruf, speichern, org, bilderStand }) {
+  const erg = { neu: [], offen: 0, fehler: "" };
+  const p = projektVon(lesen(), id);
+  if (!laeuft(p)) return erg;
+  const schluessel = nurSchluessel(p.teilen.schluessel);
+  // bilderStand: "Schlüssel/Bild" -> true (liegt hier und beim Server) | Zahl der Fehlversuche
+  const marke = (b) => `${schluessel.id}/${b}`;
+  const alle = [...new Set(p.blaetter.flatMap((b) => b.bilder ?? []))].filter((b) => /^[0-9a-f]{16}$/.test(b) && bilderStand.get(marke(b)) !== true);
+  if (!alle.length) return erg;
+  // Was schon öfter nicht ging, kommt zuletzt dran und hält die übrigen nicht auf.
+  alle.sort((a, b) => (bilderStand.get(marke(a)) ?? 0) - (bilderStand.get(marke(b)) ?? 0));
+  const da = new Set(await aufruf("bilder_da", { org, ids: alle }));
+  const dort = new Set(await aufruf("teilen_bilder_liste", { zugang, projekt: id }));
+  if (!lesen().bildschluessel) await speichern(mitBildSchluessel);
+  const a = { zugang, projekt: id, schluessel, org, bildschluessel: lesen().bildschluessel };
+  let hoch = BILDER_HOCH, runter = BILDER_RUNTER;
+  for (const bild of alle) {
+    const hier = da.has(bild), beimServer = dort.has(bild);
+    if (hier && beimServer) {
+      bilderStand.set(marke(bild), true);
+      continue;
+    }
+    erg.offen++;
+    // Fehlt es überall, kommt es, sobald der Computer wieder da ist, der es hat.
+    if ((!hier && !beimServer) || (hier ? hoch-- : runter--) <= 0) continue;
+    try {
+      await aufruf(hier ? "teilen_bild_senden" : "teilen_bild_holen", { ...a, bild });
+      bilderStand.set(marke(bild), true);
+      erg.offen--;
+      if (!hier) erg.neu.push(bild);
+    } catch (e) {
+      if (wort(e) === ANDERER_SCHLUESSEL) throw e;
+      bilderStand.set(marke(bild), (bilderStand.get(marke(bild)) ?? 0) + 1);
+      if (wort(e) !== NICHT_GETEILT) erg.fehler ||= wort(e);
+    }
+  }
+  return erg;
+}
+
 /** Ein eigenes geteiltes Projekt abgleichen. */
 async function abgleichen(id, zugang, liste, o) {
   let p = projektVon(o.lesen(), id);
@@ -310,8 +361,11 @@ async function abgleichen(id, zugang, liste, o) {
   }
   p = projektVon(o.lesen(), id);
   const r = await holen(p, zugang, eintrag, o);
+  // Bilder vor dem Stand: So liegt ein neues Bild meist schon beim Server, wenn
+  // die anderen es auf dem Blatt sehen. Klappt es nicht, geht der Stand trotzdem.
+  const bilder = await bilderAbgleichen(id, zugang, o).catch((e) => ({ neu: [], offen: 0, fehler: wort(e) }));
   await schicken(id, zugang, o);
-  return r;
+  return { ...r, bilder };
 }
 
 /** Ein geteiltes Projekt zum ersten Mal holen. -> Projekt samt `teilen`, oder null, solange nichts da ist */
@@ -339,10 +393,12 @@ async function dazu(eintrag, zugang, o) {
  * @param {(projektId: string, fremde: object[]) => void} o.einspielen  Neues in offene Blätter bringen (offeneTafeln.js)
  * @param {Set<string>} o.gesehen  gemerkt bis zum Neustart (am Anfang leer)
  * @param {() => string} o.jetzt
- * @returns {Promise<{geholt: string[], neu: string[], fehlen: string[], fehler: {projekt: string, text: string}[]}>}  wirft, wenn der Server nicht erreichbar ist
+ * @param {string} o.org  Kennung der Organisation (Ordner der Bilddateien)
+ * @param {Map<string, true | number>} o.bilderStand  gemerkt bis zum Neustart (am Anfang leer)
+ * @returns {Promise<{geholt: string[], neu: string[], fehlen: string[], fehler: {projekt: string, text: string}[], bilder: {neu: string[], offen: Record<string, number>}}>}  wirft, wenn der Server nicht erreichbar ist
  */
 export async function runde(o) {
-  const erg = { geholt: [], neu: [], fehlen: [], fehler: [] };
+  const erg = { geholt: [], neu: [], fehlen: [], fehler: [], bilder: { neu: [], offen: {} } };
   const daten = o.lesen();
   const zugang = zugangVon(daten);
   const meine = daten.projekte.filter(laeuft).map((p) => p.id);
@@ -362,6 +418,10 @@ export async function runde(o) {
     const r = await versuchen(id, () => abgleichen(id, zugang, liste, o));
     if (r?.geholt) erg.geholt.push(id);
     for (const text of r?.fehler ?? []) erg.fehler.push({ projekt: id, text });
+    if (!r?.bilder) continue;
+    erg.bilder.neu.push(...r.bilder.neu);
+    if (r.bilder.offen) erg.bilder.offen[id] = r.bilder.offen;
+    if (r.bilder.fehler && ![NICHT_GETEILT, ANDERER_SCHLUESSEL].includes(r.bilder.fehler)) erg.fehler.push({ projekt: id, text: r.bilder.fehler });
   }
   if (schluesselOk(o.lesen().brainstorm_schluessel)) {
     for (const e of liste.projekte) {

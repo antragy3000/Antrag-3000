@@ -15,6 +15,7 @@
 // WAS DER SERVER SIEHT: Kennung von Projekt und Schlüssel, Größe, Zeitpunkt
 // und welches Gerät. Nie Titel, Namen oder Inhalte.
 
+use crate::bilder;
 use crate::team::{basis_url, client_team, nicht_erreichbar, wurzel};
 use crate::teilen::{self, Art, Schluessel};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
@@ -51,6 +52,7 @@ enum Sendung<'a> {
     TeamSchluesselId(&'a str),
     Projekt { schluessel_id: &'a str, schluessel_paket: Option<&'a [u8]> },
     Stand(&'a [u8]),
+    Bild(&'a [u8]),
 }
 
 fn verschlossen(b: &[u8]) -> Result<String, String> {
@@ -67,7 +69,7 @@ fn text(s: &Sendung) -> Result<Option<String>, String> {
         Sendung::Projekt { schluessel_id, schluessel_paket } => {
             Some(serde_json::json!({ "schluessel_id": schluessel_id, "schluessel_paket": schluessel_paket.map(verschlossen).transpose()? }))
         }
-        Sendung::Stand(b) => Some(serde_json::json!({ "paket": verschlossen(b)? })),
+        Sendung::Stand(b) | Sendung::Bild(b) => Some(serde_json::json!({ "paket": verschlossen(b)? })),
     }
     .map(|v| v.to_string()))
 }
@@ -202,6 +204,68 @@ async fn staende_holen(z: &Zugang, w: &str, projekt: &str, s: &Schluessel, seit:
         .collect())
 }
 
+// ---------- Bilder (B7e) ----------
+//
+// Die Bilder laufen nicht durchs Fenster: gelesen, verschlossen und gesendet
+// wird hier, beim Holen umgekehrt. Auf der Platte liegt jedes Bild mit dem
+// Bild-Schlüssel der Organisation verschlüsselt (bilder.rs).
+
+fn bild_pfad(projekt: &str, bild: &str) -> Result<String, String> {
+    if !teilen::kennung_ok(bild) {
+        return Err("Die Bild-Kennung ist ungültig.".into());
+    }
+    projekt_pfad(projekt, &format!("/bilder/{bild}"))
+}
+
+/// Kennungen der Bilder, die beim Server liegen.
+#[tauri::command]
+pub async fn teilen_bilder_liste(zugang: Zugang, projekt: String) -> Result<Vec<String>, String> {
+    bilder_liste(&zugang, &wurzel()?, &projekt).await
+}
+
+async fn bilder_liste(z: &Zugang, w: &str, projekt: &str) -> Result<Vec<String>, String> {
+    #[derive(Deserialize)]
+    struct Kurz {
+        bild: String,
+    }
+    #[derive(Deserialize)]
+    struct Antwort {
+        bilder: Vec<Kurz>,
+    }
+    let t = senden(z, w, reqwest::Method::GET, &projekt_pfad(projekt, "/bilder")?, Sendung::Nichts).await?;
+    let a: Antwort = serde_json::from_str(&t).map_err(|_| unlesbar())?;
+    Ok(a.bilder.into_iter().map(|b| b.bild).collect())
+}
+
+/// Ein Bild von diesem Computer verschlossen ablegen.
+#[tauri::command]
+pub async fn teilen_bild_senden(app: tauri::AppHandle, zugang: Zugang, projekt: String, schluessel: Schluessel, bild: String, org: String, bildschluessel: String) -> Result<(), String> {
+    let inhalt = bilder::holen(&app, &org, &bild, &bildschluessel)?;
+    bild_senden(&zugang, &wurzel()?, &projekt, &schluessel, &bild, inhalt).await
+}
+
+async fn bild_senden(z: &Zugang, w: &str, projekt: &str, s: &Schluessel, bild: &str, inhalt: Vec<u8>) -> Result<(), String> {
+    let paket = teilen::bild_verschliessen(s, projekt, bild, inhalt)?;
+    senden(z, w, reqwest::Method::PUT, &bild_pfad(projekt, bild)?, Sendung::Bild(&paket)).await.map(drop)
+}
+
+/// Ein Bild der anderen holen und auf diesem Computer ablegen.
+#[tauri::command]
+pub async fn teilen_bild_holen(app: tauri::AppHandle, zugang: Zugang, projekt: String, schluessel: Schluessel, bild: String, org: String, bildschluessel: String) -> Result<(), String> {
+    let inhalt = bild_holen(&zugang, &wurzel()?, &projekt, &schluessel, &bild).await?;
+    bilder::dazulegen(&app, &org, &bild, &bildschluessel, &inhalt)
+}
+
+async fn bild_holen(z: &Zugang, w: &str, projekt: &str, s: &Schluessel, bild: &str) -> Result<Vec<u8>, String> {
+    #[derive(Deserialize)]
+    struct Antwort {
+        paket: String,
+    }
+    let t = senden(z, w, reqwest::Method::GET, &bild_pfad(projekt, bild)?, Sendung::Nichts).await?;
+    let a: Antwort = serde_json::from_str(&t).map_err(|_| unlesbar())?;
+    teilen::bild_oeffnen(&B64.decode(a.paket).map_err(|_| unlesbar())?, s, projekt, bild)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,6 +280,7 @@ mod tests {
     fn nur_verschlossenes_geht_hinaus() {
         // Wächter: offener Inhalt kommt nicht durch, egal an welcher Stelle.
         assert!(text(&Sendung::Stand(b"{\"name\":\"offen\"}")).unwrap_err().contains("nicht verschlossen"));
+        assert!(text(&Sendung::Bild(b"RIFF....WEBP offen")).unwrap_err().contains("nicht verschlossen"));
         assert!(text(&Sendung::Projekt { schluessel_id: "x", schluessel_paket: Some(b"offen") }).unwrap_err().contains("nicht verschlossen"));
         let s = teilen::neu();
         let b = teilen::paket_verschliessen(&s, P, Art::Stand, r#"{"name":"Geheimwort"}"#, &[b"Geheimwort".to_vec()]).unwrap();
@@ -239,6 +304,7 @@ mod tests {
         assert_eq!(projekt_pfad(P, "/stand").unwrap(), format!("projekte/{P}/stand"));
         for boese in ["", "../team", "a/b", "A", "a?x", "a#"] {
             assert!(projekt_pfad(boese, "").is_err(), "{boese}");
+            assert!(bild_pfad(P, boese).is_err(), "{boese}");
         }
     }
 
@@ -281,6 +347,14 @@ mod tests {
             assert_eq!((st.len(), st[0].kopf.as_str(), st[0].teile[0].as_str(), st[0].fehler.as_str()), (1, r#"{"x":1}"#, teile[0].as_str(), ""));
             assert!(staende_holen(&b, &w, P, &auf, st[0].nr).await.unwrap().is_empty());
             assert!(staende_holen(&a, &w, P, &s, 0).await.unwrap().is_empty(), "der eigene kommt nicht zurück");
+            // Bilder: A legt eins ab, B findet, holt und öffnet es.
+            let bild = "00000000000000aa";
+            let webp = b"RIFF\x04\0\0\0WEBP-Probe".to_vec();
+            bild_senden(&a, &w, P, &s, bild, webp.clone()).await.unwrap();
+            assert_eq!(bilder_liste(&b, &w, P).await.unwrap(), [bild]);
+            assert_eq!(bild_holen(&b, &w, P, &auf, bild).await.unwrap(), webp);
+            assert_eq!(bild_holen(&b, &w, P, &auf, "00000000000000bb").await.unwrap_err(), NICHT_GETEILT);
+            assert_eq!(bild_senden(&b, &w, P, &teilen::neu(), "00000000000000bb", webp).await.unwrap_err(), ANDERER_SCHLUESSEL);
             // Mit anderem Schlüssel: Senden abgelehnt, Öffnen meldet den Grund je Paket.
             assert_eq!(stand_senden(&b, &w, P, &teilen::neu(), "{}", &teile).await.unwrap_err(), ANDERER_SCHLUESSEL);
             assert!(staende_holen(&b, &w, P, &teilen::neu(), 0).await.unwrap()[0].fehler.contains("anderen Schlüssel"));

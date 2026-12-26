@@ -134,6 +134,45 @@ fn ablegen(ordner: &Path, daten: &[u8], schluessel: &[u8; 32]) -> Result<String,
     Ok(id)
 }
 
+/// Ein Bild aus einem geteilten Projekt unter SEINER Kennung ablegen (die steht
+/// auf dem Blatt). Gibt es sie hier schon, bleibt das vorhandene Bild.
+fn ablegen_als(ordner: &Path, id: &str, daten: &[u8], schluessel: &[u8; 32]) -> Result<(), String> {
+    let fehler = |e: std::io::Error| format!("Bild nicht speicherbar: {e}");
+    let ziel = ordner.join(format!("{id}.enc"));
+    if ziel.exists() {
+        return Ok(());
+    }
+    fs::create_dir_all(ordner).map_err(fehler)?;
+    let tmp = ordner.join(format!("{id}.tmp"));
+    fs::write(&tmp, verschluesseln(daten, schluessel, id)?).map_err(fehler)?;
+    fs::rename(&tmp, &ziel).map_err(fehler)
+}
+
+/// Für ablage.rs: Bilddatei einer offenen Organisation lesen bzw. anlegen.
+pub fn holen(app: &tauri::AppHandle, org: &str, id: &str, schluessel: &str) -> Result<Vec<u8>, String> {
+    offen_pruefen(app, org)?;
+    if !tresor::id_gueltig(id) {
+        return Err("Unbekanntes Bild.".into());
+    }
+    let inhalt = fs::read(ordner(app, org)?.join(format!("{id}.enc"))).map_err(|_| "Die Bilddatei fehlt.".to_string())?;
+    entschluesseln(&inhalt, &*schluessel_lesen(schluessel)?, id)
+}
+pub fn dazulegen(app: &tauri::AppHandle, org: &str, id: &str, schluessel: &str, daten: &[u8]) -> Result<(), String> {
+    offen_pruefen(app, org)?;
+    if !tresor::id_gueltig(id) {
+        return Err("Unbekanntes Bild.".into());
+    }
+    ablegen_als(&ordner(app, org)?, id, daten, &*schluessel_lesen(schluessel)?)
+}
+
+/// Welche dieser Bilder liegen auf diesem Computer?
+#[tauri::command(async)]
+pub fn bilder_da(app: tauri::AppHandle, org: String, ids: Vec<String>) -> Result<Vec<String>, String> {
+    offen_pruefen(&app, &org)?;
+    let da: std::collections::HashSet<String> = liste(&ordner(&app, &org)?).into_iter().map(|(id, _)| id).collect();
+    Ok(ids.into_iter().filter(|id| da.contains(id)).collect())
+}
+
 /// Löscht Bilder, die nirgends mehr vorkommen und älter als `schonzeit` sind.
 fn aufraeumen(ordner: &Path, behalten: &[String], schonzeit: Duration) -> usize {
     let alt = |p: &Path| fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d >= schonzeit);
@@ -166,13 +205,7 @@ pub fn bild_ablegen(app: tauri::AppHandle, request: tauri::ipc::Request<'_>) -> 
 /// Bild lesen, als rohe Bytes fürs Fenster.
 #[tauri::command(async)]
 pub fn bild_lesen(app: tauri::AppHandle, org: String, id: String, schluessel: String) -> Result<tauri::ipc::Response, String> {
-    offen_pruefen(&app, &org)?;
-    if !tresor::id_gueltig(&id) {
-        return Err("Unbekanntes Bild.".into());
-    }
-    let schluessel = schluessel_lesen(&schluessel)?;
-    let inhalt = fs::read(ordner(&app, &org)?.join(format!("{id}.enc"))).map_err(|_| "Die Bilddatei fehlt.".to_string())?;
-    Ok(tauri::ipc::Response::new(entschluesseln(&inhalt, &schluessel, &id)?))
+    Ok(tauri::ipc::Response::new(holen(&app, &org, &id, &schluessel)?))
 }
 
 /// Nach dem Öffnen einer Organisation: nicht mehr gebrauchte Bilder löschen.
@@ -212,6 +245,17 @@ mod tests {
         for falsch in ["", "zz", &"g".repeat(64), &"ä".repeat(32), &"+f".repeat(32)] {
             assert!(schluessel_lesen(falsch).is_err());
         }
+    }
+
+    #[test]
+    fn dazulegen_ueberschreibt_nie() {
+        let o = std::env::temp_dir().join(format!("brainstorm-test-{}", zufalls_id()));
+        ablegen_als(&o, ID, b"eins", &[1; 32]).unwrap();
+        ablegen_als(&o, ID, b"zwei", &[1; 32]).unwrap();
+        let inhalt = fs::read(o.join(format!("{ID}.enc"))).unwrap();
+        assert_eq!(entschluesseln(&inhalt, &[1; 32], ID).unwrap(), b"eins");
+        assert_eq!(fs::read_dir(&o).unwrap().count(), 1, "keine Zwischendatei bleibt");
+        fs::remove_dir_all(o).unwrap();
     }
 
     #[test]

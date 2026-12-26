@@ -43,7 +43,7 @@ mod aufnahme;
 // Teilen (seit B7a): Projekte verschlossen als Pakete, mit Schlüsseln nur für
 // das Projekt. Die Verschlüsselung ist DIESELBE geprüfte Übergabe-Datei wie in
 // Papierkram 3000 und Dispo 3000 (unverändert eingebunden). Ins Netz geht das
-// nur über ablage.rs. Bilder werden noch nicht geteilt, darum keine Warnungen für unbenutzte Teile.
+// nur über ablage.rs. Brainstorm benutzt nicht alles aus der gemeinsamen Datei, darum keine Warnungen.
 #[allow(dead_code)]
 #[path = "../../../papierkram-app/src-tauri/src/uebergabe.rs"]
 mod uebergabe;
@@ -93,6 +93,7 @@ fn main() {
             bilder::bild_ablegen,
             bilder::bild_lesen,
             bilder::bilder_aufraeumen,
+            bilder::bilder_da,
             sicherung::sicherung_speichern,
             sicherung::sicherung_alle_speichern,
             sicherung::sicherung_waehlen,
@@ -123,6 +124,9 @@ fn main() {
             ablage::teilen_beenden,
             ablage::teilen_stand_senden,
             ablage::teilen_staende_holen,
+            ablage::teilen_bilder_liste,
+            ablage::teilen_bild_senden,
+            ablage::teilen_bild_holen,
             einladung::einladung_speichern,
             einladung::einladung_waehlen,
             einladung::einladung_lesen,

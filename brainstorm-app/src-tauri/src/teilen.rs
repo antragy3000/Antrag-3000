@@ -174,6 +174,59 @@ pub fn paket_oeffnen(bytes: &[u8], s: &Schluessel, projekt: &str, art: Art) -> R
     Ok((kopf.to_string(), teile))
 }
 
+// ---------- Bilder ----------
+//
+// Jedes Bild hat einen EIGENEN Schlüssel, berechnet aus Projekt-Schlüssel,
+// Projekt- und Bild-Kennung (HKDF-SHA256, ein Standardverfahren aus ring).
+// WARUM: Gäste sollen später nur die Bilder der freigegebenen Blätter öffnen
+// können. Sie bekommen dann nur diese Bild-Schlüssel, nie den des Projekts, und
+// kein Bild muss ein zweites Mal hochgeladen werden. Zurückrechnen geht nicht.
+// Außen steht weiter die Kennung des Projekt-Schlüssels (die prüft der Server).
+
+struct Laenge32;
+impl ring::hkdf::KeyType for Laenge32 {
+    fn len(&self) -> usize {
+        32
+    }
+}
+
+fn bild_schluessel(s: &Schluessel, projekt: &str, bild: &str) -> Result<Schluessel, String> {
+    if !kennung_ok(projekt) || !kennung_ok(bild) {
+        return Err("Die Bild-Kennung ist ungültig.".into());
+    }
+    let (_, wert) = bytes_aus(s)?;
+    let mut neu = Zeroizing::new([0u8; 32]);
+    ring::hkdf::Salt::new(ring::hkdf::HKDF_SHA256, b"brainstorm-bild-1")
+        .extract(wert.as_ref())
+        .expand(&[projekt.as_bytes(), b"/", bild.as_bytes()], Laenge32)
+        .and_then(|k| k.fill(neu.as_mut()))
+        .map_err(|_| "Der Bild-Schlüssel ließ sich nicht berechnen.".to_string())?;
+    Ok(Schluessel { id: s.id.clone(), wert: uebergabe::hex(neu.as_ref()) })
+}
+
+/// Nur WebP und PNG: So legt Brainstorm Bilder ab (bildlager.js).
+fn ist_bild(b: &[u8]) -> bool {
+    (b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP")) || b.starts_with(b"\x89PNG\r\n\x1a\n")
+}
+
+pub fn bild_verschliessen(s: &Schluessel, projekt: &str, bild: &str, inhalt: Vec<u8>) -> Result<Vec<u8>, String> {
+    if !ist_bild(&inhalt) {
+        return Err("Ein Bild ist beschädigt und wurde nicht gesendet.".into());
+    }
+    let kopf = serde_json::json!({ "bild": bild }).to_string();
+    paket_verschliessen(&bild_schluessel(s, projekt, bild)?, projekt, Art::Bild, &kopf, &[inhalt])
+}
+
+pub fn bild_oeffnen(paket: &[u8], s: &Schluessel, projekt: &str, bild: &str) -> Result<Vec<u8>, String> {
+    let kaputt = || "Ein Bild dieses geteilten Projekts ist beschädigt.".to_string();
+    let (kopf, mut teile) = paket_oeffnen(paket, &bild_schluessel(s, projekt, bild)?, projekt, Art::Bild)?;
+    let kopf: serde_json::Value = serde_json::from_str(&kopf).map_err(|_| kaputt())?;
+    match (teile.pop(), teile.is_empty()) {
+        (Some(b), true) if kopf["bild"] == bild && ist_bild(&b) => Ok(b),
+        _ => Err(kaputt()),
+    }
+}
+
 // ---------- Projekt-Schlüssel fürs ganze Team ----------
 
 /// Projekt-Schlüssel mit dem Brainstorm-Team-Schlüssel verschließen.
@@ -317,6 +370,30 @@ mod tests {
         assert!(paket_verschliessen(&s, P, Art::Bild, "[1]", &[]).is_err());
         assert!(!ist_verschlossen(b"{\"name\":\"offen\"}"));
     }
+
+    #[test]
+    fn bilder_haben_eigene_schluessel() {
+        let s = neu();
+        let webp = [&b"RIFF\x10\0\0\0WEBP"[..], GEHEIM.as_bytes()].concat();
+        let b = bild_verschliessen(&s, P, "00000000000000aa", webp.clone()).unwrap();
+        assert!(ist_verschlossen(&b) && !enthaelt(&b, GEHEIM.as_bytes()) && !enthaelt(&b, b"RIFF"));
+        assert_eq!(schluessel_id(&b).unwrap(), s.id, "der Server erkennt das Projekt");
+        assert_eq!(bild_oeffnen(&b, &s, P, "00000000000000aa").unwrap(), webp);
+        // Weder der Projekt-Schlüssel selbst noch der eines anderen Bildes öffnet es.
+        assert!(paket_oeffnen(&b, &s, P, Art::Bild).is_err());
+        assert!(bild_oeffnen(&b, &s, P, "00000000000000bb").is_err());
+        assert!(bild_oeffnen(&b, &s, "anderesprojekt00", "00000000000000aa").is_err());
+        assert!(bild_oeffnen(&b, &neu(), P, "00000000000000aa").is_err());
+        // Nur echte Bilder, keine beliebigen Dateien
+        assert!(bild_verschliessen(&s, P, "00000000000000aa", b"<svg onload=x>".to_vec()).is_err());
+        let k = bild_schluessel(&s, P, "00000000000000aa").unwrap();
+        let fremd = paket_verschliessen(&k, P, Art::Bild, r#"{"bild":"00000000000000aa"}"#, &[b"MZ-Programm".to_vec()]).unwrap();
+        assert!(bild_oeffnen(&fremd, &s, P, "00000000000000aa").is_err());
+        // Festgeschrieben: Browser (WebCrypto HKDF) müssen später dasselbe ausrechnen.
+        let fest = Schluessel { id: "11".repeat(16), wert: "22".repeat(32) };
+        assert_eq!(bild_schluessel(&fest, P, "00000000000000aa").unwrap().wert, HKDF_FEST);
+    }
+    const HKDF_FEST: &str = "13aae17db81c6d93987be725046fb981b37afc753816d738943bad92c244ec49";
 
     #[test]
     fn obergrenzen() {

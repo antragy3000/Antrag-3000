@@ -275,8 +275,9 @@
   // nur Projekte, die jemand ausdrücklich geteilt hat (geteilt.js).
   const TEILEN = dk.DISPO_FREIGESCHALTET && gt.TEILEN_FREIGESCHALTET;
   const teilenGesehen = new Map(); // org -> Set, siehe geteilt.js
+  const teilenBilder = new Map(); // org -> Map, siehe geteilt.js
   const teilenSchlange = new Map(); // org -> läuft gerade
-  let teilenStand = $state.raw({}); // org -> {zeit, fehler, fehlen: [Kennung], projekte: {Kennung: Fehlertext}}
+  let teilenStand = $state.raw({}); // org -> {zeit, fehler, fehlen: [Kennung], projekte: {Kennung: Fehlertext}, bilder: {Kennung: noch unterwegs}}
   const teilenMittel = (orgId) => ({
     lesen: () => {
       const o = organisationen.find((x) => x.id === orgId);
@@ -295,16 +296,18 @@
   }
   async function teilenRunde(orgId) {
     if (!teilenGesehen.has(orgId)) teilenGesehen.set(orgId, new Set());
+    if (!teilenBilder.has(orgId)) teilenBilder.set(orgId, new Map());
     const alt = teilenStand[orgId];
     try {
-      const r = await gt.runde({ ...teilenMittel(orgId), gesehen: teilenGesehen.get(orgId), jetzt, einspielen: (p, fremde) => tafeln.einspielen(orgId, p, fremde) });
+      const r = await gt.runde({ ...teilenMittel(orgId), gesehen: teilenGesehen.get(orgId), org: orgId, bilderStand: teilenBilder.get(orgId), jetzt, einspielen: (p, fremde) => tafeln.einspielen(orgId, p, fremde) });
       // Offene Blätter vergessen, die jemand anderes gelöscht hat.
       const da = organisationen.find((o) => o.id === orgId)?.daten.projekte ?? [];
       tafeln.vergessen((o) => o.org === orgId && r.geholt.includes(o.projekt) && o.blatt !== bs.LEUTE && !da.find((p) => p.id === o.projekt)?.blaetter.some((b) => b.id === o.blatt));
       if (!tafeln.ungespeichert()) speicherFehler = ""; // betraf höchstens so ein Blatt
       if (r.neu.length) dispoEinspielen(orgId);
+      if (r.bilder.neu.length) bilderNeu++; // „Bild fehlt“ auf offenen Blättern noch einmal versuchen
       const projekte = Object.fromEntries(r.fehler.map((f) => [f.projekt, f.text]));
-      teilenStand = { ...teilenStand, [orgId]: { zeit: jetzt(), fehler: "", fehlen: r.fehlen, projekte } };
+      teilenStand = { ...teilenStand, [orgId]: { zeit: jetzt(), fehler: "", fehlen: r.fehlen, projekte, bilder: r.bilder.offen } };
     } catch (e) {
       teilenStand = { ...teilenStand, [orgId]: { zeit: "", fehlen: [], projekte: {}, ...alt, fehler: e?.message ?? String(e) } };
     }
@@ -358,9 +361,12 @@
     },
   );
   let aktivOrg = $derived(aktiv?.id); // ändert sich nicht bei jedem Speichern
+  // Zählt hoch, wenn Bilder aus geteilten Projekten ankommen. Wer eine Adresse
+  // geholt hat, fragt dann noch einmal; schon geöffnete Bilder bleiben, wie sie sind.
+  let bilderNeu = $state(0);
   let bilder = $derived.by(() => {
     const org = aktivOrg;
-    return { org, adresse: (id) => bildlager.adresse(org, id), ablegen: (blob) => bildlager.ablegen(org, blob) };
+    return { org, adresse: (id) => (bilderNeu, bildlager.adresse(org, id)), ablegen: (blob) => bildlager.ablegen(org, blob) };
   });
   // Gleich nach dem Öffnen, bevor es etwas rückgängig zu machen gibt: Bilder
   // löschen, die auf keiner Tafel mehr liegen. Klappt es nicht, eben beim

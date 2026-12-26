@@ -17,6 +17,11 @@ class Server {
   projekte = new Map(); // id -> {schluessel_id, schluessel_paket, staende: Map(rechner -> {nr, schluessel, kopf, teile})}
   nr = 0;
   offline = false;
+  platten = new Map(); // rechner -> Map(bild -> Inhalt), die Bilddateien der Computer
+  platte(rechner) {
+    if (!this.platten.has(rechner)) this.platten.set(rechner, new Map());
+    return this.platten.get(rechner);
+  }
   /** Was ablage.rs samt Server täte. „Verschlossen“ heißt hier: mit dem Schlüssel gemerkt. */
   aufruf(rechner, log) {
     const p = (id) => this.projekte.get(id) ?? (() => { throw "nicht_geteilt"; })();
@@ -29,6 +34,7 @@ class Server {
         if (mit !== a.teamSchluessel.wert || projekt !== a.projekt) throw "Dieses Paket ist mit einem anderen Schlüssel verschlossen.";
         return schluessel;
       }
+      if (cmd === "bilder_da") return a.ids.filter((id) => this.platte(rechner).has(id));
       if (this.offline) throw "Der Team-Server ist nicht erreichbar";
       assert.deepEqual(Object.keys(a.zugang).sort(), ["adresse", "ausweis_pem"]);
       switch (cmd) {
@@ -41,10 +47,27 @@ class Server {
         case "teilen_projekt_setzen": {
           const alt = this.projekte.get(a.projekt);
           const staende = alt?.schluessel_id === a.schluessel.id ? alt.staende : new Map();
-          this.projekte.set(a.projekt, { schluessel_id: a.schluessel.id, schluessel_paket: a.teamSchluessel && JSON.stringify({ mit: a.teamSchluessel.wert, projekt: a.projekt, schluessel: a.schluessel }), staende });
+          this.projekte.set(a.projekt, { schluessel_id: a.schluessel.id, schluessel_paket: a.teamSchluessel && JSON.stringify({ mit: a.teamSchluessel.wert, projekt: a.projekt, schluessel: a.schluessel }), staende, bilder: alt?.schluessel_id === a.schluessel.id ? alt.bilder : new Map() });
           return null;
         }
         case "teilen_beenden": return this.projekte.delete(a.projekt), null;
+        case "teilen_bilder_liste": return [...p(a.projekt).bilder.keys()];
+        case "teilen_bild_senden": {
+          const e = p(a.projekt);
+          passt(e, a.schluessel);
+          assert.match(a.bildschluessel, /^[0-9a-f]{64}$/);
+          const inhalt = this.platte(rechner).get(a.bild);
+          if (inhalt === "kaputt") throw "Ein Bild ist beschädigt und wurde nicht gesendet.";
+          if (!e.bilder.has(a.bild)) e.bilder.set(a.bild, { wert: a.schluessel.wert, inhalt });
+          return null;
+        }
+        case "teilen_bild_holen": {
+          const b = p(a.projekt).bilder.get(a.bild);
+          if (!b) throw "nicht_geteilt";
+          if (b.wert !== a.schluessel.wert) throw "Dieses Paket ist mit einem anderen Schlüssel verschlossen.";
+          this.platte(rechner).set(a.bild, b.inhalt);
+          return null;
+        }
         case "teilen_stand_senden": {
           const e = p(a.projekt);
           passt(e, a.schluessel);
@@ -73,6 +96,8 @@ class Rechner {
       aufruf: server.aufruf(name, this.log),
       einspielen: (id, fremde) => (this.eingespielt.push(id), this.offen?.einspielen("o", id, fremde)),
       gesehen: this.gesehen,
+      org: "o",
+      bilderStand: new Map(),
       jetzt: () => T,
     };
   }
@@ -378,6 +403,84 @@ test("hier Gelöschtes lässt sich wieder holen", async () => {
   await gt.wiederHolen(r.fehlen, b.o.speichern);
   assert.deepEqual((await b.runde()).neu, [id]);
   assert.deepEqual(b.texte(id), ["Anfang"]);
+});
+
+// ---- Bilder (B7e) ----
+const BILD = (n) => n.toString(16).padStart(16, "0");
+function bildDazu(server, r, id, n, inhalt = `Bild ${n}`) {
+  const b = r.p(id).blaetter[0], t = new Tafel(b.inhalt);
+  t.anlegen("bild", 0, 0, { bild: BILD(n) });
+  server.platte(r.name).set(BILD(n), inhalt);
+  r.daten = bs.blattAendern(r.daten, id, b.id, { inhalt: t.inhalt(), bilder: t.bilder(), vorschau: t.vorschau() }, T);
+}
+const rufe = (r, cmd) => r.log.filter(([c]) => c === cmd).length;
+
+test("Bilder: kommen bei den anderen an, jedes nur einmal, dann ist Ruhe", async () => {
+  const { server, id, a, andere: [b] } = await team("A", "B");
+  bildDazu(server, a, id, 1);
+  await a.runde();
+  const r = await b.runde();
+  assert.deepEqual(r.bilder, { neu: [BILD(1)], offen: {} }, "in derselben Runde wie das Blatt");
+  assert.equal(server.platte("B").get(BILD(1)), "Bild 1");
+  assert.match(b.daten.bildschluessel, /^[0-9a-f]{64}$/, "eigener Schlüssel für die Dateien hier");
+  assert.notEqual(b.daten.bildschluessel, a.daten.bildschluessel);
+  await ruhe([a, b]);
+  const vorher = [a, b].map((x) => rufe(x, "teilen_bilder_liste"));
+  await a.runde();
+  await b.runde();
+  assert.deepEqual([a, b].map((x) => rufe(x, "teilen_bilder_liste")), vorher, "keine Nachfrage, wenn alles da ist");
+  assert.equal(rufe(a, "teilen_bild_senden") + rufe(b, "teilen_bild_senden"), 1);
+  // Der Schlüssel der Bilddateien geht nie in einen Stand.
+  assert.ok(!JSON.stringify(a.log.filter(([c]) => c === "teilen_stand_senden")).includes(a.daten.bildschluessel));
+});
+
+test("Bilder: nur aus geteilten Projekten", async () => {
+  const { server, id, a } = await team("A", "B");
+  const privat = a.neu("Privat");
+  bildDazu(server, a, privat, 7);
+  bildDazu(server, a, id, 1);
+  await a.runde();
+  await a.runde();
+  assert.ok(!JSON.stringify(a.log).includes(BILD(7)));
+  assert.deepEqual([...server.projekte.get(id).bilder.keys()], [BILD(1)]);
+});
+
+test("Bilder: viele auf einmal gehen in kleinen Mengen, ein kaputtes hält nichts auf", async () => {
+  const { server, id, a, andere: [b] } = await team("A", "B");
+  for (let n = 1; n <= 4; n++) bildDazu(server, a, id, n, "kaputt");
+  for (let n = 5; n <= 12; n++) bildDazu(server, a, id, n);
+  const fehler = [];
+  for (let i = 1; i <= 3; i++) {
+    fehler.push(...(await a.runde()).fehler);
+    assert.equal(rufe(a, "teilen_bild_senden"), i * gt.BILDER_HOCH);
+  }
+  // 12 Versuche für 12 Bilder: Kein kaputtes kam ein zweites Mal vor einem guten dran.
+  assert.equal(server.projekte.get(id).bilder.size, 8);
+  assert.ok(fehler.length && fehler.every((f) => f.projekt === id && /beschädigt/.test(f.text)));
+  await b.runde();
+  assert.equal(b.p(id).blaetter[0].bilder.length, 12, "das Blatt kommt trotzdem an");
+  assert.deepEqual([...server.platte("B").keys()].sort(), Array.from({ length: 8 }, (_, i) => BILD(i + 5)));
+  assert.equal((await b.runde()).bilder.offen[id], 4);
+});
+
+test("Bilder: nach dem Neu-Verschließen gehen sie mit dem neuen Schlüssel noch einmal hoch", async () => {
+  const server = new Server(), a = new Rechner(server, "A"), id = a.neu("Sturm");
+  await a.teilen(id, "eingeladen");
+  bildDazu(server, a, id, 1);
+  await a.runde();
+  const alt = a.p(id).teilen.schluessel.wert;
+  assert.equal(server.projekte.get(id).bilder.get(BILD(1)).wert, alt);
+  await gt.neuVerschliessen({ ...a.o, projektId: id });
+  await a.runde();
+  assert.equal(server.projekte.get(id).bilder.get(BILD(1)).wert, a.p(id).teilen.schluessel.wert);
+  assert.notEqual(a.p(id).teilen.schluessel.wert, alt);
+});
+
+test("Bilder: untergeschobene Kennungen werden nie angefragt", async () => {
+  const { id, a } = await team("A", "B");
+  a.daten = bs.blattAendern(a.daten, id, a.p(id).blaetter[0].id, { ...a.p(id).blaetter[0], bilder: ["../../tresor", "ABC"] }, T);
+  await a.runde();
+  assert.equal(rufe(a, "bilder_da") + rufe(a, "teilen_bild_senden") + rufe(a, "teilen_bild_holen"), 0);
 });
 
 test("Schalter: Solange das Teilen aus ist, fragt und zeigt die App nichts davon", () => {
