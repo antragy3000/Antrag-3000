@@ -206,7 +206,9 @@ try {
     try {
       $env:TAURI_SIGNING_PRIVATE_KEY          = Get-Content $KeyDatei -Raw
       $env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
-      npm run tauri -- build --bundles nsis --config (Join-Path $PSScriptRoot "tauri.release.conf.json")
+      # Fester Pfad, kein Ausdruck und keine Variable: npm wertet die Zeile in
+      # seinem eigenen Skript (npm.ps1) neu aus, dort waere $PSScriptRoot leer.
+      npm run tauri -- build --bundles nsis --config release/tauri.release.conf.json
       Pruefen "Bauen fehlgeschlagen. Stimmt das Passwort?"
     } finally {
       [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
