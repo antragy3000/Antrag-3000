@@ -81,7 +81,8 @@ test("Wächter: der Kopplungs-Schlüssel steht in keinem geteilten Projekt", () 
 // Der Schalter DISPO_FREIGESCHALTET (26.12.2026): Beide Stellungen sind
 // durchgeklickt. Hier wird festgehalten, dass NICHTS an ihm vorbeiführt.
 test("Schalter aus: kein Dispo, kein Team, kein Nachsehen im Hintergrund", () => {
-  const lies = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  // Aus git ausgepackt (so baut das Veröffentlichungs-Skript) haben die Dateien Windows-Zeilenenden.
+  const lies = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
   assert.equal(dk.DISPO_FREIGESCHALTET, false, "erst einschalten, wenn ein Dispo mit dem Koppel-Knopf erschienen ist");
   const app = lies("App.svelte");
   // Nachsehen läuft nur im Takt-Effekt, und der hört beim Schalter sofort auf.
