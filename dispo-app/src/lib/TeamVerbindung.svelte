@@ -43,6 +43,7 @@
   let code = $state(null); // { code, ablauf } – nur bis das Fenster zugeht, nirgends gespeichert
   let teamName = $state("");
   let geraetName = $state("");
+  let gruendungsCode = $state(""); // vom Betreiber des Servers, nirgends gespeichert
   let einladung = $state(null);
   let arbeitet = $state(false);
   let meldung = $state("");
@@ -80,6 +81,7 @@
     ff = {};
     teamName = art === "gruenden" ? daten.name : "";
     geraetName = "";
+    gruendungsCode = "";
     trotzdem = false;
     fenster = art;
   }
@@ -96,7 +98,8 @@
     nameNoetig();
     // Der Team-Schlüssel entsteht genau hier, zusammen mit dem Plan.
     const schluessel = await invoke("team_schluessel_neu");
-    const z = await invoke("team_gruenden", { teamUrl: tm.STANDARD.teamUrl, syncAdresse: tm.STANDARD.adresse, teamName: teamName.trim(), geraetName: geraetName.trim() });
+    const z = await invoke("team_gruenden", { teamUrl: tm.STANDARD.teamUrl, syncAdresse: tm.STANDARD.adresse, teamName: teamName.trim(), geraetName: geraetName.trim(), gruendungsCode: gruendungsCode.trim() });
+    gruendungsCode = "";
     await verbindungSetzen(tm.zugangAus(z, heute, tm.neuePlanId(), true, { team_schluessel: schluessel, plan_urheber: true }));
     fenster = null;
     meldung = "Team gegründet. Dieses Gerät ist der Team-Eigentümer und kann weitere Geräte einladen.";
@@ -368,6 +371,11 @@
       {#if ff.team}<p class="fehlertext" id="tv-team-f">{ff.team}</p>{/if}
     </div>
     {@render geraetFeld("Name dieses Geräts")}
+    <div class="feld">
+      <label for="tv-gcode">Gründungs-Code (falls du einen hast)</label>
+      <input id="tv-gcode" bind:value={gruendungsCode} autocomplete="off" spellcheck="false" aria-describedby="tv-gcode-h" />
+      <p class="text klein" id="tv-gcode-h">Den Code bekommst du vom Betreiber des Team-Servers. Er gilt für ein einziges neues Team.</p>
+    </div>
   </Dialog>
 {:else if fenster === "beitreten"}
   <Dialog titel="Einem Team beitreten" speichern={beitreten} {schliessen} knopf="Beitreten">

@@ -178,6 +178,9 @@ async fn ausweis_holen(url: String, mut body: serde_json::Value, geraet_name: &s
         .map_err(|e| format!("Server nicht erreichbar: {}", fehler_kette(&e)))?;
     let status = r.status().as_u16();
     if !(200..300).contains(&status) {
+        if url.ends_with(GRUENDEN_PFAD) {
+            return Err(gruenden_fehler(status, &r.text().await.unwrap_or_default()));
+        }
         return Err(match status {
             400 => "Der Server kennt Dispo noch nicht (zu alte Server-Version).".to_string(),
             401 => "Der Einladungs-Code ist ungültig.".to_string(),
@@ -212,12 +215,35 @@ fn zugang_bauen(a: AusweisAntwort, schluessel_pem: &str, name: &str, adresse: &s
     })
 }
 
-/// Neues Team gründen: dieses Gerät wird Eigentümer.
+const GRUENDEN_PFAD: &str = "/api/team";
+
+/// Warum das Gründen nicht ging. Der Server schickt einen Satz mit („Neue Teams
+/// sind zurzeit nur auf Einladung möglich …“); den zeigt Dispo. Ältere Server
+/// und die Wartungs-Antwort (JSON) schicken keinen – dann gilt ein eigener.
+fn gruenden_fehler(status: u16, text: &str) -> String {
+    let satz: String = text.trim().chars().filter(|c| !c.is_control()).take(200).collect();
+    match status {
+        401 | 409 | 410 | 429 | 503 if !satz.is_empty() && !satz.starts_with(['{', '<']) => satz,
+        400 => "Der Server konnte die Anmeldung nicht verarbeiten.".into(),
+        401 => "Der Gründungs-Code ist ungültig.".into(),
+        409 => "Der Gründungs-Code wurde schon benutzt.".into(),
+        410 => "Der Gründungs-Code ist abgelaufen.".into(),
+        429 => "Zu viele Versuche – bitte kurz warten.".into(),
+        503 => "Der Server kann gerade keine neuen Teams anlegen. Bitte versuch es später noch einmal.".into(),
+        s => format!("Der Server antwortete mit {s}."),
+    }
+}
+
+/// Neues Team gründen: dieses Gerät wird Eigentümer. Der Gründungs-Code kommt
+/// vom Betreiber des Servers; ein Server, der keinen verlangt, übergeht ihn.
 #[tauri::command]
-pub async fn team_gruenden(team_url: String, sync_adresse: String, team_name: String, geraet_name: String) -> Result<Zugang, String> {
+pub async fn team_gruenden(team_url: String, sync_adresse: String, team_name: String, geraet_name: String, gruendungs_code: Option<String>) -> Result<Zugang, String> {
     basis_url(&sync_adresse)?;
-    let url = format!("{}/api/team", basis_url(&team_url)?);
-    let body = serde_json::json!({ "team_name": team_name.trim() });
+    let url = format!("{}{GRUENDEN_PFAD}", basis_url(&team_url)?);
+    let mut body = serde_json::json!({ "team_name": team_name.trim() });
+    if let Some(code) = gruendungs_code.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
+        body["gruendungsCode"] = code.into();
+    }
     ausweis_holen(url, body, &geraet_name, &sync_adresse, "").await
 }
 
@@ -1080,6 +1106,18 @@ pub async fn programm_code(zugang_adresse: String, ausweis_pem: String, ca_pem: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gruenden_zeigt_den_satz_des_servers() {
+        let satz = "Neue Teams sind zurzeit nur auf Einladung möglich.";
+        assert_eq!(gruenden_fehler(503, satz), satz);
+        assert_eq!(gruenden_fehler(401, " Der Gründungs-Code ist ungültig.\n"), "Der Gründungs-Code ist ungültig.");
+        // Heutiger Server (leer) und Wartungs-Antwort (JSON): eigener Satz.
+        for text in ["", r#"{"wartung":true}"#, "<html>"] {
+            assert!(gruenden_fehler(503, text).starts_with("Der Server kann gerade keine neuen Teams"), "{text}");
+        }
+        assert_eq!(gruenden_fehler(500, "Interna"), "Der Server antwortete mit 500.");
+    }
 
     #[test]
     fn abgeholt_nur_kennungen_und_fassung() {
