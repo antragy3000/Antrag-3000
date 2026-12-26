@@ -23,16 +23,16 @@
 // Seit B6a (21.12.2026) genauso mit Brainstorm 3000 in
 // daten.verbindungen.brainstorm (gleicher Aufbau, eigenes Angebots-Format
 // „dispo3000-kopplung-brainstorm“, Bestätigung „brainstorm3000-dispo-ok“).
-// Ebenfalls Stufe 1. Sichtbar erst mit BRAINSTORM_FREIGESCHALTET – solange
-// Brainstorm nicht veröffentlicht ist, bleibt der Knopf weg.
+// Ebenfalls Stufe 1. Sichtbar mit BRAINSTORM_FREIGESCHALTET (an seit Dispo
+// 0.5.0; in Brainstorm gehört DISPO_FREIGESCHALTET dazu, ab 0.2.0).
 
 export const ANGEBOTEN = "angeboten";
 export const GEKOPPELT = "gekoppelt";
 export const FORMAT_OK = "antrag3000-dispo-ok";
 export const FORMAT_OK_BRAINSTORM = "brainstorm3000-dispo-ok";
 
-/** Erst einschalten, wenn Brainstorm 3000 veröffentlicht ist (Absprache 21.12.2026). */
-export const BRAINSTORM_FREIGESCHALTET = false;
+/** Zusammen mit DISPO_FREIGESCHALTET in Brainstorm 3000 (dispoKopplung.js) schalten. */
+export const BRAINSTORM_FREIGESCHALTET = true;
 
 // Was je Partner anders ist. Die Rust-Befehle heißen antrag_… bzw. brainstorm_….
 const PARTNER = {

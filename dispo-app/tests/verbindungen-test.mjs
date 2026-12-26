@@ -143,8 +143,8 @@ const okBs = (extra = {}) =>
     ...extra,
   });
 
-await test("Brainstorm: Schalter ist aus, bis Brainstorm veröffentlicht ist", () => {
-  assert.equal(vb.BRAINSTORM_FREIGESCHALTET, false);
+await test("Brainstorm: Schalter ist an (seit 0.5.0, Brainstorm 3000 ist veröffentlicht)", () => {
+  assert.equal(vb.BRAINSTORM_FREIGESCHALTET, true);
 });
 
 await test("Brainstorm: eigener Eintrag neben Antrag, beide überleben normalisieren", () => {

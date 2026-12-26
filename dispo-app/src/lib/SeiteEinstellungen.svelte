@@ -321,7 +321,7 @@
 
 <section class="karte" aria-labelledby="ei-vb">
   <h3 id="ei-vb">Verbindungen zu anderen Programmen</h3>
-  <p class="text">Hier verbindest du Dispo mit anderen Programmen. Antrag 3000 koppelst du über einen Ordner auf diesem Computer, das geht nicht ins Internet. Ins Internet geht nur, was du oben unter „Team“ teilst, und die Anmeldung der Links für Mitwirkende (nur Fingerabdrücke). Außerdem sieht Dispo auf unserem Server nach, ob es eine neue Version gibt.</p>
+  <p class="text">Hier verbindest du Dispo mit anderen Programmen. Antrag 3000 und Brainstorm 3000 koppelst du über einen Ordner auf diesem Computer, das geht nicht ins Internet. Ins Internet geht nur, was du oben unter „Team“ teilst, und die Anmeldung der Links für Mitwirkende (nur Fingerabdrücke). Außerdem sieht Dispo auf unserem Server nach, ob es eine neue Version gibt.</p>
   <ul class="verbindungen">
     <VerbindungAntrag {daten} {aendern} {antragFehler} />
     {#if BRAINSTORM_FREIGESCHALTET}<VerbindungBrainstorm {daten} {aendern} {brainstormFehler} />{/if}

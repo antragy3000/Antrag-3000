@@ -168,7 +168,7 @@
 {:else if fenster === "team"}
   <Dialog titel="Brainstorm 3000 auch ins Team holen?" speichern={brainstormInsTeam} schliessen={() => (fenster = null)} knopf="Ja, vorschlagen">
     <p class="text">Dispo legt Brainstorm 3000 auf diesem Computer einen Vorschlag hin: „Auch mit dem Team{konto?.name ? ` „${konto.name}“` : ""} verbinden?“ Erst wenn du dort zustimmst, verbindet sich Brainstorm 3000.</p>
-    <p class="text">Brainstorm bekommt dabei einen <b>eigenen</b> Ausweis. Es teilt nur Projekte, die du dort ausdrücklich teilst, und auch die nur verschlüsselt – deinen Plan sieht es nie. Dispos Passwort und Team-Schlüssel bleiben hier.</p>
+    <p class="text">Brainstorm bekommt dabei einen <b>eigenen</b> Ausweis. Deine Projekte dort bleiben auf diesem Computer: Teilen kannst du sie noch nicht, das kommt mit einem späteren Update. Deinen Plan sieht Brainstorm nie. Es bekommt nur Rufnamen, Abteilungen, Räume und die Tage, an denen jemand nicht da ist, ohne Grund. Dispos Passwort und Team-Schlüssel bleiben hier.</p>
     <p class="hinweis">Der Vorschlag liegt verschlüsselt im Ordner von Brainstorm 3000 und gilt 24 Stunden.</p>
   </Dialog>
 {:else if fenster === "loesen"}
