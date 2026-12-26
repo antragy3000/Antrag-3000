@@ -440,6 +440,18 @@ pub async fn stufe3_schreiben(
             zuletzt.unwrap_or(0) + 1
         }
     };
+    // Platz auf der Platte (grenzen.rs): Ein Plan, der nicht wächst, geht immer.
+    let bisher: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(SUM(LENGTH(CAST(stufe3_json AS BLOB)) + COALESCE(LENGTH(stufe2), 0)), 0) FROM dispo_plan WHERE konto_id = ? AND plan_id = ?",
+    )
+    .bind(konto_id)
+    .bind(&plan_id)
+    .fetch_one(&st.pool)
+    .await
+    .map_err(|_| fehler(StatusCode::INTERNAL_SERVER_ERROR))?;
+    if !crate::grenzen::reserve_ok((text.len() + block.len()) as i64 - bisher) {
+        return Err((StatusCode::INSUFFICIENT_STORAGE, crate::grenzen::SERVER_VOLL.into()));
+    }
     sqlx::query(
         "INSERT INTO dispo_plan (konto_id, plan_id, stufe3_json, version, geaendert_am, geaendert_von_geraet, stufe2, schluessel_id)
          VALUES (?, ?, ?, ?, datetime('now'), ?, ?, ?)

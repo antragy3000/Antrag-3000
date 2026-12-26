@@ -40,7 +40,7 @@ use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqlitePool;
 
-use crate::{abo_gate_ok, brainstorm_geraet, tempo_ok, AppState};
+use crate::{abo_gate_ok, brainstorm_geraet, grenzen, tempo_ok, AppState};
 
 /// Stand eines Projekts höchstens (wie Brainstorm: teilen.rs MAX_STAND).
 pub const STAND_MAX_BYTES: usize = 4 * 1024 * 1024;
@@ -52,9 +52,15 @@ const SCHLUESSEL_MAX_BYTES: usize = 64 * 1024;
 pub const PROJEKTE_MAX: i64 = 200;
 /// Bilder je Projekt (wie die Prüfung in Brainstorm: teilen.js).
 pub const BILDER_MAX: i64 = 2000;
-/// Alles zusammen je Team (V1, 21.12.2026: Obergrenze je Team). 2 GB reichen
-/// für etwa 2000 Moodboard-Bilder; mehr Platz hat der kleine Server nicht übrig.
-pub const KONTO_MAX_BYTES: i64 = 2 * 1024 * 1024 * 1024;
+/// „Stände holen“ in Portionen: so viel höchstens auf einmal (mindestens aber
+/// einen Stand). NUR wenn das Gerät mit `portion=1` danach fragt; es liest dann
+/// `mehr` und fragt mit der letzten erhaltenen Nummer weiter.
+const PORTION_BYTES: i64 = 8 * 1024 * 1024;
+/// Ohne `portion=1` kommt immer alles in einem Stück – oder, wenn es mehr als
+/// das ist, eine Absage (413). WARUM nicht still kürzen? Das Gerät hielte den
+/// Rest sonst für nicht vorhanden. WARUM überhaupt eine Grenze? Alles liegt beim
+/// Ausliefern mehrfach im Arbeitsspeicher. Wie viel ein Team ablegen darf: grenzen.rs.
+const EIN_STUECK_BYTES: i64 = 16 * 1024 * 1024;
 /// So groß darf eine Sendung sein: Paket in base64 (+ Rand). WARUM eigens:
 /// axum nimmt ohne Angabe nur etwa 2 MB an.
 pub const STAND_SENDUNG_MAX: usize = STAND_MAX_BYTES / 3 * 4 + 64 * 1024;
@@ -111,6 +117,9 @@ pub async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
         // Fortlaufende Nummer der Stände (für „was ist neu seit …“).
         "CREATE TABLE IF NOT EXISTS brainstorm_zaehler (id INTEGER PRIMARY KEY CHECK (id = 1), nr INTEGER NOT NULL)",
         "INSERT OR IGNORE INTO brainstorm_zaehler (id, nr) VALUES (1, 0)",
+        // Belegten Platz zusammenzählen, ohne die Pakete selbst zu lesen.
+        "CREATE INDEX IF NOT EXISTS brainstorm_stand_platz ON brainstorm_stand(konto_id, groesse)",
+        "CREATE INDEX IF NOT EXISTS brainstorm_bild_platz ON brainstorm_bild(konto_id, groesse)",
     ] {
         sqlx::query(sql).execute(pool).await?;
     }
@@ -309,7 +318,7 @@ pub async fn projekte_lesen(State(st): State<AppState>, headers: HeaderMap) -> R
             .map_err(intern)?;
         projekte.push(ProjektKurz { projekt, schluessel_id, schluessel_paket: paket.as_deref().map(b64), geaendert_am, staende, bilder });
     }
-    Ok(Json(Projekte { projekte, belegt: belegt(&st.pool, konto_id).await?, grenze: KONTO_MAX_BYTES }))
+    Ok(Json(Projekte { projekte, belegt: belegt(&st.pool, konto_id).await?, grenze: grenzen::team_grenze(&st.pool, konto_id).await? }))
 }
 
 #[derive(Deserialize, Debug)]
@@ -442,9 +451,7 @@ pub async fn stand_schreiben(
         .fetch_one(&st.pool)
         .await
         .map_err(intern)?;
-    if belegt(&st.pool, konto_id).await? - alt + bytes.len() as i64 > KONTO_MAX_BYTES {
-        return Err((StatusCode::INSUFFICIENT_STORAGE, "Der Platz für geteilte Projekte dieses Teams ist voll.".into()));
-    }
+    grenzen::brainstorm_platz(&st.pool, konto_id, belegt(&st.pool, konto_id).await?, bytes.len() as i64 - alt).await?;
     let mut tx = st.pool.begin().await.map_err(intern)?;
     let nr: i64 = sqlx::query_scalar("UPDATE brainstorm_zaehler SET nr = nr + 1 WHERE id = 1 RETURNING nr")
         .fetch_one(&mut *tx)
@@ -472,6 +479,9 @@ pub async fn stand_schreiben(
 pub struct Seit {
     #[serde(default)]
     pub seit: i64,
+    /// 1 = in Portionen, sonst alles in einem Stück.
+    #[serde(default)]
+    pub portion: u8,
 }
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -483,10 +493,14 @@ pub struct Stand {
 #[derive(Serialize, Deserialize, Debug)]
 pub struct Staende {
     pub staende: Vec<Stand>,
+    /// Es gibt noch weitere (nur bei `portion=1`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mehr: bool,
 }
 
 /// GET /api/brainstorm/projekte/:projekt/staende?seit=N – Stände der anderen
-/// Geräte, die sich seit Nummer N geändert haben.
+/// Geräte, die sich seit Nummer N geändert haben, die ältesten zuerst. Mit
+/// `&portion=1` höchstens PORTION_BYTES auf einmal.
 pub async fn staende_lesen(
     State(st): State<AppState>,
     headers: HeaderMap,
@@ -501,8 +515,8 @@ pub async fn staende_lesen(
         return Err((StatusCode::NOT_FOUND, "Dieses Projekt ist nicht (mehr) geteilt.".into()));
     }
     // Der eigene Stand kommt nicht mit: Den hat das Gerät ja schon.
-    let staende = sqlx::query_as::<_, (i64, Vec<u8>)>(
-        "SELECT nr, paket FROM brainstorm_stand WHERE konto_id = ? AND projekt_id = ? AND nr > ? AND geraet_id <> ? ORDER BY nr",
+    let groessen = sqlx::query_as::<_, (i64, i64)>(
+        "SELECT nr, groesse FROM brainstorm_stand WHERE konto_id = ? AND projekt_id = ? AND nr > ? AND geraet_id <> ? ORDER BY nr",
     )
     .bind(konto_id)
     .bind(&projekt)
@@ -510,11 +524,35 @@ pub async fn staende_lesen(
     .bind(geraet_id)
     .fetch_all(&st.pool)
     .await
+    .map_err(intern)?;
+    if q.portion == 0 && groessen.iter().map(|(_, g)| g).sum::<i64>() > EIN_STUECK_BYTES {
+        return Err((StatusCode::PAYLOAD_TOO_LARGE, "Dieses Projekt ist zu groß, um es auf einmal zu holen.".into()));
+    }
+    let mut summe = 0;
+    let bis = groessen
+        .iter()
+        .enumerate()
+        .take_while(|(i, (_, g))| {
+            summe += g;
+            q.portion == 0 || *i == 0 || summe <= PORTION_BYTES
+        })
+        .last()
+        .map_or(q.seit, |(_, (nr, _))| *nr);
+    let staende = sqlx::query_as::<_, (i64, Vec<u8>)>(
+        "SELECT nr, paket FROM brainstorm_stand WHERE konto_id = ? AND projekt_id = ? AND nr > ? AND nr <= ? AND geraet_id <> ? ORDER BY nr",
+    )
+    .bind(konto_id)
+    .bind(&projekt)
+    .bind(q.seit)
+    .bind(bis)
+    .bind(geraet_id)
+    .fetch_all(&st.pool)
+    .await
     .map_err(intern)?
     .into_iter()
     .map(|(nr, paket)| Stand { nr, paket: b64(&paket) })
     .collect();
-    Ok(Json(Staende { staende }))
+    Ok(Json(Staende { staende, mehr: groessen.last().is_some_and(|(nr, _)| *nr > bis) }))
 }
 
 // ---------- Bilder ----------
@@ -549,9 +587,7 @@ pub async fn bild_schreiben(
     if anzahl >= BILDER_MAX {
         return Err((StatusCode::INSUFFICIENT_STORAGE, format!("Ein geteiltes Projekt kann höchstens {BILDER_MAX} Bilder haben.")));
     }
-    if belegt(&st.pool, konto_id).await? + bytes.len() as i64 > KONTO_MAX_BYTES {
-        return Err((StatusCode::INSUFFICIENT_STORAGE, "Der Platz für geteilte Projekte dieses Teams ist voll.".into()));
-    }
+    grenzen::brainstorm_platz(&st.pool, konto_id, belegt(&st.pool, konto_id).await?, bytes.len() as i64).await?;
     sqlx::query("INSERT OR IGNORE INTO brainstorm_bild (konto_id, projekt_id, bild_id, paket, groesse, von_geraet) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(konto_id)
         .bind(&projekt)
@@ -690,10 +726,10 @@ mod tests {
         // Ein neuer Stand von a ERSETZT den alten (ein Platz je Gerät) und hat eine höhere Nummer.
         let nr_a2 = stand_schreiben(State(st.clone()), kopf(b"bs-a"), Path(P.into()), json(&paket(1, 800))).await.unwrap().0.nr;
         assert!(nr_a2 > nr_a);
-        let neu = staende_lesen(State(st.clone()), kopf(b"bs-b"), Path(P.into()), Query(Seit { seit: nr_a })).await.unwrap().0.staende;
+        let neu = staende_lesen(State(st.clone()), kopf(b"bs-b"), Path(P.into()), Query(Seit { seit: nr_a, ..Default::default() })).await.unwrap().0.staende;
         assert_eq!(neu.len(), 1);
         assert_eq!(base64::engine::general_purpose::STANDARD.decode(&neu[0].paket).unwrap().len(), 800);
-        assert!(staende_lesen(State(st.clone()), kopf(b"bs-b"), Path(P.into()), Query(Seit { seit: nr_a2 })).await.unwrap().0.staende.is_empty());
+        assert!(staende_lesen(State(st.clone()), kopf(b"bs-b"), Path(P.into()), Query(Seit { seit: nr_a2, ..Default::default() })).await.unwrap().0.staende.is_empty());
         let l = projekte_lesen(State(st.clone()), kopf(b"bs-a")).await.unwrap().0;
         assert_eq!(l.projekte[0].staende.len(), 1);
         assert!(l.projekte[0].staende[0].eigen);
@@ -820,7 +856,7 @@ mod tests {
         assert_eq!(teilen_mit(&st, "einszuviel").await, StatusCode::INSUFFICIENT_STORAGE);
         // Platz: so tun, als wäre das Team fast voll.
         sqlx::query("INSERT INTO brainstorm_bild (konto_id, projekt_id, bild_id, paket, groesse) VALUES (1, 'p0', 'gross', x'00', ?)")
-            .bind(KONTO_MAX_BYTES - 100)
+            .bind(grenzen::grenzen().team - 100)
             .execute(&st.pool)
             .await
             .unwrap();
@@ -828,5 +864,68 @@ mod tests {
         assert_eq!(e.0, StatusCode::INSUFFICIENT_STORAGE);
         let e = stand_schreiben(State(st.clone()), kopf(b"bs-a"), Path("p1".into()), json(&paket(1, 200))).await.unwrap_err();
         assert_eq!(e.0, StatusCode::INSUFFICIENT_STORAGE);
+    }
+
+    /// Neue Teams haben ihre eigene, kleinere Grenze; Gleichgroßes geht immer.
+    #[tokio::test]
+    async fn eigene_grenze_je_team() {
+        let st = teams().await;
+        assert_eq!(teilen(&st, b"bs-a", 1).await, StatusCode::CREATED);
+        sqlx::query("UPDATE konto SET platz_mb = 1 WHERE id = 1").execute(&st.pool).await.unwrap();
+        let mb = 1024 * 1024;
+        let senden = |n: usize| stand_schreiben(State(st.clone()), kopf(b"bs-a"), Path(P.into()), json(&paket(1, n)));
+        assert!(senden(mb).await.is_ok());
+        assert!(senden(mb).await.is_ok(), "ersetzen, ohne zu wachsen");
+        let e = senden(mb + 1).await.unwrap_err();
+        assert_eq!(e, (StatusCode::INSUFFICIENT_STORAGE, grenzen::TEAM_VOLL.to_string()));
+        let liste = projekte_lesen(State(st.clone()), kopf(b"bs-a")).await.unwrap().0;
+        assert_eq!((liste.belegt, liste.grenze), (mb as i64, mb as i64));
+    }
+
+    /// Wer Portionen will, bekommt viele große Stände nacheinander: mit der letzten Nummer weiter
+    /// gefragt, ist am Ende alles da, ohne Lücke und nichts doppelt.
+    #[tokio::test]
+    async fn staende_in_portionen() {
+        let st = teams().await;
+        assert_eq!(teilen(&st, b"bs-a", 1).await, StatusCode::CREATED);
+        for i in 0..5i64 {
+            sqlx::query("INSERT INTO geraet (id, nutzer_id, bezeichnung, cert_fingerprint, status, app) VALUES (?, 1, 'x', ?, 'aktiv', 'brainstorm')")
+                .bind(900 + i)
+                .bind(format!("fp{i}"))
+                .execute(&st.pool)
+                .await
+                .unwrap();
+            let p = paket(1, 3 * 1024 * 1024);
+            sqlx::query("INSERT INTO brainstorm_stand (konto_id, projekt_id, geraet_id, nr, paket, groesse) VALUES (1, ?, ?, ?, ?, ?)")
+                .bind(P)
+                .bind(900 + i)
+                .bind(10 + i)
+                .bind(&p)
+                .bind(p.len() as i64)
+                .execute(&st.pool)
+                .await
+                .unwrap();
+        }
+        let holen = |seit, portion| staende_lesen(State(st.clone()), kopf(b"bs-a"), Path(P.into()), Query(Seit { seit, portion }));
+        let (mut seit, mut alle, mut runden) = (0, Vec::new(), 0);
+        loop {
+            let a = holen(seit, 1).await.unwrap().0;
+            assert!(a.staende.len() <= 2, "höchstens 8 MB auf einmal");
+            seit = a.staende.last().expect("nie leer, solange es mehr gibt").nr;
+            alle.extend(a.staende.iter().map(|s| s.nr));
+            runden += 1;
+            if !a.mehr {
+                break;
+            }
+        }
+        assert_eq!((alle, runden), (vec![10, 11, 12, 13, 14], 3));
+
+        // Ohne den Wunsch (heutige Programme): alles in einem Stück, nie still gekürzt.
+        let a = holen(0, 0).await.unwrap().0;
+        assert_eq!((a.staende.len(), a.mehr), (5, false));
+        assert!(!serde_json::to_string(&Staende { staende: vec![], mehr: false }).unwrap().contains("mehr"), "Antwort sieht aus wie bisher");
+        sqlx::query("UPDATE brainstorm_stand SET groesse = ? WHERE nr = 14").bind(EIN_STUECK_BYTES).execute(&st.pool).await.unwrap();
+        assert_eq!(holen(0, 0).await.unwrap_err().0, StatusCode::PAYLOAD_TOO_LARGE, "zu viel auf einmal: klare Absage");
+        assert!(holen(0, 1).await.unwrap().0.mehr);
     }
 }

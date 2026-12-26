@@ -1,4 +1,4 @@
-# Caddy 2.8 – Variante "Netcup-VPS" (öffentlich erreichbar, kein Tailscale).
+# Caddy 2.11 – Variante "Netcup-VPS" (öffentlich erreichbar, kein Tailscale).
 #
 # Zwei getrennte Eingänge auf demselben Server:
 #  :8443  Team-Sync  – Server-Zertifikat der Team-CA (server.crt) + mTLS.
@@ -34,6 +34,20 @@
 	}
 }
 
+# --- Öffentliche Anmelde-Wege (per `import anmelden`) ---
+# Hier kommen Geräte OHNE Ausweis an. Ihre Sendungen sind klein (Code, Name,
+# Zertifikats-Antrag); die api erlaubt 32 KB, Caddy bricht spätestens bei 64 KB ab.
+# X-Real-IP = echte Adresse für die Versuchsgrenze der api. header_up überschreibt
+# dabei, was ein Gerät selbst mitschickt.
+(anmelden) {
+	request_body {
+		max_size 64KB
+	}
+	reverse_proxy api:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
 # --- Team-Sync (Port 8443): eigenes Zertifikat der Team-CA + mTLS ---
 :8443 {
 	import wartung
@@ -57,6 +71,8 @@
 			}
 		}
 	}
+	# Bewusst OHNE Zeitgrenze und ohne Puffer-Einstellung: Lange offene Antworten
+	# (Content-Type text/event-stream) reicht Caddy von selbst sofort durch.
 	reverse_proxy api:8080 {
 		# Zuerst ALLE mitgeschickten Zertifikat-Header entfernen, damit niemand
 		# einen fremden Fingerabdruck vortäuscht. Erst danach setzt Caddy die
@@ -95,17 +111,17 @@
 	# Berechtigung; die Server-Logik prüft ihn und das Abo). Nur diese eine
 	# Route – Einladungen erstellt weiterhin nur der Eigentümer über :8443.
 	handle /api/enroll {
-		reverse_proxy api:8080
+		import anmelden
 	}
 	# Team erstellen (gehostet): das erste Gerät bootstrappt hier ein neues
-	# Konto + seinen Ausweis (noch ohne Zertifikat). Server-Logik bremst Missbrauch.
+	# Konto + seinen Ausweis (noch ohne Zertifikat). Braucht einen Gründungs-Code.
 	handle /api/team {
-		reverse_proxy api:8080
+		import anmelden
 	}
 	# Förderer verbinden (Roadmap 6): ein eingeladener Förderer löst hier ohne
 	# Zertifikat seinen Token ein (Förderer-CA signiert). Vendor-Einladung nötig.
 	handle /api/foerderer-enroll {
-		reverse_proxy api:8080
+		import anmelden
 	}
 	# Grace-Wiederanmeldung (Roadmap 10): war ein Gerät länger offline als sein
 	# kurzlebiger Ausweis gültig ist, kommt der abgelaufene Ausweis nicht mehr
@@ -114,13 +130,13 @@
 	# einen frischen ein. NUR diese eine Ausweis-Route ist öffentlich; die
 	# normale Erneuerung (/api/ausweis/erneuern) bleibt mTLS-only.
 	handle /api/ausweis/grace {
-		reverse_proxy api:8080
+		import anmelden
 	}
 	# Förderer-Grace (Roadmap 10): analog für Förderer-Ausweise. Nur diese
 	# eine Förderer-Ausweis-Route ist öffentlich; /api/foerderer/ausweis-erneuern
 	# bleibt mTLS-only.
 	handle /api/foerderer/ausweis-grace {
-		reverse_proxy api:8080
+		import anmelden
 	}
 	# Dispo – Links für Mitwirkende: Handy-Seite „Meine Termine“ (W3).
 	#  /mitwirken/        die Seite selbst (feste Dateien aus server/mitwirken)

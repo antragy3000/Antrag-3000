@@ -36,6 +36,10 @@ mod dispo_push;
 mod service_ca;
 // Brainstorm 3000 (B7b): verschlossene Ablage für geteilte Projekte.
 mod brainstorm;
+// Platz auf dem Server und gleichzeitige große Anfragen.
+mod grenzen;
+// Neue Teams nur mit Gründungs-Code des Betreibers.
+mod gruendung;
 use service_ca::{Ca, StufenCa};
 
 use std::collections::HashMap;
@@ -102,6 +106,12 @@ const FOERDERER_MAX_BYTES: usize = 8192;
 /// Größenlimit für ein Board-Projekt (JSON, Bytes). Großzügig – das Board
 /// enthält nur Status/Fristen/Dokumenttitel, nie sensible Inhalte.
 const BOARD_MAX_BYTES: usize = 262_144;
+/// Board-Projekte je Team: Anzahl und Größe zusammen. Weit über dem, was ein
+/// Team braucht. WARUM: Ein Gerät holt sie alle auf einmal.
+const BOARD_PROJEKTE_MAX: i64 = 1000;
+const BOARD_TEAM_MAX_BYTES: i64 = 32 * 1024 * 1024;
+/// Größte Sendung an die öffentlichen Anmelde-Wege (Schlüssel, Ausweis, Namen).
+const KLEIN_MAX_BYTES: usize = 32 * 1024;
 /// Größenlimit für den hochgeladenen Gesamt-Katalog (JSON, Bytes).
 const KATALOG_MAX_BYTES: usize = 2_000_000;
 /// Größenlimit für ein einzelnes Förderer-Logo (Data-URL, Bytes). Ein Bild bis
@@ -224,6 +234,18 @@ async fn main() {
         return;
     }
 
+    // Neue Teams und ihr Platz (gruendung.rs, grenzen.rs):
+    //   server gruendungs-code [Name]     Code für EIN neues Team
+    //   server teams                      Teams mit Nummer, Computern und Platz
+    //   server team-platz <Nummer> <MB>   Platz eines Teams ändern
+    if matches!(args.get(1).map(|s| s.as_str()), Some("gruendungs-code" | "teams" | "team-platz")) {
+        if let Err(e) = betreiber_befehl(&args[1..]).await {
+            eprintln!("Fehler: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     // Sammler-Lauf (Etappe 4 Teil 3):
     //   server sammeln <quelle.json>
     // Vergleicht die Kandidaten aus der Quelldatei mit dem aktuellen
@@ -270,6 +292,8 @@ async fn main() {
     schema_anlegen(&pool)
         .await
         .expect("Schema konnte nicht angelegt werden");
+
+    grenzen::melden();
 
     // Service-CA (gehostetes Modell, Schritt 2): einmal erzeugen und danach
     // nur noch laden. Ordner per ENV SERVICE_CA_DIR (Docker: eigenes
@@ -322,10 +346,11 @@ async fn main() {
             get(dispo::stufe3_lesen)
                 .put(dispo::stufe3_schreiben)
                 .delete(dispo::stufe3_loeschen)
-                .layer(axum::extract::DefaultBodyLimit::max(dispo::SENDUNG_MAX_BYTES)),
+                .layer(axum::extract::DefaultBodyLimit::max(dispo::SENDUNG_MAX_BYTES))
+                .layer(axum::middleware::from_fn(grenzen::tor_dispo)),
         )
         // Dispo 3000 (D3b): ganzer Stand (Stufe 3 + verschlossener Block) zum Einarbeiten.
-        .route("/api/dispo/:plan_id/stand", get(dispo::stand_lesen))
+        .route("/api/dispo/:plan_id/stand", get(dispo::stand_lesen).layer(axum::middleware::from_fn(grenzen::tor_dispo)))
         // Dispo 3000 (D3, W2): Links für Mitwirkende anmelden/sperren, nur mTLS.
         .route("/api/dispo/:plan_id/links", post(dispo_link::links_abgleichen))
         // Dispo 3000 (W4): Verfügbarkeit anfragen und Antworten abholen, nur mTLS.
@@ -364,15 +389,18 @@ async fn main() {
         .route("/api/brainstorm/projekte/:projekt", put(brainstorm::projekt_schreiben).delete(brainstorm::projekt_loeschen))
         .route(
             "/api/brainstorm/projekte/:projekt/stand",
-            put(brainstorm::stand_schreiben).layer(axum::extract::DefaultBodyLimit::max(brainstorm::STAND_SENDUNG_MAX)),
+            put(brainstorm::stand_schreiben)
+                .layer(axum::extract::DefaultBodyLimit::max(brainstorm::STAND_SENDUNG_MAX))
+                .layer(axum::middleware::from_fn(grenzen::tor_brainstorm)),
         )
-        .route("/api/brainstorm/projekte/:projekt/staende", get(brainstorm::staende_lesen))
+        .route("/api/brainstorm/projekte/:projekt/staende", get(brainstorm::staende_lesen).layer(axum::middleware::from_fn(grenzen::tor_brainstorm)))
         .route("/api/brainstorm/projekte/:projekt/bilder", get(brainstorm::bilder_lesen))
         .route(
             "/api/brainstorm/projekte/:projekt/bilder/:bild",
             get(brainstorm::bild_lesen)
                 .put(brainstorm::bild_schreiben)
-                .layer(axum::extract::DefaultBodyLimit::max(brainstorm::BILD_SENDUNG_MAX)),
+                .layer(axum::extract::DefaultBodyLimit::max(brainstorm::BILD_SENDUNG_MAX))
+                .layer(axum::middleware::from_fn(grenzen::tor_brainstorm)),
         )
         .route("/api/katalog", get(katalog_lesen))
         .route("/api/katalog/version", get(katalog_version))
@@ -393,20 +421,21 @@ async fn main() {
         //  - Verbinden/Ausweis: OHNE Zertifikat, per Einmal-Token; wird über den
         //    öffentlichen :443-Kanal freigegeben (das neue Gerät hat noch kein Zert).
         .route("/api/einladung", post(einladung_erstellen))
-        .route("/api/enroll", post(enroll))
+        .route("/api/enroll", post(enroll).layer(axum::extract::DefaultBodyLimit::max(KLEIN_MAX_BYTES)))
         // Team erstellen (gehostet, ohne Konto/E-Mail): bootstrappt ein neues
         // Konto + Eigentümer-Gerät. Ohne Zertifikat (das erste Gerät hat noch
         // keins) – über den öffentlichen :443-Kanal, mit Missbrauchs-Bremse.
-        .route("/api/team", post(team_erstellen))
+        .route("/api/team", post(team_erstellen).layer(axum::extract::DefaultBodyLimit::max(KLEIN_MAX_BYTES)))
+        .route("/api/admin/gruendungs-code", post(gruendungs_code_erstellen))
         // Förderer verbinden (Roadmap 6): der Vendor lädt einen Förderer ein
         // (admin-geschützt), der Förderer löst den Token ohne Zertifikat über
         // den öffentlichen :443-Kanal ein (Förderer-CA signiert kopiersicher).
         .route("/api/admin/foerderer-einladung", post(foerderer_einladung_erstellen))
-        .route("/api/foerderer-enroll", post(foerderer_enroll))
+        .route("/api/foerderer-enroll", post(foerderer_enroll).layer(axum::extract::DefaultBodyLimit::max(KLEIN_MAX_BYTES)))
         // Förderer-Ausweis kurzlebig + Auto-Erneuerung (Roadmap 10): erneuern per
         // mTLS, grace öffentlich (abgelaufener Ausweis kommt nicht mehr durch mTLS).
         .route("/api/foerderer/ausweis-erneuern", post(foerderer_ausweis_erneuern))
-        .route("/api/foerderer/ausweis-grace", post(foerderer_ausweis_grace))
+        .route("/api/foerderer/ausweis-grace", post(foerderer_ausweis_grace).layer(axum::extract::DefaultBodyLimit::max(KLEIN_MAX_BYTES)))
         // Ein verbundener Förderer pflegt seine Programme (Roadmap 6b, mTLS):
         .route("/api/foerderer-programme", get(foerderer_programme_lesen))
         .route(
@@ -422,7 +451,7 @@ async fn main() {
         .route("/api/programm-code", post(programm_code))
         .route("/api/mitglieder/:geraet_id", put(mitglied_status))
         .route("/api/ausweis/erneuern", post(ausweis_erneuern))
-        .route("/api/ausweis/grace", post(ausweis_grace))
+        .route("/api/ausweis/grace", post(ausweis_grace).layer(axum::extract::DefaultBodyLimit::max(KLEIN_MAX_BYTES)))
         // Admin (Etappe 4): Zwei-Faktor (Admin-Gerät + Passwort).
         .route("/api/admin/anmelden", post(admin_anmelden))
         .route("/api/admin/meldungen", get(admin_meldungen))
@@ -462,6 +491,67 @@ async fn main() {
     axum::serve(listener, app)
         .await
         .expect("Server-Fehler");
+}
+
+/// Befehle für den Betreiber, direkt auf dem Server (siehe main()).
+async fn betreiber_befehl(args: &[String]) -> Result<(), String> {
+    let db_pfad = env::var("DB_PFAD").unwrap_or_else(|_| "antrag3000.sqlite".into());
+    // Nicht neu anlegen: Ein falscher Pfad soll auffallen.
+    let opts = SqliteConnectOptions::new().filename(&db_pfad).busy_timeout(Duration::from_secs(5));
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(opts)
+        .await
+        .map_err(|e| format!("Datenbank nicht lesbar ({e})"))?;
+    let db = |e: sqlx::Error| format!("Datenbank: {e}. Läuft schon die neue Server-Version?");
+    match args[0].as_str() {
+        "gruendungs-code" => {
+            let name = args[1..].join(" ");
+            if name.len() > FELD_MAX {
+                return Err("Der Name ist zu lang.".into());
+            }
+            let (code, ablauf) = gruendung::erzeugen(&pool, name.trim()).await.map_err(db)?;
+            println!("Gründungs-Code: {code}");
+            println!("Gilt für EIN neues Team, bis {ablauf} (UTC). Er wird nur jetzt angezeigt.");
+        }
+        "teams" => {
+            let zeilen: Vec<(i64, String, i64, Option<i64>, i64)> = sqlx::query_as(
+                "SELECT k.id, k.name, (SELECT COUNT(*) FROM nutzer n WHERE n.konto_id = k.id
+                          AND EXISTS (SELECT 1 FROM geraet g WHERE g.nutzer_id = n.id)), k.platz_mb,
+                        COALESCE((SELECT SUM(groesse) FROM brainstorm_stand s WHERE s.konto_id = k.id), 0)
+                      + COALESCE((SELECT SUM(groesse) FROM brainstorm_bild b WHERE b.konto_id = k.id), 0)
+                 FROM konto k ORDER BY k.id",
+            )
+            .fetch_all(&pool)
+            .await
+            .map_err(db)?;
+            println!("Nummer | Computer | Platz belegt/erlaubt (MB) | Name");
+            for (id, name, computer, platz, belegt) in zeilen {
+                let platz = platz.map_or("Standard".into(), |p| p.to_string());
+                // Namen kommen von außen: keine Steuerzeichen ins Terminal.
+                let name: String = name.chars().filter(|c| !c.is_control()).collect();
+                println!("{id} | {computer} | {}/{platz} | {name}", belegt.div_euclid(1024 * 1024));
+            }
+        }
+        _ => {
+            let zahl = |i: usize| args.get(i).and_then(|s| s.parse::<i64>().ok()).filter(|n| *n >= 1);
+            let (Some(id), Some(mb)) = (zahl(1), zahl(2).filter(|m| *m <= 1_000_000)) else {
+                return Err("Aufruf: team-platz <Nummer> <MB>. Die Nummern zeigt der Befehl „teams“.".into());
+            };
+            let n = sqlx::query("UPDATE konto SET platz_mb = ? WHERE id = ?")
+                .bind(mb)
+                .bind(id)
+                .execute(&pool)
+                .await
+                .map_err(db)?
+                .rows_affected();
+            if n == 0 {
+                return Err(format!("Ein Team mit der Nummer {id} gibt es nicht."));
+            }
+            println!("Team {id} darf jetzt {mb} MB für geteilte Projekte belegen.");
+        }
+    }
+    Ok(())
 }
 
 /// Legt die Tabellen an (idempotent) und sät das Standard-Team-Konto.
@@ -712,6 +802,8 @@ async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     // Push B1a: braucht dispo_link und dispo_plan (räumt beim Start auf).
     dispo_push::schema_anlegen(pool).await?;
     brainstorm::schema_anlegen(pool).await?;
+    gruendung::schema_anlegen(pool).await?;
+    grenzen::schema_anlegen(pool).await;
     Ok(())
 }
 
@@ -1148,6 +1240,21 @@ async fn board_schreiben(
     let inhalt_str = serde_json::to_string(&body.inhalt).map_err(|_| StatusCode::BAD_REQUEST)?;
     if inhalt_str.len() > BOARD_MAX_BYTES {
         return Err(StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    // Obergrenzen je Team und Reserve auf der Platte – nur, wenn etwas dazukommt.
+    let mehr = inhalt_str.len() as i64 - aktuell.as_ref().map_or(0, |(_, alt)| alt.len() as i64);
+    if mehr > 0 {
+        let (anzahl, summe): (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(CAST(inhalt_json AS BLOB))), 0) FROM board_projekt WHERE konto_id = ?",
+        )
+        .bind(konto_id)
+        .fetch_one(&st.pool)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        if (aktuell.is_none() && anzahl >= BOARD_PROJEKTE_MAX) || summe + mehr > BOARD_TEAM_MAX_BYTES || !grenzen::reserve_ok(mehr) {
+            return Err(StatusCode::INSUFFICIENT_STORAGE);
+        }
     }
 
     sqlx::query(
@@ -2223,6 +2330,9 @@ struct TeamErstellenBody {
     /// „antrag“ (Standard) oder „dispo“.
     #[serde(default)]
     app: Option<String>,
+    /// Gründungs-Code des Betreibers (gruendung.rs).
+    #[serde(default, rename = "gruendungsCode", alias = "gruendungs_code")]
+    gruendungs_code: Option<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -2236,49 +2346,82 @@ struct TeamErstellenAntwort {
 
 /// Team erstellen (POST /api/team): legt ein NEUES Konto an, macht das
 /// aufrufende Gerät zum Eigentümer und stellt ihm kopiersicher einen Ausweis
-/// aus. OHNE Zertifikat/Token – der öffentliche Selbstbedienungs-Weg, darum mit
-/// Missbrauchs-Bremse. Kein Konto/keine E-Mail nötig (anonymes Konto, allein
-/// über den Ausweis identifiziert – E-Mail/Wiederherstellung kommt später).
+/// aus. Ohne Zertifikat, aber nur mit Gründungs-Code des Betreibers
+/// (gruendung.rs). Keine E-Mail nötig (anonymes Konto, allein über den Ausweis
+/// identifiziert – E-Mail/Wiederherstellung kommt später).
+///   503 kein Code mitgeschickt · 401 falsch · 409 schon benutzt · 410 abgelaufen
+///   429 zu viele Fehlversuche – immer mit einem Satz als Text.
+/// WARUM 503 ohne Code: Antrag bis 0.7.1 und Dispo bis 0.4.1 kennen den Code
+/// nicht und zeigen nur bei 503 einen passenden Satz („Der Server kann derzeit
+/// keine Teams anlegen“) statt einer nackten Nummer.
 async fn team_erstellen(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Json(body): Json<TeamErstellenBody>,
-) -> Result<Json<TeamErstellenAntwort>, StatusCode> {
+) -> Result<Json<TeamErstellenAntwort>, (StatusCode, String)> {
+    let nur = |s: StatusCode| (s, String::new());
+    let intern = |_: sqlx::Error| (StatusCode::INTERNAL_SERVER_ERROR, String::new());
     let service_ca: &Option<StufenCa> = &st.service_ca;
-    let ca = service_ca.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let ca = service_ca.as_ref().ok_or(nur(StatusCode::SERVICE_UNAVAILABLE))?;
 
-    // Missbrauchs-Bremse (global): Sentinel-Geräte-id -1 (kein echtes Gerät hat
-    // eine negative id). Begrenzt neue Teams pro Zeitfenster.
-    if !tempo_ok(&st, -1) {
-        return Err(StatusCode::TOO_MANY_REQUESTS);
+    let code = body.gruendungs_code.as_deref().unwrap_or("").trim();
+    let offen = gruendung::offen();
+    let topf = format!("gruenden:{}", dispo_oeffentlich::adresse_von(&headers));
+    if offen {
+        // Freies Gründen: alle zusammen bremsen. Eigener Zähler (-2), damit das
+        // die Ausweis-Erneuerung (-1) nicht mitbremst.
+        if !tempo_ok(&st, -2) {
+            return Err(nur(StatusCode::TOO_MANY_REQUESTS));
+        }
+    } else {
+        if code.is_empty() {
+            return Err((StatusCode::SERVICE_UNAVAILABLE, gruendung::NUR_EINLADUNG.into()));
+        }
+        if dispo_oeffentlich::zu_oft(&st, &topf, gruendung::VERSUCHE_MAX) {
+            return Err((StatusCode::TOO_MANY_REQUESTS, "Zu viele Versuche. Bitte warte zehn Minuten.".into()));
+        }
+        if code.len() > FELD_MAX {
+            return Err(nur(StatusCode::PAYLOAD_TOO_LARGE));
+        }
     }
     if body.pubkey_pem.len() > PUBKEY_MAX_BYTES {
-        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+        return Err(nur(StatusCode::PAYLOAD_TOO_LARGE));
     }
     let geraet_name = body.name.as_deref().unwrap_or("").trim();
     let geraet_name = if geraet_name.is_empty() { "Team-Gerät" } else { geraet_name };
-    let app = app_aus(body.app.as_deref())?;
+    let app = app_aus(body.app.as_deref()).map_err(nur)?;
     let team_name = body.team_name.as_deref().unwrap_or("").trim();
     let team_name = if team_name.is_empty() { "Team" } else { team_name };
     if geraet_name.len() > FELD_MAX || team_name.len() > FELD_MAX {
-        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+        return Err(nur(StatusCode::PAYLOAD_TOO_LARGE));
+    }
+
+    // Alles oder nichts: Der Code ist erst verbraucht, wenn das Team steht.
+    let mut tx = st.pool.begin().await.map_err(intern)?;
+    if !offen {
+        if let Err(e) = gruendung::einloesen(&mut tx, code).await {
+            dispo_oeffentlich::merken(&st, &topf);
+            return Err(e);
+        }
     }
 
     // Kopiersicher signieren (nur der öffentliche Schlüssel geht ein).
     let ausweis_pem = ca
         .ausweis_kette(&body.pubkey_pem, geraet_name, "Antrag 3000 Team-Gerät", GERAET_GUELTIG_TAGE)
-        .map_err(|_| StatusCode::BAD_REQUEST)?;
+        .map_err(|_| nur(StatusCode::BAD_REQUEST))?;
     let cert_fp = service_ca::fingerprint_von_pem(&ausweis_pem)
-        .ok_or(StatusCode::INTERNAL_SERVER_ERROR)?;
+        .ok_or(nur(StatusCode::INTERNAL_SERVER_ERROR))?;
 
     // Neues (anonymes) Konto + Eigentümer-Nutzer + Gerät. Der abo_status bleibt
     // auf dem Spalten-Standard – die genaue Anfangsstufe ist eine spätere
     // Monetarisierungs-Entscheidung (Gating ist derzeit ohnehin aus).
-    let konto = sqlx::query("INSERT INTO konto (name, kennung) VALUES (?, ?)")
+    let konto = sqlx::query("INSERT INTO konto (name, kennung, platz_mb) VALUES (?, ?, ?)")
         .bind(team_name)
         .bind(neuer_token())
-        .execute(&st.pool)
+        .bind(grenzen::neues_team_mb())
+        .execute(&mut *tx)
         .await
-        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        .map_err(intern)?;
     let konto_id = konto.last_insert_rowid();
     let nutzer = sqlx::query(
         "INSERT INTO nutzer (konto_id, anzeigename, rolle, ist_eigentuemer)
@@ -2286,9 +2429,9 @@ async fn team_erstellen(
     )
     .bind(konto_id)
     .bind(geraet_name)
-    .execute(&st.pool)
+    .execute(&mut *tx)
     .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .map_err(intern)?;
     sqlx::query(
         "INSERT INTO geraet (nutzer_id, bezeichnung, cert_fingerprint, status, app)
          VALUES (?, ?, ?, 'aktiv', ?)",
@@ -2297,9 +2440,11 @@ async fn team_erstellen(
     .bind(geraet_name)
     .bind(&cert_fp)
     .bind(app)
-    .execute(&st.pool)
+    .execute(&mut *tx)
     .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    .map_err(intern)?;
+
+    tx.commit().await.map_err(intern)?;
 
     Ok(Json(TeamErstellenAntwort {
         ausweis_pem,
@@ -2307,6 +2452,31 @@ async fn team_erstellen(
         konto_id,
         app: app.to_string(),
     }))
+}
+
+#[derive(Serialize, Debug)]
+struct GruendungsCodeAntwort {
+    code: String,
+    ablauf: String,
+}
+
+/// Gründungs-Code erzeugen (POST /api/admin/gruendungs-code) – nur mit
+/// Admin-Sitzung. Der Code steht nur in dieser einen Antwort.
+async fn gruendungs_code_erstellen(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<EinladungBody>,
+) -> Result<Json<GruendungsCodeAntwort>, StatusCode> {
+    let (_, geraet_id) = admin_pruefen(&st, &headers).await?;
+    if !tempo_ok(&st, geraet_id) {
+        return Err(StatusCode::TOO_MANY_REQUESTS);
+    }
+    let name = body.name.as_deref().unwrap_or("").trim();
+    if name.len() > FELD_MAX {
+        return Err(StatusCode::PAYLOAD_TOO_LARGE);
+    }
+    let (code, ablauf) = gruendung::erzeugen(&st.pool, name).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    Ok(Json(GruendungsCodeAntwort { code, ablauf }))
 }
 
 // ============================================================
@@ -4002,7 +4172,9 @@ mod tests {
         let key = rcgen::KeyPair::generate().unwrap();
         let dispo = team_erstellen(
             State(st.clone()),
+            HeaderMap::new(),
             Json(TeamErstellenBody {
+                gruendungs_code: Some(gruendung::erzeugen(&st.pool, "Test").await.unwrap().0),
                 app: Some("dispo".into()),
                 pubkey_pem: key.public_key_pem(),
                 name: Some("Planungsrechner".into()),
@@ -4097,7 +4269,9 @@ mod tests {
         let key = rcgen::KeyPair::generate().unwrap();
         let antw = team_erstellen(
             State(st.clone()),
+            HeaderMap::new(),
             Json(TeamErstellenBody {
+                gruendungs_code: Some(gruendung::erzeugen(&st.pool, "Test").await.unwrap().0),
                 app: None,
                 pubkey_pem: key.public_key_pem(),
                 name: Some("Mein-Laptop".into()),
@@ -4129,7 +4303,9 @@ mod tests {
         let key2 = rcgen::KeyPair::generate().unwrap();
         let antw2 = team_erstellen(
             State(st.clone()),
+            HeaderMap::new(),
             Json(TeamErstellenBody {
+                gruendungs_code: Some(gruendung::erzeugen(&st.pool, "Test").await.unwrap().0),
                 app: None,
                 pubkey_pem: key2.public_key_pem(),
                 name: None,
@@ -4668,6 +4844,105 @@ mod tests {
         assert_eq!(geaendert[0].1, "b");
     }
 
+    // ---- Neue Teams nur mit Gründungs-Code ----
+
+    async fn gruenden_mit(st: &AppState, code: Option<&str>, schluessel: &str) -> Result<i64, StatusCode> {
+        team_erstellen(
+            State(st.clone()),
+            HeaderMap::new(),
+            Json(TeamErstellenBody {
+                gruendungs_code: code.map(String::from),
+                app: Some("dispo".into()),
+                pubkey_pem: schluessel.into(),
+                name: None,
+                team_name: None,
+            }),
+        )
+        .await
+        .map(|a| a.0.konto_id)
+        .map_err(|e| e.0)
+    }
+
+    #[tokio::test]
+    async fn gruendungs_code_einmal_mit_ablauf() {
+        let st = test_state().await;
+        let key = rcgen::KeyPair::generate().unwrap().public_key_pem();
+        // Programme ohne Code-Feld (Antrag 0.7.1, Dispo 0.4.1): 503 mit Satz.
+        let alt: TeamErstellenBody = serde_json::from_value(serde_json::json!({ "pubkeyPem": key, "team_name": "x" })).unwrap();
+        let e = team_erstellen(State(st.clone()), HeaderMap::new(), Json(alt)).await.unwrap_err();
+        assert_eq!(e, (StatusCode::SERVICE_UNAVAILABLE, gruendung::NUR_EINLADUNG.to_string()));
+
+        let (code, _) = gruendung::erzeugen(&st.pool, "Freie Bühne").await.unwrap();
+        assert_eq!(code.len(), 23, "20 Zeichen in Fünfergruppen");
+        let gespeichert: String = sqlx::query_scalar("SELECT pruefwert || name FROM gruendungs_code").fetch_one(&st.pool).await.unwrap();
+        assert!(!gespeichert.contains(&code) && !gespeichert.contains(&code.replace('-', "")), "nur der Prüfwert liegt hier");
+
+        // Kaputter Schlüssel: nichts angelegt, der Code gilt noch.
+        assert_eq!(gruenden_mit(&st, Some(&code), "kein Schlüssel").await, Err(StatusCode::BAD_REQUEST));
+        // Klein geschrieben und mit Leerzeichen abgetippt geht auch.
+        let konto = gruenden_mit(&st, Some(&format!(" {} ", code.to_lowercase().replace('-', " "))), &key).await.unwrap();
+        let mb: Option<i64> = sqlx::query_scalar("SELECT platz_mb FROM konto WHERE id = ?").bind(konto).fetch_one(&st.pool).await.unwrap();
+        assert_eq!(mb, Some(grenzen::neues_team_mb()), "neue Teams beginnen kleiner");
+        let mb: Option<i64> = sqlx::query_scalar("SELECT platz_mb FROM konto WHERE id = 1").fetch_one(&st.pool).await.unwrap();
+        assert_eq!(mb, None, "bestehende Teams behalten ihre Grenze");
+        assert_eq!(gruenden_mit(&st, Some(&code), &key).await, Err(StatusCode::CONFLICT));
+
+        let (abgelaufen, _) = gruendung::erzeugen(&st.pool, "").await.unwrap();
+        sqlx::query("UPDATE gruendungs_code SET ablauf = datetime('now', '-1 minute') WHERE benutzt_am IS NULL").execute(&st.pool).await.unwrap();
+        assert_eq!(gruenden_mit(&st, Some(&abgelaufen), &key).await, Err(StatusCode::GONE));
+        let konten: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM konto").fetch_one(&st.pool).await.unwrap();
+        assert_eq!(konten, 2, "nur das eine neue Team");
+    }
+
+    #[tokio::test]
+    async fn gruendungs_code_versuche_begrenzt_je_adresse() {
+        let st = test_state().await;
+        let key = rcgen::KeyPair::generate().unwrap().public_key_pem();
+        let von = |adresse: &str, code: &str| {
+            let mut h = HeaderMap::new();
+            h.insert("x-real-ip", adresse.parse().unwrap());
+            let body = TeamErstellenBody { gruendungs_code: Some(code.into()), app: None, pubkey_pem: key.clone(), name: None, team_name: None };
+            team_erstellen(State(st.clone()), h, Json(body))
+        };
+        for _ in 0..gruendung::VERSUCHE_MAX {
+            assert_eq!(von("192.0.2.1", "FALSCH").await.unwrap_err().0, StatusCode::UNAUTHORIZED);
+        }
+        let (code, _) = gruendung::erzeugen(&st.pool, "").await.unwrap();
+        assert_eq!(von("192.0.2.1", &code).await.unwrap_err().0, StatusCode::TOO_MANY_REQUESTS);
+        assert!(von("192.0.2.2", &code).await.is_ok(), "andere Adressen sind nicht betroffen");
+        assert!(tempo_ok(&st, -1), "die Ausweis-Erneuerung zählt getrennt");
+    }
+
+    #[tokio::test]
+    async fn gruendungs_code_nur_mit_admin_sitzung() {
+        let st = test_state().await;
+        let body = || Json(EinladungBody { name: Some("Haus".into()) });
+        assert_eq!(gruendungs_code_erstellen(State(st.clone()), HeaderMap::new(), body()).await.unwrap_err(), StatusCode::UNAUTHORIZED);
+        st.sitzungen.lock().unwrap().insert("t".into(), AdminSitzung { konto_id: 1, geraet_id: 1, ablauf: Instant::now() + Duration::from_secs(60) });
+        let mut h = HeaderMap::new();
+        h.insert("x-admin-token", "t".parse().unwrap());
+        let a = gruendungs_code_erstellen(State(st.clone()), h, body()).await.unwrap().0;
+        let key = rcgen::KeyPair::generate().unwrap().public_key_pem();
+        assert!(gruenden_mit(&st, Some(&a.code), &key).await.is_ok());
+    }
+
+    /// Ein bestehendes Team lädt weiter selbst ein – ohne Gründungs-Code.
+    #[tokio::test]
+    async fn einladen_ins_bestehende_team_ohne_gruendungs_code() {
+        let st = test_state().await;
+        let team = team_gruenden(&st, "dispo", "Haus").await;
+        let e = einladung_erstellen(State(st.clone()), kopf_von_ausweis(&team.ausweis_pem), Json(EinladungBody { name: None })).await.unwrap().0;
+        let key = rcgen::KeyPair::generate().unwrap().public_key_pem();
+        let body: EnrollBody = serde_json::from_value(serde_json::json!({ "token": e.token, "pubkeyPem": key, "app": "dispo" })).unwrap();
+        let a = enroll(State(st.clone()), Json(body)).await.unwrap().0;
+        let konto: i64 = sqlx::query_scalar("SELECT n.konto_id FROM geraet g JOIN nutzer n ON n.id = g.nutzer_id WHERE g.cert_fingerprint = ?")
+            .bind(service_ca::fingerprint_von_pem(&a.ausweis_pem).unwrap())
+            .fetch_one(&st.pool)
+            .await
+            .unwrap();
+        assert_eq!(konto, team.konto_id);
+    }
+
     // ---- K1: ein Konto für alle Programme ----
 
     /// Ausweis-PEM -> Kopfzeile, wie Caddy sie setzt (nur das Gerät, ohne Zwischen-CA).
@@ -4682,7 +4957,9 @@ mod tests {
         let key = rcgen::KeyPair::generate().unwrap();
         team_erstellen(
             State(st.clone()),
+            HeaderMap::new(),
             Json(TeamErstellenBody {
+                gruendungs_code: Some(gruendung::erzeugen(&st.pool, "Test").await.unwrap().0),
                 app: Some(app.into()),
                 pubkey_pem: key.public_key_pem(),
                 name: Some("Laptop Büro".into()),

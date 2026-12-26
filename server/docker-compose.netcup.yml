@@ -25,7 +25,9 @@
 
 services:
   caddy:
-    image: caddy:2.8-alpine
+    # Feste Nummer: Eine neue Fassung kommt nur, wenn sie hier eingetragen und
+    # vorher mit `caddy validate` geprüft wurde.
+    image: caddy:2.11.9-alpine
     restart: unless-stopped
     ports:
       - "80:80"      # Let's-Encrypt-Prüfung
@@ -60,6 +62,9 @@ services:
   api:
     build: ./api
     restart: unless-stopped
+    # Mehr Arbeitsspeicher bekommt die api nicht, damit Caddy und SSH immer
+    # weiterlaufen. Reicht er nicht, startet Docker die api neu.
+    mem_limit: ${API_SPEICHER:-1g}
     # Härtung: keine Capabilities, keine Rechte-Eskalation, read-only
     # Dateisystem; nur /data (Volume) und /tmp sind beschreibbar.
     user: "0:0"
@@ -87,6 +92,20 @@ services:
       # Härtung aus dem Delta-Pentest 09/2026 (Befund D-03). Rückweg: in .env
       # AUTO_ENROLL=1 setzen und die api neu starten.
       - AUTO_ENROLL=${AUTO_ENROLL:-0}
+      # Neue Teams nur mit Gründungs-Code. Code erzeugen (einmal gültig, 7 Tage):
+      #   docker compose -f docker-compose.netcup.yml exec api /antrag3000-server gruendungs-code "Name"
+      # Rückweg: in .env TEAM_GRUENDEN_OFFEN=1 setzen und die api neu starten.
+      - TEAM_GRUENDEN_OFFEN=${TEAM_GRUENDEN_OFFEN:-0}
+      # Speicherplatz in MB (grenzen.rs). Alles liegt in EINER Datenbank, und
+      # deren 14 nächtliche Sicherungen liegen auf derselben Platte:
+      #   1 Original + 14 Sicherungen + 2 während des Packens = 17-mal PLATZ_GESAMT_MB.
+      # 1024 MB brauchen also im äußersten Fall etwa 17 GB. Vor dem Erhöhen nachrechnen.
+      - PLATZ_GESAMT_MB=${PLATZ_GESAMT_MB:-1024}
+      - PLATZ_TEAM_MB=${PLATZ_TEAM_MB:-512}
+      - PLATZ_NEUES_TEAM_MB=${PLATZ_NEUES_TEAM_MB:-200}
+      # Ist weniger frei, wachsen geteilte Projekte bzw. Plan und Board nicht weiter.
+      - PLATZ_FREI_MB=${PLATZ_FREI_MB:-6144}
+      - PLATZ_RESERVE_MB=${PLATZ_RESERVE_MB:-1024}
       # Ordner der Service-CA (gehostetes Modell, Schritt 2). Die api erzeugt
       # dort service-ca.crt (öffentlich, von Caddy gemountet) + service-ca.key
       # (geheim, bleibt im Volume).

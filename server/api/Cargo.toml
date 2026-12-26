@@ -9,7 +9,14 @@ description = "Sync-Dienst (Topf 2) fuer Antrag 3000 – nur unkritische Team-Da
 axum = "0.7"
 # tokio: asynchrone Laufzeit, die axum braucht.
 # "time": Takt für die Meldungen aufs Handy (Dispo Push B1c, jede Minute).
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"] }
+# http-body: Beschreibung einer Antwort, die stückweise hinausgeht (grenzen.rs
+# hält den Platz einer großen Anfrage, bis sie ganz verschickt ist). Kommt über
+# axum ohnehin mit, hier nur direkt nutzbar gemacht.
+http-body = "1"
+# fs4: fragt das Betriebssystem, wie viel Platz auf der Platte frei ist. Die
+# Rust-Standardbibliothek kann das nicht; fs4 kapselt es für Linux und Windows.
+fs4 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # sqlx: Datenbankzugriff. Bewusst OHNE Compile-Zeit-Makros (Laufzeit-
