@@ -13,7 +13,7 @@ const K = { kopplung_id: "ab".repeat(16), schluessel: "cd".repeat(32), organisat
 const V = { team_name: "Freie Bühne", konto_kennung: "K1", computer: "Laptop Büro", server: "sync", ablauf: "2026-12-27 10:00:00", erstellt_am: "2026-12-26T09:59:00Z" };
 const org = () => dk.kopplungSetzen(bs.projektAnlegen(bs.neueOrganisation("Kollektiv", T, "0.1.0"), "Sturm", "buehne", T).daten, K, T);
 const GEHEIM = "-----BEGIN PRIVATE KEY-----\nGEHEIM\n-----END PRIVATE KEY-----\n";
-const ZUGANG = { adresse: "team.beispiel:8443", geraet_name: "Laptop Büro", ausweis_pem: `${GEHEIM}-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----\n` };
+const ZUGANG = { adresse: "team.beispiel:8443", server: "https://sync.beispiel", geraet_name: "Laptop Büro", ausweis_pem: `${GEHEIM}-----BEGIN CERTIFICATE-----\nX\n-----END CERTIFICATE-----\n` };
 
 /** Ein Computer mit Attrappen für Tresor und Rust-Teil. */
 function computer(daten = org(), beitreten = () => ZUGANG) {
@@ -43,7 +43,7 @@ test("verbinden: Schlüssel speichern, senden, Ausweis speichern, Vorschlag wegl
   const c = computer();
   await c.verbinden();
   assert.deepEqual(c.log, ["team_schluessel_neu", "gespeichert", "team_beitreten", "gespeichert", "team_vorschlag_entfernen"]);
-  assert.deepEqual(tm.teamVon(c.daten), { ...ZUGANG, konto_kennung: "K1", team_name: "Freie Bühne", vorschlag: V.erstellt_am, verbunden_am: T });
+  assert.deepEqual(tm.teamVon(c.daten), { ...ZUGANG, konto_kennung: "K1", team_name: "Freie Bühne", vorschlag: V.erstellt_am, verbunden_am: T, ausweis_am: T });
   assert.equal("team_anmeldung" in c.daten, false);
   assert.equal(tm.vorschlagStand(c.daten, V, new Date(T)), "erledigt");
   assert.equal(tm.statusText(c.daten), "Verbunden mit dem Team „Freie Bühne“ seit 26.12.2026.");
@@ -108,6 +108,50 @@ test("Verbindung prüfen", async () => {
   await assert.rejects(tm.pruefen({ daten: org(), aufruf: () => assert.fail("darf nicht fragen") }), /nicht mit einem Team/);
 });
 
+const AM = (tage) => new Date(new Date(T).getTime() + tage * 86400000);
+const BASIS = org();
+const imTeam = (mehr = {}) => ({ ...BASIS, team: { ...ZUGANG, konto_kennung: "K1", verbunden_am: T, ausweis_am: T, ...mehr } });
+
+test("Ausweis: wann erneuern, wann nachholen, wann ist es zu spät", () => {
+  const stand = (tage, mehr) => tm.ausweisStand(imTeam(mehr), AM(tage));
+  assert.deepEqual([0, 44, 45, 88, 89, 90, 179, 180].map((t) => stand(t)), [null, null, "erneuern", "erneuern", "nachholen", "nachholen", "nachholen", "zu spät"]);
+  assert.equal(stand(-5), "erneuern", "Uhr verstellt");
+  assert.equal(stand(10, { ausweis_am: "kaputt" }), "erneuern");
+  assert.equal(stand(50, { ausweis_am: undefined }), "erneuern", "ohne Datum zählt der Tag des Verbindens");
+  assert.equal(tm.ausweisStand(org(), AM(50)), null, "ohne Team gibt es nichts zu erneuern");
+  assert.equal(tm.ausweisHinweis(imTeam(), AM(50)), "");
+  assert.match(tm.ausweisHinweis(imTeam(), AM(100)), /abgelaufen/);
+  assert.match(tm.ausweisHinweis(imTeam(), AM(200)), /noch einmal ins Team/);
+});
+
+test("Ausweis erneuern: neuer Ausweis und neues Datum, sonst bleibt alles", async () => {
+  const NEU = "-----BEGIN PRIVATE KEY-----\nN\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\nN\n-----END CERTIFICATE-----\n";
+  const lauf = async (tage, { daten = imTeam(), antwort = async () => NEU, dazwischen = (d) => d } = {}) => {
+    const c = computer(daten);
+    const rufe = [];
+    const ergebnis = await tm.ausweisErneuern({ daten: c.daten, jetzt: AM(tage), aufruf: async (cmd, a) => (rufe.push([cmd, a]), antwort()), speichern: (fn) => ((c.daten = dazwischen(c.daten)), c.speichern(fn)) }).catch((e) => e);
+    return { ergebnis, rufe, daten: c.daten };
+  };
+  assert.deepEqual((await lauf(10)).rufe, [], "zu früh: nichts geht ins Netz");
+  assert.deepEqual((await lauf(200)).rufe, [], "zu spät: nichts geht ins Netz");
+  assert.deepEqual((await lauf(50, { daten: org() })).rufe, [], "nicht im Team: nichts geht ins Netz");
+  for (const [tage, nachholen] of [[50, false], [100, true]]) {
+    const r = await lauf(tage);
+    assert.equal(r.ergebnis, true);
+    assert.deepEqual(r.rufe, [["ausweis_erneuern", { adresse: ZUGANG.adresse, server: ZUGANG.server, ausweisPem: ZUGANG.ausweis_pem, nachholen }]]);
+    assert.deepEqual(r.daten, imTeam({ ausweis_pem: NEU, ausweis_am: AM(tage).toISOString() }));
+    assert.equal(tm.ausweisStand(r.daten, AM(tage + 1)), null);
+  }
+  const offline = await lauf(50, { antwort: async () => { throw new Error("nicht erreichbar"); } });
+  assert.match(offline.ergebnis.message, /nicht erreichbar/);
+  assert.deepEqual(offline.daten, imTeam());
+  assert.ok((await lauf(50, { antwort: async () => "" })).ergebnis instanceof Error);
+  // Während des Wartens getrennt: Der neue Ausweis kommt nicht durch die Hintertür zurück.
+  const getrennt = await lauf(50, { dazwischen: tm.ohneTeam });
+  assert.equal(getrennt.ergebnis, false);
+  assert.equal("team" in getrennt.daten, false);
+});
+
 test("Grundprinzip 6: Ausweis und Schlüssel stehen in keinem geteilten Projekt", async () => {
   const c = computer({ ...org(), team_anmeldung: { schluessel_pem: GEHEIM } });
   await c.verbinden();
@@ -122,7 +166,7 @@ test("Sicherung und Trennen: Ausweis fällt weg, der Rest bleibt", () => {
 });
 
 // ---- Wächter: nur die Anmeldung geht ins Netz, und nur aus team.rs ----
-test("Rust: nur team.rs geht ins Netz, nur zu zwei Adressen", () => {
+test("Rust: nur team.rs geht zum Team-Server, nur zu vier Adressen", () => {
   const ordner = new URL("../src-tauri/src/", import.meta.url);
   // Tests und Kommentare zählen nicht.
   const code = (f) => fs.readFileSync(new URL(f, ordner), "utf8").split(/^#\[cfg\(test\)\]\r?\nmod tests/m)[0].replace(/^\s*\/\/.*$/gm, "");
@@ -130,17 +174,18 @@ test("Rust: nur team.rs geht ins Netz, nur zu zwei Adressen", () => {
     if (!/(^|[\\/])team\.rs$/.test(f)) assert.doesNotMatch(code(f), /reqwest|TcpStream|UdpSocket|hyper::/, f);
   }
   const t = code("team.rs");
-  assert.deepEqual([...t.matchAll(/\/api\/[\w/-]+/g)].map((m) => m[0]).sort(), ["/api/enroll", "/api/konto"]);
-  assert.equal(t.match(/\.send\(\)/g).length, 2);
+  assert.deepEqual([...t.matchAll(/\/api\/[\w/-]+/g)].map((m) => m[0]).sort(), ["/api/ausweis/erneuern", "/api/ausweis/grace", "/api/enroll", "/api/konto"]);
+  assert.equal(t.match(/\.send\(\)/g).length, 3);
   assert.match(t, /json!\(\{ "token": code\.token, "pubkeyPem": oeffentlich_pem, "name": code\.computer\(\), "app": APP \}\)/);
   assert.doesNotMatch(t, /service_ca_pem/, "die CA der Geräte ist nicht die Wurzel des Servers");
 });
 
-test("Oberfläche: gesendet wird nur aus team.js, nie von selbst", () => {
+test("Oberfläche: gesendet wird nur aus team.js; von selbst nur das Erneuern", () => {
   const src = new URL("../src/", import.meta.url);
   for (const f of fs.readdirSync(src, { recursive: true }).filter((f) => /\.(js|svelte)$/.test(f))) {
     const s = fs.readFileSync(new URL(f.replaceAll("\\", "/"), src), "utf8");
-    if (!/(^|[\\/])team\.js$/.test(f)) assert.doesNotMatch(s, /["'](team_beitreten|konto_lesen|team_schluessel_neu)["']/, f);
+    if (!/(^|[\\/])team\.js$/.test(f)) assert.doesNotMatch(s, /["'](team_beitreten|konto_lesen|team_schluessel_neu|ausweis_erneuern)["']/, f);
+    if (!/App\.svelte$/.test(f)) assert.doesNotMatch(s, /\.ausweisErneuern\(/, f);
     if (!/TeamAbschnitt\.svelte$/.test(f)) assert.doesNotMatch(s, /\.(verbinden|pruefen)\(\{/, f);
   }
   // Im Abschnitt „Team“ hängen beide Aufrufe an Knöpfen.

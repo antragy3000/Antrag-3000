@@ -24,7 +24,7 @@ test("eigene Kennung: andere Programme und ihre Daten bleiben unberührt", () =>
 test("Rust-Teil: nur die erlaubten Bibliotheken", () => {
   const block = lies("src-tauri/Cargo.toml").replace(/^#.*$/gm, "").split(/^\[/m).filter((b) => /^(build-)?dependencies\]|^target.*dependencies\]/.test(b)).join("\n");
   const namen = [...block.matchAll(/^([\w-]+)\s*=/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(namen, ["aes-gcm", "argon2", "base64", "genpdf", "rcgen", "reqwest", "serde", "serde_json", "tauri", "tauri-build", "tauri-plugin-dialog", "tauri-plugin-updater", "webview2-com", "windows", "windows-sys", "zeroize"]);
+  assert.deepEqual(namen, ["aes-gcm", "argon2", "base64", "genpdf", "rcgen", "reqwest", "ring", "serde", "serde_json", "tauri", "tauri-build", "tauri-plugin-dialog", "tauri-plugin-updater", "webview2-com", "windows", "windows-sys", "zeroize"]);
 });
 
 test("Oberfläche: nur die erlaubten Bausteine von außen", () => {

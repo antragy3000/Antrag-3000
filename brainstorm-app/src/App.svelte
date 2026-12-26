@@ -3,7 +3,7 @@
   // Ablauf: laden -> sperre (Sperrbildschirm) -> offen (Übersicht oder Projekt)
   // Organisationen ohne Passwort öffnen sich beim Start von selbst; den
   // Sperrbildschirm gibt es nur, wenn keine davon da ist.
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import zeichen from "../../branding/icons/brainstorm-3000/icon.svg";
   import * as tresor from "./lib/tresor.js";
@@ -238,6 +238,25 @@
     const v = dk.DISPO_FREIGESCHALTET && aktiv && teamEingang[aktiv.id]?.vorschlag;
     if (!v || seite === "verbindungen" || teamSpaeter.has(teamMarke(v))) return null;
     return tm.vorschlagStand(aktiv.daten, v) === "offen" ? v : null;
+  });
+
+  // Ausweis fürs Team rechtzeitig erneuern (B7d-2): nach dem Öffnen und dann
+  // jede Stunde nachsehen, ob es Zeit ist. Klappt es nicht (offline), eben beim
+  // nächsten Mal; ist es überfällig, steht es auf der Seite „Verbindungen“.
+  const ausweisLaeuft = new Set();
+  async function ausweisNachsehen(orgId) {
+    const daten = organisationen.find((x) => x.id === orgId)?.daten;
+    if (!daten || ausweisLaeuft.has(orgId)) return;
+    ausweisLaeuft.add(orgId);
+    await tm.ausweisErneuern({ daten, aufruf: invoke, speichern: (fn) => aendern(orgId, fn) }).catch(() => {});
+    ausweisLaeuft.delete(orgId);
+  }
+  $effect(() => {
+    if (!dk.DISPO_FREIGESCHALTET || phase !== "offen") return;
+    const alle = () => organisationen.forEach((o) => ausweisNachsehen(o.id));
+    untrack(alle);
+    const uhr = setInterval(alle, 60 * 60 * 1000);
+    return () => clearInterval(uhr);
   });
 
   $effect(() => {

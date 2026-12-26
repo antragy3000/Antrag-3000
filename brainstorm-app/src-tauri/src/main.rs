@@ -110,6 +110,7 @@ fn main() {
             team::team_schluessel_neu,
             team::team_beitreten,
             team::konto_lesen,
+            team::ausweis_erneuern,
             aktualisierung::update_suchen,
             aktualisierung::update_laden,
             aktualisierung::update_installieren,

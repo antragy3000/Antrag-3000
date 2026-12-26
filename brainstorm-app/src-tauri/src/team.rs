@@ -2,14 +2,20 @@
 // Brainstorm 3000 – Anmeldung beim Team-Server (Schritt B7c)
 // ============================================================
 //
-// WAS: Der EINZIGE Weg, auf dem Brainstorm ins Netz geht. Es gibt genau zwei
-// Aufrufe, beide nur nach einem Klick:
+// WAS: Der EINZIGE Weg, auf dem Brainstorm zum Team-Server geht. Nur nach
+// einem Klick:
 //   - team_beitreten: löst den Einmal-Code ein, den Dispo 3000 in unser
 //     Postfach gelegt hat, und holt damit einen EIGENEN Ausweis
 //     (POST /api/enroll).
 //   - konto_lesen: fragt mit diesem Ausweis „In welchem Konto bin ich?“
 //     (GET /api/konto) und beweist so, dass er funktioniert.
-// Projekte werden hier NICHT geteilt; das kommt erst mit B7d.
+// Von selbst, aber nur solange man mit einem Team verbunden ist (B7d-2):
+//   - ausweis_erneuern: Ausweise gelten 90 Tage, damit ein geklauter verfällt.
+//     Rechtzeitig vorher holt Brainstorm einen neuen (POST /api/ausweis/erneuern).
+//     War der Computer länger aus, geht das nicht mehr mit dem alten Ausweis.
+//     Dann beweist eine Unterschrift mit dem alten Schlüssel, dass wir es sind
+//     (POST /api/ausweis/grace, bis 90 Tage nach Ablauf).
+// Geteilte Projekte laufen NICHT hierüber (siehe Schritt B7d).
 //
 // WAS GESENDET WIRD (anmelde_text, mit Test): Einmal-Code, Computername, der
 // ÖFFENTLICHE Teil eines neuen Schlüssels und das Wort „brainstorm“. Sonst nichts.
@@ -46,13 +52,13 @@ fn erstes_zertifikat(text: &str) -> Option<String> {
     Some(zeilen[von..=bis].join("\n") + "\n")
 }
 
-fn wurzel() -> Result<String, String> {
+pub(crate) fn wurzel() -> Result<String, String> {
     erstes_zertifikat(SERVER_WURZEL).ok_or_else(|| "In diesem Brainstorm fehlt das Server-Zertifikat. Ohne es lässt sich der Team-Server nicht sicher erkennen.".to_string())
 }
 
 /// Adresse -> Basis-URL. https ist Pflicht; http nur für den eigenen Rechner
 /// (Probelauf mit einem lokalen Server).
-fn basis_url(adresse: &str) -> Result<String, String> {
+pub(crate) fn basis_url(adresse: &str) -> Result<String, String> {
     let a = adresse.trim();
     let url = if a.contains("://") { a.to_string() } else { format!("https://{a}") };
     let host_ok = match url.strip_prefix("http://") {
@@ -66,7 +72,7 @@ fn basis_url(adresse: &str) -> Result<String, String> {
 }
 
 /// Hängt die Ursachen an (reqwest versteckt den TLS-Grund in `source`).
-fn nicht_erreichbar(e: reqwest::Error) -> String {
+pub(crate) fn nicht_erreichbar(e: reqwest::Error) -> String {
     let mut s = format!("Der Team-Server ist nicht erreichbar: {e}");
     let mut grund = std::error::Error::source(&e);
     while let Some(g) = grund {
@@ -88,7 +94,7 @@ fn nicht_aufbaubar(e: reqwest::Error) -> String {
 
 /// Team-Seite (mTLS = beide Seiten zeigen ein Zertifikat): eigener Ausweis,
 /// und als Server gilt NUR die angegebene Wurzel.
-fn client_team(ausweis_pem: &str, wurzel_pem: &str) -> Result<reqwest::Client, String> {
+pub(crate) fn client_team(ausweis_pem: &str, wurzel_pem: &str) -> Result<reqwest::Client, String> {
     let id = reqwest::Identity::from_pem(ausweis_pem.as_bytes()).map_err(|e| format!("Der Ausweis ist ungültig: {e}"))?;
     let root = reqwest::Certificate::from_pem(wurzel_pem.as_bytes()).map_err(|e| format!("Server-Zertifikat ungültig: {e}"))?;
     grundlage().identity(id).add_root_certificate(root).tls_built_in_root_certs(false).build().map_err(nicht_aufbaubar)
@@ -105,6 +111,8 @@ pub fn team_schluessel_neu() -> Result<String, String> {
 #[derive(Serialize, Debug, PartialEq)]
 pub struct Zugang {
     pub adresse: String,
+    /// Öffentliche Adresse; nur zum Nachholen eines abgelaufenen Ausweises.
+    pub server: String,
     pub geraet_name: String,
     /// Privater Schlüssel + Zertifikat.
     pub ausweis_pem: String,
@@ -147,6 +155,7 @@ fn zugang_bauen(a: AusweisAntwort, schluessel_pem: &str, code: &KontoCode) -> Re
     }
     Ok(Zugang {
         adresse: code.adresse.trim().to_string(),
+        server: code.server.trim().to_string(),
         geraet_name: code.computer().to_string(),
         ausweis_pem: format!("{}\n{}", schluessel_pem.trim_end(), a.ausweis_pem),
     })
@@ -195,6 +204,59 @@ pub async fn team_beitreten(
     anmelden(&code, &schluessel_pem).await
 }
 
+// ---------- Ausweis erneuern (B7d-2) ----------
+
+/// Besitznachweis: Unterschrift des ALTEN Schlüssels unter den neuen
+/// öffentlichen Schlüssel. `ring` steckt schon in rcgen und reqwest.
+fn besitznachweis(alt: &rcgen::KeyPair, neu_oeffentlich: &str) -> Result<Vec<u8>, String> {
+    use ring::{rand::SystemRandom, signature};
+    let kaputt = || "Der Schlüssel des alten Ausweises ist beschädigt.".to_string();
+    let zufall = SystemRandom::new();
+    let k = signature::EcdsaKeyPair::from_pkcs8(&signature::ECDSA_P256_SHA256_ASN1_SIGNING, &alt.serialize_der(), &zufall).map_err(|_| kaputt())?;
+    Ok(k.sign(&zufall, neu_oeffentlich.as_bytes()).map_err(|_| kaputt())?.as_ref().to_vec())
+}
+
+fn erneuern_fehler(status: u16) -> String {
+    match status {
+        401 | 403 => "Der Team-Server erneuert den Ausweis von Brainstorm nicht. Vielleicht wurde dieser Computer gesperrt oder der Ausweis ist schon zu lange abgelaufen.".into(),
+        429 => "Zu viele Versuche. Bitte warte kurz.".into(),
+        503 => "Der Team-Server kann gerade keine Ausweise ausstellen.".into(),
+        s => format!("Der Team-Server antwortete mit {s}."),
+    }
+}
+
+/// Neuer Schlüssel, neuer Ausweis. Der alte bleibt beim Server als „vorheriger“
+/// gültig: Geht die Antwort verloren, klappt es mit ihm einfach noch einmal.
+async fn erneuern(adresse: &str, server: &str, ausweis_pem: &str, wurzel_pem: &str, nachholen: bool) -> Result<String, String> {
+    let ab = ausweis_pem.find("-----BEGIN CERTIFICATE-----").ok_or("Der Ausweis ist ungültig.")?;
+    let (alt_schluessel, alt_zertifikat) = ausweis_pem.split_at(ab);
+    let neu = rcgen::KeyPair::generate().map_err(|e| format!("Schlüssel nicht erzeugbar: {e}"))?;
+    let oeffentlich = neu.public_key_pem();
+    let (client, url, text) = if nachholen {
+        let alt = rcgen::KeyPair::from_pem(alt_schluessel).map_err(|_| "Der Schlüssel des alten Ausweises ist beschädigt.".to_string())?;
+        let beweis = besitznachweis(&alt, &oeffentlich)?;
+        let text = serde_json::json!({ "ausweisPem": alt_zertifikat, "pubkeyPem": oeffentlich, "proof": beweis });
+        (grundlage().build().map_err(nicht_aufbaubar)?, format!("{}/api/ausweis/grace", basis_url(server)?), text)
+    } else {
+        (client_team(ausweis_pem, wurzel_pem)?, format!("{}/api/ausweis/erneuern", basis_url(adresse)?), serde_json::json!({ "pubkeyPem": oeffentlich }))
+    };
+    let r = client.post(url).header("content-type", "application/json").body(text.to_string()).send().await.map_err(nicht_erreichbar)?;
+    if !r.status().is_success() {
+        return Err(erneuern_fehler(r.status().as_u16()));
+    }
+    let a: AusweisAntwort = r.json().await.map_err(|_| "Die Antwort des Team-Servers war nicht lesbar.".to_string())?;
+    if !a.ausweis_pem.contains("BEGIN CERTIFICATE") || a.ausweis_pem.contains("PRIVATE KEY") {
+        return Err("Der Team-Server hat keinen gültigen Ausweis geliefert.".into());
+    }
+    Ok(format!("{}\n{}", neu.serialize_pem().trim_end(), a.ausweis_pem))
+}
+
+/// Neuen Ausweis holen. `nachholen`: Der alte ist schon abgelaufen (team.js).
+#[tauri::command]
+pub async fn ausweis_erneuern(adresse: String, server: String, ausweis_pem: String, nachholen: bool) -> Result<String, String> {
+    erneuern(&adresse, &server, &Zeroizing::new(ausweis_pem), &wurzel()?, nachholen).await
+}
+
 async fn konto_fragen(adresse: &str, ausweis_pem: &str, wurzel_pem: &str) -> Result<String, String> {
     let r = client_team(ausweis_pem, wurzel_pem)?.get(format!("{}/api/konto", basis_url(adresse)?)).send().await.map_err(nicht_erreichbar)?;
     match r.status().as_u16() {
@@ -227,7 +289,7 @@ mod tests {
             service_ca_pem: "-----BEGIN CERTIFICATE-----\nCA\n-----END CERTIFICATE-----\n".into(),
             server: server.into(),
             adresse: "team.antrag3000.de:8443".into(),
-            konto_kennung: "K1".into(),
+            konto_kennung: "Konto-Kennung-1".into(),
             team_name: "Freie Bühne".into(),
             geraet_name: "Laptop Büro".into(),
             erstellt_am: "2026-12-26T10:00:00Z".into(),
@@ -283,7 +345,7 @@ mod tests {
         assert_eq!((v["app"].as_str(), v["token"].as_str(), v["name"].as_str()), (Some("brainstorm"), Some("ABCDEFGH2345"), Some("Laptop Büro")));
         assert!(v["pubkeyPem"].as_str().unwrap().contains("BEGIN PUBLIC KEY"));
         let geheim: String = pem.lines().filter(|z| !z.starts_with("---")).collect();
-        for x in ["PRIVATE", geheim.as_str(), "Freie Bühne", "K1"] {
+        for x in ["PRIVATE", geheim.as_str(), "Freie Bühne", "Konto-Kennung-1"] {
             assert!(!gesendet.contains(x), "{x} wurde gesendet");
         }
     }
@@ -304,6 +366,49 @@ mod tests {
         assert!(zugang_bauen(ant("brainstorm", ""), &pem, &code("x")).is_err());
         // Kaputter Schlüssel: gar nicht erst senden (die Adresse gibt es nicht).
         assert!(laufen(anmelden(&code("http://127.0.0.1:1"), "kaputt")).unwrap_err().contains("beschädigt"));
+    }
+
+    #[test]
+    fn erneuern_sendet_nur_den_oeffentlichen_schluessel() {
+        let zert = "-----BEGIN CERTIFICATE-----\nNEU\n-----END CERTIFICATE-----\n";
+        let k = rcgen::generate_simple_self_signed(vec!["x".into()]).unwrap();
+        let alt = format!("{}{}", k.key_pair.serialize_pem(), k.cert.pem());
+        let geheim: String = k.key_pair.serialize_pem().lines().filter(|z| !z.starts_with("---")).collect();
+        // (Der Anfang ist bei allen Schlüsseln gleich, darum ein Stück aus der Mitte.)
+        let felder = |text: &str| {
+            let v: serde_json::Value = serde_json::from_str(text.split_once("\r\n\r\n").unwrap().1).unwrap();
+            let mut f: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+            f.sort();
+            (v, f)
+        };
+        for nachholen in [false, true] {
+            let (url, faden) = attrappe("200 OK", "", serde_json::json!({ "ausweis_pem": zert }).to_string());
+            // Der jeweils andere Weg zeigt auf eine Adresse, die es nicht gibt.
+            let (a, s) = if nachholen { ("http://127.0.0.1:1", url.as_str()) } else { (url.as_str(), "http://127.0.0.1:1") };
+            let neu = laufen(erneuern(a, s, &alt, &wurzel().unwrap(), nachholen)).unwrap();
+            assert!(neu.starts_with("-----BEGIN PRIVATE KEY-----") && neu.ends_with(zert) && !neu.contains(&geheim[60..100]));
+            let gesendet = faden.join().unwrap();
+            let (v, f) = felder(&gesendet);
+            assert!(!gesendet.contains("PRIVATE") && !gesendet.contains(&geheim[60..100]));
+            if nachholen {
+                assert!(gesendet.starts_with("POST /api/ausweis/grace HTTP/1.1"));
+                assert_eq!(f, ["ausweisPem", "proof", "pubkeyPem"]);
+                // Prüfen wie der Server: Unterschrift des alten Schlüssels unter dem neuen.
+                let beweis: Vec<u8> = serde_json::from_value(v["proof"].clone()).unwrap();
+                let pruefer = ring::signature::UnparsedPublicKey::new(&ring::signature::ECDSA_P256_SHA256_ASN1, k.key_pair.public_key_raw());
+                pruefer.verify(v["pubkeyPem"].as_str().unwrap().as_bytes(), &beweis).unwrap();
+            } else {
+                assert!(gesendet.starts_with("POST /api/ausweis/erneuern HTTP/1.1"));
+                assert_eq!(f, ["pubkeyPem"]);
+            }
+        }
+        // Absage und Unsinn: Fehler, nie ein halber Ausweis.
+        for (status, antwort) in [("403 Forbidden", String::new()), ("200 OK", "{}".to_string())] {
+            let (url, faden) = attrappe(status, "", antwort);
+            assert!(laufen(erneuern(&url, &url, &alt, &wurzel().unwrap(), false)).is_err());
+            faden.join().unwrap();
+        }
+        assert!(laufen(erneuern("x", "x", "kaputt", &wurzel().unwrap(), true)).is_err());
     }
 
     #[test]
@@ -353,6 +458,20 @@ mod tests {
         assert_eq!(k["kennung"], lies("PROBE_KENNUNG").as_str());
         assert_eq!(k["app"], "brainstorm");
         assert_eq!(k["programme"], serde_json::json!(["brainstorm", "dispo"]));
+        // Erneuern (B7d-2): der neue Ausweis gilt, das Konto bleibt dasselbe. Danach
+        // dasselbe über den Nachholweg; dort prüft der Server die Unterschrift.
+        let w = lies("PROBE_WURZEL");
+        let mut pem = erst.ausweis_pem.clone();
+        for nachholen in [false, true] {
+            let neu = laufen(erneuern(&erst.adresse, &erst.server, &pem, &w, nachholen)).unwrap();
+            assert_ne!(neu, pem);
+            let k: serde_json::Value = serde_json::from_str(&laufen(konto_fragen(&erst.adresse, &neu, &w)).unwrap()).unwrap();
+            assert_eq!(k["kennung"], lies("PROBE_KENNUNG").as_str());
+            pem = neu;
+        }
+        // Mit fremdem Schlüssel gibt es nichts.
+        let fremd = format!("{}{}", team_schluessel_neu().unwrap(), &pem[pem.find("-----BEGIN CERTIFICATE-----").unwrap()..]);
+        assert!(laufen(erneuern(&erst.adresse, &erst.server, &fremd, &w, true)).unwrap_err().contains("erneuert den Ausweis"));
         // Ein Server mit fremdem Zertifikat wird nicht akzeptiert (eingebaute Wurzel).
         assert!(laufen(konto_fragen(&lies("PROBE_TOR"), &erst.ausweis_pem, &wurzel().unwrap())).unwrap_err().contains("invalid peer certificate"));
     }

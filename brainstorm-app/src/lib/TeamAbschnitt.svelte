@@ -68,6 +68,10 @@
   <h2 id="vb-team">Team</h2>
   <p>Dispo 3000 kann Brainstorm in dasselbe Team holen. Brainstorm bekommt dafür einen eigenen Ausweis für den Team-Server. Das ist die Vorbereitung fürs gemeinsame Arbeiten. Projekte teilen kannst du noch nicht, das kommt mit einem späteren Update.</p>
   <p class="status"><b>{tm.statusText(daten)}</b></p>
+  {#if team}
+    {#if tm.ausweisHinweis(daten)}<p class="achtung">{tm.ausweisHinweis(daten)}</p>
+    {:else}<p class="hinweis">Der Ausweis gilt 90 Tage. Brainstorm erneuert ihn rechtzeitig von selbst.</p>{/if}
+  {/if}
 
   {#if vorschlag && stand !== "erledigt"}
     <div class="frage">

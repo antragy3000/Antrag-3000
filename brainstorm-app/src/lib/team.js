@@ -16,7 +16,7 @@
 //   daten.team_anmeldung  { konto_kennung, erstellt_am, schluessel_pem }  – nur
 //                         zwischen Schritt „Schlüssel“ und „Ausweis“
 //   daten.team            { adresse, geraet_name, ausweis_pem, konto_kennung,
-//                           team_name, vorschlag, verbunden_am }
+//                           team_name, vorschlag, verbunden_am, server, ausweis_am }
 // Nichts davon kommt in ein geteiltes Projekt (teilen.js kennt es nicht), und
 // beim Einlesen einer Sicherung fällt beides weg (ohneTeam): Der Ausweis
 // gehört zu DIESEM Computer.
@@ -39,6 +39,8 @@ export function teamVon(daten) {
     team_name: text(t.team_name),
     vorschlag: text(t.vorschlag),
     verbunden_am: text(t.verbunden_am),
+    server: text(t.server),
+    ausweis_am: text(t.ausweis_am) || text(t.verbunden_am),
   };
 }
 
@@ -102,7 +104,7 @@ export async function verbinden({ vorschlag: v, kopplung, daten, aufruf, speiche
     erstelltAm: v.erstellt_am,
     schluesselPem: schluessel,
   });
-  const team = teamVon({ team: { ...z, konto_kennung: v.konto_kennung, team_name: v.team_name, vorschlag: v.erstellt_am, verbunden_am: jetzt } });
+  const team = teamVon({ team: { ...z, konto_kennung: v.konto_kennung, team_name: v.team_name, vorschlag: v.erstellt_am, verbunden_am: jetzt, ausweis_am: jetzt } });
   if (!team) throw new Error("Der Team-Server hat keinen gültigen Ausweis geliefert.");
   await speichern((d) => ({ ...ohneTeam(d), team }));
   // Klappt das Weglegen nicht, gilt der Vorschlag trotzdem als „erledigt“.
@@ -133,6 +135,55 @@ export async function pruefen({ daten, aufruf }) {
   if (k.kennung !== t.konto_kennung || k.app !== "brainstorm") throw new Error("Der Server ordnet Brainstorm einem anderen Konto zu als Dispo. Trenne die Verbindung und hol Brainstorm in Dispo noch einmal ins Team.");
   const programme = Object.keys(PROGRAMM_NAME).filter((p) => Array.isArray(k.programme) && k.programme.includes(p)).map((p) => PROGRAMM_NAME[p]);
   return `Gleiches Konto ✓${text(k.name) ? ` Team „${text(k.name)}“.` : ""}${programme.length ? ` Auf diesem Computer verbunden: ${programme.join(", ")}.` : ""}`;
+}
+
+// ---- Ausweis erneuern (B7d-2) ----
+// Ausweise gelten 90 Tage, danach nimmt der Server sie noch 90 Tage zum
+// Nachholen an (Rechner war länger aus). Die Zahlen stehen im Server fest.
+export const ERNEUERN_AB_TAG = 45; // wie Dispo
+const GUELTIG_TAGE = 90;
+const NACHHOLEN_BIS_TAG = 180;
+
+/** -> null (nichts zu tun) | "erneuern" | "nachholen" | "zu spät" */
+export function ausweisStand(daten, jetzt = new Date()) {
+  const t = teamVon(daten);
+  if (!t) return null;
+  const tage = (jetzt - new Date(t.ausweis_am)) / 86400000;
+  // Datum unlesbar oder in der Zukunft (Uhr verstellt): lieber erneuern.
+  if (!(tage >= 0)) return "erneuern";
+  if (tage < ERNEUERN_AB_TAG) return null;
+  // Am letzten Tag schon nachholen: Der alte Ausweis kann jede Stunde ablaufen.
+  return tage < GUELTIG_TAGE - 1 ? "erneuern" : tage < NACHHOLEN_BIS_TAG ? "nachholen" : "zu spät";
+}
+
+/**
+ * Ausweis erneuern, falls es Zeit ist. Läuft von selbst, solange Brainstorm mit
+ * einem Team verbunden ist. Gesendet wird nur ein neuer öffentlicher Schlüssel
+ * (beim Nachholen dazu der alte Ausweis und eine Unterschrift).
+ * -> true, wenn ein neuer Ausweis gespeichert wurde
+ */
+export async function ausweisErneuern({ daten, aufruf, speichern, jetzt = new Date() }) {
+  const stand = ausweisStand(daten, jetzt);
+  if (stand !== "erneuern" && stand !== "nachholen") return false;
+  const t = teamVon(daten);
+  const neu = await aufruf("ausweis_erneuern", { adresse: t.adresse, server: t.server, ausweisPem: t.ausweis_pem, nachholen: stand === "nachholen" });
+  if (typeof neu !== "string" || !neu.includes("BEGIN CERTIFICATE")) throw new Error("Der Team-Server hat keinen gültigen Ausweis geliefert.");
+  let gespeichert = false;
+  await speichern((d) => {
+    // Inzwischen getrennt oder neu verbunden? Dann gilt, was jetzt dort steht.
+    if (d.team?.ausweis_pem !== t.ausweis_pem) return d;
+    gespeichert = true;
+    return { ...d, team: { ...d.team, ausweis_pem: neu, ausweis_am: jetzt.toISOString() } };
+  });
+  return gespeichert;
+}
+
+/** Hinweis für die Seite „Verbindungen“, wenn das Erneuern überfällig ist, sonst "". */
+export function ausweisHinweis(daten, jetzt = new Date()) {
+  const stand = ausweisStand(daten, jetzt);
+  if (stand === "zu spät") return "Der Ausweis für den Team-Server ist schon zu lange abgelaufen. Trenne die Verbindung und hol Brainstorm in Dispo noch einmal ins Team.";
+  if (stand === "nachholen") return "Der Ausweis für den Team-Server ist abgelaufen. Brainstorm holt einen neuen, sobald es den Server erreicht.";
+  return "";
 }
 
 const datum = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso ?? "") ? iso.slice(0, 10).split("-").reverse().join(".") : "");
