@@ -18,6 +18,16 @@
 //      Brainstorm vergessen hat.
 // Lösen geht nur hier; in Dispo löst man die Kopplung dort.
 
+/**
+ * EIN Schalter für alles, was mit Dispo 3000 zu tun hat: die Abschnitte
+ * „Dispo 3000“ und „Team“ auf der Seite „Verbindungen“, das Nachsehen im
+ * Hintergrund und die Frage „Auch mit dem Team verbinden?“ (App.svelte).
+ * Aus, weil das veröffentlichte Dispo den Knopf „Mit Brainstorm 3000 koppeln“
+ * noch nicht zeigt (Entscheidung des Nutzers, 26.12.2026). Zusammen mit
+ * BRAINSTORM_FREIGESCHALTET in Dispo (verbindungen.js) einschalten.
+ */
+export const DISPO_FREIGESCHALTET = false;
+
 const HEX32 = /^[0-9a-f]{32}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 const TEXT_MAX = 200;

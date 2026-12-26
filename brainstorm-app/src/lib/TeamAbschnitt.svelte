@@ -66,7 +66,7 @@
 
 <section aria-labelledby="vb-team">
   <h2 id="vb-team">Team</h2>
-  <p>Dispo 3000 kann Brainstorm in dasselbe Team holen. Brainstorm bekommt dafür einen eigenen Ausweis für den Team-Server. Projekte werden damit noch nicht geteilt.</p>
+  <p>Dispo 3000 kann Brainstorm in dasselbe Team holen. Brainstorm bekommt dafür einen eigenen Ausweis für den Team-Server. Das ist die Vorbereitung fürs gemeinsame Arbeiten. Projekte teilen kannst du noch nicht, das kommt mit einem späteren Update.</p>
   <p class="status"><b>{tm.statusText(daten)}</b></p>
 
   {#if vorschlag && stand !== "erledigt"}
@@ -107,6 +107,7 @@
 {#if fenster?.verbinden}
   <Dialog titel="Auch mit dem Team verbinden?" knopf="Verbinden" speichern={verbinden} schliessen={() => (fenster = null)}>
     <p>Brainstorm meldet sich beim Team-Server an und bekommt einen eigenen Ausweis für das Team „{fenster.verbinden.team_name}“.</p>
+    <p>Deine Projekte bleiben auf diesem Computer. Teilen kannst du sie noch nicht.</p>
     <p><b>Das wird gesendet</b> (an {fenster.verbinden.server}):</p>
     <ul>
       <li>der Einmal-Code aus Dispo</li>

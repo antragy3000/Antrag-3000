@@ -25,7 +25,7 @@
   let meldung = $state("");
 
   const nachsehen = async () => (dispoDa = await invoke("dispo_da").catch(() => false));
-  onMount(nachsehen);
+  if (dk.DISPO_FREIGESCHALTET) onMount(nachsehen);
 
   function oeffnen() {
     code = codeFehler = meldung = "";
@@ -56,6 +56,7 @@
 <div class="scroll">
   <p>Brainstorm funktioniert auch ganz allein. Verbindungen zu anderen Programmen sind freiwillig.</p>
 
+  {#if dk.DISPO_FREIGESCHALTET}
   <section aria-labelledby="vb-dispo">
     <h2 id="vb-dispo">Dispo 3000</h2>
     <p>Mit Dispo 3000 auf diesem Computer gekoppelt, übernimmt Brainstorm von selbst Personen und Räume aus Dispo in alle Projekte: Rufnamen, Abteilungen und die Tage, an denen jemand nicht da ist, ohne Grund. Darüber kann Dispo Brainstorm auch ins Team holen. Die beiden Programme tauschen dafür verschlüsselte Dateien auf diesem Computer aus, nichts davon geht ins Internet.</p>
@@ -78,6 +79,9 @@
   </section>
 
   <TeamAbschnitt {daten} {schutz} {speichern} eingang={teamEingang} nachsehen={teamNachsehen} />
+  {:else}
+  <p>Die Verbindung mit Dispo 3000 kommt mit einem späteren Update.</p>
+  {/if}
 </div>
 
 {#if fenster === "koppeln"}

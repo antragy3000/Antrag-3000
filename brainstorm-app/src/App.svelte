@@ -235,13 +235,13 @@
   }
   // Hinweis außerhalb der Seite „Verbindungen“, damit man die Frage nicht suchen muss.
   let teamFrage = $derived.by(() => {
-    const v = aktiv && teamEingang[aktiv.id]?.vorschlag;
+    const v = dk.DISPO_FREIGESCHALTET && aktiv && teamEingang[aktiv.id]?.vorschlag;
     if (!v || seite === "verbindungen" || teamSpaeter.has(teamMarke(v))) return null;
     return tm.vorschlagStand(aktiv.daten, v) === "offen" ? v : null;
   });
 
   $effect(() => {
-    if (phase !== "offen") return;
+    if (!dk.DISPO_FREIGESCHALTET || phase !== "offen") return;
     const alle = () => organisationen.forEach((o) => (dispoNachsehen(o.id), teamNachsehen(o.id)));
     alle();
     const uhr = setInterval(alle, 5000);
