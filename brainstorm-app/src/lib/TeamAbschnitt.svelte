@@ -6,10 +6,12 @@
   import { laeuft } from "./geteilt.js";
   import * as tm from "./team.js";
   import { kopplungVon } from "./dispoKopplung.js";
+  import { nameAusDispo } from "./organisationen.js";
 
   // eingang: {vorschlag, fehler} aus dem Postfach (App.svelte sieht regelmäßig nach)
   // schutz: hat diese Organisation ein eigenes Passwort?
-  let { daten, schutz, speichern, eingang = null, nachsehen, teilen = false } = $props();
+  // org, liste, nameUebernehmen: fürs Übernehmen des Namens aus Dispo (SeiteVerbindungen.svelte)
+  let { org, liste, nameUebernehmen, daten, schutz, speichern, eingang = null, nachsehen, teilen = false } = $props();
 
   let team = $derived(tm.teamVon(daten));
   let kopplung = $derived(kopplungVon(daten));
@@ -18,7 +20,8 @@
   let stand = $derived(tm.vorschlagStand(daten, vorschlag, uhr));
   let absage = $derived(tm.absage(stand));
   let ruht = $derived(tm.ruhendVon(daten));
-  let fenster = $state(null); // null | "trennen" | "loeschen" | {verbinden: Vorschlag, so wie er angezeigt wird}
+  let fenster = $state(null); // null | "trennen" | "loeschen" | {verbinden: Vorschlag, name: nameAusDispo(), beide so, wie sie angezeigt werden}
+  let umbenennen = $state(true); // Häkchen im Fenster „Verbinden“
   let meldung = $state("");
   let fehler = $state("");
   let arbeitet = $state(false);
@@ -34,7 +37,10 @@
   function fragen() {
     uhr = new Date();
     if (absage) meldung = fehler = ""; // gerade abgelaufen: Die Seite sagt es, ein Fenster hilft nicht
-    else auf({ verbinden: vorschlag });
+    else {
+      umbenennen = true;
+      auf({ verbinden: vorschlag, name: nameAusDispo(daten, liste, org.id) });
+    }
   }
 
   async function pruefen() {
@@ -50,6 +56,7 @@
   }
 
   async function verbinden() {
+    const id = org.id, neuerName = umbenennen && fenster.name.art === "uebernehmen" ? fenster.name.name : "";
     try {
       await tm.verbinden({ vorschlag: fenster.verbinden, kopplung, daten, aufruf: invoke, speichern, jetzt: new Date().toISOString() });
     } catch (e) {
@@ -60,9 +67,14 @@
       fenster = null;
       return;
     }
+    // Erst jetzt umbenennen. Klappt es nicht, bleibt die Verbindung trotzdem bestehen.
+    let nameFehler = "";
+    if (neuerName) await nameUebernehmen(id, neuerName).catch((e) => (nameFehler = fehlerText(e)));
     fenster = null;
     nachsehen();
     await pruefen(); // zeigt gleich, ob der neue Ausweis wirklich gilt
+    if (nameFehler) fehler = `${fehler} Brainstorm ist im Team, aber der Name aus Dispo wurde nicht übernommen: ${nameFehler}`.trim();
+    else if (neuerName) meldung = `${meldung} Diese Organisation heißt jetzt „${neuerName}“.`.trim();
   }
 
   async function ablehnen() {
@@ -157,6 +169,12 @@
   <Dialog titel="Auch mit dem Team verbinden?" knopf="Verbinden" speichern={verbinden} schliessen={() => (fenster = null)}>
     <p>Brainstorm meldet sich beim Team-Server an und bekommt einen eigenen Ausweis für das Team „{fenster.verbinden.team_name}“.</p>
     <p>Deine Projekte bleiben auf diesem Computer. {teilen ? "Geteilt wird ein Projekt erst, wenn du es ausdrücklich teilst." : "Teilen kannst du sie noch nicht."}</p>
+    {#if fenster.name.art === "uebernehmen"}
+      <label class="haken"><input type="checkbox" bind:checked={umbenennen} aria-describedby="vb-name-h" /> <span>Diese Organisation von „{daten.name}“ in „{fenster.name.name}“ umbenennen (Name aus Dispo)</span></label>
+      <p class="hinweis" id="vb-name-h">Deine Projekte bleiben, wie sie sind. Der Name stammt vom Koppeln mit Dispo.</p>
+    {:else if fenster.name.art === "vergeben"}
+      <p class="hinweis">Beim Koppeln hieß die Planung in Dispo „{fenster.name.name}“. So heißt hier schon eine andere Organisation, darum bleibt es bei „{daten.name}“.</p>
+    {/if}
     <p><b>Das wird gesendet</b> (an {fenster.verbinden.server}):</p>
     <ul>
       <li>der Einmal-Code aus Dispo</li>

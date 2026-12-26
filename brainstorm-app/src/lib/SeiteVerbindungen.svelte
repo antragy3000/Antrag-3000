@@ -12,17 +12,20 @@
   import TeilenAbschnitt from "./TeilenAbschnitt.svelte";
   import { teamVon } from "./team.js";
   import * as dk from "./dispoKopplung.js";
+  import { nameAusDispo } from "./organisationen.js";
 
   // speichern(fn): ändert die offene Organisation und speichert sie
   // abgleich: letzter Stand der Personen und Räume aus Dispo (App.svelte, B6b)
   // teilen: { stand, tun } für „Geteilte Projekte“; null, solange es das noch nicht gibt
   // schutz, teamEingang, teamNachsehen: für den Abschnitt „Team“
-  let { org, daten, speichern, version, abgleich = null, schutz, teamEingang = null, teamNachsehen, teilen = null } = $props();
+  // liste: alle Organisationen; nameUebernehmen(id, name): benennt eine um (App.svelte)
+  let { org, liste, nameUebernehmen, daten, speichern, version, abgleich = null, schutz, teamEingang = null, teamNachsehen, teilen = null } = $props();
   const uhrzeit = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
   let kopplung = $derived(dk.kopplungVon(daten));
+  let dispoName = $derived(nameAusDispo(daten, liste, org.id));
   let dispoDa = $state(true);
-  let fenster = $state(null); // "koppeln" | "loesen"
+  let fenster = $state(null); // "koppeln" | "loesen" | {name: Name aus Dispo, dem man zustimmen soll}
   let code = $state(""); // nur bis das Fenster zugeht – nirgends gespeichert
   let codeFehler = $state("");
   let meldung = $state("");
@@ -48,6 +51,12 @@
     meldung = `Gekoppelt mit Dispo 3000${name ? ` (Planung „${name}“)` : ""}.`;
   }
 
+  async function umbenennen() {
+    await nameUebernehmen(org.id, fenster.name);
+    meldung = `Diese Organisation heißt jetzt „${fenster.name}“.`;
+    fenster = null;
+  }
+
   async function loesen() {
     await speichern((d) => dk.ohneKopplung(d));
     fenster = null;
@@ -71,7 +80,10 @@
         <p>Personen und Räume kommen von selbst, sobald Dispo einmal gespeichert hat. Ändern kannst du sie dann nur in Dispo.</p>
       {/if}
       {#if abgleich?.fehler}<div class="fehler" role="alert">Beim letzten Abgleich mit Dispo: {abgleich.fehler}</div>{/if}
-      <button class="knopf-2" onclick={() => ((meldung = ""), (fenster = "loesen"))}>Kopplung lösen …</button>
+      <div class="reihe">
+        {#if dispoName.art === "uebernehmen"}<button class="knopf-2" onclick={() => ((meldung = ""), (fenster = { name: dispoName.name }))}>Namen aus Dispo übernehmen …</button>{/if}
+        <button class="knopf-2" onclick={() => ((meldung = ""), (fenster = "loesen"))}>Kopplung lösen …</button>
+      </div>
     {:else if dispoDa}
       <p>Dafür brauchst du Dispo 3000 ab Version 0.5.0.</p>
       <button class="knopf" onclick={oeffnen}>Mit Dispo 3000 koppeln …</button>
@@ -82,7 +94,7 @@
     <div aria-live="polite">{#if meldung}<p class="erfolg">{meldung}</p>{/if}</div>
   </section>
 
-  <TeamAbschnitt {daten} {schutz} {speichern} eingang={teamEingang} nachsehen={teamNachsehen} teilen={!!teilen} />
+  <TeamAbschnitt {org} {liste} {nameUebernehmen} {daten} {schutz} {speichern} eingang={teamEingang} nachsehen={teamNachsehen} teilen={!!teilen} />
   {#if teilen && teamVon(daten)}<TeilenAbschnitt {daten} {schutz} {...teilen} />{/if}
   {:else}
   <p>Die Verbindung mit Dispo 3000 kommt mit einem späteren Update.</p>
@@ -103,6 +115,12 @@
     </div>
     <p class="hinweis">Gekoppelt wird „{daten.name}“. Hast du mehrere Organisationen, koppelt jede für sich.</p>
   </Dialog>
+{:else if fenster?.name}
+  <Dialog titel="Namen aus Dispo übernehmen" knopf="Umbenennen" speichern={umbenennen} schliessen={() => (fenster = null)}>
+    <p>Diese Organisation heißt dann „{fenster.name}“ statt „{daten.name}“.</p>
+    <p>Deine Projekte bleiben, wie sie sind, ebenso Passwort und Verbindungen. Sicherungen, die du schon gespeichert hast, behalten den alten Namen.</p>
+    <p class="hinweis">So hieß die Planung in Dispo, als du gekoppelt hast. Spätere Namensänderungen in Dispo kommen hier nicht an.</p>
+  </Dialog>
 {:else if fenster === "loesen"}
   <Dialog titel="Kopplung mit Dispo 3000 lösen" knopf="Kopplung lösen" speichern={loesen} schliessen={() => (fenster = null)}>
     <p>Brainstorm vergisst dann den gemeinsamen Schlüssel. Deine Projekte bleiben, wie sie sind. Personen und Räume aus Dispo bleiben stehen, werden aber nicht mehr aktualisiert. Eine Verbindung zum Team bleibt bestehen.</p>
@@ -117,6 +135,7 @@
   .scroll{flex:1;min-height:0;overflow:auto;padding:20px}
   .scroll > *{max-width:680px}
   p{margin:0 0 12px;line-height:1.5}
+  .reihe{display:flex;gap:8px;flex-wrap:wrap}
   .schritte{margin:0 0 14px;padding-left:20px;line-height:1.5}
   .erfolg{background:var(--sig-erfolg-bg);color:var(--sig-erfolg-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin:12px 0 0;overflow-wrap:anywhere}
 </style>

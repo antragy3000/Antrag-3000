@@ -10,7 +10,7 @@
   import * as bs from "./lib/brainstorm.js";
   import { OffeneTafeln } from "./lib/offeneTafeln.js";
   import { Bildlager } from "./lib/bildlager.js";
-  import { orgListe, dazunehmen } from "./lib/organisationen.js";
+  import { orgListe, dazunehmen, nameUebernehmen } from "./lib/organisationen.js";
   // Geteilt mit Dispo 3000. Der Speicher des App-Fensters gehört jedem Programm
   // für sich, die Namen der beiden Programme vermischen sich also nicht.
   import * as sperrname from "../../dispo-app/src/lib/sperrname.js";
@@ -462,6 +462,13 @@
     zu();
   }
 
+  // Name der Planung aus Dispo, nach Zustimmung auf der Seite „Verbindungen“.
+  // Mit fester Kennung: Zwischen Klick und Umbenennen liegt die Anmeldung beim Team.
+  async function orgNameAusDispo(id, name) {
+    await aendern(id, (d) => nameUebernehmen(d, orgEintraege, id, name));
+    offeneSetzen(organisationen); // Namensschild nachziehen
+  }
+
   async function orgPasswort(alt, neu, merken) {
     const id = aktiv.id;
     if (!neu && gt.PASSWORT_PFLICHT && aktiv.daten.projekte.some(gt.laeuft)) throw new Error("Solange du Projekte teilst, braucht diese Organisation ein Passwort. Beende zuerst das Teilen.");
@@ -690,7 +697,7 @@
         {/key}
       {:else if seite === "verbindungen"}
         {#key aktiv.id}
-          <SeiteVerbindungen org={{ id: aktiv.id }} daten={aktiv.daten} speichern={(fn) => aendern(aktiv.id, fn)} {version} abgleich={dispoAbgleich[aktiv.id] ?? null} schutz={aktiv.schutz} teamEingang={teamEingang[aktiv.id] ?? null} teamNachsehen={() => teamNachsehen(aktiv.id)} teilen={TEILEN ? { stand: teilenStand[aktiv.id] ?? null, tun: teilenTun(aktiv.id) } : null} />
+          <SeiteVerbindungen org={{ id: aktiv.id }} liste={orgEintraege} nameUebernehmen={orgNameAusDispo} daten={aktiv.daten} speichern={(fn) => aendern(aktiv.id, fn)} {version} abgleich={dispoAbgleich[aktiv.id] ?? null} schutz={aktiv.schutz} teamEingang={teamEingang[aktiv.id] ?? null} teamNachsehen={() => teamNachsehen(aktiv.id)} teilen={TEILEN ? { stand: teilenStand[aktiv.id] ?? null, tun: teilenTun(aktiv.id) } : null} />
         {/key}
       {:else}
         {#key aktiv.id}

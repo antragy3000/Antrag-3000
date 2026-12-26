@@ -1,6 +1,6 @@
 [package]
 name = "brainstorm-3000"
-version = "0.2.0"
+version = "0.2.1"
 description = "Brainstorm 3000 – Ideen, Moodboards und Zeitpläne für Bühnenprojekte"
 authors = ["Antrag 3000 Team"]
 license = "GPL-3.0-or-later"

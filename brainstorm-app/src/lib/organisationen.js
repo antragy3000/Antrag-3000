@@ -6,7 +6,8 @@
 // eigenes Passwort haben. Haben mehrere dasselbe, öffnet es alle davon.
 // Rust kennt nur Zufalls-Kennungen. Namen gesperrter Organisationen kommen
 // vom Namensschild (sperrname.js); fehlt er, steht dort NAME_UNBEKANNT.
-import { namePruefen, NAME_MAX } from "./brainstorm.js";
+import { nameBereinigen, namePruefen, NAME_MAX } from "./brainstorm.js";
+import { kopplungVon } from "./dispoKopplung.js";
 
 export const NAME_UNBEKANNT = "Gesperrte Organisation";
 
@@ -33,6 +34,29 @@ export const orgNamePruefen = (name, liste, eigeneId = null) =>
     leer: "Bitte gib der Organisation einen Namen.",
     schon: (o) => `Es gibt schon eine Organisation „${o.name}“.`,
   });
+
+/**
+ * Kann diese Organisation heißen wie die Planung in Dispo? Der Name ist der
+ * Stand vom KOPPELN: Wird die Planung in Dispo später umbenannt, erfährt
+ * Brainstorm das nicht. Heißt eine gesperrte Organisation ohne Namensschild
+ * genauso, lässt sich das erst nach dem Öffnen sehen.
+ * @param {{id: string, name: string}[]} liste  orgListe, auch gesperrte
+ * @returns {{ art: "keiner" | "gleich" | "vergeben" | "uebernehmen", name: string }}
+ */
+export function nameAusDispo(daten, liste, id) {
+  const name = nameBereinigen(kopplungVon(daten)?.organisation).trim(); // nach dem Kürzen kann hinten ein Leerzeichen stehen
+  if (!name) return { art: "keiner", name: "" };
+  if (name === daten.name) return { art: "gleich", name };
+  return { art: orgNamePruefen(name, liste, id).fehler ? "vergeben" : "uebernehmen", name };
+}
+
+/** Den Namen übernehmen, dem jemand zugestimmt hat. Wirft, wenn das inzwischen nicht mehr passt. */
+export function nameUebernehmen(daten, liste, id, name) {
+  const n = nameAusDispo(daten, liste, id);
+  if (n.art === "vergeben") throw new Error(`Es gibt schon eine Organisation „${n.name}“.`);
+  if (n.art !== "uebernehmen" || n.name !== name) throw new Error("Der Name hat sich inzwischen geändert.");
+  return { ...daten, name };
+}
 
 /**
  * Nach dem Entsperren mit einem weiteren Passwort: nur dazunehmen, was noch
