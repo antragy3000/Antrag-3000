@@ -5,6 +5,7 @@ import fs from "node:fs";
 import * as dk from "../src/lib/dispoKopplung.js";
 import * as bs from "../src/lib/brainstorm.js";
 import { standPaket } from "../src/lib/teilen.js";
+import { ProjektAngaben } from "../src/lib/abgleich.js";
 
 const T = "2026-12-21T10:00:00.000Z";
 const K = { kopplung_id: "ab".repeat(16), schluessel: "cd".repeat(32), organisation: "Freie Bühne" };
@@ -72,7 +73,9 @@ test("eine zweite, andere Kopplung braucht erst Lösen; dieselbe noch einmal geh
 test("Wächter: der Kopplungs-Schlüssel steht in keinem geteilten Projekt", () => {
   const d = dk.kopplungSetzen(org(), K, T);
   const p = d.projekte[0];
-  const { kopf, teile } = standPaket({ ...p, dispo: d.dispo });
+  const angaben = new ProjektAngaben();
+  angaben.ausProjekt({ ...p, dispo: d.dispo });
+  const { kopf, teile } = standPaket({ ...p, dispo: d.dispo }, angaben.inhalt());
   const alles = JSON.stringify(kopf) + teile.map((t) => Buffer.from(t).toString("latin1")).join("");
   assert.ok(!alles.includes(K.schluessel));
   assert.ok(!alles.includes(K.kopplung_id));

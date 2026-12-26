@@ -5,6 +5,7 @@
 // Änderung. Wechselt man schnell das Blatt und zurück, darf nie ein älterer
 // gespeicherter Stand wieder auftauchen. Darum bleibt ein einmal geöffnetes
 // Blatt bis zum Sperren hier liegen, samt Rückgängig-Schritten und Ausschnitt.
+import { LEUTE } from "./brainstorm.js";
 import { Leute } from "./leute.js";
 import { Moodboard } from "./moodboard.js";
 import { Tafel } from "./tafel.js";
@@ -73,6 +74,22 @@ export class OffeneTafeln {
     for (const e of this.#liste.values()) {
       await this.#sichern(e);
       if (e.offen) await this.#sichern(e); // inzwischen weitergeschrieben
+    }
+  }
+
+  /**
+   * Neues der anderen in die offenen Blätter eines geteilten Projekts bringen.
+   * WARUM hier und nicht nur im Tresor: Ein offenes Blatt speichert immer
+   * seinen ganzen Stand und schriebe das Neue sonst gleich wieder weg.
+   * @param {{blaetter: Map<string, Uint8Array>, leute: Uint8Array | null}[]} fremde  aus standLesen (teilen.js)
+   */
+  einspielen(org, projekt, fremde) {
+    for (const { ort, doc } of this.#liste.values()) {
+      if (ort.org !== org || ort.projekt !== projekt) continue;
+      for (const f of fremde) {
+        const neu = ort.blatt === LEUTE ? f.leute : f.blaetter.get(ort.blatt);
+        if (neu) doc.dazu(neu);
+      }
     }
   }
 

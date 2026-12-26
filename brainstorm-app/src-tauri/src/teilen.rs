@@ -198,30 +198,46 @@ pub fn schluessel_vom_team(bytes: &[u8], team: &Schluessel, projekt: &str) -> Re
     Ok(s)
 }
 
-// ---------- Einladung zu einem Projekt (nur für Eingeladene) ----------
+// ---------- Einladung (zu einem Projekt oder zu allem, was das Team teilt) ----------
 
-/// Inhalt einer Einladung zu einem Projekt.
+pub const FUERS_PROJEKT: &str = "projekt";
+pub const FUERS_TEAM: &str = "team";
+
+/// Inhalt einer Einladung: der Schlüssel eines Projekts, oder der
+/// Brainstorm-Schlüssel des Teams (dann ist `projekt` leer).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Einladung {
+    pub fuer: String,
+    /// Kennung des Teams beim Server: Die Einladung gilt nur dort.
+    pub konto: String,
     pub projekt: String,
     pub name: String,
     pub schluessel: Schluessel,
 }
 
+fn einladung_ok(e: &Einladung) -> bool {
+    let konto = !e.konto.is_empty() && e.konto.len() <= 100 && !e.konto.chars().any(char::is_control);
+    konto && match e.fuer.as_str() {
+        FUERS_PROJEKT => kennung_ok(&e.projekt),
+        FUERS_TEAM => e.projekt.is_empty(),
+        _ => false,
+    }
+}
+
 /// Einladung mit dem Einmal-Code verschließen.
 pub fn einladung_versiegeln(e: &Einladung, code: &str) -> Result<Vec<u8>, String> {
-    if !kennung_ok(&e.projekt) {
-        return Err("Die Projekt-Kennung ist ungültig.".into());
+    if !einladung_ok(e) {
+        return Err("Interner Fehler: Die Angaben für die Einladung sind ungültig.".into());
     }
     bytes_aus(&e.schluessel)?;
     let name: String = e.name.trim().chars().take(MAX_NAME).collect();
-    let inhalt = serde_json::json!({ "zweck": EINLADUNG_ZWECK, "format": FORMAT, "projekt": e.projekt, "name": name, "schluessel": e.schluessel }).to_string();
+    let inhalt = serde_json::json!({ "zweck": EINLADUNG_ZWECK, "format": FORMAT, "fuer": e.fuer, "konto": e.konto, "projekt": e.projekt, "name": name, "schluessel": e.schluessel }).to_string();
     uebergabe::angebot_verpacken(&inhalt, code)
 }
 
 /// Einladung mit dem Code öffnen und alles prüfen, was ohne Netz geht.
 pub fn einladung_entsiegeln(bytes: &[u8], code: &str) -> Result<Einladung, String> {
-    let keine = || "Das ist keine Einladung zu einem Brainstorm-Projekt.".to_string();
+    let keine = || "Das ist keine Einladung von Brainstorm 3000.".to_string();
     let kaputt = || "Die Einladung ist beschädigt. Bitte lass dir eine neue geben.".to_string();
     if !bytes.starts_with(b"A3KUEB") || bytes.len() < 9 || bytes[8] != 0x03 {
         return Err(keine());
@@ -242,7 +258,7 @@ pub fn einladung_entsiegeln(bytes: &[u8], code: &str) -> Result<Einladung, Strin
         _ => return Err(kaputt()),
     }
     let e: Einladung = serde_json::from_value(v.clone()).map_err(|_| kaputt())?;
-    if !kennung_ok(&e.projekt) {
+    if !einladung_ok(&e) {
         return Err(kaputt());
     }
     bytes_aus(&e.schluessel).map_err(|_| kaputt())?;
@@ -324,7 +340,7 @@ mod tests {
     #[test]
     fn einladung_mit_code() {
         let code = uebergabe::code_erzeugen();
-        let e = Einladung { projekt: P.into(), name: format!("  {GEHEIM}  "), schluessel: neu() };
+        let e = Einladung { fuer: FUERS_PROJEKT.into(), konto: "K1".into(), projekt: P.into(), name: format!("  {GEHEIM}  "), schluessel: neu() };
         let b = einladung_versiegeln(&e, &code).unwrap();
         assert!(!enthaelt(&b, GEHEIM.as_bytes()));
         assert!(!enthaelt(&b, e.schluessel.wert.as_bytes()));
@@ -332,6 +348,12 @@ mod tests {
         assert_eq!(auf.name, GEHEIM);
         assert_eq!(auf.schluessel, e.schluessel);
         assert!(einladung_entsiegeln(&b, &uebergabe::code_erzeugen()).unwrap_err().contains("Code passt nicht"));
+        // Fürs Team: ohne Projekt. Gemischtes und Unbekanntes geht nicht.
+        let t = Einladung { fuer: FUERS_TEAM.into(), projekt: String::new(), name: "Team".into(), ..e.clone() };
+        assert_eq!(einladung_entsiegeln(&einladung_versiegeln(&t, &code).unwrap(), &code).unwrap(), t);
+        for falsch in [Einladung { projekt: P.into(), ..t.clone() }, Einladung { fuer: "alle".into(), ..t.clone() }, Einladung { konto: String::new(), ..t }] {
+            assert!(einladung_versiegeln(&falsch, &code).is_err());
+        }
         // Ein Paket (Postfach-Nachricht) ist keine Einladung.
         let p = paket_verschliessen(&e.schluessel, P, Art::Bild, "{}", &[]).unwrap();
         assert!(einladung_entsiegeln(&p, &code).unwrap_err().contains("keine Einladung"));

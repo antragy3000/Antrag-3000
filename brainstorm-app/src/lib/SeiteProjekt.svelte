@@ -9,12 +9,14 @@
   import Zeitplan from "./Zeitplan.svelte";
   import { LEUTE } from "./brainstorm.js";
   import { grenzen } from "./geometrie.js";
+  import { laeuft, teilenText } from "./geteilt.js";
   import { heuteTag } from "./tage.js";
   import { vorschlag } from "./zeitplan.js";
 
   // tafelHolen(blatt) -> offenes Blatt (offeneTafeln.js); wirft, wenn es sich nicht lesen lässt
   // blattAnlegen(name, art) -> Kennung des neuen Blatts (zeigt es noch nicht)
-  let { projekt, tafelHolen, bilder, zurueck, bearbeiten, blattDazu, blattAnlegen, blattBearbeiten, blattId = $bindable() } = $props();
+  // teilen: öffnet das Fenster „Teilen“; null, solange es das noch nicht gibt
+  let { projekt, teilen = null, teilenFehler = "", tafelHolen, bilder, zurueck, bearbeiten, blattDazu, blattAnlegen, blattBearbeiten, blattId = $bindable() } = $props();
   let blatt = $derived(projekt.blaetter.find((b) => b.id === blattId) ?? projekt.blaetter[0]);
   let leuteOffen = $derived(blattId === LEUTE);
   let titel = $state(null);
@@ -77,8 +79,9 @@
   <button class="knopf-2" onclick={zurueck}>‹ Alle Projekte</button>
   <div class="wer">
     <strong>{projekt.name}</strong>
-    <span class="ort"><Symbol name="schloss" />{projekt.archiviert ? "im Archiv, " : ""}nur auf diesem Computer</span>
+    <span class="ort"><Symbol name={laeuft(projekt) ? "leute" : "schloss"} />{projekt.archiviert ? "im Archiv, " : ""}{teilenText(projekt)}{laeuft(projekt) && teilenFehler ? ", gerade nicht abgeglichen" : ""}</span>
   </div>
+  {#if teilen}<button class="knopf-2" onclick={teilen}>Teilen …</button>{/if}
   <button class="knopf-2" onclick={bearbeiten}>Projekt bearbeiten …</button>
 </div>
 <nav aria-label="Blätter des Projekts">

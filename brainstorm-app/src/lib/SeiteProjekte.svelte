@@ -2,6 +2,7 @@
   // Übersicht: alle Projekte der Organisation als Kacheln. Oben ein winziges
   // Abbild der ersten Tafel; ist noch nichts drauf, die Symbole der Blätter.
   import { projektListe, wannText } from "./brainstorm.js";
+  import { laeuft, teilenText } from "./geteilt.js";
   import Vorschau from "./Vorschau.svelte";
   import Symbol from "./Symbol.svelte";
 
@@ -30,7 +31,7 @@
             <span class="text">
               <strong>{p.name}</strong>
               <span class="leise klein">zuletzt: {wannText(p.geaendert_am)}</span>
-              <span class="ort"><Symbol name="schloss" />nur auf diesem Computer</span>
+              <span class="ort"><Symbol name={laeuft(p) ? "leute" : "schloss"} />{teilenText(p)}</span>
             </span>
           </button>
         </li>

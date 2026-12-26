@@ -29,6 +29,7 @@ const PORT = 18080;
 const server = `http://127.0.0.1:${PORT}`;
 const kind = spawn(path.resolve(exe), [], { cwd: ordner, env: { ...process.env, LAUSCH: `127.0.0.1:${PORT}`, DB_PFAD: path.join(ordner, "probe.sqlite"), SERVICE_CA_DIR: ordner, AUTO_ENROLL: "0", ABO_GATING: "0" }, stdio: ["ignore", "ignore", "inherit"] });
 let tor, umweg;
+const umwege = [];
 try {
   for (let i = 0; ; i++) {
     if (await fetch(`${server}/api/health`).then((r) => r.ok, () => false)) break;
@@ -75,7 +76,7 @@ try {
   umweg = http.createServer((req, res) => {
     const weiter = http.request(server + req.url, { method: req.method, headers: { ...req.headers, "x-client-cert-der": ausweisDer } }, async (a) => {
       const text = Buffer.concat(await a.toArray());
-      const pem = req.url === "/api/enroll" && a.statusCode === 200 && JSON.parse(text).ausweis_pem;
+      const pem = ["/api/enroll", "/api/ausweis/erneuern", "/api/ausweis/grace"].includes(req.url) && a.statusCode === 200 && JSON.parse(text).ausweis_pem;
       if (pem) ausweisDer = pem.match(/-----BEGIN CERTIFICATE-----([\s\S]+?)-----END/)[1].replace(/\s/g, "");
       res.writeHead(a.statusCode, { "content-type": "application/json" }).end(text);
     });
@@ -89,6 +90,29 @@ try {
   test.stdin.end(`${code.token}\n`); // warum nicht als Umgebungsvariable: siehe team.rs
   process.exitCode = await new Promise((r) => test.on("close", r));
 
+  // B7d-3: zwei Brainstorm-Rechner desselben Teams teilen ein Projekt. Beide
+  // kommen über eine Einladung des Gründers dazu (der Programm-Code gilt nur
+  // auf dem Gründer-Rechner). Jeder bekommt einen Umweg, der seinen Ausweis einsetzt.
+  const rechner = async (name) => {
+    const { publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256", publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } });
+    const { token } = await senden("/api/einladung", {}, dispo);
+    const { ausweis_pem } = await senden("/api/enroll", { token, pubkeyPem: publicKey, name, app: "brainstorm" });
+    const der = ausweis_pem.match(/-----BEGIN CERTIFICATE-----([\s\S]+?)-----END/)[1].replace(/\s/g, "");
+    const s = http.createServer((req, res) => {
+      const weiter = http.request(server + req.url, { method: req.method, headers: { ...req.headers, "x-client-cert-der": der } }, (a) => (res.writeHead(a.statusCode, a.headers), a.pipe(res)));
+      req.pipe(weiter);
+    });
+    await new Promise((r) => s.listen(0, "127.0.0.1", r));
+    umwege.push(s);
+    return `http://127.0.0.1:${s.address().port}`;
+  };
+  if (!process.exitCode) {
+    const env2 = { ...process.env, PROBE_WURZEL: fs.readFileSync(wCrt, "utf8"), PROBE_A: await rechner("Laptop A"), PROBE_B: await rechner("Laptop B") };
+    const t2 = spawn("cargo", ["test", "--", "--ignored", "--exact", "ablage::tests::probe_teilen_mit_lokalem_server"], { cwd: path.join(hier, "../src-tauri"), env: env2, stdio: ["pipe", "inherit", "inherit"] });
+    t2.stdin.end("los\n");
+    process.exitCode = await new Promise((r) => t2.on("close", r));
+  }
+
   // Danach sieht auch Dispo: Brainstorm ist im selben Konto.
   const nachher = await (await fetch(`${server}/api/konto`, { headers: dispo })).json();
   if (!nachher.programme.includes("brainstorm")) throw new Error("Brainstorm steht nicht im Konto.");
@@ -97,6 +121,7 @@ try {
 } finally {
   tor?.close();
   umweg?.close();
+  umwege.forEach((s) => s.close());
   kind.kill();
   await new Promise((r) => (kind.exitCode !== null || kind.signalCode ? r() : kind.on("exit", r)));
   fs.rmSync(ordner, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

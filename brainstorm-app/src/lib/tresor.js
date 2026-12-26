@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { neueOrganisation, normalisieren, bilderIn } from "./brainstorm.js";
 import { ohneKopplung } from "./dispoKopplung.js";
 import { ohneTeam } from "./team.js";
+import { ohneTeilen } from "./geteilt.js";
 
 // OHNE PASSWORT: In Brainstorm 3000 ist das Passwort freiwillig (Nutzer
 // 19.12.2026). Der Tresor kennt aber nur Dateien MIT Passwort. Darum bekommt
@@ -95,9 +96,9 @@ export const sicherungWaehlen = () => invoke("sicherung_waehlen");
 export async function sicherungLesen(pfad, passwort) {
   try {
     const r = await invoke("sicherung_lesen", { pfad, passwort: passwort || OHNE_PASSWORT });
-    // Die Kopplung mit Dispo und der Team-Ausweis gehören zu dem Computer,
-    // nicht zur Datei: weg damit.
-    const daten = ohneTeam(ohneKopplung(normalisieren(JSON.parse(r.daten))));
+    // Die Kopplung mit Dispo, der Team-Ausweis und das Teilen gehören zu dem
+    // Computer, nicht zur Datei: weg damit. Die Projekte selbst bleiben.
+    const daten = ohneTeilen(ohneTeam(ohneKopplung(normalisieren(JSON.parse(r.daten)))));
     const da = new Set(r.bilder);
     return { daten, bilder: da.size, fehlend: [...bilderIn(daten)].filter((id) => !da.has(id)).length, schutz: !!passwort };
   } catch (e) {

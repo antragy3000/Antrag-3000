@@ -1,6 +1,7 @@
 <script>
   // Fenster „Neues Projekt“ und „Projekt bearbeiten“ (mit `projekt`).
   import Dialog from "../../../dispo-app/src/lib/Dialog.svelte";
+  import { laeuft } from "./geteilt.js";
   import { VORLAGEN, projektNamePruefen } from "./brainstorm.js";
 
   // speichern(name, vorlage); archivieren und loeschen nur beim Bearbeiten
@@ -26,7 +27,7 @@
   archiviert={projekt ? projekt.archiviert : undefined}
   {archivieren}
   {loeschen}
-  loeschFrage="Das Projekt mit allen Blättern endgültig löschen? Das lässt sich nicht rückgängig machen."
+  loeschFrage={laeuft(projekt) ? "Das Projekt auf diesem Computer löschen? Bei den anderen und auf dem Server bleibt es. Willst du es auch dort löschen, beende zuerst das Teilen." : "Das Projekt mit allen Blättern endgültig löschen? Das lässt sich nicht rückgängig machen."}
 >
   {#if !projekt}<p class="text">Es bleibt auf diesem Computer.</p>{/if}
   <div class="feld">

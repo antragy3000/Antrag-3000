@@ -9,12 +9,15 @@
   import { invoke } from "@tauri-apps/api/core";
   import Dialog from "../../../dispo-app/src/lib/Dialog.svelte";
   import TeamAbschnitt from "./TeamAbschnitt.svelte";
+  import TeilenAbschnitt from "./TeilenAbschnitt.svelte";
+  import { teamVon } from "./team.js";
   import * as dk from "./dispoKopplung.js";
 
   // speichern(fn): ändert die offene Organisation und speichert sie
   // abgleich: letzter Stand der Personen und Räume aus Dispo (App.svelte, B6b)
+  // teilen: { stand, tun } für „Geteilte Projekte“; null, solange es das noch nicht gibt
   // schutz, teamEingang, teamNachsehen: für den Abschnitt „Team“
-  let { org, daten, speichern, version, abgleich = null, schutz, teamEingang = null, teamNachsehen } = $props();
+  let { org, daten, speichern, version, abgleich = null, schutz, teamEingang = null, teamNachsehen, teilen = null } = $props();
   const uhrzeit = (iso) => new Date(iso).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 
   let kopplung = $derived(dk.kopplungVon(daten));
@@ -78,7 +81,8 @@
     <div aria-live="polite">{#if meldung}<p class="erfolg">{meldung}</p>{/if}</div>
   </section>
 
-  <TeamAbschnitt {daten} {schutz} {speichern} eingang={teamEingang} nachsehen={teamNachsehen} />
+  <TeamAbschnitt {daten} {schutz} {speichern} eingang={teamEingang} nachsehen={teamNachsehen} teilen={!!teilen} />
+  {#if teilen && teamVon(daten)}<TeilenAbschnitt {daten} {schutz} {...teilen} />{/if}
   {:else}
   <p>Die Verbindung mit Dispo 3000 kommt mit einem späteren Update.</p>
   {/if}

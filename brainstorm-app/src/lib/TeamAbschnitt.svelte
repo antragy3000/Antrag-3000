@@ -3,12 +3,13 @@
   // „Verbinden“ geht nichts ins Netz, danach nur die Anmeldung (team.js).
   import { invoke } from "@tauri-apps/api/core";
   import Dialog from "../../../dispo-app/src/lib/Dialog.svelte";
+  import { laeuft } from "./geteilt.js";
   import * as tm from "./team.js";
   import { kopplungVon } from "./dispoKopplung.js";
 
   // eingang: {vorschlag, fehler} aus dem Postfach (App.svelte sieht regelmäßig nach)
   // schutz: hat diese Organisation ein eigenes Passwort?
-  let { daten, schutz, speichern, eingang = null, nachsehen } = $props();
+  let { daten, schutz, speichern, eingang = null, nachsehen, teilen = false } = $props();
 
   let team = $derived(tm.teamVon(daten));
   let kopplung = $derived(kopplungVon(daten));
@@ -66,7 +67,7 @@
 
 <section aria-labelledby="vb-team">
   <h2 id="vb-team">Team</h2>
-  <p>Dispo 3000 kann Brainstorm in dasselbe Team holen. Brainstorm bekommt dafür einen eigenen Ausweis für den Team-Server. Das ist die Vorbereitung fürs gemeinsame Arbeiten. Projekte teilen kannst du noch nicht, das kommt mit einem späteren Update.</p>
+  <p>Dispo 3000 kann Brainstorm in dasselbe Team holen. Brainstorm bekommt dafür einen eigenen Ausweis für den Team-Server. {teilen ? "Damit kannst du Projekte teilen, jedes nur, wenn du es ausdrücklich willst." : "Das ist die Vorbereitung fürs gemeinsame Arbeiten. Projekte teilen kannst du noch nicht, das kommt mit einem späteren Update."}</p>
   <p class="status"><b>{tm.statusText(daten)}</b></p>
   {#if team}
     {#if tm.ausweisHinweis(daten)}<p class="achtung">{tm.ausweisHinweis(daten)}</p>
@@ -111,7 +112,7 @@
 {#if fenster?.verbinden}
   <Dialog titel="Auch mit dem Team verbinden?" knopf="Verbinden" speichern={verbinden} schliessen={() => (fenster = null)}>
     <p>Brainstorm meldet sich beim Team-Server an und bekommt einen eigenen Ausweis für das Team „{fenster.verbinden.team_name}“.</p>
-    <p>Deine Projekte bleiben auf diesem Computer. Teilen kannst du sie noch nicht.</p>
+    <p>Deine Projekte bleiben auf diesem Computer. {teilen ? "Geteilt wird ein Projekt erst, wenn du es ausdrücklich teilst." : "Teilen kannst du sie noch nicht."}</p>
     <p><b>Das wird gesendet</b> (an {fenster.verbinden.server}):</p>
     <ul>
       <li>der Einmal-Code aus Dispo</li>
@@ -125,6 +126,7 @@
   </Dialog>
 {:else if fenster === "trennen"}
   <Dialog titel="Verbindung zum Team trennen" knopf="Trennen" speichern={trennen} schliessen={() => (fenster = null)}>
+    {#if daten.projekte.some(laeuft)}<p class="achtung">Geteilte Projekte werden dann nicht mehr abgeglichen. Beenden kannst du ihr Teilen nur, solange Brainstorm verbunden ist.</p>{/if}
     <p>Brainstorm löscht seinen Ausweis auf diesem Computer. Deine Projekte und die Kopplung mit Dispo bleiben.</p>
     <p class="achtung">Der Team-Server erfährt davon nichts und führt Brainstorm auf diesem Computer weiter. Neu verbinden geht erst, wenn der alte Eintrag dort gesperrt ist. Trenne darum nur, wenn du es wirklich brauchst.</p>
   </Dialog>

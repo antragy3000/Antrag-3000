@@ -42,10 +42,8 @@ mod aufnahme;
 
 // Teilen (seit B7a): Projekte verschlossen als Pakete, mit Schlüsseln nur für
 // das Projekt. Die Verschlüsselung ist DIESELBE geprüfte Übergabe-Datei wie in
-// Papierkram 3000 und Dispo 3000 (unverändert eingebunden). Noch schickt
-// nichts davon etwas ins Netz; die Oberfläche benutzt es erst ab dem Schritt,
-// in dem Brainstorm mit dem Team-Server spricht – darum bis dahin keine
-// Warnungen für unbenutzte Teile.
+// Papierkram 3000 und Dispo 3000 (unverändert eingebunden). Ins Netz geht das
+// nur über ablage.rs. Bilder werden noch nicht geteilt, darum keine Warnungen für unbenutzte Teile.
 #[allow(dead_code)]
 #[path = "../../../papierkram-app/src-tauri/src/uebergabe.rs"]
 mod uebergabe;
@@ -55,6 +53,10 @@ mod teilen;
 mod postfach;
 // Anmeldung beim Team-Server (seit B7c): der einzige Weg ins Netz für Daten.
 mod team;
+// Ausdrücklich geteilte Projekte verschlossen ablegen und abholen (seit B7d).
+mod ablage;
+// Einladung zu geteilten Projekten als Datei mit Code (seit B7d).
+mod einladung;
 // Neue Versionen suchen, laden, installieren.
 mod aktualisierung;
 
@@ -111,6 +113,19 @@ fn main() {
             team::team_beitreten,
             team::konto_lesen,
             team::ausweis_erneuern,
+            // Geteilte Projekte (B7d)
+            ablage::teilen_schluessel_neu,
+            ablage::teilen_schluessel_oeffnen,
+            ablage::teilen_team_lesen,
+            ablage::teilen_team_festhalten,
+            ablage::teilen_liste,
+            ablage::teilen_projekt_setzen,
+            ablage::teilen_beenden,
+            ablage::teilen_stand_senden,
+            ablage::teilen_staende_holen,
+            einladung::einladung_speichern,
+            einladung::einladung_waehlen,
+            einladung::einladung_lesen,
             aktualisierung::update_suchen,
             aktualisierung::update_laden,
             aktualisierung::update_installieren,

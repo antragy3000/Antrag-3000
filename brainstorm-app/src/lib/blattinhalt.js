@@ -103,6 +103,11 @@ export class Blattinhalt {
     this._doc.transact(fn, "aussen");
   }
 
+  /** Stand eines anderen Rechners dazunehmen (geteilte Projekte). Eigenes bleibt, Strg+Z nimmt Fremdes nicht zurück. */
+  dazu(bytes) {
+    Y.applyUpdate(this._doc, bytes, "fremd");
+  }
+
   _setzen(id, k) {
     const m = new Y.Map();
     for (const [f, w] of Object.entries(k)) m.set(f, f === "text" ? new Y.Text(w) : w);

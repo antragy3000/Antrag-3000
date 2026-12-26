@@ -7,6 +7,15 @@ import * as tm from "../src/lib/team.js";
 import * as dk from "../src/lib/dispoKopplung.js";
 import * as bs from "../src/lib/brainstorm.js";
 import { standPaket } from "../src/lib/teilen.js";
+import { ProjektAngaben } from "../src/lib/abgleich.js";
+
+/** Alles, was von einem Projekt ins Paket käme, als durchsuchbarer Text. */
+function paketText(p) {
+  const a = new ProjektAngaben();
+  a.ausProjekt(p);
+  const { kopf, teile } = standPaket(p, a.inhalt());
+  return JSON.stringify(kopf) + teile.map((t) => Buffer.from(t).toString("latin1")).join("");
+}
 
 const T = "2026-12-26T10:00:00.000Z";
 const K = { kopplung_id: "ab".repeat(16), schluessel: "cd".repeat(32), organisation: "Freie Bühne" };
@@ -155,7 +164,7 @@ test("Ausweis erneuern: neuer Ausweis und neues Datum, sonst bleibt alles", asyn
 test("Grundprinzip 6: Ausweis und Schlüssel stehen in keinem geteilten Projekt", async () => {
   const c = computer({ ...org(), team_anmeldung: { schluessel_pem: GEHEIM } });
   await c.verbinden();
-  for (const p of c.daten.projekte) assert.doesNotMatch(JSON.stringify(standPaket(p)), /GEHEIM|BEGIN|team|ausweis|konto_kennung/i);
+  for (const p of c.daten.projekte) assert.doesNotMatch(paketText(p), /GEHEIM|BEGIN|team|ausweis|konto_kennung/i);
 });
 
 test("Sicherung und Trennen: Ausweis fällt weg, der Rest bleibt", () => {
@@ -171,11 +180,18 @@ test("Rust: nur team.rs geht zum Team-Server, nur zu vier Adressen", () => {
   // Tests und Kommentare zählen nicht.
   const code = (f) => fs.readFileSync(new URL(f, ordner), "utf8").split(/^#\[cfg\(test\)\]\r?\nmod tests/m)[0].replace(/^\s*\/\/.*$/gm, "");
   for (const f of fs.readdirSync(ordner, { recursive: true }).filter((f) => /\.rs$/.test(f))) {
-    if (!/(^|[\\/])team\.rs$/.test(f)) assert.doesNotMatch(code(f), /reqwest|TcpStream|UdpSocket|hyper::/, f);
+    if (!/(^|[\\/])(team|ablage)\.rs$/.test(f)) assert.doesNotMatch(code(f), /reqwest|TcpStream|UdpSocket|hyper::/, f);
   }
   const t = code("team.rs");
   assert.deepEqual([...t.matchAll(/\/api\/[\w/-]+/g)].map((m) => m[0]).sort(), ["/api/ausweis/erneuern", "/api/ausweis/grace", "/api/enroll", "/api/konto"]);
   assert.equal(t.match(/\.send\(\)/g).length, 3);
+  // Geteilte Projekte (B7d-3): EIN Sende-Aufruf, und der nimmt nur eine `Sendung`
+  // (Pakete darin werden vor dem Senden auf „verschlossen“ geprüft).
+  const a = code("ablage.rs");
+  assert.deepEqual([...a.matchAll(/\/api\/[\w/-]+/g)].map((m) => m[0]), ["/api/brainstorm/"]);
+  assert.equal(a.match(/\.send\(\)/g).length, 1);
+  assert.equal(a.match(/\.body\(/g).length, 1);
+  assert.match(a, /let koerper = text\(&s\)\?;/);
   assert.match(t, /json!\(\{ "token": code\.token, "pubkeyPem": oeffentlich_pem, "name": code\.computer\(\), "app": APP \}\)/);
   assert.doesNotMatch(t, /service_ca_pem/, "die CA der Geräte ist nicht die Wurzel des Servers");
 });

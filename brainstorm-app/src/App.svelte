@@ -29,12 +29,14 @@
   import SeiteProjekte from "./lib/SeiteProjekte.svelte";
   import SeiteProjekt from "./lib/SeiteProjekt.svelte";
   import Symbol from "./lib/Symbol.svelte";
+  import TeilenFenster from "./lib/TeilenFenster.svelte";
   import UpdateFenster from "./lib/UpdateFenster.svelte";
   import { version } from "../package.json";
   import { invoke } from "@tauri-apps/api/core";
   import * as dk from "./lib/dispoKopplung.js";
   import * as dl from "./lib/dispoLeute.js";
   import * as tm from "./lib/team.js";
+  import * as gt from "./lib/geteilt.js";
 
   const speicher = (() => {
     try {
@@ -76,7 +78,7 @@
   let orgEintraege = $derived(orgListe(organisationen, alleIds, gemerkt, aktiv?.id ?? null));
   let merkenMoeglich = $state(false);
   // Offenes Fenster: null | "neuAufsetzen" | "orgNeu" | "orgBearbeiten" | "orgPasswort" |
-  // "projektNeu" | "projektBearbeiten" | "blattNeu" | "update" | {blatt} | {oeffnen: eintrag} | {vergessen: eintrag} | {einlesen: pfad}
+  // "projektNeu" | "projektBearbeiten" | "blattNeu" | "teilen" | "update" | {blatt} | {oeffnen: eintrag} | {vergessen: eintrag} | {einlesen: pfad}
   let fenster = $state(null);
   const zu = () => (fenster = null);
   let hauptbereich = $state(null);
@@ -268,6 +270,83 @@
     return () => (clearInterval(uhr), window.removeEventListener("focus", alle));
   });
 
+  // ---- Geteilte Projekte abgleichen (B7d) ----
+  // Alle paar Sekunden: Neues der anderen holen, Eigenes senden. Betroffen sind
+  // nur Projekte, die jemand ausdrücklich geteilt hat (geteilt.js).
+  const TEILEN = dk.DISPO_FREIGESCHALTET && gt.TEILEN_FREIGESCHALTET;
+  const teilenGesehen = new Map(); // org -> Set, siehe geteilt.js
+  const teilenSchlange = new Map(); // org -> läuft gerade
+  let teilenStand = $state.raw({}); // org -> {zeit, fehler, fehlen: [Kennung], projekte: {Kennung: Fehlertext}}
+  const teilenMittel = (orgId) => ({
+    lesen: () => {
+      const o = organisationen.find((x) => x.id === orgId);
+      if (!o) throw new Error("Diese Organisation ist nicht mehr geöffnet.");
+      return o.daten;
+    },
+    aufruf: invoke,
+    speichern: (fn) => aendern(orgId, fn),
+  });
+  /** Teilen, Beenden und Abgleichen einer Organisation laufen nie gleichzeitig. */
+  function teilenNacheinander(orgId, fn) {
+    const auftrag = (teilenSchlange.get(orgId) ?? Promise.resolve()).then(fn);
+    const ruhig = auftrag.catch(() => {}).then(() => teilenSchlange.get(orgId) === ruhig && teilenSchlange.delete(orgId));
+    teilenSchlange.set(orgId, ruhig);
+    return auftrag;
+  }
+  async function teilenRunde(orgId) {
+    if (!teilenGesehen.has(orgId)) teilenGesehen.set(orgId, new Set());
+    const alt = teilenStand[orgId];
+    try {
+      const r = await gt.runde({ ...teilenMittel(orgId), gesehen: teilenGesehen.get(orgId), jetzt, einspielen: (p, fremde) => tafeln.einspielen(orgId, p, fremde) });
+      // Offene Blätter vergessen, die jemand anderes gelöscht hat.
+      const da = organisationen.find((o) => o.id === orgId)?.daten.projekte ?? [];
+      tafeln.vergessen((o) => o.org === orgId && r.geholt.includes(o.projekt) && o.blatt !== bs.LEUTE && !da.find((p) => p.id === o.projekt)?.blaetter.some((b) => b.id === o.blatt));
+      if (!tafeln.ungespeichert()) speicherFehler = ""; // betraf höchstens so ein Blatt
+      if (r.neu.length) dispoEinspielen(orgId);
+      const projekte = Object.fromEntries(r.fehler.map((f) => [f.projekt, f.text]));
+      teilenStand = { ...teilenStand, [orgId]: { zeit: jetzt(), fehler: "", fehlen: r.fehlen, projekte } };
+    } catch (e) {
+      teilenStand = { ...teilenStand, [orgId]: { zeit: "", fehlen: [], projekte: {}, ...alt, fehler: e?.message ?? String(e) } };
+    }
+  }
+  // Was man in den Fenstern anklickt. Danach gleich abgleichen, ohne darauf zu warten.
+  function teilenTun(orgId) {
+    const tun = (fn) =>
+      teilenNacheinander(orgId, () => fn(teilenMittel(orgId))).then((r) => {
+        teilenNacheinander(orgId, () => teilenRunde(orgId));
+        return r;
+      });
+    return {
+      teilen: (projektId, art) => tun((m) => gt.projektTeilen({ ...m, projektId, art, jetzt: jetzt() })),
+      beenden: (projektId) => tun((m) => gt.teilenBeenden({ ...m, projektId })),
+      neuVerschliessen: (projektId) => tun((m) => gt.neuVerschliessen({ ...m, projektId })),
+      einladen: (projektId) => invoke("einladung_speichern", { einladung: gt.einladungFuer(teilenMittel(orgId).lesen(), projektId) }),
+      async annehmen(einladung) {
+        await vorKopie(orgId, [einladung.projekt]);
+        return tun((m) => gt.einladungAnnehmen({ ...m, einladung, jetzt }));
+      },
+      async wiederHolen() {
+        const ids = teilenStand[orgId]?.fehlen ?? [];
+        await vorKopie(orgId, ids);
+        await tun((m) => gt.wiederHolen(ids, m.speichern));
+      },
+    };
+  }
+  /** Bekommt ein Projekt eine neue Kennung (eigene Kopie), müssen seine offenen Blätter vorher gespeichert und zu sein. */
+  async function vorKopie(orgId, ids) {
+    await tafeln.alleSichern();
+    const daten = teilenMittel(orgId).lesen();
+    tafeln.vergessen((o) => o.org === orgId && ids.includes(o.projekt) && !gt.laeuft(daten.projekte.find((p) => p.id === o.projekt)));
+  }
+  $effect(() => {
+    if (!TEILEN || phase !== "offen") return;
+    const alle = () => organisationen.forEach((o) => teilenSchlange.has(o.id) || teilenNacheinander(o.id, () => teilenRunde(o.id)));
+    untrack(alle);
+    const uhr = setInterval(alle, 10_000);
+    window.addEventListener("focus", alle);
+    return () => (clearInterval(uhr), window.removeEventListener("focus", alle));
+  });
+
   // ---- Bilder ----
   const schluesselVon = (id) => organisationen.find((o) => o.id === id)?.daten.bildschluessel;
   const bildlager = new Bildlager(
@@ -379,6 +458,7 @@
 
   async function orgPasswort(alt, neu, merken) {
     const id = aktiv.id;
+    if (!neu && gt.PASSWORT_PFLICHT && aktiv.daten.projekte.some(gt.laeuft)) throw new Error("Solange du Projekte teilst, braucht diese Organisation ein Passwort. Beende zuerst das Teilen.");
     await tafeln.alleSichern();
     // In der Warteschlange, damit nichts gleichzeitig gespeichert wird.
     let hinweis = "";
@@ -482,7 +562,8 @@
   }
   async function projektLoeschen() {
     const weg = projektId, org = aktiv.id;
-    await aendern(org, (d) => bs.projektLoeschen(d, weg));
+    // Ein geteiltes Projekt verschwindet nur hier und kommt nicht von selbst wieder.
+    await aendern(org, (d) => bs.projektLoeschen(gt.nichtWieder(d, weg), weg));
     tafeln.vergessen((o) => o.org === org && o.projekt === weg);
     zu();
     await projektOeffnen(null);
@@ -592,6 +673,8 @@
             bearbeiten={() => (fenster = "projektBearbeiten")}
             blattDazu={() => (fenster = "blattNeu")}
             {blattAnlegen}
+            teilen={TEILEN ? () => (fenster = "teilen") : null}
+            teilenFehler={teilenStand[aktiv.id]?.projekte[projekt.id] || teilenStand[aktiv.id]?.fehler || ""}
             blattBearbeiten={(b) => (fenster = { blatt: b })}
           />
         {/key}
@@ -601,7 +684,7 @@
         {/key}
       {:else if seite === "verbindungen"}
         {#key aktiv.id}
-          <SeiteVerbindungen org={{ id: aktiv.id }} daten={aktiv.daten} speichern={(fn) => aendern(aktiv.id, fn)} {version} abgleich={dispoAbgleich[aktiv.id] ?? null} schutz={aktiv.schutz} teamEingang={teamEingang[aktiv.id] ?? null} teamNachsehen={() => teamNachsehen(aktiv.id)} />
+          <SeiteVerbindungen org={{ id: aktiv.id }} daten={aktiv.daten} speichern={(fn) => aendern(aktiv.id, fn)} {version} abgleich={dispoAbgleich[aktiv.id] ?? null} schutz={aktiv.schutz} teamEingang={teamEingang[aktiv.id] ?? null} teamNachsehen={() => teamNachsehen(aktiv.id)} teilen={TEILEN ? { stand: teilenStand[aktiv.id] ?? null, tun: teilenTun(aktiv.id) } : null} />
         {/key}
       {:else}
         {#key aktiv.id}
@@ -623,6 +706,8 @@
     <ProjektFenster daten={aktiv.daten} speichern={projektAnlegen} schliessen={zu} />
   {:else if fenster === "projektBearbeiten" && projekt}
     <ProjektFenster daten={aktiv.daten} {projekt} speichern={projektUmbenennen} archivieren={projektArchivieren} loeschen={projektLoeschen} schliessen={zu} />
+  {:else if fenster === "teilen" && projekt}
+    <TeilenFenster daten={aktiv.daten} {projekt} schutz={aktiv.schutz} stand={teilenStand[aktiv.id] ?? null} tun={teilenTun(aktiv.id)} passwort={() => (fenster = "orgPasswort")} schliessen={zu} />
   {:else if fenster === "blattNeu" && projekt}
     <BlattFenster {projekt} speichern={blattDazu} schliessen={zu} />
   {:else if fenster?.blatt && projekt}
