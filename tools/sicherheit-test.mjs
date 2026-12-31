@@ -1,0 +1,183 @@
+// ============================================================
+// Sicherheits-Test: beweist, dass die URL-Schleuse (sicherheit.js)
+// gefaehrliche „Links" aus fremden Sync-Daten abweist und nur echte
+// Web-/Mail-Links durchlaesst.
+//
+// HINTERGRUND: Synchronisierte Daten (geteilte Foerderer, Katalog vom
+// Server) sind nicht vertrauenswuerdig. Bevor ein Link ans Betriebssystem
+// zum Oeffnen geht (openUrl), muss er durch sichereWebUrl/sichereMailUrl.
+// Dieser Test haelt diese Schleuse dauerhaft dicht: schluepft auch nur
+// EIN gefaehrliches Schema durch, schlaegt er fehl (exit 1).
+//
+// Ausfuehren:  npm run sicherheit   (oder: node tools/sicherheit-test.mjs)
+// ============================================================
+
+import { readFileSync } from "node:fs";
+import { sichereWebUrl, sichereMailUrl, kappen, macDownloadUrl, foerdererKontakt } from "../src/lib/sicherheit.js";
+
+let fehler = 0;
+function pruefe(bedingung, beschreibung) {
+  if (bedingung) {
+    console.log(`  ok   ${beschreibung}`);
+  } else {
+    console.error(`  FEHL ${beschreibung}`);
+    fehler++;
+  }
+}
+
+console.log("URL-Schleuse – gefaehrliche Schemata MUESSEN abgewiesen werden (null):");
+// Genau diese Faelle waeren der Code-Injection-Weg: ein praeparierter
+// „Webseiten"-Link, der beim Klick ein Programm/Schema startet.
+const mussNull = [
+  "file:///C:/Windows/System32/calc.exe",
+  "file://server/share/evil.lnk",
+  "javascript:alert(document.cookie)",
+  "vbscript:msgbox(1)",
+  "data:text/html,<script>alert(1)</script>",
+  "ms-msdt:/id PCWDiagnostic",
+  "search-ms:query=evil",
+  "ms-settings:",
+  "smb://angreifer/share",
+  "JAVASCRIPT:alert(1)",
+];
+for (const u of mussNull) {
+  pruefe(sichereWebUrl(u) === null, `abgewiesen: ${JSON.stringify(u)}`);
+}
+
+console.log("\nGrundregel: das Ergebnis ist IMMER null oder ein http/https-Link –");
+console.log("nie etwas, das das Betriebssystem als Datei/Programm oeffnen wuerde:");
+// Ein roher UNC-/Backslash-Pfad hat kein Schema und wird zu einem
+// harmlosen https-Link entschaerft (kein file:/smb: mehr).
+const mussSicher = [
+  "\\\\angreifer\\share\\evil.lnk",
+  "file:///C:/evil.exe",
+  "ms-msdt:/id x",
+  "https://ok.de",
+  "www.ok.de",
+];
+for (const u of mussSicher) {
+  const r = sichereWebUrl(u);
+  pruefe(r === null || /^https?:\/\//.test(r), `sicheres Ergebnis fuer ${JSON.stringify(u)} → ${JSON.stringify(r)}`);
+}
+
+console.log("\nGewoehnliche Web-Links MUESSEN durchgelassen werden:");
+pruefe(sichereWebUrl("https://kulturfoerderung.de") === "https://kulturfoerderung.de/",
+  "https-Link bleibt");
+pruefe(sichereWebUrl("http://example.org/foo?bar=1") === "http://example.org/foo?bar=1",
+  "http-Link mit Query bleibt");
+pruefe(sichereWebUrl("www.foo.de") === "https://www.foo.de/",
+  "ohne Schema → https:// ergaenzt");
+pruefe(sichereWebUrl("") === null, "leerer Link → null");
+pruefe(sichereWebUrl(null) === null, "null → null");
+
+console.log("\nMail-Schleuse:");
+pruefe(sichereMailUrl("a@b.de") === "mailto:a%40b.de", "gueltige Adresse → kodiertes mailto");
+pruefe(sichereMailUrl("a@b.de?cc=opfer@x.de") === null, "versteckte mailto-Felder → null");
+pruefe(sichereMailUrl("a@b.de\nBcc: opfer@x.de") === null, "Zeilenumbruch (Header-Injection) → null");
+pruefe(sichereMailUrl("kein-mail") === null, "keine Adresse → null");
+pruefe(sichereMailUrl("") === null, "leer → null");
+
+console.log("\nmacOS-Download – nur der eigene Update-Ort (Befund D-04):");
+pruefe(
+  macDownloadUrl("https://sync.antrag3000.de/updates/mac/Antrag-3000_0.4.18_universal.dmg") ===
+    "https://sync.antrag3000.de/updates/mac/Antrag-3000_0.4.18_universal.dmg",
+  "eigener Download-Ort bleibt"
+);
+const macMussNull = [
+  "http://sync.antrag3000.de/updates/mac/a.dmg",
+  "https://evil.example/updates/mac/a.dmg",
+  "https://sync.antrag3000.de.evil.example/updates/mac/a.dmg",
+  "https://sync.antrag3000.de@evil.example/updates/mac/a.dmg",
+  "https://x@sync.antrag3000.de/updates/mac/a.dmg",
+  "https://sync.antrag3000.de:8443/updates/mac/a.dmg",
+  "https://sync.antrag3000.de/updates/mac/../../api/a.dmg",
+  "https://sync.antrag3000.de/updates/mac/sub/a.dmg",
+  "https://sync.antrag3000.de/updates/mac/a.dmg?x=1",
+  "https://sync.antrag3000.de/updates/mac/a.dmg#x",
+  "https://sync.antrag3000.de/updates/mac/a.pkg",
+  "https://sync.antrag3000.de/updates/mac/",
+  "javascript:alert(1)",
+  "",
+  null,
+];
+for (const u of macMussNull) {
+  pruefe(macDownloadUrl(u) === null, `abgewiesen: ${JSON.stringify(u)}`);
+}
+
+console.log("\nText-Kappung:");
+pruefe(kappen("x".repeat(1000), 200).length === 200, "lange Texte werden gekappt");
+pruefe(kappen("ab\tcd") === "abcd", "Steuerzeichen (Tab) werden entfernt");
+pruefe(kappen(null) === "", "null → leerer String");
+
+// Kontaktperson laut Foerderer (Katalog-Feld `kontakt`, Fremddaten).
+console.log("\nKontaktperson laut Foerderer:");
+const kOk = foerdererKontakt({ kontakt: { name: "Dr. A. Berg", email: "berg@fonds.example", telefon: "030 123" } });
+pruefe(kOk?.name === "Dr. A. Berg" && kOk?.email === "berg@fonds.example" && kOk?.telefon === "030 123", "gueltiger Kontakt bleibt erhalten");
+pruefe(foerdererKontakt({}) === null, "ohne kontakt → null");
+pruefe(foerdererKontakt({ kontakt: { name: " ", email: "", telefon: "" } }) === null, "nur Leerzeichen → null");
+pruefe(foerdererKontakt({ kontakt: "Berg" }) === null, "kontakt als Text statt Objekt → null");
+pruefe(foerdererKontakt({ kontakt: ["x"] }) === null, "kontakt als Liste → null");
+for (const boese of [
+  "javascript:alert(1)",
+  "a@b.de?subject=x&body=y",
+  "a@b.de,c@d.de",
+  "a@b.de\nBcc: x@y.de",
+  "<a@b.de>",
+]) {
+  pruefe(foerdererKontakt({ kontakt: { name: "X", email: boese } })?.email === "", `E-Mail verworfen: ${JSON.stringify(boese)}`);
+}
+pruefe(foerdererKontakt({ kontakt: { name: "x".repeat(500) } })?.name.length === 120, "Name auf 120 Zeichen gekappt");
+pruefe(foerdererKontakt({ kontakt: { telefon: "1".repeat(200) } })?.telefon.length === 50, "Telefon auf 50 Zeichen gekappt");
+pruefe(foerdererKontakt({ kontakt: { name: "A\u0007B" } })?.name === "AB", "Steuerzeichen im Namen entfernt");
+
+// CSP aller drei Apps (tauri.conf.json). Zweite Verteidigungslinie hinter der
+// Schleuse oben: selbst wenn fremder Text doch als HTML im Fenster landet, darf
+// er kein Skript ausfuehren und nichts nach aussen schicken. Inline-Skripte
+// (Start-Skript von SvelteKit bzw. der <script>-Block in ui/index.html) erlaubt
+// Tauri beim Bauen per Hash ('sha256-…'), dafuer braucht es kein
+// 'unsafe-inline' (Befund D-11, Delta-Pentest 09/2026).
+const erlaubtConnect = new Set(["'self'", "ipc:", "http://ipc.localhost"]);
+for (const app of ["src-tauri", "admin-app/src-tauri", "foerderer-app/src-tauri"]) {
+  console.log(`\nCSP ${app}:`);
+  const conf = JSON.parse(readFileSync(new URL(`../${app}/tauri.conf.json`, import.meta.url), "utf8"));
+  const csp = conf?.app?.security?.csp;
+  pruefe(typeof csp === "string" && csp.length > 0, "CSP ist gesetzt (nicht null)");
+  const direktiven = Object.fromEntries(
+    String(csp ?? "")
+      .split(";")
+      .map((d) => d.trim().split(/\s+/))
+      .filter((t) => t[0])
+      .map(([name, ...quellen]) => [name, quellen]),
+  );
+  const skript = direktiven["script-src"] ?? direktiven["default-src"] ?? [];
+  pruefe(skript.length > 0, "script-src (bzw. default-src) vorhanden");
+  for (const verboten of ["'unsafe-inline'", "'unsafe-eval'", "*", "http:", "https:", "data:"]) {
+    pruefe(!skript.includes(verboten), `script-src ohne ${verboten}`);
+  }
+  pruefe((direktiven["default-src"] ?? []).join(" ") === "'self'", "default-src nur 'self'");
+  // Datensouveraenitaet: das Fenster selbst darf nur mit der App (IPC) reden;
+  // Netzverkehr laeuft ausschliesslich ueber das Rust-Backend.
+  const connect = direktiven["connect-src"] ?? [];
+  pruefe(
+    connect.length > 0 && connect.every((q) => erlaubtConnect.has(q)),
+    `connect-src nur 'self'/ipc (ist: ${connect.join(" ") || "–"})`,
+  );
+}
+
+// Admin-/Foerderer-Oberflaeche: KEIN <style>-Block in index.html. Tauri haengt
+// an <style> beim Bauen eine Nonce; dann ignoriert die CSP 'unsafe-inline' und
+// jede style="…"-Angabe der Oberflaeche wird geblockt (Layout kaputt). Die
+// Gestaltung gehoert deshalb in ui/style.css.
+console.log("\nOberflaechen ohne <style>-Block:");
+for (const ui of ["admin-app/ui/index.html", "foerderer-app/ui/index.html"]) {
+  const html = readFileSync(new URL(`../${ui}`, import.meta.url), "utf8");
+  pruefe(!/<style[\s>]/i.test(html), `${ui} ohne <style> (Gestaltung in style.css)`);
+}
+
+if (fehler === 0) {
+  console.log("\n✅ Sicherheits-Test bestanden: die URL-Schleuse haelt dicht.");
+  process.exit(0);
+} else {
+  console.error(`\n❌ Sicherheits-Test FEHLGESCHLAGEN: ${fehler} Problem(e).`);
+  process.exit(1);
+}
