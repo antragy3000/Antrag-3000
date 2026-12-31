@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="favicon-32.png">
+<title>Impressum – Antrag 3000</title>
+<meta name="robots" content="noindex">
+<style>
+  /* >>> TOKENS (generiert von: npm run tokens · Quelle: design/tokens.css · NICHT von Hand aendern) */
+  :root{
+    /* --- Marke: Tuerkis (Logo) --- */
+    --marke-tuerkis: #14b7a8;         /* helles Logo-Tuerkis: Akzente, Punkt, Logo */
+    --marke-tuerkis-knopf: #0b8175;   /* Knopf-Fuellung (weisse Schrift lesbar, 4.76:1) */
+    --marke-tuerkis-dunkel: #0a7167;  /* Hover */
+    --marke-tuerkis-tief: #075048;    /* gedrueckt/tief */
+    --marke-tuerkis-link: #0b7568;    /* Links auf Weiss (5.6:1) */
+    --marke-tuerkis-tint: #e4f5f2;    /* helle Flaeche: aktive Reiter, Chips */
+
+    /* --- Marke: Navy (Logo-Wortmarke) --- */
+    --marke-navy: #123a5e;            /* Text, Ueberschriften, Tiefton */
+
+    /* --- Rollenfarbe Foerderer: Gold --- */
+    --marke-gold: #f5a623;
+    --marke-gold-dunkel: #d98c0f;
+    --marke-gold-tint: #fff7e9;
+
+    /* --- Rollenfarbe Admin: Blau --- */
+    --marke-blau: #4f6df5;
+    --marke-blau-dunkel: #3d5bf0;
+
+    /* --- Neutrale (kuehl, navy-getoent) --- */
+    --n-weiss: #ffffff;
+    --n-text: #123a5e;                /* = Navy: Haupttext */
+    --n-text-2: #35536b;              /* Fliesstext weicher */
+    --n-muted: #5f7480;               /* Meta, Hinweise */
+    --n-leise: #869aa2;               /* sehr leise */
+    --n-flaeche: #f6faf9;             /* helle Flaeche */
+    --n-flaeche-2: #eef4f3;           /* App-Hintergrund */
+    --n-flaeche-3: #e1ebe9;           /* Trenn-Flaeche */
+    --n-rand: #d9e4e2;               /* Linien, Karten-Rand */
+    --n-rand-2: #dee8e6;
+
+    /* --- Signalfarben (fuer alle gleich) --- */
+    --sig-gefahr: #ca3521;
+    --sig-gefahr-text: #ae2e24;
+    --sig-gefahr-bg: #ffeceb;
+    --sig-gefahr-rand: #f4b1a8;
+    --sig-erfolg: #22a06b;
+    --sig-erfolg-text: #216e4e;
+    --sig-erfolg-bg: #dcfff1;
+    --sig-warnung: #ffab00;
+    --sig-warnung-text: #7f5f01;
+    --sig-warnung-bg: #fff7d6;
+    --sig-warnung-rand: #f0c36d;
+
+    /* --- Schrift (System-Schriften, keine Web-Fonts) --- */
+    --schrift-sans: system-ui, "Segoe UI", Roboto, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+    --schrift-serif: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    /* Groessen-Skala (rem, Basis 16px) */
+    --fs-xs: 0.78rem;
+    --fs-sm: 0.86rem;
+    --fs-basis: 1rem;
+    --fs-md: 1.12rem;
+    --fs-lg: 1.3rem;
+    --fs-xl: 1.6rem;
+    --fs-2xl: 2rem;
+    --fs-3xl: 2.6rem;
+    /* Gewichte */
+    --fw-normal: 400;
+    --fw-halb: 600;
+    --fw-fett: 700;
+    /* Zeilenhoehe */
+    --lh-eng: 1.15;
+    --lh-normal: 1.55;
+
+    /* --- Form: Radien & Schatten --- */
+    --radius: 8px;
+    --radius-gross: 12px;
+    --schatten-1: 0 1px 2px rgba(18, 58, 94, 0.06);
+    --schatten-2: 0 8px 24px rgba(18, 58, 94, 0.08);
+    --schatten-3: 0 8px 28px rgba(18, 58, 94, 0.18);
+  }
+  /* <<< TOKENS */
+  :root{
+    color-scheme:light dark;
+    --bg:var(--n-weiss); --surface:var(--n-flaeche); --card:var(--n-weiss);
+    --text:var(--n-text); --muted:var(--n-muted); --border:var(--n-rand);
+    --accent:var(--marke-tuerkis-link); --accent-tint:var(--marke-tuerkis-tint); --accent-on-tint:#0b5f55;
+    --radius:10px; --maxw:720px;
+  }
+  /* Dunkelmodus - folgt automatisch dem Betriebssystem (prefers-color-scheme) */
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0e1a20; --surface:#15242c; --card:#17272f;
+      --text:#e8eef1; --muted:#9fb1ba; --border:#263a44;
+      --accent:#2dcfbe; --accent-tint:#123a37; --accent-on-tint:#8fe9dd;
+      --btn:#2dcfbe; --btn-text:#07231f;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:var(--bg); color:var(--text);
+    font-family:var(--schrift-sans);
+    font-size:17px; line-height:1.7}
+  h1,h2,h3{font-family:var(--schrift-serif)}
+  .wrap{max-width:var(--maxw); margin:0 auto; padding:0 20px}
+  a{color:var(--accent)}
+  header{border-bottom:1px solid var(--border)}
+  .nav-row{display:flex; align-items:center; justify-content:space-between; padding:14px 0}
+  .brand{display:inline-flex; align-items:center}
+  .brand-logo{height:30px; width:auto; display:block}
+  .back{color:var(--muted); text-decoration:none; font-size:15px}
+  .back:hover{color:var(--text)}
+  h1{font-size:30px; margin:40px 0 8px}
+  h2{font-size:20px; margin:30px 0 6px}
+  p{margin:0 0 6px}
+  .muted{color:var(--muted)}
+  .hint{background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:14px 18px; font-size:15px; color:var(--muted); margin:18px 0 8px}
+  .ph{color:var(--accent-on-tint); background:var(--accent-tint); padding:1px 6px; border-radius:6px}
+  footer{border-top:1px solid var(--border); margin-top:48px; padding:22px 0 48px;
+    color:var(--muted); font-size:14px}
+  footer a{color:var(--muted); text-decoration:none}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav-row">
+    <a class="brand" href="index.html"><img src="logo.svg" alt="Antrag 3000" class="brand-logo"></a>
+    <a class="back" href="index.html">&larr; Zur Startseite</a>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>Impressum</h1>
+
+  <div class="hint">
+    Gerüst zum Ausfüllen. Ersetze alle <span class="ph">[Platzhalter]</span> durch
+    deine echten Angaben und lösche diesen Hinweis. Dies ist kein Rechtsrat – im
+    Zweifel kurz rechtlich prüfen lassen.
+  </div>
+
+  <h2>Angaben gemäß § 5 DDG</h2>
+  <p><span class="ph">[Vor- und Nachname / Name des Teams oder der Einrichtung]</span></p>
+  <p><span class="ph">[Straße und Hausnummer]</span></p>
+  <p><span class="ph">[PLZ und Ort]</span></p>
+  <p><span class="ph">[Land, falls außerhalb Deutschlands]</span></p>
+
+  <h2>Vertreten durch</h2>
+  <p><span class="ph">[Name der vertretungsberechtigten Person – nur falls zutreffend]</span></p>
+
+  <h2>Kontakt</h2>
+  <p>E-Mail: <a href="mailto:pilot@antrag3000.de">pilot@antrag3000.de</a></p>
+  <p>Telefon: <span class="ph">[optional – Telefonnummer]</span></p>
+
+  <h2>Umsatzsteuer-Identifikationsnummer</h2>
+  <p class="muted">Gemäß § 27 a Umsatzsteuergesetz (nur falls vorhanden):</p>
+  <p><span class="ph">[USt-IdNr. – oder diesen Abschnitt löschen]</span></p>
+
+  <h2>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2>
+  <p><span class="ph">[Name]</span></p>
+  <p><span class="ph">[Anschrift wie oben]</span></p>
+
+  <h2>Haftung für Inhalte und Links</h2>
+  <p class="muted">Als Diensteanbieter sind wir für eigene Inhalte auf diesen Seiten
+  nach den allgemeinen Gesetzen verantwortlich. Für Inhalte externer Links sind
+  ausschließlich deren Betreiber verantwortlich; zum Zeitpunkt der Verlinkung waren
+  keine rechtswidrigen Inhalte erkennbar.</p>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a href="index.html">Startseite</a> &nbsp;·&nbsp;
+    <a href="datenschutz.html">Datenschutz</a> &nbsp;·&nbsp;
+    <a href="mailto:pilot@antrag3000.de">Kontakt</a>
+  </div>
+</footer>
+
+</body>
+</html>
