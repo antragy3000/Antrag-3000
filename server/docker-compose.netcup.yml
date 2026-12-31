@@ -1,0 +1,137 @@
+# Variante "Netcup-VPS" (öffentlich erreichbar, kein Tailscale).
+#
+# Vorher in den server/-Ordner legen (nicht versioniert – siehe .gitignore):
+#   ./ca/team-ca.crt   (Team-CA-Zertifikat aus der App)
+#   ./server.crt       (Server-Zertifikat aus der App, SAN team.antrag3000.de)
+#   ./server.key       (zugehöriger Schlüssel)
+#   ./katalog/foerderungen.json
+#   ./.env             (SYNC_DOMAIN, ACME_EMAIL, ADMIN_TOTP_SECRET)
+#
+# Start (im server/-Ordner):
+#   docker compose -f docker-compose.netcup.yml up -d --build
+# Nur den Dienst neu bauen (nach Code-Update per git pull):
+#   docker compose -f docker-compose.netcup.yml up -d --build api
+#
+# Update auf Schritt 2 (Service-CA) OHNE den laufenden Sync zu brechen –
+# Reihenfolge einhalten, weil Caddy das service-ca.crt mountet:
+#   1) git pull
+#   2) docker compose -f docker-compose.netcup.yml up -d --build api
+#      -> die api erzeugt ./service-ca/service-ca.crt (+ .key). Caddy läuft
+#         noch mit der alten Konfiguration weiter, Sync unverändert.
+#   3) ls -l ./service-ca/service-ca.crt ./service-ca/service-int.crt   (müssen existieren!)
+#   4) docker compose -f docker-compose.netcup.yml up -d
+#      -> Caddy übernimmt den Dual-Trust (Team-CA + Service-CA). Bestehende
+#         Geräte (Team-CA) bleiben gültig.
+
+services:
+  caddy:
+    # Feste Nummer: Eine neue Fassung kommt nur, wenn sie hier eingetragen und
+    # vorher mit `caddy validate` geprüft wurde.
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"      # Let's-Encrypt-Prüfung
+      - "443:443"    # öffentlicher Pfad (Updates/Katalog/Logos)
+      - "8443:8443"  # Team-Sync (mTLS)
+    environment:
+      - SYNC_DOMAIN=${SYNC_DOMAIN}
+      - ACME_EMAIL=${ACME_EMAIL}
+    volumes:
+      - ./Caddyfile.netcup:/etc/caddy/Caddyfile:ro
+      - ./ca/team-ca.crt:/etc/caddy/ca/team-ca.crt:ro
+      # Öffentliche CA-Zertifikate (erzeugt die api ins ./service-ca-Volume).
+      # Nur lesend – die geheimen Schlüssel werden NIE gemountet.
+      - ./service-ca/service-ca.crt:/etc/caddy/ca/service-ca.crt:ro
+      # Zwischen-CA als eigener Vertrauensanker (siehe Caddyfile.netcup).
+      # Muss VOR dem Caddy-Start existieren (die api legt sie beim Erststart
+      # an) – fehlt sie, legt Docker an ihrer Stelle einen leeren Ordner an.
+      - ./service-ca/service-int.crt:/etc/caddy/ca/service-int.crt:ro
+      - ./service-ca/foerderer-ca.crt:/etc/caddy/ca/foerderer-ca.crt:ro
+      - ./server.crt:/etc/caddy/server.crt:ro
+      - ./server.key:/etc/caddy/server.key:ro
+      - ./updates:/srv/updates:ro
+      # Handy-Seite „Meine Termine“ (Dispo, Links für Mitwirkende) – nur Lesen.
+      - ./mitwirken:/srv/web/mitwirken:ro
+      # Gast-Seite von Brainstorm 3000 (gast.antrag3000.de) – nur Lesen.
+      - ./gast:/srv/gast:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - intern
+    depends_on:
+      - api
+
+  api:
+    build: ./api
+    restart: unless-stopped
+    # Mehr Arbeitsspeicher bekommt die api nicht, damit Caddy und SSH immer
+    # weiterlaufen. Reicht er nicht, startet Docker die api neu.
+    mem_limit: ${API_SPEICHER:-1g}
+    # Härtung: keine Capabilities, keine Rechte-Eskalation, read-only
+    # Dateisystem; nur /data (Volume) und /tmp sind beschreibbar.
+    user: "0:0"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    environment:
+      - DB_PFAD=/data/antrag3000.sqlite
+      - LAUSCH=0.0.0.0:8080
+      - KATALOG_PFAD=/srv/foerderungen.json
+      - CERT_HEADER_MODE=caddy
+      - ADMIN_TOTP_SECRET=${ADMIN_TOTP_SECRET:-}
+      # Dispo: Meldungen aufs Handy (Push B1c). Schlüssel EINMAL erzeugen mit
+      #   docker compose -f docker-compose.netcup.yml run --rm api vapid
+      # und in .env eintragen. Leer = Meldungen aus. Nie wechseln.
+      - DISPO_VAPID_SCHLUESSEL=${DISPO_VAPID_SCHLUESSEL:-}
+      - DISPO_VAPID_KONTAKT=${DISPO_VAPID_KONTAKT:-}
+      # Unbekannte (aber CA-geprüfte) Geräte NICHT mehr automatisch aufnehmen.
+      # Im gehosteten Modell kommen neue Geräte nur über Einladung (/api/enroll)
+      # bzw. „Team erstellen" (/api/team); bekannte Geräte sind nicht betroffen.
+      # Härtung aus dem Delta-Pentest 09/2026 (Befund D-03). Rückweg: in .env
+      # AUTO_ENROLL=1 setzen und die api neu starten.
+      - AUTO_ENROLL=${AUTO_ENROLL:-0}
+      # Neue Teams nur mit Gründungs-Code. Code erzeugen (einmal gültig, 7 Tage):
+      #   docker compose -f docker-compose.netcup.yml exec api /antrag3000-server gruendungs-code "Name"
+      # Rückweg: in .env TEAM_GRUENDEN_OFFEN=1 setzen und die api neu starten.
+      - TEAM_GRUENDEN_OFFEN=${TEAM_GRUENDEN_OFFEN:-0}
+      # Speicherplatz in MB (grenzen.rs). Alles liegt in EINER Datenbank, und
+      # deren 14 nächtliche Sicherungen liegen auf derselben Platte:
+      #   1 Original + 14 Sicherungen + 2 während des Packens = 17-mal PLATZ_GESAMT_MB.
+      # 1024 MB brauchen also im äußersten Fall etwa 17 GB. Vor dem Erhöhen nachrechnen.
+      - PLATZ_GESAMT_MB=${PLATZ_GESAMT_MB:-1024}
+      - PLATZ_TEAM_MB=${PLATZ_TEAM_MB:-512}
+      - PLATZ_NEUES_TEAM_MB=${PLATZ_NEUES_TEAM_MB:-200}
+      # Ist weniger frei, wachsen geteilte Projekte bzw. Plan und Board nicht weiter.
+      - PLATZ_FREI_MB=${PLATZ_FREI_MB:-6144}
+      - PLATZ_RESERVE_MB=${PLATZ_RESERVE_MB:-1024}
+      # Ordner der Service-CA (gehostetes Modell, Schritt 2). Die api erzeugt
+      # dort service-ca.crt (öffentlich, von Caddy gemountet) + service-ca.key
+      # (geheim, bleibt im Volume).
+      - SERVICE_CA_DIR=/service-ca
+      # Abo-Gating (Schritt 5) ist gebaut, aber standardmäßig AUS – kein
+      # sichtbares Abo. Erst wenn das Abo-Modell starten soll, hier scharf
+      # schalten (dann braucht ein Konto ab dem 2. Gerät ein gültiges Abo):
+      # - ABO_GATING=1
+    volumes:
+      - api_data:/data
+      - ./katalog:/srv:ro
+      # Beschreibbares Host-Volume für die Service-CA (trotz read_only-Container
+      # beschreibbar, weil eigener Bind-Mount). Enthält den GEHEIMEN CA-Schlüssel
+      # – Ordnerrechte auf dem Host eng halten (z. B. chmod 700 ./service-ca).
+      - ./service-ca:/service-ca
+    networks:
+      - intern
+    # KEIN "ports:" – nur intern, über Caddy erreichbar.
+
+networks:
+  intern:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+  api_data:

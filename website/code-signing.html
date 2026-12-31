@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Code-Signing-Richtlinie – performing soft</title>
+<link rel="icon" type="image/svg+xml" href="zeichen/performing-soft.svg">
+<link rel="icon" type="image/png" href="zeichen/favicon-32.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="sprung" href="#inhalt">Zum Inhalt springen</a>
+
+<header class="buehne kopf">
+  <a class="marke" href="./" aria-label="performing soft, Startseite">
+    <img src="zeichen/performing-soft.svg" alt="" width="40" height="40">
+    <span>performing soft</span>
+  </a>
+  <nav aria-label="Hauptmenü">
+    <ul>
+      <li><a href="antrag.html">Antrag 3000</a></li>
+      <li><a href="papierkram.html">Papierkram 3000</a></li>
+      <li><a href="dispo.html">Dispo 3000</a></li>
+      <li><a href="./#daten">Deine Daten</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="inhalt" class="buehne rechtstext">
+  <h1>Code-Signing-Richtlinie</h1>
+  <p class="muted">Code Signing Policy · Stand: Dezember 2026</p>
+
+  <div class="hint">
+    Hinweis: Die Einrichtung des
+    Code-Signings über die SignPath Foundation ist im Aufbau. Diese Seite beschreibt,
+    wie die Windows-Installer von Antrag 3000 signiert werden. Bis dahin sind die
+    Installer noch nicht signiert – prüf in der Zwischenzeit die
+    <a href="#pruefsumme">Prüfsumme</a>.
+  </div>
+
+  <h2>Warum werden die Programme signiert?</h2>
+  <p class="muted">Eine digitale Signatur (Code-Signing) belegt, dass ein Installer
+  tatsächlich vom Projekt Antrag 3000 stammt und nach dem Signieren nicht verändert
+  wurde. Windows und Virenschutz-Programme erkennen signierte Dateien als
+  vertrauenswürdig und zeigen keine Warnung vor „unbekanntem Herausgeber".</p>
+
+  <h2>Welche Dateien werden signiert?</h2>
+  <ul>
+    <li>Die Windows-Installer von Antrag 3000 (NSIS-Setup, <code>*-setup.exe</code>, 64&nbsp;Bit).</li>
+  </ul>
+  <p class="muted">Die App-eigenen Selbst-Updates sind zusätzlich mit einer eigenen
+  Signatur (minisign) abgesichert, die die App vor dem Einspielen prüft. Das ist von
+  der hier beschriebenen Windows-Signatur unabhängig.</p>
+
+  <h2>Wie entstehen die signierten Dateien?</h2>
+  <ul>
+    <li>Der gesamte Quellcode ist öffentlich:
+      <a href="https://github.com/antragy3000/Antrag-3000">github.com/antragy3000/Antrag-3000</a>.</li>
+    <li>Die Installer werden nachvollziehbar aus diesem Quellcode gebaut
+      (Tauri-Standard-Toolchain).</li>
+    <li>Signiert wird ausschließlich mit dem von der SignPath Foundation
+      bereitgestellten Zertifikat. Der private Schlüssel liegt auf einem gesicherten
+      Hardware-Modul (HSM) bei SignPath und wird vom Projekt nie eingesehen oder
+      lokal gespeichert.</li>
+    <li>Jede Freigabe zum Signieren wird manuell durch die verantwortliche Person
+      geprüft und bestätigt.</li>
+  </ul>
+
+  <h2>Verantwortlich</h2>
+  <p>performing soft Team · <a href="mailto:pilot@antrag3000.de">pilot@antrag3000.de</a></p>
+  <p class="muted">Zugänge zu Quellcode-Repository und Signier-Dienst sind mit
+  Zwei-Faktor-Authentifizierung geschützt.</p>
+
+  <h2>Signatur selbst prüfen</h2>
+  <p class="muted">Sobald die Installer signiert sind, geht das unter Windows so: Rechtsklick auf die Installer-Datei →
+  <em>Eigenschaften</em> → Reiter <em>Digitale Signaturen</em>. Dort muss Antrag 3000
+  als Unterzeichner erscheinen und die Signatur als gültig ausgewiesen sein.</p>
+
+  <h2 id="pruefsumme">Prüfsumme prüfen</h2>
+  <p class="muted">Zu jeder Version steht auf der
+  <a href="https://github.com/antragy3000/Antrag-3000/releases">Veröffentlichungs-Seite auf GitHub</a>
+  die SHA-256-Prüfsumme des Installers. Stimmt sie mit deiner Datei überein, ist die
+  Datei unverändert. So rechnest du sie unter Windows aus: PowerShell im Ordner mit
+  der Datei öffnen und eingeben (Dateiname anpassen):</p>
+  <pre><code>Get-FileHash ".\Antrag 3000_0.7.0_x64-setup.exe" -Algorithm SHA256</code></pre>
+  <p class="muted">Die ausgegebene Zeichenfolge muss Zeichen für Zeichen mit der auf
+  GitHub übereinstimmen. Groß- und Kleinschreibung spielt keine Rolle.</p>
+
+  <div class="attrib">
+    Kostenloses Code-Signing bereitgestellt von
+    <a href="https://signpath.io">SignPath.io</a>, Zertifikat der
+    <a href="https://signpath.org">SignPath Foundation</a>.
+  </div>
+</main>
+
+<footer class="buehne fuss">
+  <span>performing soft · Software für die freie Szene</span>
+  <ul>
+    <li><a href="impressum.html">Impressum</a></li>
+    <li><a href="datenschutz.html">Datenschutz</a></li>
+    <li><a href="code-signing.html" aria-current="page">Code-Signing</a></li>
+  </ul>
+</footer>
+</body>
+</html>
