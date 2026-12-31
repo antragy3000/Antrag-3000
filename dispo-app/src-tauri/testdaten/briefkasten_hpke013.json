@@ -1,0 +1,10 @@
+{
+ "hinweis": "Prüffall, geschrieben mit hpke 0.13.0 (Dispo 0.5.1), nicht neu erzeugen – Schlüssel nur zum Testen",
+ "ikm_hex": "65666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f8081828384",
+ "privat_hex": "9f7b8056a244ebf74bccd2342e516f1830377e79235dc84524d353b19449d22a",
+ "oeffentlich_hex": "04608bc8900972c12fd1321c78c3a9be569b8cc0a3e86c02146e0a54d6a55060f052d01c711ac0c2d4b8973877164ba1257596e3e6cc17f6048c1cb26025f44c1f",
+ "enc_hex": "041f730a0224eb3384dc1e13d2ea2292946c11d41f3809d2e56cd021b4010e18a2da11e2ccda5576aa156f9162842fe8fb7de5f17168cfc1836adb0f440587c233",
+ "text_hex": "b1f3b940ff1faf4ea21a9bde94ab21f7bce4f543aecf47ad21d6cddf87a84f6f47822c978eac30893515e3bc46c39e116c2881b38dc0d761d401c8bc5006a19861bc1f720dda2de6420077f1b5ee9a4487e55656c27739f06344b664",
+ "bindung": "abendbericht\nvorstellung-1\nab12cd",
+ "inhalt": "{\"zuschauer\":87,\"vorkommnisse\":\"Vorhang klemmte – „Ä Ö Ü ß“ 🎭\"}"
+}

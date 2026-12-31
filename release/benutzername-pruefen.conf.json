@@ -1,0 +1,6 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBundleCommand": "node -e import(require('node:url').pathToFileURL(process.env.A3K_PRUEFER))"
+  }
+}

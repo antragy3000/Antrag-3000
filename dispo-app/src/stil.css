@@ -1,0 +1,81 @@
+/* Grundstil von Dispo 3000. Farben kommen aus tokens.css (gemeinsame
+   Quelle: design/tokens.css). Akzent = Beere. */
+*{box-sizing:border-box}
+/* Farbe des Programms für den gemeinsamen Rahmen (gemeinsam/oberflaeche). */
+:root{--prog-akzent:var(--marke-beere);--prog-tint:var(--marke-beere-tint);--prog-dunkel:var(--marke-beere-dunkel)}
+/* overscroll-behavior:none – kein Nachfedern („Gummiband“) am Ende und kein
+   Wisch-Zurück mit dem Touchpad, das die ganze Seite quer verschiebt. */
+html,body{margin:0;height:100%;overscroll-behavior:none}
+/* Scrollleisten in den App-Farben statt Windows-Grau (vererbt sich auf alle
+   scrollenden Bereiche). Die Breite bleibt Standard: gut zu greifen.
+   75 % Deckkraft: mind. 3 : 1 zum Hintergrund, also gut zu sehen. */
+html{scrollbar-color:color-mix(in srgb,var(--n-muted) 75%,transparent) transparent}
+/* Bereiche, die quer scrollen (Tabellen, Wochenraster, Zeitstrahl): Am
+   Rand angekommen, schiebt das Wischen nicht das Fenster weiter.
+   Senkrecht reichen sie das Scrollen wie gewohnt an die Seite weiter. */
+.inhalt *{overscroll-behavior-x:none}
+body{font-family:var(--schrift-sans);color:var(--n-text);background:var(--n-flaeche-2);font-size:15px;line-height:1.45}
+.knopf{background:var(--marke-beere);color:#fff;border:1px solid var(--marke-beere);border-radius:var(--radius);padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.knopf:hover:not(:disabled){background:var(--marke-beere-dunkel);border-color:var(--marke-beere-dunkel)}
+.knopf:disabled{opacity:.5;cursor:default}
+.knopf-2{background:#fff;color:var(--marke-beere-dunkel);border:1px solid var(--n-muted);border-radius:var(--radius);padding:9px 16px;font:inherit;font-weight:600;cursor:pointer}
+.knopf-2:hover:not(:disabled){background:var(--marke-beere-tint)}
+.textknopf{background:none;border:0;padding:0;font:inherit;color:var(--marke-beere-dunkel);text-decoration:underline;cursor:pointer}
+:focus-visible{outline:3px solid var(--marke-beere);outline-offset:2px}
+.feld{margin-bottom:12px}
+.feld label{display:block;font-size:var(--fs-xs);color:var(--n-text-2);font-weight:600;margin-bottom:4px}
+/* Rahmen in --n-muted: Felder brauchen mind. 3 : 1 zum Hintergrund, damit
+   man sie auch mit schwacher Sicht als Feld erkennt. */
+.feld input,.feld select,.feld textarea,.eingabe{width:100%;padding:9px 10px;border:1px solid var(--n-muted);border-radius:var(--radius);font:inherit;color:var(--n-text);background:#fff}
+.feld textarea{resize:vertical;min-height:64px}
+[aria-invalid="true"]{border-color:var(--sig-gefahr-text)!important;box-shadow:0 0 0 1px var(--sig-gefahr-text)}
+.fehlertext{color:var(--sig-gefahr-text);font-size:var(--fs-xs);margin:4px 0 0;font-weight:600}
+.zwei{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+@media (max-width:560px){.zwei{grid-template-columns:1fr}}
+fieldset.feld{border:0;padding:0;margin:0 0 12px;min-width:0}
+fieldset.feld legend{font-size:var(--fs-xs);color:var(--n-text-2);font-weight:600;margin-bottom:6px;padding:0}
+.haken-liste{display:flex;flex-wrap:wrap;gap:6px 14px}
+.haken-liste label{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--n-text);font-weight:400;margin:0;cursor:pointer}
+.haken-liste input{width:auto;flex:none;padding:0}
+.datenstufe{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:var(--n-flaeche-2);color:var(--n-text-2);vertical-align:middle}
+/* Seiten des Bestands */
+.seitenkopf{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:16px}
+.seitenkopf h1{margin:0;font-size:var(--fs-xl);flex:1 1 220px}
+.archiv-schalter{display:flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--n-text-2);cursor:pointer}
+/* position:relative: Unsichtbare Vorlese-Texte in breiten Tabellen bleiben
+   im (quer scrollbaren) Rahmen – sonst ragen sie rechts aus dem Fenster und
+   machen die ganze Seite quer verschiebbar. */
+.tabelle-rahmen{background:#fff;border:1px solid var(--n-rand);border-radius:var(--radius-gross);overflow-x:auto;position:relative}
+.tabelle{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.tabelle th{text-align:left;font-size:var(--fs-xs);color:var(--n-text-2);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--n-rand);white-space:nowrap}
+.tabelle td{padding:10px 12px;border-bottom:1px solid var(--n-flaeche-3);vertical-align:top}
+.tabelle tr:last-child td{border-bottom:0}
+.tabelle tr.archiviert td{color:var(--n-muted)}
+.leer{background:#fff;border:1px dashed var(--n-muted);border-radius:var(--radius-gross);padding:22px;text-align:center;color:var(--n-text-2)}
+.leer p{margin:0 0 12px}
+.chip{display:inline-block;padding:1px 8px;margin:0 4px 4px 0;border-radius:999px;background:var(--n-flaeche-2);color:var(--n-text-2);font-size:var(--fs-xs)}
+.unterliste{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
+.unterzeile{display:grid;gap:8px;align-items:start}
+.symbolknopf{width:38px;height:38px;border:1px solid var(--n-muted);border-radius:var(--radius);background:#fff;color:var(--n-text-2);font:inherit;font-size:16px;cursor:pointer}
+.symbolknopf:hover{background:var(--sig-gefahr-bg);color:var(--sig-gefahr-text)}
+.klein{font-size:var(--fs-sm)}
+.fehler{background:var(--sig-gefahr-bg);border:1px solid var(--sig-gefahr-rand);color:var(--sig-gefahr-text);border-radius:var(--radius);padding:8px 10px;font-size:var(--fs-sm);margin-bottom:12px}
+.hinweis{background:var(--marke-beere-tint);color:var(--marke-beere-dunkel);border-radius:var(--radius);padding:10px 12px;font-size:var(--fs-sm);line-height:1.45;margin-bottom:14px}
+.leise{color:var(--n-muted)}
+/* Dialog-Fenster (immer mit use:alsDialog, siehe CLAUDE.md) */
+.schleier{position:fixed;inset:0;background:rgba(18,58,94,.45);display:grid;place-items:center;padding:20px;z-index:50}
+/* overscroll-behavior:contain: Am Ende des Fensters scrollt nicht die Seite
+   dahinter weiter. */
+.fenster{background:#fff;border-radius:var(--radius-gross);padding:22px 24px;width:100%;max-width:520px;max-height:calc(100vh - 40px);overflow:auto;overscroll-behavior:contain;box-shadow:var(--schatten-3)}
+.fenster h2{margin:0 0 12px;font-size:var(--fs-lg)}
+.knoepfe{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;flex-wrap:wrap}
+/* Nur für Vorleseprogramme: unsichtbar, aber vorgelesen. */
+.nur-vorleser{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* Haken mit längerem Text (z. B. „Auf diesem Computer merken“). */
+.haken{display:flex;gap:8px;align-items:flex-start;font-size:var(--fs-sm);margin:0 0 12px;cursor:pointer;line-height:1.4}
+.haken input{margin-top:3px}
+/* Häkchen und Auswahlknöpfe in Formularen: nie volle Breite, und ein
+   umschließendes .haken-Label bleibt eine Zeile neben dem Kästchen
+   (sonst greifen die allgemeinen .feld-Regeln – Praxistest G1/H1). */
+.feld input[type="checkbox"],.feld input[type="radio"]{width:auto;flex:none;padding:0}
+.feld label.haken{display:flex;font-size:var(--fs-sm);color:var(--n-text);font-weight:400;margin:0 0 12px}
