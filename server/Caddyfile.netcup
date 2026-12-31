@@ -1,0 +1,276 @@
+# Caddy 2.8 – Variante "Netcup-VPS" (öffentlich erreichbar, kein Tailscale).
+#
+# Zwei getrennte Eingänge auf demselben Server:
+#  :8443  Team-Sync  – Server-Zertifikat der Team-CA (server.crt) + mTLS.
+#                      Die App vertraut NUR dieser CA (sync.rs, Audit E1).
+#                      Das server.crt lautet auf einen EIGENEN Namen
+#                      (team.antrag3000.de), damit es das Let's-Encrypt-Zert
+#                      auf 443 nicht überdeckt (ein Name = ein Zertifikatstyp).
+#  :443   öffentlich – Updates/Katalog/Logos, Let's-Encrypt-Zertifikat für
+#                      {$SYNC_DOMAIN} (der Tauri-Updater traut nur öffentlichen
+#                      Wurzeln, daher echtes HTTPS).
+
+{
+	email {$ACME_EMAIL}
+}
+
+# --- Wartungs-Antwort (gilt für beide Eingänge, per `import wartung`) ---
+# Wird die api neu gebaut, ist sie ein paar Sekunden weg. Caddy antwortet dann
+# nicht mit einem nackten 502, sondern mit 503 + Kennzeichen X-A3K-Wartung:
+# Daran erkennen die Apps „kurze Wartung“ und zeigen keinen Fehler.
+#  - NUR 502/504 (api nicht erreichbar); 404, 413 usw. bleiben, wie sie sind.
+#  - Nie 200: Kalender-Programme dürfen das nicht für echte Termine halten.
+#  - Fester Text ohne Platzhalter: Der Kalender-Schlüssel steht im Pfad und
+#    darf nie in der Antwort landen.
+(wartung) {
+	handle_errors 502 504 {
+		header {
+			X-A3K-Wartung "1"
+			Retry-After "30"
+			Cache-Control "no-store"
+			Content-Type "application/json"
+		}
+		respond `{"wartung":true}` 503
+	}
+}
+
+# --- Team-Sync (Port 8443): eigenes Zertifikat der Team-CA + mTLS ---
+:8443 {
+	import wartung
+	tls /etc/caddy/server.crt /etc/caddy/server.key {
+		client_auth {
+			mode require_and_verify
+			# Vertraute Aussteller nebeneinander (gehostetes Modell):
+			#  - Team-CA: bestehende Ausweise bleiben gültig (Übergang).
+			#  - Service-CA: auto-signierte Team-Geräte-Ausweise (Schritt 2).
+			#  - Förderer-CA: Ausweise verbundener Förderer (Roadmap 6).
+			# So bricht der laufende Sync nicht. Die api erzeugt service-ca.crt
+			# UND foerderer-ca.crt; ALLE hier genannten Dateien müssen existieren,
+			# sonst lädt Caddy nicht – darum erst die api starten, dann caddy.
+			# service-int.crt = Zwischen-CA der Service-CA, als EIGENER Anker:
+			# Die Produktiv-Wurzel (service-ca.crt) erlaubt keine Zwischen-CA
+			# unter sich (pathlen 0), daher lehnt Caddy Blatt→Zwischen→Wurzel ab.
+			# Mit der Zwischen-CA im Pool endet die Kette dort. Zwischen-CA
+			# rotiert? Danach caddy neu starten (Datei-Mount hält die alte fest).
+			trust_pool file {
+				pem_file /etc/caddy/ca/team-ca.crt /etc/caddy/ca/service-ca.crt /etc/caddy/ca/service-int.crt /etc/caddy/ca/foerderer-ca.crt
+			}
+		}
+	}
+	reverse_proxy api:8080 {
+		# Zuerst ALLE mitgeschickten Zertifikat-Header entfernen, damit niemand
+		# einen fremden Fingerabdruck vortäuscht. Erst danach setzt Caddy die
+		# ECHTEN Werte aus der mTLS-Prüfung.
+		header_up -Cf-Client-Cert-Sha256
+		header_up -Cf-Client-Cert-Der-Base64
+		header_up -Cf-Client-Cert-Der
+		# X-Real-IP setzt nur der öffentliche Eingang (Bremse der Dispo-Links).
+		header_up -X-Real-IP
+		header_up X-Client-Cert-DER {http.request.tls.client.certificate_der_base64}
+		header_up X-Client-Cert-Subject {http.request.tls.client.subject}
+	}
+}
+
+# --- Öffentlich (Port 443): signierte App-Pakete, Katalog, Logos ---
+{$SYNC_DOMAIN} {
+	import wartung
+	# Signierte App-Pakete + latest.json (nur Ausliefern, read-only).
+	handle_path /updates/* {
+		root * /srv/updates
+		file_server
+	}
+	# Einzelplatz-Modus: öffentlicher Katalog-Abruf (nur Lesen, unkritisch).
+	handle /katalog {
+		rewrite * /api/katalog-oeffentlich
+		reverse_proxy api:8080
+	}
+	# Förderer-Logos: /logos/<id> -> /api/logos-oeffentlich/<id>.
+	handle /logos/* {
+		uri replace /logos/ /api/logos-oeffentlich/
+		reverse_proxy api:8080
+	}
+	# Enrollment (gehostetes Modell, Schritt 3): ein NEUES Gerät hat noch kein
+	# Zertifikat und kann daher nicht über den mTLS-Kanal (:8443) kommen. Es
+	# löst hier per Einmal-Token seinen Ausweis ein (der Token IST die
+	# Berechtigung; die Server-Logik prüft ihn und das Abo). Nur diese eine
+	# Route – Einladungen erstellt weiterhin nur der Eigentümer über :8443.
+	handle /api/enroll {
+		reverse_proxy api:8080
+	}
+	# Team erstellen (gehostet): das erste Gerät bootstrappt hier ein neues
+	# Konto + seinen Ausweis (noch ohne Zertifikat). Server-Logik bremst Missbrauch.
+	handle /api/team {
+		reverse_proxy api:8080
+	}
+	# Förderer verbinden (Roadmap 6): ein eingeladener Förderer löst hier ohne
+	# Zertifikat seinen Token ein (Förderer-CA signiert). Vendor-Einladung nötig.
+	handle /api/foerderer-enroll {
+		reverse_proxy api:8080
+	}
+	# Grace-Wiederanmeldung (Roadmap 10): war ein Gerät länger offline als sein
+	# kurzlebiger Ausweis gültig ist, kommt der abgelaufene Ausweis nicht mehr
+	# durch den mTLS-Kanal (:8443). Es löst hier mit dem alten Ausweis + einem
+	# Besitznachweis (Signatur mit dem alten Schlüssel) innerhalb der Kulanzfrist
+	# einen frischen ein. NUR diese eine Ausweis-Route ist öffentlich; die
+	# normale Erneuerung (/api/ausweis/erneuern) bleibt mTLS-only.
+	handle /api/ausweis/grace {
+		reverse_proxy api:8080
+	}
+	# Förderer-Grace (Roadmap 10): analog für Förderer-Ausweise. Nur diese
+	# eine Förderer-Ausweis-Route ist öffentlich; /api/foerderer/ausweis-erneuern
+	# bleibt mTLS-only.
+	handle /api/foerderer/ausweis-grace {
+		reverse_proxy api:8080
+	}
+	# Dispo – Links für Mitwirkende: Handy-Seite „Meine Termine“ (W3).
+	#  /mitwirken/        die Seite selbst (feste Dateien aus server/mitwirken)
+	#  /mitwirken/daten   die Termine EINER Person (api, W2b). Der Schlüssel
+	#                     kommt in der Kopfzeile X-Dispo-Link, nie im Pfad.
+	#  /mitwirken/antwort Antworten auf eine Verfügbarkeits-Anfrage (W4, nur POST).
+	#  /mitwirken/bericht Abendbericht in den Briefkasten (W5, nur POST, verschlossen).
+	#  /mitwirken/zusage  Zu-/Absage auf einen Terminvorschlag (nur POST, kein Freitext).
+	#  /mitwirken/push    Meldungen aufs Handy ein-/ausschalten (nur POST, Push-Adresse).
+	#  /mitwirken/raeume  Wann sind buchbare Räume belegt? (nur GET, Raumbuchung R1).
+	#  /mitwirken/buchung Raum buchen oder eigene Buchung absagen (nur POST, kein Freitext).
+	# Sonst nur GET/HEAD; alles andere hier: 404 statt der Begrüßung unten.
+	# X-Real-IP = echte Adresse für die Bremse der api.
+	# (Die Methoden-Sperre steht IN jedem inneren handle: Caddy führt innere
+	# handle-Blöcke vor einem respond auf gleicher Ebene aus.)
+	redir /mitwirken /mitwirken/ 308
+	handle /mitwirken/* {
+		@daten path /mitwirken/daten
+		handle @daten {
+			@datenAndereMethode not method GET HEAD
+			respond @datenAndereMethode 404
+			rewrite * /api/dispo-oeffentlich/seite
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Antworten auf eine Verfügbarkeits-Anfrage (W4): NUR POST, höchstens
+		# 16 KB (die api prüft das ein zweites Mal), Schlüssel wieder nur in
+		# der Kopfzeile X-Dispo-Link.
+		@antwort path /mitwirken/antwort
+		handle @antwort {
+			@antwortAndereMethode not method POST
+			respond @antwortAndereMethode 404
+			request_body {
+				max_size 16KB
+			}
+			rewrite * /api/dispo-oeffentlich/antwort
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Abendbericht in den Briefkasten (W5): NUR POST, höchstens 32 KB (die
+		# api prüft das ein zweites Mal). Der Inhalt ist schon auf dem Handy
+		# verschlossen – hier kommt nur Zeichensalat an.
+		@bericht path /mitwirken/bericht
+		handle @bericht {
+			@berichtAndereMethode not method POST
+			respond @berichtAndereMethode 404
+			request_body {
+				max_size 32KB
+			}
+			rewrite * /api/dispo-oeffentlich/bericht
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Zu- oder Absage auf einen Terminvorschlag: NUR POST, höchstens 4 KB
+		# (die api erlaubt nur 2 KB). Nur „komme“ / „kann nicht“, kein Freitext.
+		@zusage path /mitwirken/zusage
+		handle @zusage {
+			@zusageAndereMethode not method POST
+			respond @zusageAndereMethode 404
+			request_body {
+				max_size 4KB
+			}
+			rewrite * /api/dispo-oeffentlich/zusage
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Meldungen aufs Handy ein-/ausschalten (Push B1a): NUR POST, höchstens
+		# 4 KB (die api erlaubt nur 2 KB). Nur Push-Adresse + öffentliche Schlüssel.
+		@push path /mitwirken/push
+		handle @push {
+			@pushAndereMethode not method POST
+			respond @pushAndereMethode 404
+			request_body {
+				max_size 4KB
+			}
+			rewrite * /api/dispo-oeffentlich/push
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Raumbuchung (R1): Belegung der freigegebenen Räume – nur GET/HEAD.
+		@raeume path /mitwirken/raeume
+		handle @raeume {
+			@raeumeAndereMethode not method GET HEAD
+			respond @raeumeAndereMethode 404
+			rewrite * /api/dispo-oeffentlich/raeume
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		# Raum buchen oder die eigene Buchung absagen: NUR POST, höchstens 4 KB
+		# (die api erlaubt nur 2 KB). Nur Kennungen, Zeiten, Anlass aus fester Liste.
+		@buchung path /mitwirken/buchung
+		handle @buchung {
+			@buchungAndereMethode not method POST
+			respond @buchungAndereMethode 404
+			request_body {
+				max_size 4KB
+			}
+			rewrite * /api/dispo-oeffentlich/buchung
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		handle {
+			@seiteAndereMethode not method GET HEAD
+			respond @seiteAndereMethode 404
+			# no-cache: Das Handy fragt jedes Mal nach, ob es eine neue
+			# Fassung der Seite gibt (Updates kommen sofort an).
+			# manifest-src/worker-src (W3 Schritt 2): App-Beschreibung und
+			# Service Worker der Handy-Seite – nur eigene Dateien.
+			header {
+				Cache-Control "no-cache"
+				Referrer-Policy "no-referrer"
+				X-Robots-Tag "noindex, nofollow"
+				X-Content-Type-Options "nosniff"
+				Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			}
+			root * /srv/web
+			file_server
+		}
+	}
+	# Kalender-Abo der Links für Mitwirkende: /kalender/<22 Zeichen>.ics.
+	# Kalender-Programme können keine Kopfzeilen setzen, darum steht dieser
+	# (eigene) Schlüssel im Pfad – darum hier bewusst kein `log` (kein
+	# Zugriffs-Log). Ist die api weg, verhindert `import wartung` oben auch den
+	# Eintrag im Fehler-Log (nachgemessen mit Caddy 2.8.4; ohne die Regel stünden
+	# dort Kalender-Adresse und X-Dispo-Link im Klartext). Darum dort nie entfernen.
+	# `caddy validate` VOR dem Neustart laufen lassen.
+	# Nur genau diese Form und nur GET/HEAD; alles andere unter /kalender/: 404.
+	handle /kalender/* {
+		@abo {
+			method GET HEAD
+			path_regexp ^/kalender/[A-Za-z0-9_-]{22}\.ics$
+		}
+		handle @abo {
+			uri replace /kalender/ /api/dispo-oeffentlich/kalender/
+			reverse_proxy api:8080 {
+				header_up X-Real-IP {remote_host}
+			}
+		}
+		handle {
+			respond 404
+		}
+	}
+	handle {
+		respond "Antrag 3000" 200
+	}
+}

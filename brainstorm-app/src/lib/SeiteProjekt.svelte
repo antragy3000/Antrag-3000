@@ -1,0 +1,122 @@
+<script>
+  // Ein geöffnetes Projekt: oben Name und Blätter als Reiter (Entscheidung
+  // M2b), darunter das Blatt.
+  import { tick } from "svelte";
+  import Symbol from "./Symbol.svelte";
+  import Tafel from "./Tafel.svelte";
+  import Moodboard from "./Moodboard.svelte";
+  import Zeitplan from "./Zeitplan.svelte";
+  import { grenzen } from "./geometrie.js";
+  import { heuteTag, vorschlag } from "./zeitplan.js";
+
+  // tafelHolen(blatt) -> offenes Blatt (offeneTafeln.js); wirft, wenn es sich nicht lesen lässt
+  // blattAnlegen(name, art) -> Kennung des neuen Blatts (zeigt es noch nicht)
+  let { projekt, tafelHolen, bilder, zurueck, bearbeiten, blattDazu, blattAnlegen, blattBearbeiten, blattId = $bindable() } = $props();
+  let blatt = $derived(projekt.blaetter.find((b) => b.id === blattId) ?? projekt.blaetter[0]);
+  let titel = $state(null);
+
+  function oeffnen(b) {
+    try {
+      return { eintrag: tafelHolen(b) };
+    } catch (e) {
+      return { fehler: e?.message ?? String(e) };
+    }
+  }
+
+  // Vom Moodboard auf eine Tafel: rechts neben alles andere legen und hingehen.
+  let tafeln = $derived(projekt.blaetter.filter((b) => b.art === "tafel"));
+  /** -> Fehlertext oder "" */
+  function aufTafel(id, { art, ...karte }) {
+    const { eintrag, fehler } = oeffnen(tafeln.find((b) => b.id === id));
+    if (fehler) return "Diese Tafel lässt sich nicht lesen.";
+    const g = grenzen(eintrag.doc.karten());
+    eintrag.hin = eintrag.doc.anlegen(art, g ? g.x + g.b + 60 : 0, g ? g.y : 0, karte);
+    blattId = id;
+    return "";
+  }
+
+  // Von der Tafel in einen Zeitplan (Knopf an der Karte oder Ziehen auf den Reiter).
+  let reiterZiel = $state(null); // Kennung des Zeitplans, über dessen Reiter gerade eine Karte schwebt
+  let plaene = $derived(projekt.blaetter.filter((b) => b.art === "zeitplan"));
+  const planVon = (id) => plaene.find((b) => b.id === id);
+  const plan = {
+    get liste() {
+      return plaene;
+    },
+    vorschlag: (text, id) => vorschlag(text, planVon(id) ? (oeffnen(planVon(id)).eintrag?.doc.phasen() ?? []) : [], heuteTag()),
+    async eintragen(phase, id) {
+      if (!id) {
+        let name = "Zeitplan";
+        for (let i = 2; projekt.blaetter.some((b) => b.name.toLocaleLowerCase("de") === name.toLocaleLowerCase("de")); i++) name = `Zeitplan ${i}`;
+        id = await blattAnlegen(name, "zeitplan");
+      }
+      const { eintrag, fehler } = oeffnen(planVon(id));
+      if (fehler) throw new Error("Dieser Zeitplan lässt sich nicht lesen.");
+      eintrag.hin = eintrag.doc.anlegen(phase);
+      blattId = id;
+    },
+    ueber: (id) => (reiterZiel = id),
+  };
+
+  async function gehe(id) {
+    blattId = id;
+    await tick();
+    titel?.focus(); // Vorleseprogramme hören so, wo man jetzt ist
+  }
+</script>
+
+<div class="zeile">
+  <button class="knopf-2" onclick={zurueck}>‹ Alle Projekte</button>
+  <div class="wer">
+    <strong>{projekt.name}</strong>
+    <span class="ort"><Symbol name="schloss" />{projekt.archiviert ? "im Archiv, " : ""}nur auf diesem Computer</span>
+  </div>
+  <button class="knopf-2" onclick={bearbeiten}>Projekt bearbeiten …</button>
+</div>
+<nav aria-label="Blätter des Projekts">
+  <ul>
+    {#each projekt.blaetter as b (b.id)}
+      <li>
+        <button class="reiter" class:ziel={reiterZiel === b.id} data-zeitplan={b.art === "zeitplan" ? b.id : undefined} aria-current={b.id === blatt?.id ? "page" : undefined} onclick={() => gehe(b.id)}><Symbol name={b.art} />{b.name}</button>
+        {#if b.id === blatt?.id}<button class="mehr" aria-label={`Blatt „${b.name}“ umbenennen oder löschen`} title="Umbenennen oder löschen" onclick={() => blattBearbeiten(b)}><Symbol name="mehr" /></button>{/if}
+      </li>
+    {/each}
+    <li><button class="reiter" onclick={blattDazu}><Symbol name="plus" />Blatt dazu</button></li>
+  </ul>
+</nav>
+{#if blatt}
+  {#key blatt.id}
+    {@const t = oeffnen(blatt)}
+    <h1 class="nur-vorleser" tabindex="-1" bind:this={titel}>{blatt.name}</h1>
+    {#if t.eintrag && blatt.art === "moodboard"}
+      <Moodboard eintrag={t.eintrag} name={blatt.name} {bilder} {tafeln} {aufTafel} />
+    {:else if t.eintrag && blatt.art === "zeitplan"}
+      <Zeitplan eintrag={t.eintrag} name={blatt.name} />
+    {:else if t.eintrag}
+      <Tafel eintrag={t.eintrag} name={blatt.name} {bilder} {plan} />
+    {:else}
+      <div class="scroll"><div class="fehler" role="alert">Dieses Blatt lässt sich nicht lesen. Es bleibt unverändert gespeichert. ({t.fehler})</div></div>
+    {/if}
+  {/key}
+{/if}
+
+<style>
+  .zeile{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:9px 16px;background:#fff}
+  .wer{margin-right:auto;line-height:1.25;min-width:0}
+  .wer strong{display:block;overflow-wrap:anywhere}
+  .ort{display:inline-flex;align-items:center;gap:5px;font-size:var(--fs-xs);color:var(--n-text-2)}
+  .ort :global(svg){width:13px;height:13px}
+  nav{flex:none;background:#fff;border-bottom:1px solid var(--n-rand);padding:0 12px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+  ul{list-style:none;margin:0;padding:0;display:flex;min-width:max-content}
+  li{display:flex;align-items:center}
+  .mehr{border:0;background:none;border-radius:6px;padding:4px;margin-left:-8px;cursor:pointer;color:var(--marke-ziegel-dunkel);line-height:0}
+  .mehr:hover{background:var(--marke-ziegel-tint)}
+  .mehr :global(svg){width:17px;height:17px}
+  .reiter{display:flex;align-items:center;gap:7px;padding:8px 13px 9px;border:0;border-bottom:3px solid transparent;background:none;font:inherit;color:var(--n-text-2);white-space:nowrap;cursor:pointer}
+  .reiter:hover{background:var(--n-flaeche-2)}
+  .reiter[aria-current]{border-bottom-color:var(--marke-ziegel);color:var(--marke-ziegel-dunkel);font-weight:600}
+  .reiter.ziel{background:var(--marke-ziegel-tint);box-shadow:inset 0 0 0 2px var(--marke-ziegel)}
+  .reiter :global(svg){width:17px;height:17px}
+  .reiter:focus-visible{outline-offset:-3px}
+  .scroll{flex:1;min-height:0;overflow:auto;padding:20px}
+</style>
