@@ -1,0 +1,781 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Antrag 3000 – Förderer</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="marke">
+      <span class="logo" role="img" aria-label="Antrag 3000">
+        <svg viewBox="0 0 470 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <svg x="6" y="10" width="100" height="100" viewBox="19.75 9.5 89.5 89.5">
+            <g fill="#f5a623">
+              <rect x="30" y="88" width="62" height="7" rx="3" transform="rotate(0.5 61 91.5)"></rect>
+              <rect x="27" y="78.5" width="66" height="7" rx="3" transform="rotate(-1.5 60 82)" opacity="0.9"></rect>
+              <rect x="33" y="69" width="70" height="7" rx="3" transform="rotate(1 68 72.5)"></rect>
+              <rect x="31" y="59.5" width="58" height="7" rx="3" transform="rotate(2 60 63)" opacity="0.92"></rect>
+              <rect x="26" y="50" width="66" height="7" rx="3" transform="rotate(-1 59 53.5)"></rect>
+              <rect x="34" y="40.5" width="68" height="7" rx="3" transform="rotate(1.5 68 44)" opacity="0.9"></rect>
+              <rect x="30" y="31" width="56" height="7" rx="3" transform="rotate(-2.5 58 34.5)"></rect>
+              <rect x="29" y="22" width="62" height="7" rx="3" transform="rotate(1.5 60 25.5)" opacity="0.94"></rect>
+              <rect x="35" y="13.5" width="52" height="7" rx="3" transform="rotate(4 61 17)"></rect>
+            </g>
+          </svg>
+          <text x="122" y="82" font-family="'DM Serif Display', Georgia, 'Times New Roman', serif" font-size="60" fill="var(--dunkel)">Antrag <tspan fill="#f5a623">3000</tspan></text>
+        </svg>
+      </span>
+      <span class="produkt-tag">Förderer</span>
+    </div>
+    <nav>
+      <button id="tab-org" class="aktiv" data-tab="org">Organisation</button>
+      <button id="tab-prog" data-tab="prog">Förderprogramme</button>
+    </nav>
+    <button class="primaer" id="syncBtn" style="margin-left:auto" disabled>Programme synchronisieren</button>
+    <button class="zweit" id="updateBtn" style="padding:6px 12px;font-size:0.8rem">Auf Updates prüfen</button>
+  </header>
+
+  <!-- ============ ANSICHT: ORGANISATION ============ -->
+  <main id="view-org">
+    <section class="karte voll">
+      <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap">
+        <div>
+          <h3 style="margin:0 0 3px">Verbindung mit Antrag 3000</h3>
+          <p class="hinweis" id="verbStatusText" style="margin:0">…</p>
+        </div>
+        <button class="zweit" id="verbindenBtn" style="margin-left:auto">Verbinden …</button>
+        <button class="entfernen" id="trennenBtn" style="display:none">Trennen</button>
+      </div>
+    </section>
+
+    <div class="kopfzeile">
+      <p class="intro" style="margin:0">
+        Hier hinterlegen Sie <strong>einmalig</strong> die Angaben zu Ihrer Organisation –
+        sie gelten dann für <strong>alle</strong> Ihre Förderprogramme.
+        <span class="tag">Ihre Organisation</span>
+      </p>
+      <div class="speichern-bereich">
+        <span class="ok" id="okOrg">✓ gespeichert</span>
+        <button class="primaer" id="speichernOrg" disabled>Speichern</button>
+      </div>
+    </div>
+
+    <section class="karte voll">
+      <h3>Logo (optional)</h3>
+      <p class="hinweis">Erscheint später neben Ihren Förderprogrammen. PNG, JPG oder SVG, max. 1,5 MB.</p>
+      <div class="logo-zeile">
+        <img class="logo-vorschau" id="logoVorschau" alt="Logo" style="display:none" />
+        <div class="logo-platzhalter" id="logoPlatzhalter">kein Logo</div>
+        <div class="logo-knoepfe">
+          <label class="datei-knopf"><span id="logoBtnText">Logo wählen …</span>
+            <input type="file" accept="image/png,image/jpeg,image/svg+xml" id="logoInput" hidden /></label>
+          <button type="button" class="entfernen" id="logoEntfernen" style="display:none">Entfernen</button>
+          <span class="logo-tipp">Danach nicht vergessen: „Speichern".</span>
+        </div>
+      </div>
+      <p class="warnung" id="logoFehler" style="display:none"></p>
+    </section>
+
+    <div class="raster">
+      <section class="karte">
+        <h3>Organisation</h3>
+        <label class="feld" for="f-name">Name der Förderorganisation <span class="stern">*</span></label>
+        <input type="text" id="f-name" placeholder="z. B. Kulturstiftung Musterland" />
+        <p class="feld-fehler" id="fehler-f-name">Bitte den Namen Ihrer Organisation angeben.</p>
+        <label class="feld" for="f-traeger">Träger / Abteilung (optional)</label>
+        <input type="text" id="f-traeger" placeholder="z. B. Abteilung Kulturförderung" />
+        <label class="feld" for="f-land">Land</label>
+        <select id="f-land">
+          <option value="DE">Deutschland</option>
+          <option value="AT">Österreich</option>
+          <option value="CH">Schweiz</option>
+          <option value="andere">anderes Land</option>
+        </select>
+      </section>
+
+      <section class="karte">
+        <h3>Kontakt &amp; Web</h3>
+        <label class="feld" for="f-webseite">Webseite <span class="stern">*</span></label>
+        <input type="text" id="f-webseite" placeholder="https://…" />
+        <p class="feld-fehler" id="fehler-f-webseite">Bitte die Webseite Ihrer Organisation angeben.</p>
+        <label class="feld" for="f-email">Kontakt-E-Mail <span class="stern">*</span></label>
+        <input type="email" id="f-email" placeholder="foerderung@…" />
+        <p class="feld-fehler" id="fehler-f-email">Bitte eine Kontakt-E-Mail angeben.</p>
+        <label class="feld" for="f-ansprechperson">Ansprechperson (optional)</label>
+        <input type="text" id="f-ansprechperson" />
+        <label class="feld" for="f-telefon">Telefon (optional)</label>
+        <input type="text" id="f-telefon" />
+        <label class="feld" for="f-strasse">Straße und Hausnummer (optional)</label>
+        <input type="text" id="f-strasse" />
+        <div class="zeile">
+          <div><label class="feld" for="f-plz">PLZ (optional)</label><input type="text" id="f-plz" /></div>
+          <div><label class="feld" for="f-ort">Ort (optional)</label><input type="text" id="f-ort" /></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ============ ANSICHT: FÖRDERPROGRAMME ============ -->
+  <main id="view-prog" hidden>
+    <!-- Liste -->
+    <div id="prog-liste">
+      <div class="kopfzeile">
+        <div>
+          <h2>Meine Förderprogramme</h2>
+          <p class="intro" style="margin:4px 0 0">Legen Sie hier Ihre Förderprogramme an. Sie können jederzeit weiter bearbeiten.</p>
+        </div>
+        <button class="primaer" id="neuBtn">+ Neues Programm</button>
+      </div>
+      <div id="listeContainer"></div>
+    </div>
+
+    <!-- Editor -->
+    <div id="prog-editor" hidden>
+      <div class="kopfzeile">
+        <h2 id="editorTitel">Neues Förderprogramm</h2>
+        <div class="speichern-bereich">
+          <button class="zweit" id="abbrechenBtn">Abbrechen</button>
+          <button class="primaer" id="speichernProg">Programm speichern</button>
+        </div>
+      </div>
+
+      <section class="karte">
+        <h3>Grunddaten</h3>
+        <label class="feld" for="p-name">Name des Förderprogramms <span class="stern">*</span></label>
+        <input type="text" id="p-name" placeholder="z. B. Projektförderung Freie Szene" />
+        <p class="feld-fehler" id="fehler-p-name">Bitte einen Namen für das Programm angeben.</p>
+        <label class="feld" for="p-webseite">Link zur Ausschreibung (optional)</label>
+        <input type="text" id="p-webseite" placeholder="https://…" />
+        <label class="feld" for="p-beschreibung">Kurzbeschreibung (optional)</label>
+        <textarea id="p-beschreibung" placeholder="Worum geht es? Was wird gefördert? Zwei, drei Sätze genügen."></textarea>
+      </section>
+
+      <section class="karte">
+        <h3>Kontaktperson für dieses Programm</h3>
+        <p class="hinweis">An wen können sich Antragstellende mit Fragen wenden? Alle Felder optional.
+          <strong>Diese Angaben werden mit dem Programm veröffentlicht</strong> und sind für alle
+          Nutzer:innen von Antrag 3000 sichtbar – bitte nur mit Einverständnis der Person eintragen.</p>
+        <p class="hinweis vorbelegt" id="kontakt-vorbelegt" hidden>Aus Ihren Stammdaten übernommen. Bitte prüfen
+          und anpassen, falls für dieses Programm jemand anderes zuständig ist.</p>
+        <label class="feld" for="p-kontakt-name">Name</label>
+        <input type="text" id="p-kontakt-name" maxlength="120" placeholder="z. B. Dr. Anna Berg" />
+        <label class="feld" for="p-kontakt-email">E-Mail</label>
+        <input type="email" id="p-kontakt-email" maxlength="200" placeholder="name@…" />
+        <p class="feld-fehler" id="fehler-p-kontakt-email">Bitte eine gültige E-Mail-Adresse angeben (z. B. name@foerderer.de) oder das Feld leer lassen.</p>
+        <label class="feld" for="p-kontakt-telefon">Telefon</label>
+        <input type="text" id="p-kontakt-telefon" maxlength="50" placeholder="z. B. 030 123 456" />
+      </section>
+
+      <section class="karte">
+        <h3>Wer kann sich bewerben?</h3>
+        <p class="hinweis">Mehrfachauswahl möglich. Nichts angehakt = keine Einschränkung.</p>
+        <label class="feld">Trägerschaft</label>
+        <div class="checks" id="chk-traeger"></div>
+        <label class="feld">Wohnsitz der Antragstellenden</label>
+        <div class="checks" id="chk-wohnsitz"></div>
+        <div class="eingrenzung" id="eingrenzung-wohnsitz" hidden>
+          <p class="eingrenzung-titel">Genauer eingrenzen (optional) – nichts wählen = ganzes Land</p>
+          <label class="feld feld-klein">Bundesland / Kanton</label>
+          <div class="checks kompakt" id="chk-wohnsitz-regionen"></div>
+          <label class="feld feld-klein">Stadt</label>
+          <div class="stadt-wahl">
+            <input type="text" id="wohnsitz-stadt-suche" placeholder="Stadt suchen und anklicken …" autocomplete="off" />
+            <div class="stadt-treffer" id="wohnsitz-stadt-treffer"></div>
+            <div class="chips-liste" id="wohnsitz-stadt-liste"></div>
+          </div>
+        </div>
+        <label class="feld">Durchführungsort des Projekts</label>
+        <div class="checks" id="chk-ort"></div>
+        <div class="eingrenzung" id="eingrenzung-ort" hidden>
+          <p class="eingrenzung-titel">Genauer eingrenzen (optional) – nichts wählen = ganzes Land</p>
+          <label class="feld feld-klein">Bundesland / Kanton</label>
+          <div class="checks kompakt" id="chk-ort-regionen"></div>
+          <label class="feld feld-klein">Stadt</label>
+          <div class="stadt-wahl">
+            <input type="text" id="ort-stadt-suche" placeholder="Stadt suchen und anklicken …" autocomplete="off" />
+            <div class="stadt-treffer" id="ort-stadt-treffer"></div>
+            <div class="chips-liste" id="ort-stadt-liste"></div>
+          </div>
+        </div>
+        <label class="feld">Sind studentische Projekte förderfähig?</label>
+        <div class="radio-gruppe" id="studentisch-gruppe">
+          <label class="radio"><input type="radio" name="studentisch" value="ja" checked /> Ja</label>
+          <label class="radio"><input type="radio" name="studentisch" value="nein" /> Nein, ausgeschlossen</label>
+        </div>
+      </section>
+
+      <section class="karte">
+        <h3>Worum geht es?</h3>
+        <p class="hinweis">Wählen Sie alles Passende. Nichts angehakt = alle Sparten/Projektarten.</p>
+        <label class="feld">Sparten</label>
+        <div class="checks" id="chk-sparten"></div>
+        <label class="feld">Projektarten</label>
+        <div class="checks" id="chk-projektarten"></div>
+      </section>
+
+      <section class="karte">
+        <h3>Benötigte Unterlagen</h3>
+        <p class="hinweis">Welche Dokumente müssen Antragstellende einreichen? Vorschläge anklicken oder eigene hinzufügen.</p>
+        <div class="checks" id="dok-vorschlaege"></div>
+        <div class="dok-liste" id="dok-liste"></div>
+        <div class="dok-add">
+          <input type="text" id="dok-neu" placeholder="z. B. Projektbeschreibung" />
+          <button type="button" class="zweit" id="dok-add-btn">+ Dokument</button>
+        </div>
+      </section>
+
+      <section class="karte">
+        <h3>Geld</h3>
+        <label class="feld" for="p-foerderhoehe">Förderhöhe (optional)</label>
+        <input type="text" id="p-foerderhoehe" placeholder="z. B. „bis 10.000 €" oder „2.000–15.000 €"" />
+        <div class="zeile">
+          <div><label class="feld" for="p-budget-min">Passt für Projekte ab … € (optional)</label><input type="number" id="p-budget-min" min="0" placeholder="z. B. 2000" /></div>
+          <div><label class="feld" for="p-budget-max">… bis … € (optional)</label><input type="number" id="p-budget-max" min="0" placeholder="z. B. 20000" /></div>
+        </div>
+        <label class="feld" for="p-anteil">Max. Anteil am Gesamtbudget in % (optional)</label>
+        <input type="number" id="p-anteil" min="0" max="100" placeholder="z. B. 80" />
+        <label class="chk" style="margin-top:10px"><input type="checkbox" id="p-anteil-ausnahme" /> höherer Anteil mit Begründung möglich</label>
+      </section>
+
+      <section class="karte">
+        <h3>Fristen</h3>
+        <div class="radio-gruppe" id="zeitpunkt-gruppe">
+          <label class="radio"><input type="radio" name="zeitpunkt" value="laufend" checked /> laufend einreichbar</label>
+          <label class="radio"><input type="radio" name="zeitpunkt" value="fristen" /> feste Frist(en)</label>
+          <label class="radio"><input type="radio" name="zeitpunkt" value="periodisch" /> wiederkehrend</label>
+        </div>
+        <div id="fristen-bereich" hidden>
+          <label class="feld">Einreichfristen</label>
+          <div id="fristenListe"></div>
+          <button type="button" class="mini" id="fristHinzu" style="margin-top:10px">+ Frist hinzufügen</button>
+        </div>
+        <label class="feld" for="p-frist-hinweis">Hinweis zu den Fristen (optional)</label>
+        <input type="text" id="p-frist-hinweis" placeholder="z. B. „mind. 3 Monate vor Projektstart"" />
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    Ihre Angaben bleiben lokal auf diesem Gerät. Sobald Sie <strong>verbunden</strong> sind, übermittelt
+    „Programme synchronisieren" nur Ihre Förderprogramme (öffentliche Programm-Infos) an Antrag 3000.
+  </footer>
+
+  <script>
+    // ================= Feste Begriffe (identisch zur Haupt-App) =================
+    const LAENDER = { DE: "Deutschland", AT: "Österreich", CH: "Schweiz", INT: "International" };
+    const SPARTEN = { musik:"Musik", theater:"Theater", tanz:"Tanz", performance:"Performance",
+      bildende_kunst:"Bildende Kunst", medienkunst:"Medienkunst", literatur:"Literatur", film:"Film", interdisziplinaer:"Interdisziplinär" };
+    const PROJEKTARTEN = { produktion:"Produktion", recherche_entwicklung:"Recherche & Entwicklung", residenz:"Residenz",
+      gastspiel_tournee:"Gastspiel / Tournee", festival:"Festival", veroeffentlichung:"Veröffentlichung", vermittlung:"Vermittlung", barrierefreiheit:"Barrierefreiheit" };
+    const TRAEGERSCHAFT = { einzelperson:"Einzelperson", gruppe:"Gruppe / GbR", organisation:"Verein / Organisation" };
+
+    // ===== Orte: Bundesländer/Kantone + Städte (Spiegel von src/lib/daten/orte.js) =====
+    const REGIONEN = {
+      DE: [ {code:"BW",name:"Baden-Württemberg"},{code:"BY",name:"Bayern"},{code:"BE",name:"Berlin"},{code:"BB",name:"Brandenburg"},{code:"HB",name:"Bremen"},{code:"HH",name:"Hamburg"},{code:"HE",name:"Hessen"},{code:"MV",name:"Mecklenburg-Vorpommern"},{code:"NI",name:"Niedersachsen"},{code:"NW",name:"Nordrhein-Westfalen"},{code:"RP",name:"Rheinland-Pfalz"},{code:"SL",name:"Saarland"},{code:"SN",name:"Sachsen"},{code:"ST",name:"Sachsen-Anhalt"},{code:"SH",name:"Schleswig-Holstein"},{code:"TH",name:"Thüringen"} ],
+      AT: [ {code:"BGL",name:"Burgenland"},{code:"KTN",name:"Kärnten"},{code:"NOE",name:"Niederösterreich"},{code:"OOE",name:"Oberösterreich"},{code:"SBG",name:"Salzburg"},{code:"STMK",name:"Steiermark"},{code:"TIR",name:"Tirol"},{code:"VBG",name:"Vorarlberg"},{code:"WIEN",name:"Wien"} ],
+      CH: [ {code:"AG",name:"Aargau"},{code:"AI",name:"Appenzell Innerrhoden"},{code:"AR",name:"Appenzell Ausserrhoden"},{code:"BE",name:"Bern"},{code:"BL",name:"Basel-Landschaft"},{code:"BS",name:"Basel-Stadt"},{code:"FR",name:"Freiburg"},{code:"GE",name:"Genf"},{code:"GL",name:"Glarus"},{code:"GR",name:"Graubünden"},{code:"JU",name:"Jura"},{code:"LU",name:"Luzern"},{code:"NE",name:"Neuenburg"},{code:"NW",name:"Nidwalden"},{code:"OW",name:"Obwalden"},{code:"SG",name:"St. Gallen"},{code:"SH",name:"Schaffhausen"},{code:"SO",name:"Solothurn"},{code:"SZ",name:"Schwyz"},{code:"TG",name:"Thurgau"},{code:"TI",name:"Tessin"},{code:"UR",name:"Uri"},{code:"VD",name:"Waadt"},{code:"VS",name:"Wallis"},{code:"ZG",name:"Zug"},{code:"ZH",name:"Zürich"} ],
+    };
+    const _ST_DE = {
+      BW:["Stuttgart","Mannheim","Karlsruhe","Freiburg im Breisgau","Heidelberg","Heilbronn","Ulm","Pforzheim","Reutlingen","Esslingen am Neckar","Ludwigsburg","Tübingen","Villingen-Schwenningen","Konstanz","Sindelfingen","Aalen","Friedrichshafen","Offenburg","Göppingen","Schwäbisch Gmünd"],
+      BY:["München","Nürnberg","Augsburg","Regensburg","Ingolstadt","Würzburg","Fürth","Erlangen","Bamberg","Bayreuth","Landshut","Aschaffenburg","Kempten (Allgäu)","Rosenheim","Schweinfurt","Neu-Ulm","Passau"],
+      BE:["Berlin"], BB:["Potsdam","Cottbus","Brandenburg an der Havel"], HB:["Bremen","Bremerhaven"], HH:["Hamburg"],
+      HE:["Frankfurt am Main","Wiesbaden","Kassel","Darmstadt","Offenbach am Main","Hanau","Gießen","Marburg","Fulda","Rüsselsheim am Main","Wetzlar"],
+      MV:["Rostock","Schwerin","Neubrandenburg","Stralsund","Greifswald"],
+      NI:["Hannover","Braunschweig","Oldenburg","Osnabrück","Wolfsburg","Göttingen","Salzgitter","Hildesheim","Delmenhorst","Wilhelmshaven","Lüneburg","Celle","Hameln"],
+      NW:["Köln","Düsseldorf","Dortmund","Essen","Duisburg","Bochum","Wuppertal","Bielefeld","Bonn","Münster","Mönchengladbach","Gelsenkirchen","Aachen","Krefeld","Oberhausen","Hagen","Hamm","Mülheim an der Ruhr","Leverkusen","Solingen","Herne","Neuss","Paderborn","Bottrop","Recklinghausen","Bergisch Gladbach","Remscheid","Moers","Siegen","Gütersloh","Witten","Iserlohn","Düren","Ratingen","Lünen","Marl","Velbert","Minden","Dorsten","Castrop-Rauxel","Gladbeck","Bocholt","Detmold","Lüdenscheid"],
+      RP:["Mainz","Ludwigshafen am Rhein","Koblenz","Trier","Kaiserslautern","Worms","Neuwied"],
+      SL:["Saarbrücken","Neunkirchen"], SN:["Leipzig","Dresden","Chemnitz","Zwickau","Plauen","Görlitz"],
+      ST:["Halle (Saale)","Magdeburg","Dessau-Roßlau","Wittenberg","Halberstadt"],
+      SH:["Kiel","Lübeck","Flensburg","Neumünster","Norderstedt","Elmshorn"], TH:["Erfurt","Jena","Gera","Weimar","Gotha","Nordhausen"],
+    };
+    const _ST_AT = {
+      WIEN:["Wien"], STMK:["Graz","Leoben"], OOE:["Linz","Wels","Steyr"], SBG:["Salzburg"], TIR:["Innsbruck"],
+      KTN:["Klagenfurt am Wörthersee","Villach"], VBG:["Dornbirn","Feldkirch","Bregenz"],
+      NOE:["St. Pölten","Wiener Neustadt","Krems an der Donau","Baden"], BGL:["Eisenstadt"],
+    };
+    const _ST_CH = {
+      ZH:["Zürich","Winterthur","Uster","Dübendorf"], GE:["Genf"], BS:["Basel"], VD:["Lausanne","Yverdon-les-Bains","Montreux"],
+      BE:["Bern","Biel/Bienne","Thun","Köniz"], LU:["Luzern","Emmen"], SG:["St. Gallen","Rapperswil-Jona"],
+      TI:["Lugano","Bellinzona","Locarno"], AG:["Aarau","Wettingen","Baden"], SO:["Olten","Solothurn"], ZG:["Zug"],
+      FR:["Freiburg","Bulle"], NE:["Neuenburg","La Chaux-de-Fonds"], TG:["Frauenfeld","Kreuzlingen"], VS:["Sitten","Siders"],
+      SH:["Schaffhausen"], GR:["Chur"],
+    };
+    const STAEDTE = [];
+    for (const [tab, land] of [[_ST_DE,"DE"],[_ST_AT,"AT"],[_ST_CH,"CH"]])
+      for (const [region, namen] of Object.entries(tab))
+        for (const name of namen) STAEDTE.push({ name, land, region });
+    function _norm(s){ return (s??"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""); }
+    function regionName(land, code){ return (REGIONEN[land]||[]).find(r=>r.code===code)?.name || code || ""; }
+    function sucheStaedte(laender, regionen, text, grenze=8){
+      const t=_norm(text); const ls=new Set(laender), rs=new Set(regionen);
+      return STAEDTE.filter(s => (!ls.size||ls.has(s.land)) && (!rs.size||rs.has(s.region)) && (!t||_norm(s.name).includes(t)))
+        .sort((a,b)=>a.name.localeCompare(b.name,"de")).slice(0,grenze);
+    }
+
+    const $ = (id) => document.getElementById(id);
+
+    // ================= Tabs =================
+    function zeigeTab(name) {
+      $("view-org").hidden = name !== "org";
+      $("view-prog").hidden = name !== "prog";
+      $("tab-org").classList.toggle("aktiv", name === "org");
+      $("tab-prog").classList.toggle("aktiv", name === "prog");
+      if (name === "prog") { zeigeEditor(false); renderListe(); }
+    }
+    $("tab-org").addEventListener("click", () => zeigeTab("org"));
+    $("tab-prog").addEventListener("click", () => zeigeTab("prog"));
+
+    // ================= ORGANISATION (Stammdaten) =================
+    const ORG_FELDER = [
+      { id:"f-name", g:"org", k:"name", pflicht:true }, { id:"f-traeger", g:"org", k:"traeger" }, { id:"f-land", g:"org", k:"land" },
+      { id:"f-webseite", g:"web", k:"webseite", pflicht:true }, { id:"f-email", g:"web", k:"email", pflicht:true },
+      { id:"f-ansprechperson", g:"web", k:"ansprechperson" }, { id:"f-telefon", g:"web", k:"telefon" },
+      { id:"f-strasse", g:"web", k:"strasse" }, { id:"f-plz", g:"web", k:"plz" }, { id:"f-ort", g:"web", k:"ort" },
+    ];
+    const K_ORG = "foerderer-stammdaten";
+    let logoData = "", orgGespeichert = "";
+
+    function orgLeer() { return { org:{name:"",traeger:"",land:"DE"}, web:{webseite:"",email:"",ansprechperson:"",telefon:"",strasse:"",plz:"",ort:""}, logo:"" }; }
+    function orgLaden() { try { const d = JSON.parse(localStorage.getItem(K_ORG)); if(!d) return orgLeer();
+      return { org:{...orgLeer().org,...(d.org||{})}, web:{...orgLeer().web,...(d.web||{})}, logo: typeof d.logo==="string"?d.logo:"" }; } catch { return orgLeer(); } }
+    function orgInFelder(d) { for (const f of ORG_FELDER) $(f.id).value = (d[f.g] && d[f.g][f.k]) || ""; logoData = d.logo||""; logoAnzeigen(); }
+    function orgAusFeldern() { const d = orgLeer(); for (const f of ORG_FELDER) d[f.g][f.k] = $(f.id).value.trim(); d.logo = logoData; return d; }
+    function orgPruefen() { const v = JSON.stringify(orgAusFeldern()) !== orgGespeichert; $("speichernOrg").disabled = !v; if (v) $("okOrg").classList.remove("zeigen"); }
+    function orgSpeichern() {
+      let fehlt = false;
+      for (const f of ORG_FELDER) { if(!f.pflicht) continue; const el=$(f.id), fe=$("fehler-"+f.id), leer=el.value.trim()===""; el.classList.toggle("fehlt",leer); if(fe) fe.classList.toggle("zeigen",leer); if(leer) fehlt=true; }
+      if (fehlt) { $("f-name").scrollIntoView({behavior:"smooth",block:"center"}); return; }
+      const d = orgAusFeldern(); localStorage.setItem(K_ORG, JSON.stringify(d)); orgGespeichert = JSON.stringify(d);
+      $("speichernOrg").disabled = true; $("okOrg").classList.add("zeigen");
+    }
+
+    // Logo
+    const MAX_LOGO = 1_500_000;
+
+    // ===== Strikte SVG-Bereinigung (Allowlist) =====
+    // Ein Förderer-Logo wird an ALLE Nutzer:innen verteilt; ein SVG kann Skripte
+    // enthalten. Deshalb: SVG parsen und NUR bekannte, ungefährliche Elemente/
+    // Attribute behalten – Skripte, on…-Handler, externe/js-Verweise, Animationen
+    // und CSS-url()/@import werden entfernt. Angezeigt wird SVG ohnehin nur als
+    // <img>/rasterisierte Vorschau (kein Skript läuft je). Gibt eine bereinigte
+    // data:image/svg+xml;base64-URL zurück – oder null, wenn kein gültiges SVG.
+    const SVG_OK_TAGS = new Set(["svg","g","path","rect","circle","ellipse","line","polyline","polygon","defs","lineargradient","radialgradient","stop","clippath","mask","use","title","desc","tspan","text","symbol","pattern","style"]);
+    const SVG_OK_ATTRS = new Set(["id","class","d","x","y","width","height","cx","cy","r","rx","ry","points","x1","y1","x2","y2","transform","viewbox","preserveaspectratio","fill","stroke","stroke-width","opacity","fill-opacity","stroke-opacity","stroke-linecap","stroke-linejoin","stroke-dasharray","stroke-dashoffset","stroke-miterlimit","fill-rule","clip-rule","clip-path","color","stop-color","stop-opacity","offset","gradientunits","gradienttransform","spreadmethod","clippathunits","maskunits","maskcontentunits","patternunits","patterncontentunits","patterntransform","text-anchor","font-family","font-size","font-weight","letter-spacing","xmlns","xmlns:xlink","version"]);
+    const SVG_CSS_GEFAHR = /url\s*\(|@import|expression\s*\(|javascript:|<\/?\w/i;
+    function svgBereinigen(dataUrl) {
+      let text;
+      try {
+        const m = /^data:image\/svg\+xml(;[^,]*)?,([\s\S]*)$/i.exec(dataUrl || "");
+        if (!m) return null;
+        const base64 = /;base64/i.test(m[1] || "");
+        text = base64 ? decodeURIComponent(escape(atob(m[2]))) : decodeURIComponent(m[2]);
+      } catch { return null; }
+      let doc;
+      try { doc = new DOMParser().parseFromString(text, "image/svg+xml"); } catch { return null; }
+      if (!doc || doc.getElementsByTagName("parsererror").length) return null;
+      const svg = doc.documentElement;
+      if (!svg || svg.tagName.toLowerCase() !== "svg") return null;
+      (function saeubere(el) {
+        [...el.children].forEach((kind) => {
+          if (!SVG_OK_TAGS.has(kind.tagName.toLowerCase())) { kind.remove(); return; }
+          saeubere(kind);
+        });
+        if (el.tagName.toLowerCase() === "style" && SVG_CSS_GEFAHR.test(el.textContent || "")) el.textContent = "";
+        [...el.attributes].forEach((a) => {
+          const name = a.name.toLowerCase();
+          if (name.startsWith("on")) { el.removeAttribute(a.name); return; }
+          if (name === "href" || name === "xlink:href") { if (!/^\s*#/.test(a.value)) el.removeAttribute(a.name); return; }
+          if (name === "style") { if (SVG_CSS_GEFAHR.test(a.value)) el.removeAttribute(a.name); return; }
+          if (!SVG_OK_ATTRS.has(name)) el.removeAttribute(a.name);
+        });
+      })(svg);
+      // Für zuverlässige Rasterung (Thumbnail): width/height aus viewBox ergänzen.
+      if (!svg.getAttribute("width") || !svg.getAttribute("height")) {
+        const vb = (svg.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
+        if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) { svg.setAttribute("width", String(vb[2])); svg.setAttribute("height", String(vb[3])); }
+      }
+      if (!svg.getAttribute("xmlns")) svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      const clean = new XMLSerializer().serializeToString(svg);
+      return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(clean)));
+    }
+
+    function logoAnzeigen() { const hat = !!logoData;
+      $("logoVorschau").style.display = hat?"block":"none"; if(hat) $("logoVorschau").src = logoData;
+      $("logoPlatzhalter").style.display = hat?"none":"grid"; $("logoEntfernen").style.display = hat?"inline-block":"none";
+      $("logoBtnText").textContent = hat?"Logo ersetzen …":"Logo wählen …"; }
+    $("logoInput").addEventListener("change", (e) => {
+      $("logoFehler").style.display = "none"; const f = e.target.files && e.target.files[0]; e.target.value = "";
+      if (!f) return;
+      const istSvg = /svg/i.test(f.type) || /\.svg$/i.test(f.name);
+      if (!/^image\/(png|jpeg)$/.test(f.type) && !istSvg)
+        return logoFehlerZeigen("Bitte ein PNG-, JPG- oder SVG-Bild wählen.");
+      if (f.size > MAX_LOGO) return logoFehlerZeigen("Das Bild ist zu groß (max. 1,5 MB).");
+      const r = new FileReader();
+      r.onload = () => {
+        if (istSvg) {
+          // SVG wird STRIKT bereinigt (Skripte/Handler/externe Verweise raus),
+          // bevor es gespeichert/verteilt wird.
+          const sauber = svgBereinigen(r.result);
+          if (!sauber) return logoFehlerZeigen("Diese SVG-Datei konnte nicht sicher verarbeitet werden. Bitte ein PNG/JPG verwenden.");
+          logoData = sauber;
+        } else {
+          logoData = r.result;
+        }
+        logoAnzeigen(); orgPruefen();
+      };
+      r.onerror = () => logoFehlerZeigen("Das Bild konnte nicht gelesen werden."); r.readAsDataURL(f);
+    });
+    function logoFehlerZeigen(t) { const el = $("logoFehler"); el.textContent = t; el.style.display = "block"; }
+    $("logoEntfernen").addEventListener("click", () => { logoData = ""; logoAnzeigen(); orgPruefen(); });
+
+    // ================= FÖRDERPROGRAMME =================
+    const K_PROG = "foerderer-programme";
+    let programme = progLaden();
+    let editIndex = null;
+
+    function progLaden() { try { const a = JSON.parse(localStorage.getItem(K_PROG)); return Array.isArray(a)?a:[]; } catch { return []; } }
+    function progSpeichern() { localStorage.setItem(K_PROG, JSON.stringify(programme)); }
+    function neueId() { return "p-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2,7); }
+    function leeresProgramm() { return { id:neueId(), name:"", webseite:"", beschreibung:"",
+      kontakt:{ name:"", email:"", telefon:"" },
+      harte_kriterien:{ wohnsitz:[], wohnsitz_regionen:[], wohnsitz_staedte:[], durchfuehrungsort:[], durchfuehrungsort_regionen:[], durchfuehrungsort_staedte:[], traegerschaft:[], studentisch_erlaubt:true },
+      weiche_kriterien:{ sparten:[], projektarten:[], budget_min:null, budget_max:null, zeitpunkt:"laufend" },
+      fristen:[], frist_hinweis:"", foerderhoehe_text:"", max_anteil_prozent:null, anteil_ausnahme:false, checkliste_vorschlag:[] }; }
+
+    function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+    function renderListe() {
+      const c = $("listeContainer");
+      if (!programme.length) { c.innerHTML = '<div class="karte leer-hinweis">Noch keine Förderprogramme. Legen Sie mit „+ Neues Programm" das erste an.</div>'; return; }
+      c.innerHTML = programme.map((p, i) => {
+        const spar = (p.weiche_kriterien.sparten||[]).map(k => SPARTEN[k]).filter(Boolean).join(", ");
+        const meta = spar || "noch ohne Sparte";
+        return '<div class="karte p-karte">' +
+          '<div><div class="p-name">' + (escapeHtml(p.name) || "(ohne Namen)") + '</div><div class="p-meta">' + escapeHtml(meta) + '</div></div>' +
+          '<div class="p-knoepfe">' +
+            '<button class="mini" data-akt="bearbeiten" data-i="' + i + '">Bearbeiten</button>' +
+            '<button class="mini" data-akt="duplizieren" data-i="' + i + '">Duplizieren</button>' +
+            '<button class="mini gefahr" data-akt="loeschen" data-i="' + i + '">Löschen</button>' +
+          '</div></div>';
+      }).join("");
+    }
+    $("listeContainer").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-akt]"); if (!b) return;
+      const i = Number(b.dataset.i), akt = b.dataset.akt;
+      if (akt === "bearbeiten") oeffneEditor(i);
+      else if (akt === "duplizieren") { const kopie = structuredClone(programme[i]); kopie.id = neueId(); kopie.name = (kopie.name||"") + " (Kopie)"; programme.splice(i+1,0,kopie); progSpeichern(); renderListe(); }
+      else if (akt === "loeschen") { if (confirm("Dieses Förderprogramm wirklich löschen?")) { programme.splice(i,1); progSpeichern(); renderListe(); } }
+    });
+
+    // Häkchen-Gruppen rendern / lesen
+    function renderChecks(containerId, vocab, selected) {
+      $(containerId).innerHTML = Object.entries(vocab).map(([k,v]) =>
+        '<label class="chk"><input type="checkbox" value="' + k + '"' + (selected.includes(k)?" checked":"") + " /> " + v + "</label>").join("");
+    }
+    function leseChecks(containerId) { return [...$(containerId).querySelectorAll("input:checked")].map(i => i.value); }
+
+    // --- Regionale/städtische Eingrenzung (optional) ---
+    // Gewählte Städte je Bereich ("wohnsitz" | "ort"). Regionen werden direkt
+    // aus den Häkchen gelesen.
+    let stadtWahl = { wohnsitz: [], ort: [] };
+    function laenderCont(prefix) { return prefix === "wohnsitz" ? "chk-wohnsitz" : "chk-ort"; }
+    // Baut die Bundesland/Kanton-Häkchen passend zu den gewählten Ländern neu auf.
+    // vorgabe = vorab zu setzende Region-Codes (beim Öffnen); sonst bleiben die
+    // aktuell gewählten erhalten.
+    function regionenAktualisieren(prefix, vorgabe) {
+      const laenderAlle = leseChecks(laenderCont(prefix));
+      const dachLaender = laenderAlle.filter(l => REGIONEN[l]);
+      const gewaehlt = new Set(vorgabe || leseChecks("chk-" + prefix + "-regionen"));
+      // Städte entfernen, deren Land nicht (mehr) gewählt ist.
+      const landSet = new Set(laenderAlle);
+      stadtWahl[prefix] = stadtWahl[prefix].filter(name => {
+        const st = STAEDTE.find(s => s.name === name);
+        return !st || landSet.has(st.land);
+      });
+      const wrap = $("eingrenzung-" + prefix), cont = $("chk-" + prefix + "-regionen");
+      if (!dachLaender.length) { wrap.hidden = true; cont.innerHTML = ""; renderStadtListe(prefix); stadtTrefferLeeren(prefix); return; }
+      wrap.hidden = false;
+      let html = "";
+      for (const land of dachLaender) {
+        html += '<div class="region-gruppe"><span class="region-land">' + escapeHtml(LAENDER[land]) + "</span>";
+        for (const r of REGIONEN[land]) {
+          html += '<label class="chk"><input type="checkbox" value="' + r.code + '"' + (gewaehlt.has(r.code) ? " checked" : "") + " /> " + escapeHtml(r.name) + "</label>";
+        }
+        html += "</div>";
+      }
+      cont.innerHTML = html;
+      renderStadtListe(prefix);
+      stadtSucheAktualisieren(prefix);
+    }
+    function stadtTrefferLeeren(prefix) { $(prefix + "-stadt-treffer").innerHTML = ""; }
+    function stadtSucheAktualisieren(prefix) {
+      const laender = leseChecks(laenderCont(prefix)).filter(l => REGIONEN[l]);
+      const regionen = leseChecks("chk-" + prefix + "-regionen");
+      const text = $(prefix + "-stadt-suche").value.trim();
+      if (!laender.length || !text) { stadtTrefferLeeren(prefix); return; }
+      const treffer = sucheStaedte(laender, regionen, text, 8).filter(s => !stadtWahl[prefix].includes(s.name));
+      $(prefix + "-stadt-treffer").innerHTML = treffer.map(s =>
+        '<button type="button" class="stadt-treffer-btn" data-name="' + escapeHtml(s.name) + '">' +
+        escapeHtml(s.name) + ' <span class="dezent">' + s.land + "</span></button>").join("");
+    }
+    function stadtHinzu(prefix, name) {
+      if (name && !stadtWahl[prefix].includes(name)) stadtWahl[prefix].push(name);
+      $(prefix + "-stadt-suche").value = "";
+      stadtTrefferLeeren(prefix); renderStadtListe(prefix);
+    }
+    function stadtEntfernen(prefix, name) {
+      stadtWahl[prefix] = stadtWahl[prefix].filter(n => n !== name);
+      renderStadtListe(prefix); stadtSucheAktualisieren(prefix);
+    }
+    function renderStadtListe(prefix) {
+      $(prefix + "-stadt-liste").innerHTML = stadtWahl[prefix].map(n =>
+        '<span class="stadt-chip">' + escapeHtml(n) +
+        ' <button type="button" data-entf="' + escapeHtml(n) + '" aria-label="Entfernen">×</button></span>').join("");
+    }
+    // Verdrahtung der Eingrenzung für einen Bereich.
+    function eingrenzungVerdrahten(prefix) {
+      $(laenderCont(prefix)).addEventListener("change", () => regionenAktualisieren(prefix));
+      $("chk-" + prefix + "-regionen").addEventListener("change", () => stadtSucheAktualisieren(prefix));
+      $(prefix + "-stadt-suche").addEventListener("input", () => stadtSucheAktualisieren(prefix));
+      $(prefix + "-stadt-treffer").addEventListener("click", (e) => {
+        const b = e.target.closest(".stadt-treffer-btn"); if (b) stadtHinzu(prefix, b.dataset.name);
+      });
+      $(prefix + "-stadt-liste").addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-entf]"); if (b) stadtEntfernen(prefix, b.dataset.entf);
+      });
+    }
+    eingrenzungVerdrahten("wohnsitz");
+    eingrenzungVerdrahten("ort");
+
+    // Benötigte Unterlagen (checkliste_vorschlag)
+    const DOK_VORSCHLAEGE = ["Projektbeschreibung","Kosten- und Finanzierungsplan","Künstlerische Vita","Arbeitsproben / Portfolio","Antragsformular","Lebenslauf","Zeitplan","Projektkonzept"];
+    let editorDok = [];
+    function renderDok() {
+      $("dok-liste").innerHTML = editorDok.map((d, i) =>
+        '<span class="chip-dok">' + escapeHtml(d) + '<button type="button" title="Entfernen" data-i="' + i + '">✕</button></span>').join("");
+    }
+    function renderDokVorschlaege() {
+      $("dok-vorschlaege").innerHTML = DOK_VORSCHLAEGE.map(d =>
+        '<button type="button" class="chip-vor" data-dok="' + escapeHtml(d) + '"' + (editorDok.includes(d) ? " disabled" : "") + ">+ " + escapeHtml(d) + "</button>").join("");
+    }
+    function dokHinzu(t) { t = (t || "").trim(); if (t && !editorDok.includes(t)) { editorDok.push(t); renderDok(); renderDokVorschlaege(); } }
+    $("dok-vorschlaege").addEventListener("click", (e) => { const b = e.target.closest("button[data-dok]"); if (b) dokHinzu(b.dataset.dok); });
+    $("dok-liste").addEventListener("click", (e) => { const b = e.target.closest("button[data-i]"); if (b) { editorDok.splice(Number(b.dataset.i), 1); renderDok(); renderDokVorschlaege(); } });
+    $("dok-add-btn").addEventListener("click", () => { dokHinzu($("dok-neu").value); $("dok-neu").value = ""; });
+    $("dok-neu").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); dokHinzu($("dok-neu").value); $("dok-neu").value = ""; } });
+
+    // Fristen-Liste
+    function fristReihe(datum, hinweis) {
+      const div = document.createElement("div"); div.className = "frist-reihe";
+      div.innerHTML = '<input type="date" value="' + (datum||"") + '" /><input type="text" placeholder="Hinweis (optional), z. B. „1. Halbjahr"" value="' + escapeHtml(hinweis||"") + '" /><button type="button" class="mini gefahr">Entfernen</button>';
+      div.querySelector("button").addEventListener("click", () => div.remove());
+      return div;
+    }
+    $("fristHinzu").addEventListener("click", () => $("fristenListe").appendChild(fristReihe("","")));
+    $("zeitpunkt-gruppe").addEventListener("change", () => { $("fristen-bereich").hidden = zeitpunktWert() === "laufend"; });
+    function zeitpunktWert() { const el = document.querySelector('input[name="zeitpunkt"]:checked'); return el ? el.value : "laufend"; }
+
+    function oeffneEditor(index) {
+      editIndex = index;
+      const p = index == null ? leeresProgramm() : structuredClone(programme[index]);
+      $("editorTitel").textContent = index == null ? "Neues Förderprogramm" : "Förderprogramm bearbeiten";
+      $("p-name").value = p.name || ""; $("p-name").classList.remove("fehlt"); $("fehler-p-name").classList.remove("zeigen");
+      $("p-webseite").value = p.webseite || ""; $("p-beschreibung").value = p.beschreibung || "";
+      // Kontaktperson: bei einem NEUEN Programm aus den Stammdaten vorbelegen
+      // (mit sichtbarem Hinweis); bestehende Programme behalten ihre Angabe.
+      const k = { name:"", email:"", telefon:"", ...(p.kontakt || {}) };
+      let vorbelegt = false;
+      if (index == null) {
+        const w = orgLaden().web;
+        k.name = w.ansprechperson || ""; k.email = w.email || ""; k.telefon = w.telefon || "";
+        vorbelegt = !!(k.name || k.email || k.telefon);
+      }
+      $("p-kontakt-name").value = k.name; $("p-kontakt-email").value = k.email; $("p-kontakt-telefon").value = k.telefon;
+      $("kontakt-vorbelegt").hidden = !vorbelegt;
+      $("p-kontakt-email").classList.remove("fehlt"); $("fehler-p-kontakt-email").classList.remove("zeigen");
+      $("p-foerderhoehe").value = p.foerderhoehe_text || "";
+      $("p-budget-min").value = p.weiche_kriterien.budget_min ?? "";
+      $("p-budget-max").value = p.weiche_kriterien.budget_max ?? "";
+      $("p-anteil").value = p.max_anteil_prozent ?? "";
+      $("p-anteil-ausnahme").checked = !!p.anteil_ausnahme;
+      $("p-frist-hinweis").value = p.frist_hinweis || "";
+      renderChecks("chk-traeger", TRAEGERSCHAFT, p.harte_kriterien.traegerschaft || []);
+      renderChecks("chk-wohnsitz", LAENDER, p.harte_kriterien.wohnsitz || []);
+      renderChecks("chk-ort", LAENDER, p.harte_kriterien.durchfuehrungsort || []);
+      stadtWahl.wohnsitz = [...(p.harte_kriterien.wohnsitz_staedte || [])];
+      stadtWahl.ort = [...(p.harte_kriterien.durchfuehrungsort_staedte || [])];
+      regionenAktualisieren("wohnsitz", p.harte_kriterien.wohnsitz_regionen || []);
+      regionenAktualisieren("ort", p.harte_kriterien.durchfuehrungsort_regionen || []);
+      { const st = (p.harte_kriterien.studentisch_erlaubt !== false) ? "ja" : "nein"; const r = document.querySelector('input[name="studentisch"][value="' + st + '"]'); if (r) r.checked = true; }
+      renderChecks("chk-sparten", SPARTEN, p.weiche_kriterien.sparten || []);
+      renderChecks("chk-projektarten", PROJEKTARTEN, p.weiche_kriterien.projektarten || []);
+      editorDok = [...(p.checkliste_vorschlag || [])]; renderDok(); renderDokVorschlaege(); $("dok-neu").value = "";
+      const z = p.weiche_kriterien.zeitpunkt || "laufend";
+      const zr = document.querySelector('input[name="zeitpunkt"][value="' + z + '"]'); if (zr) zr.checked = true;
+      $("fristen-bereich").hidden = z === "laufend";
+      $("fristenListe").innerHTML = ""; (p.fristen || []).forEach(f => { const n = (f && typeof f === "object") ? f : { datum: String(f||""), hinweis:"" }; $("fristenListe").appendChild(fristReihe(n.datum, n.hinweis)); });
+      zeigeEditor(true);
+    }
+    function zeigeEditor(an) { $("prog-editor").hidden = !an; $("prog-liste").hidden = an; if (an) window.scrollTo(0,0); }
+
+    function zahlOderNull(v) { const s = String(v).trim(); if (s === "") return null; const n = Number(s); return isNaN(n) ? null : n; }
+
+    function sammleProgramm() {
+      const p = editIndex == null ? leeresProgramm() : structuredClone(programme[editIndex]);
+      p.name = $("p-name").value.trim(); p.webseite = $("p-webseite").value.trim(); p.beschreibung = $("p-beschreibung").value.trim();
+      p.kontakt = { name: $("p-kontakt-name").value.trim(), email: $("p-kontakt-email").value.trim(), telefon: $("p-kontakt-telefon").value.trim() };
+      p.foerderhoehe_text = $("p-foerderhoehe").value.trim();
+      p.checkliste_vorschlag = [...editorDok];
+      p.max_anteil_prozent = zahlOderNull($("p-anteil").value); p.anteil_ausnahme = $("p-anteil-ausnahme").checked;
+      p.frist_hinweis = $("p-frist-hinweis").value.trim();
+      const stEl = document.querySelector('input[name="studentisch"]:checked');
+      p.harte_kriterien = {
+        traegerschaft: leseChecks("chk-traeger"),
+        wohnsitz: leseChecks("chk-wohnsitz"),
+        wohnsitz_regionen: leseChecks("chk-wohnsitz-regionen"),
+        wohnsitz_staedte: [...stadtWahl.wohnsitz],
+        durchfuehrungsort: leseChecks("chk-ort"),
+        durchfuehrungsort_regionen: leseChecks("chk-ort-regionen"),
+        durchfuehrungsort_staedte: [...stadtWahl.ort],
+        studentisch_erlaubt: stEl ? stEl.value === "ja" : true,
+      };
+      p.weiche_kriterien = { sparten: leseChecks("chk-sparten"), projektarten: leseChecks("chk-projektarten"),
+        budget_min: zahlOderNull($("p-budget-min").value), budget_max: zahlOderNull($("p-budget-max").value), zeitpunkt: zeitpunktWert() };
+      const fristen = [];
+      if (zeitpunktWert() !== "laufend") {
+        $("fristenListe").querySelectorAll(".frist-reihe").forEach(r => {
+          const datum = r.querySelector('input[type=date]').value.trim();
+          const hinweis = r.querySelector('input[type=text]').value.trim();
+          if (datum) fristen.push({ datum, hinweis });
+        });
+      }
+      p.fristen = fristen;
+      return p;
+    }
+    // Gleiche strenge Form wie die Nutzer-App (sichereMailUrl): eine Adresse,
+    // die hier durchgeht, bekommt dort auch ihren E-Mail-Knopf.
+    const MAIL_FORM = /^[^@\s,;?&<>"']+@[^@\s,;?&<>"']+\.[^@\s,;?&<>"']+$/;
+    function speichernProgramm() {
+      if ($("p-name").value.trim() === "") { $("p-name").classList.add("fehlt"); $("fehler-p-name").classList.add("zeigen"); $("p-name").scrollIntoView({behavior:"smooth",block:"center"}); return; }
+      const mail = $("p-kontakt-email").value.trim();
+      if (mail && !MAIL_FORM.test(mail)) { $("p-kontakt-email").classList.add("fehlt"); $("fehler-p-kontakt-email").classList.add("zeigen"); $("p-kontakt-email").scrollIntoView({behavior:"smooth",block:"center"}); return; }
+      const p = sammleProgramm();
+      if (editIndex == null) programme.push(p); else programme[editIndex] = p;
+      progSpeichern(); zeigeEditor(false); renderListe();
+    }
+    $("neuBtn").addEventListener("click", () => oeffneEditor(null));
+    $("abbrechenBtn").addEventListener("click", () => zeigeEditor(false));
+    $("speichernProg").addEventListener("click", speichernProgramm);
+    $("p-name").addEventListener("input", () => { $("p-name").classList.remove("fehlt"); $("fehler-p-name").classList.remove("zeigen"); });
+    $("p-kontakt-email").addEventListener("input", () => { $("p-kontakt-email").classList.remove("fehlt"); $("fehler-p-kontakt-email").classList.remove("zeigen"); });
+
+    // ================= Verbindung (gehostetes Modell) =================
+    function tauriCore() { const t = window.__TAURI__; return (t && t.core) ? t.core : null; }
+    let verbunden = false, verbName = "";
+    function setVerbUI() {
+      const el = $("verbStatusText");
+      if (verbunden) {
+        el.textContent = "Verbunden als: " + verbName + " – Ihre Programme synchronisieren direkt mit Antrag 3000.";
+        el.style.color = "var(--ok)";
+        $("verbindenBtn").textContent = "Verbindung ändern …";
+        $("trennenBtn").style.display = "inline-block";
+      } else {
+        el.textContent = "Noch nicht verbunden. Öffnen Sie Ihre Einladung von Antrag 3000, um Ihre Förderprogramme direkt zu synchronisieren.";
+        el.style.color = "var(--grau)";
+        $("verbindenBtn").textContent = "Verbinden …";
+        $("trennenBtn").style.display = "none";
+      }
+      $("syncBtn").disabled = !verbunden;
+    }
+    async function verbStatusLaden() {
+      const core = tauriCore();
+      if (!core) { verbunden = false; $("verbStatusText").textContent = "Die Verbindung ist nur in der installierten App verfügbar (nicht in der Browser-Vorschau)."; $("syncBtn").disabled = true; return; }
+      try { const s = await core.invoke("verbindung_status"); verbunden = !!s.verbunden; verbName = s.foerderer_name || ""; } catch { verbunden = false; verbName = ""; }
+      setVerbUI();
+    }
+    $("verbindenBtn").addEventListener("click", async () => {
+      const core = tauriCore();
+      if (!core) { alert("Nur in der installierten App verfügbar."); return; }
+      try {
+        const einl = await core.invoke("foerderer_einladung_waehlen");
+        if (!einl) return;
+        // Absender-Name: bevorzugt Ihre Organisation, sonst der Einladungs-Hinweis.
+        const name = ((orgLaden().org.name || "") || (einl.name || "")).trim();
+        if (!name) { alert("Bitte tragen Sie zuerst im Tab Organisation den Namen Ihrer Förderorganisation ein und speichern Sie."); return; }
+        const s = await core.invoke("foerderer_verbinden", {
+          enrollUrl: einl.enroll_url, syncAdresse: einl.sync_adresse, caPem: einl.ca_pem, token: einl.token, foerdererName: name,
+        });
+        verbunden = !!s.verbunden; verbName = s.foerderer_name || name; setVerbUI();
+        alert("Verbunden als: " + verbName + "\nSie können Ihre Programme jetzt synchronisieren.");
+      } catch (e) { alert("Verbinden nicht möglich: " + e); }
+    });
+    $("trennenBtn").addEventListener("click", async () => {
+      const core = tauriCore();
+      if (!core) return;
+      if (!confirm("Verbindung trennen? Ihre Programme bleiben lokal erhalten.")) return;
+      try { await core.invoke("verbindung_trennen"); verbunden = false; verbName = ""; setVerbUI(); }
+      catch (e) { alert("Trennen nicht möglich: " + e); }
+    });
+
+    // ================= Synchronisieren (Push + Abgleich) =================
+    async function synchronisieren() {
+      const core = tauriCore();
+      if (!core) { alert("Nur in der installierten App verfügbar."); return; }
+      if (!verbunden) { alert("Bitte zuerst mit Antrag 3000 verbinden."); return; }
+      const lokal = progLaden().filter(p => (p.name || "").trim());
+      $("syncBtn").disabled = true; $("syncBtn").textContent = "Synchronisiert …";
+      try {
+        // Serverstand holen, um lokal gelöschte Programme auch dort zurückzuziehen.
+        let serverIds = [];
+        try { serverIds = JSON.parse(await core.invoke("programme_holen")).map(p => p.programm_id); } catch {}
+        const lokalIds = new Set(lokal.map(p => p.id));
+        for (const p of lokal) {
+          await core.invoke("programm_senden", { programmId: p.id, inhaltJson: JSON.stringify(p) });
+        }
+        for (const id of serverIds) {
+          if (!lokalIds.has(id)) await core.invoke("programm_loeschen", { programmId: id });
+        }
+        alert("Synchronisiert: " + lokal.length + " Programm(e) an Antrag 3000 übermittelt.");
+      } catch (e) {
+        alert("Synchronisieren fehlgeschlagen: " + e);
+      } finally {
+        $("syncBtn").textContent = "Programme synchronisieren"; $("syncBtn").disabled = !verbunden;
+      }
+    }
+    $("syncBtn").addEventListener("click", synchronisieren);
+
+    // ================= Selbstupdate (signiert) =================
+    // Prüft denselben Updater-Endpoint wie Nutzer-/Admin-App; installiert nur
+    // Pakete mit gültiger minisign-Signatur (Rust-Befehle nach_update_suchen /
+    // update_installieren). Sinnvoll, seit die App online verbunden ist.
+    $("updateBtn").addEventListener("click", async () => {
+      const core = tauriCore();
+      if (!core) { alert("Nur in der installierten App verfügbar."); return; }
+      const btn = $("updateBtn"), orig = btn.textContent;
+      btn.disabled = true; btn.textContent = "Suche …";
+      try {
+        const v = await core.invoke("nach_update_suchen");
+        if (!v) { alert("Sie haben bereits die neueste Version."); }
+        else if (confirm("Update auf Version " + v + " verfügbar.\nJetzt installieren? Die App startet danach neu.")) {
+          btn.textContent = "Installiere …";
+          await core.invoke("update_installieren");
+        }
+      } catch (e) { alert("Update-Prüfung fehlgeschlagen:\n" + e); }
+      finally { btn.disabled = false; btn.textContent = orig; }
+    });
+    verbStatusLaden();
+    // Kurzlebigen Ausweis still frisch halten (Roadmap 10). Fehler (offline) egal –
+    // der bisherige Ausweis bleibt gültig.
+    { const core = tauriCore(); if (core) core.invoke("ausweis_auto_erneuern").catch(() => {}); }
+
+    // ================= Start =================
+    const orgStart = orgLaden(); orgInFelder(orgStart); orgGespeichert = JSON.stringify(orgStart);
+    for (const f of ORG_FELDER) { $(f.id).addEventListener("input", () => { $(f.id).classList.remove("fehlt"); const fe=$("fehler-"+f.id); if(fe) fe.classList.remove("zeigen"); orgPruefen(); }); $(f.id).addEventListener("change", orgPruefen); }
+    $("speichernOrg").addEventListener("click", orgSpeichern);
+    orgPruefen();
+    renderListe();
+  </script>
+</body>
+</html>
