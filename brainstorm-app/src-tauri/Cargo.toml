@@ -1,0 +1,67 @@
+[package]
+name = "brainstorm-3000"
+version = "0.2.1"
+description = "Brainstorm 3000 – Ideen, Moodboards und Zeitpläne für Bühnenprojekte"
+authors = ["Antrag 3000 Team"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Bewusst schlank (CLAUDE.md: Rust nur für Datei, Krypto, PDF, Netz).
+tauri = { version = "2", features = [] }
+# Die Fenster „Speichern unter“ und „Öffnen“ des Betriebssystems, für die
+# Sicherung (B2). Derselbe Baustein wie in Dispo und Papierkram.
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Den Tresor übernehmen wir 1:1 aus Antrag 3000 (src-tauri/src/tresor.rs, per
+# #[path] eingebunden) – wie Papierkram 3000 und Dispo 3000. Er braucht genau
+# diese Krypto-Bausteine in denselben Versionen, also nichts Neues:
+# argon2 (Passwort -> Schlüssel), aes-gcm (Verschlüsselung mit
+# Echtheits-Siegel), zeroize (Schlüssel im Speicher sicher löschen).
+argon2 = "0.5"
+aes-gcm = { version = "0.10", features = ["stream"] }
+zeroize = "1"
+# genpdf (seit B5): zeichnet Wochenplan und Überblick als PDF. Keine neue
+# Bibliothek fürs Projekt: dieselbe Version wie in Antrag 3000, Papierkram
+# 3000 und Dispo 3000. Den Zeichen-Code (pdf.rs) teilen wir mit ihnen.
+genpdf = "0.2"
+# base64 (seit B5b): Der Browser-Kern liefert Bild und PDF als Text in
+# base64-Schreibweise; das hier macht wieder Bytes daraus. Keine neue
+# Bibliothek: Tauri selbst bringt genau diese Version schon mit.
+base64 = "0.23"
+
+# reqwest + rcgen (seit B7c): Anmeldung beim Team-Server (team.rs, der einzige
+# Weg ins Netz und nur nach einem Klick). Keine neuen Bibliotheken fürs
+# Projekt: gleiche Versionen und Einstellungen wie in Antrag 3000 und Dispo.
+# reqwest = verschlüsselte Verbindung mit eigenem Ausweis (mTLS).
+# rcgen = erzeugt den Schlüssel für den Ausweis HIER auf dem Computer; nur der
+# öffentliche Teil geht an den Server.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
+rcgen = { version = "0.13", features = ["x509-parser"] }
+# ring (B7d-2): unterschreibt beim Nachholen eines abgelaufenen Ausweises mit
+# dem alten Schlüssel. Keine neue Bibliothek: rcgen und reqwest rechnen schon damit.
+ring = "0.17"
+# tauri-plugin-updater: neue Brainstorm-Versionen vom eigenen Server laden.
+# Keine neue Bibliothek fürs Projekt: dieselbe wie in Antrag 3000 und Dispo.
+# Installiert NUR Pakete, deren Unterschrift zum eingebauten öffentlichen
+# Schlüssel passt. Wird nur aus Rust aufgerufen (aktualisierung.rs), das
+# Fenster bekommt keine Rechte.
+tauri-plugin-updater = "2"
+
+# Windows-Anmeldedatenschutz (DPAPI) – für „Auf diesem Computer merken“.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_Memory"] }
+# Tafel und Moodboard als Bild oder PDF (seit B5b, aufnahme.rs): der Zugang
+# zum Browser-Kern von Windows (WebView2). Keine neuen Bibliotheken: Tauri
+# baut damit sein Fenster, wir nutzen genau dieselben Versionen mit.
+webview2-com = "0.39"
+windows = "0.62"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

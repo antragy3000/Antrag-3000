@@ -1,0 +1,23 @@
+{
+  "name": "papierkram-3000",
+  "version": "0.1.0",
+  "description": "Papierkram 3000 – Buchhaltung für Künstler:innen und Kulturträger (Antrag-3000-Familie)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node tests/buchhaltung-test.mjs && node tests/journal-test.mjs && node tests/erechnung-test.mjs && node tests/belege-test.mjs && node tests/archiv-test.mjs && node tests/einlesen-test.mjs && node tests/berichte-test.mjs && node tests/bank-test.mjs && node tests/uebergabe-test.mjs && node tests/kopplung-test.mjs && node tests/ust-test.mjs && node tests/ku-test.mjs && node tests/euer-test.mjs && node tests/jahresangaben-test.mjs && node tests/anlagen-test.mjs && node tests/rechnungen-test.mjs && node tests/zahlungen-test.mjs && node tests/soll-test.mjs && node tests/storno-test.mjs && node tests/jahreswerte-test.mjs && node tests/sphaeren-test.mjs && node tests/personen-test.mjs",
+    "tauri": "tauri"
+  },
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "@tauri-apps/api": "^2"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "@tauri-apps/cli": "^2",
+    "svelte": "^5.0.0",
+    "vite": "^6.0.3"
+  }
+}

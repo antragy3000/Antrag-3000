@@ -1,0 +1,95 @@
+[package]
+name = "dispo-3000"
+version = "0.5.0"
+description = "Dispo 3000 – Theaterdisposition für freie Gruppen, Häuser und Festivals"
+authors = ["Antrag 3000 Team"]
+license = "GPL-3.0-or-later"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Bewusst schlank (CLAUDE.md: Rust nur fuer Datei, Krypto, PDF, Netz).
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Den Tresor uebernehmen wir 1:1 aus Antrag 3000 (src-tauri/src/tresor.rs,
+# per #[path] eingebunden) – wie Papierkram 3000. Er braucht genau diese
+# Krypto-Bausteine in denselben Versionen, also nichts Neues:
+# argon2 (Passwort -> Schluessel), aes-gcm (Verschluesselung mit
+# Echtheits-Siegel), zeroize (Schluessel im Speicher sicher loeschen).
+argon2 = "0.5"
+aes-gcm = { version = "0.10", features = ["stream"] }
+zeroize = "1"
+# tauri-plugin-dialog (seit D1b): die Fenster "Speichern unter" und "Oeffnen"
+# des Betriebssystems fuer Sicherungen (z. B. auf einen USB-Stick).
+# Offizielles Tauri-Plugin, in Antrag 3000 und Papierkram schon im Einsatz.
+# Wird nur aus Rust aufgerufen - das App-Fenster bekommt keine eigenen
+# Datei-Rechte.
+tauri-plugin-dialog = "2"
+# genpdf (seit D1f): zeichnet die Tages- und Wochendispo als PDF (Aushang,
+# Mail an alle). Keine neue Bibliothek fuers Projekt: gleiche Version wie in
+# Antrag 3000 und Papierkram 3000. Den Zeichen-Code (pdf.rs) teilen wir mit
+# Papierkram; die Bilder-Funktion braucht nur Dispo, fuer das Logo (logo.rs).
+genpdf = { version = "0.2", features = ["images"] }
+# image (fuers Logo): schaltet in der von genpdf benutzten Version das Lesen
+# von PNG und JPEG ein. Keine neue Bibliothek fuers Projekt: gleiche Version
+# und Einstellungen wie in Antrag 3000.
+image = { version = "0.23", default-features = false, features = ["png", "jpeg"] }
+# reqwest + rcgen (seit D3): Verbindung zum Team-Server (team.rs). Keine neuen
+# Bibliotheken fuers Projekt: gleiche Versionen und Einstellungen wie in
+# Antrag 3000 (src-tauri/src/sync.rs), dort im Sicherheits-Audit geprueft.
+# reqwest = verschluesselte Verbindung mit Geraete-Ausweis (mTLS, rustls statt
+# Windows-Bibliothek, damit es ueberall gleich arbeitet; "native-roots" fuer
+# den oeffentlichen Weg, falls ein Virenschutz dazwischen sitzt).
+# rcgen = erzeugt den Geraete-Schluessel LOKAL; nur der oeffentliche Teil geht
+# an den Server, der private verlaesst das Geraet nie.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots", "json"] }
+rcgen = { version = "0.13", features = ["x509-parser"] }
+# hpke + getrandom (seit W5): Abendberichte vom Handy öffnen (briefkasten.rs).
+# hpke = Standardverfahren HPKE (RFC 9180), Version 0.13.0 (seit Feb. 2025
+# stabil, MIT/Apache) – bewusst NICHT die erst Tage alte 0.15.2; 0.13 nutzt
+# denselben AES-GCM-Baustein (0.10) wie der Tresor. Nur P-256 eingeschaltet
+# (ChaCha bringt 0.13 fest mit, wird aber nicht benutzt).
+# getrandom = Zufall vom Betriebssystem für neue Schlüssel (steckt schon in
+# der Bibliotheks-Liste, jetzt nur direkt benutzt).
+hpke = { version = "=0.13.0", default-features = false, features = ["p256", "alloc"] }
+getrandom = "0.3"
+# base64 (seit D3b-3): den verschlossenen Team-Block als Text im JSON an den
+# Server schicken und wieder lesen. Keine neue Bibliothek: Version 0.22 steckt
+# schon in der Bibliotheks-Liste (Cargo.lock, über Tauri) und ist dieselbe,
+# die der Server benutzt.
+base64 = "0.22"
+# tauri-plugin-opener (seit „Pläne verschicken“ S2): den Mail-Entwurf mit dem
+# Mail-Programm öffnen, einen Mail-Link öffnen und den Ordner mit dem PDF
+# zeigen. Keine neue Bibliothek fürs Projekt: dieselbe Version wie in
+# Antrag 3000. Wird NUR aus Rust aufgerufen (versand.rs) – das App-Fenster
+# bekommt keine Rechte, selbst Dateien oder Links zu öffnen.
+tauri-plugin-opener = "2"
+# tauri-plugin-notification (seit Push A1): eine Meldung des Betriebssystems
+# zeigen („2 neue Antworten“, Erinnerung an den Tagesplan). NEU fürs Projekt –
+# WARUM unbedenklich: offizielles Plugin der Tauri-Macher, nutzt nur die
+# eingebaute Meldungs-Funktion von Windows/macOS und geht NICHT ins Netz. Der
+# Text entsteht auf diesem Rechner aus Daten, die schon da sind. Wird NUR aus
+# Rust aufgerufen (benachrichtigung.rs) – das App-Fenster bekommt keine Rechte.
+tauri-plugin-notification = "2"
+# tauri-plugin-updater (seit 0.2.0): neue Dispo-Versionen vom eigenen Server
+# laden. Keine neue Bibliothek fürs Projekt: dieselbe wie in Antrag 3000, Admin-
+# und Förderer-App. Installiert NUR Pakete, deren Unterschrift zum eingebauten
+# öffentlichen Schlüssel passt. Wird nur aus Rust aufgerufen (aktualisierung.rs)
+# – das App-Fenster bekommt keine Rechte.
+tauri-plugin-updater = "2"
+
+# Windows-Anmeldedatenschutz (DPAPI) – vom Tresor-Code fuer "Auf diesem
+# Geraet merken" verwendet (in D0 noch nicht freigeschaltet, aber der Code
+# muss kompilieren).
+[target.'cfg(windows)'.dependencies]
+# "Win32_System_Registry" (seit S2): nur LESEN, welches Programm Mail-Entwürfe
+# öffnet (versand.rs mail_programm) – gleiche Bibliothek, nur ein Teil mehr.
+windows-sys = { version = "0.59", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_Memory", "Win32_System_Registry"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true

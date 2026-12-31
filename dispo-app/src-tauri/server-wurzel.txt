@@ -1,0 +1,25 @@
+Server-Wurzel für Dispo 3000 (öffentliches Zertifikat, kein Geheimnis)
+=======================================================================
+
+Hier gehört das Wurzel-Zertifikat hinein, mit dem sich der Team-Server
+(team.antrag3000.de:8443) ausweist: die Datei team-ca.crt vom Server
+(~/Antrag-3000/server/ca/team-ca.crt). Dispo baut es beim Übersetzen fest
+ein und vertraut auf der Team-Seite NUR diesem Zertifikat.
+
+Einfach den ganzen Block von -----BEGIN CERTIFICATE----- bis
+-----END CERTIFICATE----- unter diese Zeilen kopieren. Solange er fehlt,
+sagt Dispo beim Verbinden klar, dass das Server-Zertifikat fehlt.
+
+-----BEGIN CERTIFICATE-----
+MIIBuTCCAWCgAwIBAgIUe9HtTTd6k730UQiAmpklW2eA2UQwCgYIKoZIzj0EAwIw
+OTEcMBoGA1UEAwwTQW50cmFnIDMwMDAgVGVhbSBDQTEZMBcGA1UECgwQQW50cmFn
+IDMwMDAgVGVhbTAeFw0yNDAxMDEwMDAwMDBaFw0zNTAxMDEwMDAwMDBaMDkxHDAa
+BgNVBAMME0FudHJhZyAzMDAwIFRlYW0gQ0ExGTAXBgNVBAoMEEFudHJhZyAzMDAw
+IFRlYW0wWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQ4eOx291M1Ytnr3daURq4G
+HAn01CDCUAU11b/65iBxmqk+kWdDM7ktNOMHt7DBpt8EPOYAH+e8cpczlnBcdz+e
+o0YwRDAPBgNVHQ8BAf8EBQMDBwYAMB0GA1UdDgQWBBTwWM0lmu7AbNVJi7fZlNv7
+Oi8AvzASBgNVHRMBAf8ECDAGAQH/AgEAMAoGCCqGSM49BAMCA0cAMEQCIDZTXLrO
+JLuMKy9NJtE0yetQy69teI9MZtX0Q0JZAFTCAiBGZ+n4RnEY5cqttLizNIofeNxT
+ZT1DNmDjg6WdSevfBg==
+-----END CERTIFICATE-----
+
