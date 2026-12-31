@@ -1,8 +1,8 @@
 # performing soft — Produkt-Icons
 
 Alle Zeichen sprechen dieselbe Sprache: leicht schiefe, abgerundete Balken wie
-von Hand gestapelt. Antrag 3000, Förderer und Admin teilen sich den Aktenstapel
-(nur umgefärbt). Papierkram 3000 und Dispo 3000 haben ein eigenes Motiv, damit
+von Hand gestapelt. Antrag 3000 und Förderer teilen sich den Aktenstapel (nur
+umgefärbt). performing soft Admin trägt die Treppe der Dachmarke. Papierkram 3000 und Dispo 3000 haben ein eigenes Motiv, damit
 man die Apps auch ohne Farbe auseinanderhält.
 
 ## Produkte & Farben
@@ -14,7 +14,7 @@ man die Apps auch ohne Farbe auseinanderhält.
 | Dispo 3000       | `dispo-3000/`      | `#a3266f`   | Schreibtisch mit zwei Bildschirmen | Beeren-Kachel, weiße Marke |
 | Brainstorm 3000  | `brainstorm-3000/` | `#b8420f`   | Wirbelsturm aus Balken | Ziegel-Kachel, weiße Marke |
 | Förderer         | `foerderer/`       | `#f5a623`   | Aktenstapel | Gold-Kachel, weiße Marke |
-| Admin-App        | `admin-app/`       | `#4f6df5`   | Aktenstapel | Blaue Kachel, weiße Marke |
+| performing soft Admin | `admin-app/`  | `#4f6df5`   | Treppe der Dachmarke | Blaue Kachel, weiße Marke |
 | performing soft  | `performing-soft/` | Türkis, Violett, Beere | Treppe: eine Stufe je App | keine Kachel (Dachmarke) |
 
 ## Dateien pro Ordner

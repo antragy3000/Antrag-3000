@@ -3,28 +3,21 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Antrag 3000 – Admin</title>
+  <title>performing soft Admin</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header>
     <div class="marke">
-      <span class="logo" role="img" aria-label="Antrag 3000">
-        <svg viewBox="0 0 470 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <svg x="6" y="10" width="100" height="100" viewBox="19.75 9.5 89.5 89.5">
-            <g fill="#4f6df5">
-              <rect x="30" y="88" width="62" height="7" rx="3" transform="rotate(0.5 61 91.5)"></rect>
-              <rect x="27" y="78.5" width="66" height="7" rx="3" transform="rotate(-1.5 60 82)" opacity="0.9"></rect>
-              <rect x="33" y="69" width="70" height="7" rx="3" transform="rotate(1 68 72.5)"></rect>
-              <rect x="31" y="59.5" width="58" height="7" rx="3" transform="rotate(2 60 63)" opacity="0.92"></rect>
-              <rect x="26" y="50" width="66" height="7" rx="3" transform="rotate(-1 59 53.5)"></rect>
-              <rect x="34" y="40.5" width="68" height="7" rx="3" transform="rotate(1.5 68 44)" opacity="0.9"></rect>
-              <rect x="30" y="31" width="56" height="7" rx="3" transform="rotate(-2.5 58 34.5)"></rect>
-              <rect x="29" y="22" width="62" height="7" rx="3" transform="rotate(1.5 60 25.5)" opacity="0.94"></rect>
-              <rect x="35" y="13.5" width="52" height="7" rx="3" transform="rotate(4 61 17)"></rect>
-            </g>
+      <!-- Dachmarke (branding/icons/performing-soft/wordmark.svg), Schrift in der Textfarbe -->
+      <span class="logo" role="img" aria-label="performing soft">
+        <svg viewBox="0 0 560 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <svg x="6" y="10" width="100" height="100" viewBox="20 20 88 88">
+            <rect x="24" y="76" width="80" height="12" rx="5" fill="var(--stufe-1)" transform="rotate(-1 64 82)"></rect>
+            <rect x="40" y="58" width="62" height="12" rx="5" fill="#7c5cf5" transform="rotate(1.5 71 64)"></rect>
+            <rect x="58" y="40" width="44" height="12" rx="5" fill="#14b7a8" transform="rotate(-2 80 46)"></rect>
           </svg>
-          <text x="122" y="82" font-family="'DM Serif Display', Georgia, 'Times New Roman', serif" font-size="60" fill="var(--dunkel)">Antrag <tspan fill="#4f6df5">3000</tspan></text>
+          <text x="122" y="82" font-family="Georgia, 'Iowan Old Style', 'Times New Roman', serif" font-size="60" fill="var(--dunkel)">performing soft</text>
         </svg>
       </span>
       <span class="produkt-tag">Admin</span>
@@ -38,7 +31,7 @@
     <section id="verbinden" class="karte">
       <h2>Anmelden</h2>
       <p class="dezent">
-        Wähle dein <strong>Zugangs-Paket</strong> (<code>.a3kpaket</code>) – dasselbe wie in der Nutzer-App –
+        Wähle dein <strong>Zugangs-Paket</strong> (<code>.a3kpaket</code>) – dasselbe wie in Antrag 3000 –
         und gib den aktuellen <strong>6-stelligen Code</strong> aus deiner Authenticator-App ein.
       </p>
       <div class="knoepfe">
@@ -59,18 +52,30 @@
 
     <!-- 2) Angemeldet: Funktionen -->
     <section id="app" class="verborgen">
-      <nav>
-        <button data-tab="vorschlaege" class="aktiv">Vorschläge</button>
-        <button data-tab="foerderungen">Förderungen</button>
-        <button data-tab="pruefung">Prüfung</button>
-        <button data-tab="meldungen">Meldungen</button>
-        <button data-tab="foerderer">Geteilte Förderer</button>
-        <button data-tab="verbundene">Verbundene Förderer</button>
-        <button data-tab="katalog">Katalog hochladen</button>
-        <button data-tab="aktivierung">Förderer aktivieren</button>
-        <button data-tab="import">Export prüfen</button>
-        <button data-tab="neuesteam">Neues Team</button>
+      <!-- Leiste nach Programmen gegliedert: Ein neuer Bereich kommt in die
+           Gruppe des Programms, zu dem er gehört. -->
+      <nav aria-label="Bereiche">
+        <h2 id="gruppe-teams">Teams</h2>
+        <ul aria-labelledby="gruppe-teams">
+          <li><button data-tab="teamcodes" class="aktiv" aria-current="page">Teamcodes</button></li>
+        </ul>
+        <h2 id="gruppe-antrag">Antrag 3000</h2>
+        <ul aria-labelledby="gruppe-antrag">
+          <li><button data-tab="vorschlaege">Vorschläge</button></li>
+          <li><button data-tab="foerderungen">Förderungen</button></li>
+          <li><button data-tab="pruefung">Prüfung</button></li>
+          <li><button data-tab="meldungen">Meldungen</button></li>
+          <li><button data-tab="foerderer">Geteilte Förderer</button></li>
+          <li><button data-tab="katalog">Katalog hochladen</button></li>
+        </ul>
+        <h2 id="gruppe-foerderer">Förderer-App</h2>
+        <ul aria-labelledby="gruppe-foerderer">
+          <li><button data-tab="verbundene">Verbundene Förderer</button></li>
+          <li><button data-tab="aktivierung">Förderer aktivieren</button></li>
+          <li><button data-tab="import">Export prüfen</button></li>
+        </ul>
       </nav>
+      <div class="bereiche">
 
       <div id="tab-aktivierung" class="karte tab verborgen">
         <h2>Förderer aktivieren</h2>
@@ -102,7 +107,7 @@
         <div id="importErgebnis"></div>
       </div>
 
-      <div id="tab-vorschlaege" class="karte tab">
+      <div id="tab-vorschlaege" class="karte tab verborgen">
         <h2>Sammler-Vorschläge</h2>
         <p class="dezent">Vom Sammler vorgeschlagene neue oder geänderte Förderungen. <strong>Freigeben</strong> übernimmt sie in den verteilten Katalog, <strong>verwerfen</strong> lehnt sie ab.</p>
         <div class="knoepfe"><button id="vorschlaegeBtn" class="zweit">Aktualisieren</button></div>
@@ -184,29 +189,46 @@
         <div id="verbProgrammeInhalt"></div>
       </div>
 
-      <div id="tab-neuesteam" class="karte tab verborgen">
-        <h2>Neues Team einladen</h2>
-        <p class="dezent">
-          Neue Teams entstehen nur mit einem <strong>Gründungs-Code</strong>. Er gilt für genau ein
-          Team und 7 Tage. Bestehende Teams brauchen keinen.
-        </p>
-        <div class="form-feld">
-          <label for="gcodeName">Für wen? (freiwillig)</label>
-          <input id="gcodeName" type="text" maxlength="60" aria-describedby="gcodeNameHinweis" />
-          <p id="gcodeNameHinweis" class="dezent">Der Server speichert diese Angabe unverschlüsselt.</p>
-        </div>
-        <div class="knoepfe">
-          <button id="gcodeBtn">Gründungs-Code erstellen</button>
-        </div>
-        <div id="gcodeErgebnis" class="verborgen">
+      <div id="tab-teamcodes" class="tab">
+        <div class="karte">
+          <h2>Teamcode erstellen</h2>
+          <p class="dezent">
+            Wer ein neues Team gründen will, braucht einen Code von dir. In Dispo 3000 und Antrag 3000
+            heißt er <strong>Gründungs-Code</strong>. Er gilt für genau ein Team und 7 Tage.
+            Bestehende Teams brauchen keinen.
+          </p>
           <div class="form-feld">
-            <label for="gcodeFeld">Dein Gründungs-Code</label>
-            <input id="gcodeFeld" class="gcode" type="text" readonly aria-describedby="gcodeHinweis" />
+            <label for="gcodeName">Für wen? (freiwillig)</label>
+            <input id="gcodeName" type="text" maxlength="60" aria-describedby="gcodeNameHinweis" />
+            <p id="gcodeNameHinweis" class="dezent">Daran erkennst du den Code später in der Liste. Der Server speichert diese Angabe unverschlüsselt.</p>
           </div>
-          <p id="gcodeHinweis" class="dezent"></p>
-          <div class="knoepfe"><button id="gcodeKopieren" class="zweit">Code kopieren</button></div>
+          <div class="knoepfe">
+            <button id="gcodeBtn">Teamcode erstellen</button>
+          </div>
+          <div id="gcodeErgebnis" class="verborgen">
+            <div class="form-feld">
+              <label for="gcodeFeld">Neuer Teamcode</label>
+              <input id="gcodeFeld" class="gcode" type="text" readonly aria-describedby="gcodeHinweis" />
+            </div>
+            <p id="gcodeHinweis" class="dezent"></p>
+            <div class="knoepfe"><button id="gcodeKopieren" class="zweit">Code kopieren</button></div>
+          </div>
+          <div id="gcodeMeldung" aria-live="polite"></div>
         </div>
-        <div id="gcodeMeldung" aria-live="polite"></div>
+        <div class="karte">
+          <h2 id="codesTitel" tabindex="-1">Vergebene Teamcodes</h2>
+          <p class="dezent">
+            Den Code selbst zeigt die Liste nicht: Der Server kennt nur einen Prüfwert. Ist ein Code verloren,
+            zieh ihn zurück und erstelle einen neuen. Einträge verschwinden etwa 90 Tage nach ihrem Ablauf.
+          </p>
+          <div class="knoepfe">
+            <button id="codesBtn" class="zweit">Aktualisieren</button>
+            <span id="codesAnzahl" class="dezent"></span>
+          </div>
+          <div id="codesMeldung" aria-live="polite"></div>
+          <div id="codesInhalt"></div>
+        </div>
+      </div>
       </div>
     </section>
 
@@ -437,25 +459,34 @@
         $("verbinden").classList.add("verborgen");
         $("app").classList.remove("verborgen");
         await ladeKatalog();   // für Diff/Bearbeiten/Übernehmen
-        ladeVorschlaege();
+        oeffneBereich("teamcodes");
       } catch (e) {
         meldung("verbindenMeldung", "fehler", "⚠ " + e);
         $("anmeldenBtn").disabled = false;
       }
     }
 
-    // --- Tabs ---
-    document.querySelectorAll("nav button").forEach((b) => {
-      b.onclick = () => {
-        document.querySelectorAll("nav button").forEach((x) => x.classList.remove("aktiv"));
-        b.classList.add("aktiv");
-        document.querySelectorAll(".tab").forEach((t) => t.classList.add("verborgen"));
-        $("tab-" + b.dataset.tab).classList.remove("verborgen");
-        if (b.dataset.tab === "foerderungen") zeigeFoerderungen();
-        if (b.dataset.tab === "pruefung") zeigePruefung();
-        if (b.dataset.tab === "verbundene") ladeVerbundene();
-      };
-    });
+    // --- Bereiche (Leiste links) ---
+    // Was beim Öffnen eines Bereichs geladen oder gezeigt wird.
+    const BEIM_OEFFNEN = {
+      teamcodes: () => ladeTeamcodes(),
+      vorschlaege: () => ladeVorschlaege(),
+      foerderungen: () => zeigeFoerderungen(),
+      pruefung: () => zeigePruefung(),
+      meldungen: () => ladeMeldungen(),
+      foerderer: () => ladeFoerderer(),
+      verbundene: () => ladeVerbundene(),
+    };
+    function oeffneBereich(name) {
+      document.querySelectorAll("nav button").forEach((b) => {
+        const hier = b.dataset.tab === name;
+        b.classList.toggle("aktiv", hier);
+        if (hier) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+      });
+      document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("verborgen", t.id !== "tab-" + name));
+      BEIM_OEFFNEN[name]?.();
+    }
+    document.querySelectorAll("nav button").forEach((b) => { b.onclick = () => oeffneBereich(b.dataset.tab); });
 
     // --- Verbundene Förderer (Roadmap 8) ---
     $("verbundeneBtn").onclick = ladeVerbundene;
@@ -537,7 +568,7 @@
       } catch (e) { melden("Einladung nicht möglich: " + e); }
     }
 
-    // --- Neues Team: Gründungs-Code ---
+    // --- Teamcodes (Gründungs-Codes): erstellen ---
     // Der Server kennt danach nur noch einen Prüfwert. WARUM die App den Code
     // nirgends speichert: Wer ihn hat, kann ein Team gründen.
     $("gcodeBtn").onclick = async () => {
@@ -545,12 +576,14 @@
       $("gcodeErgebnis").classList.add("verborgen");
       $("gcodeFeld").value = "";
       meldung("gcodeMeldung", "info", "Code wird erstellt …");
+      meldung("codesMeldung", "info", ""); // alter Hinweis zur Liste passt nicht mehr
       try {
         const r = await invoke("admin_gruendungs_code", { ...basisArgs(), name: $("gcodeName").value.trim() });
         $("gcodeFeld").value = r.code;
         // Der Server nennt den Ablauf in Weltzeit („JJJJ-MM-TT hh:mm:ss“).
         $("gcodeHinweis").textContent = "Gültig bis " + zeit(r.ablauf.replace(" ", "T") + "Z") +
           " Uhr, für ein Team. Der Code steht nur jetzt hier. Gib ihn nur der Person, die das Team gründet.";
+        ladeTeamcodes();
         $("gcodeErgebnis").classList.remove("verborgen");
         $("gcodeName").value = "";
         meldung("gcodeMeldung", "ok", "Code erstellt.");
@@ -571,6 +604,64 @@
         $("gcodeFeld").select();
         meldung("gcodeMeldung", "info", "Der Code ist markiert. Kopiere ihn mit Strg+C.");
       }
+    };
+
+    // --- Teamcodes: Liste und Zurückziehen ---
+    const CODE_STAND = {
+      offen: ["offen", "ok"], benutzt: ["eingelöst", "neutral"],
+      zurueckgezogen: ["zurückgezogen", "ueberfaellig"], abgelaufen: ["abgelaufen", "bald"],
+    };
+    // Der Server nennt Zeiten in Weltzeit („JJJJ-MM-TT hh:mm:ss“).
+    const serverZeit = (t) => (t ? zeit(String(t).replace(" ", "T") + "Z") : "—");
+    let teamcodes = [];
+    $("codesBtn").onclick = () => { meldung("codesMeldung", "info", ""); ladeTeamcodes(); };
+
+    async function ladeTeamcodes() {
+      if (!teamcodes.length) $("codesInhalt").innerHTML = '<p class="leer">Lade …</p>';
+      try {
+        teamcodes = JSON.parse(await gemeinsam("admin_teamcodes"));
+        zeigeTeamcodes();
+      } catch (e) {
+        teamcodes = [];
+        $("codesAnzahl").textContent = "";
+        $("codesInhalt").innerHTML = `<div class="meld fehler">⚠ ${escape(e)}</div>`;
+      }
+    }
+
+    function zeigeTeamcodes() {
+      const offen = teamcodes.filter((c) => c.stand === "offen").length;
+      $("codesAnzahl").textContent = teamcodes.length ? `${offen} offen, ${teamcodes.length} insgesamt` : "";
+      if (!teamcodes.length) { $("codesInhalt").innerHTML = '<p class="leer">Noch keine Teamcodes vergeben.</p>'; return; }
+      const zeilen = teamcodes.map((c, i) => {
+        const [text, farbe] = CODE_STAND[c.stand] || [c.stand, "neutral"];
+        const wann = c.stand === "benutzt" ? "am " + serverZeit(c.benutzt_am)
+          : c.stand === "zurueckgezogen" ? "am " + serverZeit(c.zurueckgezogen_am)
+          : c.stand === "offen" ? "bis " + serverZeit(c.ablauf) : "seit " + serverZeit(c.ablauf);
+        const name = c.name || "ohne Angabe";
+        return `<tr>
+          <td${c.name ? "" : ' class="dezent"'}>${escape(name)}</td>
+          <td><span class="pstatus ${farbe}">${escape(text)}</span> <span class="dezent">${escape(wann)}</span></td>
+          <td class="dezent">${escape(serverZeit(c.erstellt_am))}</td>
+          <td>${c.stand === "offen" ? `<button class="mini gefahr" data-zurueck="${i}" aria-label="Teamcode für ${escape(name)} zurückziehen">zurückziehen</button>` : ""}</td>
+        </tr>`;
+      }).join("");
+      $("codesInhalt").innerHTML =
+        `<table><thead><tr><th>Für wen</th><th>Stand</th><th>Erstellt</th><th>Aktion</th></tr></thead><tbody>${zeilen}</tbody></table>`;
+    }
+
+    $("codesInhalt").onclick = async (e) => {
+      const b = e.target.closest("button[data-zurueck]");
+      if (!b) return;
+      const c = teamcodes[Number(b.dataset.zurueck)];
+      if (!c) return;
+      if (!(await fragen(`Teamcode${c.name ? ` für „${c.name}“` : ""} zurückziehen?\nDamit lässt sich dann kein Team mehr gründen. Rückgängig machen geht nicht, du kannst aber jederzeit einen neuen Code erstellen.`, "Zurückziehen"))) return;
+      b.disabled = true;
+      try {
+        await invoke("admin_teamcode_zurueckziehen", { ...basisArgs(), kennung: c.kennung });
+        meldung("codesMeldung", "ok", "Teamcode zurückgezogen.");
+      } catch (err) { meldung("codesMeldung", "fehler", "⚠ " + err); }
+      await ladeTeamcodes(); // auch nach einem Fehler: Der Code kann inzwischen eingelöst sein
+      $("codesTitel").focus(); // der Knopf ist weg, der Fokus soll nicht verloren gehen
     };
 
     // --- Vorschläge ---

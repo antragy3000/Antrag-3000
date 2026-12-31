@@ -2,11 +2,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 // ============================================================
-// Antrag 3000 – Admin-App (Phase 3 / Etappe 4).
+// performing soft Admin (bis 0.2.9: „Antrag 3000 – Admin“).
 //
-// Eine schlanke, EIGENE Anwendung (getrennt von der Nutzer-App) zum
-// zentralen Pflegen der Förder-Datenbank: Meldungen sichten, geteilte
-// Förderer einsehen, den Katalog hochladen.
+// Eine schlanke, EIGENE Anwendung (getrennt von den Nutzer-Apps) für den
+// Betreiber: Teamcodes vergeben und zurückziehen, die Förder-Datenbank von
+// Antrag 3000 pflegen, Förderer betreuen.
+//
+// Die Kennung com.antrag3000.admin bleibt trotz des neuen Namens: An ihr
+// hängen der Ordner mit der Förderer-CA und das gemerkte Zugangs-Paket.
 //
 // Sie hält KEINE sensiblen Tresor-Daten. Zur Anmeldung lädt sie ein
 // vorhandenes Zugangs-Paket (.a3kpaket, dieselbe Datei wie die Nutzer-
@@ -462,7 +465,7 @@ async fn admin_gruendungs_code(
         .map_err(|e| format!("Code nicht erstellt: {}", fehler_kette(&e)))?;
     match r.status().as_u16() {
         401 => return Err("Sitzung abgelaufen – bitte neu anmelden.".into()),
-        404 => return Err("Dieser Server kennt noch keine Gründungs-Codes.".into()),
+        404 => return Err("Dieser Server kennt noch keine Teamcodes.".into()),
         429 => return Err("Zu viele Anfragen – einen Moment warten.".into()),
         s if !(200..300).contains(&s) => return Err(format!("Server antwortete mit {s}.")),
         _ => {}
@@ -471,8 +474,53 @@ async fn admin_gruendungs_code(
     let feld = |f: &str| v.get(f).and_then(|x| x.as_str()).filter(|s| !s.is_empty()).map(str::to_string);
     match (feld("code"), feld("ablauf")) {
         (Some(code), Some(ablauf)) => Ok(serde_json::json!({ "code": code, "ablauf": ablauf })),
-        _ => Err("Keinen Gründungs-Code erhalten.".into()),
+        _ => Err("Keinen Teamcode erhalten.".into()),
     }
+}
+
+/// Fehlertext für die Teamcode-Liste. 404/405: Der Server ist älter als diese
+/// App und kann Codes nur erstellen.
+fn teamcode_fehler(status: u16) -> Option<String> {
+    match status {
+        200..=299 => None,
+        401 => Some("Sitzung abgelaufen – bitte neu anmelden.".into()),
+        404 | 405 => Some("Dieser Server kann Teamcodes noch nicht auflisten oder zurückziehen. Dafür braucht er ein Update. Erstellen geht trotzdem.".into()),
+        409 => Some("Der Code ist nicht mehr offen. Er wurde inzwischen eingelöst, zurückgezogen oder ist abgelaufen.".into()),
+        s => Some(format!("Server antwortete mit {s}.")),
+    }
+}
+
+/// Alle Teamcodes mit ihrem Stand (ohne die Codes selbst).
+#[tauri::command]
+async fn admin_teamcodes(adresse: String, ausweis_pem: String, ca_pem: String, token: String) -> Result<String, String> {
+    let r = client_mit_ausweis(&ausweis_pem, &ca_pem)?
+        .get(format!("{}/api/admin/gruendungs-code", basis_url(&adresse)))
+        .header("x-admin-token", &token)
+        .send()
+        .await
+        .map_err(|e| format!("Abruf fehlgeschlagen: {}", fehler_kette(&e)))?;
+    if let Some(f) = teamcode_fehler(r.status().as_u16()) {
+        return Err(f);
+    }
+    r.text().await.map_err(|e| format!("Antwort nicht lesbar: {e}"))
+}
+
+/// Offenen Teamcode zurückziehen. `kennung` ist der Prüfwert aus der Liste.
+#[tauri::command]
+async fn admin_teamcode_zurueckziehen(
+    adresse: String, ausweis_pem: String, ca_pem: String, token: String, kennung: String,
+) -> Result<(), String> {
+    // Die Kennung wird Teil der Adresse: nur Hex-Zeichen durchlassen.
+    if kennung.is_empty() || !kennung.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Ungültige Kennung.".into());
+    }
+    let r = client_mit_ausweis(&ausweis_pem, &ca_pem)?
+        .delete(format!("{}/api/admin/gruendungs-code/{kennung}", basis_url(&adresse)))
+        .header("x-admin-token", &token)
+        .send()
+        .await
+        .map_err(|e| format!("Zurückziehen fehlgeschlagen: {}", fehler_kette(&e)))?;
+    teamcode_fehler(r.status().as_u16()).map_or(Ok(()), Err)
 }
 
 /// Setzt den Status einer Meldung (offen/erledigt/verworfen).
@@ -1042,6 +1090,8 @@ fn main() {
             admin_foerderer_programm_freigeben,
             admin_foerderer_einladen,
             admin_gruendungs_code,
+            admin_teamcodes,
+            admin_teamcode_zurueckziehen,
             admin_katalog_hochladen,
             admin_logo_sicherstellen,
             foerderer_ca_erstellen,

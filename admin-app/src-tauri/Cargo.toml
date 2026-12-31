@@ -1,7 +1,7 @@
 [package]
 name = "antrag3000-admin"
-version = "0.2.9"
-description = "Antrag 3000 – Admin-Werkzeug (Förder-Datenbank pflegen)"
+version = "0.3.0"
+description = "performing soft Admin – Teamcodes und Förder-Datenbank verwalten"
 authors = ["Antrag 3000 Team"]
 edition = "2021"
 

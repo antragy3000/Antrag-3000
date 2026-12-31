@@ -33,7 +33,7 @@ const ORDNER = path.join(path.dirname(fileURLToPath(import.meta.url)), "pruefsum
 const ARTEN = [
   { muster: /^antrag-3000-(\d+\.\d+\.\d+)-windows\.sha256$/, tag: "v", titel: "Antrag 3000", ordner: "", neueste: true, system: "windows" },
   { muster: /^antrag-3000-(\d+\.\d+\.\d+)-macos\.sha256$/, tag: "v", titel: "Antrag 3000", ordner: "mac/", neueste: true, system: "macos" },
-  { muster: /^antrag-3000-admin-(\d+\.\d+\.\d+)-windows\.sha256$/, tag: "admin-v", titel: "Antrag 3000 – Admin", ordner: "admin/", neueste: false, system: "windows" },
+  { muster: /^antrag-3000-admin-(\d+\.\d+\.\d+)-windows\.sha256$/, tag: "admin-v", titel: "performing soft Admin", ordner: "admin/", neueste: false, system: "windows" },
   { muster: /^antrag-3000-foerderer-(\d+\.\d+\.\d+)-windows\.sha256$/, tag: "foerderer-v", titel: "Antrag 3000 – Förderer", ordner: "foerderer/", neueste: false, system: "windows" },
 ];
 

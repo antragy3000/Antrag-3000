@@ -38,6 +38,10 @@ pruefe(nutzer.url === `${BASIS}/Antrag%203000_0.5.0_x64-setup.exe`, "Leerzeichen
 const admin = eintragLesen("antrag-3000-admin-0.2.7-windows.sha256", `${HASH}  Antrag 3000 – Admin_0.2.7_x64-setup.exe\n`);
 pruefe(admin.tag === "admin-v0.2.7" && admin.neueste === false, "Admin-App hat eigenen Tag und gilt nie als neueste");
 pruefe(admin.url === `${BASIS}/admin/Antrag%203000%20%E2%80%93%20Admin_0.2.7_x64-setup.exe`, "Admin-Adresse mit Gedankenstrich stimmt");
+// Ab 0.3.0 heißt das Programm „performing soft Admin“, der Name der Prüfsummen-Datei bleibt.
+const adminNeu = eintragLesen("antrag-3000-admin-0.3.0-windows.sha256", `${HASH}  performing soft Admin_0.3.0_x64-setup.exe\n`);
+pruefe(adminNeu.tag === "admin-v0.3.0" && adminNeu.titel === "performing soft Admin 0.3.0", "Admin-App unter neuem Namen behält ihren Tag");
+pruefe(adminNeu.url === `${BASIS}/admin/performing%20soft%20Admin_0.3.0_x64-setup.exe`, "neue Admin-Adresse stimmt");
 
 const foerderer = eintragLesen("antrag-3000-foerderer-0.3.3-windows.sha256", `${HASH}  Antrag 3000 – Förderer_0.3.3_x64-setup.exe\n`);
 pruefe(foerderer.tag === "foerderer-v0.3.3" && foerderer.neueste === false, "Förderer-App hat eigenen Tag und gilt nie als neueste");

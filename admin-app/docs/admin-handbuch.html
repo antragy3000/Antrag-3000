@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Antrag 3000 – Admin-Handbuch</title>
+<title>performing soft Admin – Handbuch</title>
 <style>
   @page { size: A4; margin: 17mm 15mm; }
   * { box-sizing: border-box; }
@@ -127,17 +127,18 @@
 <!-- ================= DECKBLATT ================= -->
 <section class="cover">
   <div class="marke">Admin-Handbuch</div>
-  <h1>Antrag 3000</h1>
-  <div class="sub">Die Förder-Datenbank zentral pflegen – Admin-Werkzeug</div>
+  <h1>performing soft Admin</h1>
+  <div class="sub">Teamcodes vergeben und die Förder-Datenbank pflegen</div>
   <div class="balken"></div>
   <div class="meta">
     Version 0.2.0 &nbsp;·&nbsp; Stand Juni 2026 &nbsp;·&nbsp; Eigenständige Admin-App (Desktop)
   </div>
   <div class="hinweisbox">
     <strong>Nur für die verwaltende Person.</strong> Dieses Handbuch beschreibt
-    die <strong>Admin-App</strong> – getrennt von der Nutzer-App. Sie pflegt die
-    <strong>unkritische</strong> Förder-Datenbank (Katalog, Meldungen,
-    geteilte Förderer). Sensible Tresor-Daten der Nutzer:innen sieht sie nie.
+    die <strong>Admin-App</strong> – getrennt von den Programmen der Nutzer:innen.
+    Sie vergibt die Codes für neue Teams und pflegt die
+    <strong>unkritische</strong> Förder-Datenbank von Antrag 3000 (Katalog,
+    Meldungen, geteilte Förderer). Bis Version 0.2.9 hieß sie „Antrag 3000 – Admin“. Sensible Tresor-Daten der Nutzer:innen sieht sie nie.
   </div>
 </section>
 
@@ -156,7 +157,7 @@
     <li><span class="nr">9</span><span class="t">Katalog hochladen</span><span class="pg" data-ch="9">11</span></li>
     <li><span class="nr">10</span><span class="t">Der Sammler (Hybrid-Update)</span><span class="pg" data-ch="10">13</span></li>
     <li><span class="nr">11</span><span class="t">App-Updates veröffentlichen</span><span class="pg" data-ch="11">14</span></li>
-    <li><span class="nr">12</span><span class="t">Neues Team einladen</span><span class="pg" data-ch="12">15</span></li>
+    <li><span class="nr">12</span><span class="t">Teamcodes erstellen und verwalten</span><span class="pg" data-ch="12">15</span></li>
     <li><span class="nr">13</span><span class="t">Tipps &amp; häufige Fragen</span><span class="pg" data-ch="13">16</span></li>
   </ol>
 </section>
@@ -165,7 +166,7 @@
 <section class="chapter">
   <h2><span class="kn">1</span>Was die Admin-App ist</h2>
   <p class="lead">Ein schlankes, <strong>eigenes</strong> Werkzeug, mit dem die
-  verwaltende Person die Förder-Datenbank des Teams zentral pflegt.</p>
+  verwaltende Person neue Teams zulässt und die Förder-Datenbank zentral pflegt.</p>
 
   <p>Die Admin-App ist <strong>von der Nutzer-App getrennt</strong> und hat einen
   eigenen Zweck: Sie verteilt und kuratiert die <strong>unkritische</strong>
@@ -173,6 +174,7 @@
 
   <h3>Was du damit tust</h3>
   <ul>
+    <li><strong>Teamcodes</strong> für neue Teams erstellen, ansehen und zurückziehen,</li>
     <li><strong>Vorschläge</strong> des Sammlers freigeben oder verwerfen,</li>
     <li><strong>Meldungen</strong> der Nutzer:innen (falsche/veraltete Förderungen) bearbeiten,</li>
     <li>vom Team <strong>geteilte Förderer</strong> sichten und unpassende entfernen,</li>
@@ -187,15 +189,15 @@
   <figure>
     <div class="screen">
       <div class="appbar">
-        <span class="logo">Antrag 3000 – Admin</span>
+        <span class="logo">performing soft · Admin</span>
         <span style="color:#5e6c84">angemeldet · Admin-Laptop</span>
       </div>
       <div class="navm">
-        <span class="akt">Vorschläge</span><span>Meldungen</span>
-        <span>Geteilte Förderer</span><span>Katalog hochladen</span>
+        <span class="akt">Teamcodes</span><span>Vorschläge</span>
+        <span>Meldungen</span><span>Katalog hochladen</span><span>…</span>
       </div>
     </div>
-    <figcaption><b>Abb. 1.1</b> – Nach dem Anmelden: vier Bereiche für die Pflege.</figcaption>
+    <figcaption><b>Abb. 1.1</b> – Nach dem Anmelden: Die Leiste links ist nach Teams, Antrag 3000 und Förderer-App gegliedert.</figcaption>
   </figure>
 </section>
 
@@ -363,7 +365,7 @@ npm install</div>
         </tbody>
       </table>
     </div>
-    <figcaption><b>Abb. 6.1</b> – Tab „Vorschläge": je Eintrag freigeben oder verwerfen.</figcaption>
+    <figcaption><b>Abb. 6.1</b> – Bereich „Vorschläge": je Eintrag freigeben oder verwerfen.</figcaption>
   </figure>
 
   <ul>
@@ -404,7 +406,7 @@ npm install</div>
         </tbody>
       </table>
     </div>
-    <figcaption><b>Abb. 7.1</b> – Tab „Meldungen": Status auf erledigt/verworfen setzen.</figcaption>
+    <figcaption><b>Abb. 7.1</b> – Bereich „Meldungen": Status auf erledigt/verworfen setzen.</figcaption>
   </figure>
 
   <ul>
@@ -438,7 +440,7 @@ npm install</div>
   <p class="lead">Selbst recherchierte Förderer, die Team-Mitglieder geteilt haben
   – mit ihren <strong>öffentlichen</strong> Feldern.</p>
 
-  <p>Im Tab <strong>Geteilte Förderer</strong> siehst du Name, Geber, Land sowie
+  <p>Im Bereich <strong>Geteilte Förderer</strong> siehst du Name, Geber, Land sowie
   Gerät und Stand. Passt ein Eintrag nicht (Dublette, unpassend, fehlerhaft),
   entfernst du ihn mit <span class="btn gefahr">entfernen</span>.</p>
 
@@ -462,7 +464,7 @@ npm install</div>
   dort an alle Team-Geräte verteilt.</p>
 
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>Katalog-Datei wählen.</b> Im Tab „Katalog hochladen" auf <em>„Katalog-Datei wählen …"</em> klicken und die <span class="pfad">foerderungen.json</span> aussuchen. Die App zeigt Anzahl der Förderungen und den Stand.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>Katalog-Datei wählen.</b> Im Bereich „Katalog hochladen" auf <em>„Katalog-Datei wählen …"</em> klicken und die <span class="pfad">foerderungen.json</span> aussuchen. Die App zeigt Anzahl der Förderungen und den Stand.</div></div>
     <div class="stp"><span class="num">2</span><div><b>„Ergänzen" wählen (empfohlen).</b> Fügt die Förderungen aus der Datei zum <em>bestehenden</em> Katalog hinzu: gleiche <span class="pfad">id</span> wird aktualisiert, neue kommen dazu, alles andere bleibt erhalten. Vor dem Hochladen erscheint eine Vorschau („X neu, Y aktualisiert"). Ideal für neu recherchierte Förderungen – z. B. eine Scraper-Datei mit nur den neuen Einträgen.</div></div>
     <div class="stp"><span class="num">3</span><div><b>Oder „Ersetzen (alles)".</b> Wirft den <em>gesamten</em> bisherigen Katalog weg und nimmt nur die Datei. Eine Sicherheitsabfrage warnt ausdrücklich, wenn die Datei weniger Förderungen enthält als der Server. Nur nutzen, wenn die Datei wirklich den vollständigen Katalog enthält.</div></div>
   </div>
@@ -481,7 +483,7 @@ npm install</div>
   Schema-Version fehlt/passt nicht, oder eine Förderung hat keine id/keinen
   Namen. „Zu groß" greift erst bei sehr großen Dateien (über 2&nbsp;MB).</div>
 
-  <h3>Einzelne Förderungen bearbeiten (Tab „Förderungen")</h3>
+  <h3>Einzelne Förderungen bearbeiten (Bereich „Förderungen")</h3>
   <p>Statt jedes Mal die ganze Datei zu tauschen, kannst du im Tab
   <strong>Förderungen</strong> einen einzelnen Eintrag ändern. Die Liste zeigt
   alle Förderungen mit Suchfeld; <span class="btn sec">bearbeiten</span> öffnet
@@ -511,7 +513,7 @@ npm install</div>
   <span class="btn sec">🌐 Website öffnen</span> prüfst du die Förder-Webseite.
   Felder, die das Formular nicht kennt, bleiben dabei erhalten.</p>
 
-  <h3>Regelmäßige Prüfung (Tab „Prüfung")</h3>
+  <h3>Regelmäßige Prüfung (Bereich „Prüfung")</h3>
   <p>Jede Förderung sollte <strong>alle 3 Monate</strong> einmal von Hand
   geprüft werden (stimmen Angaben, Fristen und Webseite noch?). Der Tab
   <strong>Prüfung</strong> hilft dabei:</p>
@@ -550,7 +552,7 @@ npm install</div>
   <p>Auf der NAS im <span class="pfad">server/</span>-Ordner:</p>
   <div class="cmd">docker compose -f docker-compose.tailscale.yml run --rm api sammeln /srv/rohquelle.json</div>
   <p>Der Sammler meldet z. B. <em>„2 neu, 1 geändert"</em>. Diese Vorschläge
-  erscheinen anschließend im Tab <strong>Vorschläge</strong>. Der Lauf nutzt einen
+  erscheinen anschließend im Bereich <strong>Vorschläge</strong>. Der Lauf nutzt einen
   Wegwerf-Container und stört den laufenden Server nicht (gemeinsame Datenbank dank
   WAL-Modus).</p>
 
@@ -624,18 +626,29 @@ npm install</div>
 
 <!-- ===== 12 ===== -->
 <section class="chapter">
-  <h2><span class="kn">12</span>Neues Team einladen</h2>
-  <p class="lead">Neue Teams entstehen nur mit einem Gründungs-Code von dir.
-  Bestehende Teams brauchen keinen.</p>
+  <h2><span class="kn">12</span>Teamcodes erstellen und verwalten</h2>
+  <p class="lead">Neue Teams entstehen nur mit einem Code von dir. In Dispo 3000
+  und Antrag 3000 heißt er „Gründungs-Code“. Bestehende Teams brauchen keinen.</p>
 
   <div class="struktur">
-    <div class="stp"><span class="num">1</span><div><b>Code erstellen.</b> Im Tab „Neues Team" auf <em>„Gründungs-Code erstellen"</em> klicken. Unter „Für wen?" kannst du dir notieren, wer ihn bekommt. Der Server speichert diese Angabe unverschlüsselt.</div></div>
+    <div class="stp"><span class="num">1</span><div><b>Code erstellen.</b> Links auf „Teamcodes“, dann auf <em>„Teamcode erstellen“</em> klicken. Unter „Für wen?“ kannst du dir notieren, wer ihn bekommt. Der Server speichert diese Angabe unverschlüsselt.</div></div>
     <div class="stp"><span class="num">2</span><div><b>Code kopieren und weitergeben</b> – nur an die Person, die das Team gründet. Er steht nur dieses eine Mal da; der Server kennt danach nur noch einen Prüfwert.</div></div>
-    <div class="stp"><span class="num">3</span><div><b>Einlösen.</b> Die Person gibt den Code beim Erstellen ihres Teams in Antrag 3000 oder Dispo 3000 ein.</div></div>
+    <div class="stp"><span class="num">3</span><div><b>Einlösen.</b> Die Person gibt den Code beim Gründen ihres Teams in Dispo 3000 oder Antrag 3000 ein.</div></div>
   </div>
 
+  <h3>Die Liste „Vergebene Teamcodes“</h3>
+  <p>Sie zeigt, für wen ein Code war und wie er steht: <strong>offen</strong>,
+  <strong>eingelöst</strong>, <strong>zurückgezogen</strong> oder
+  <strong>abgelaufen</strong>. Einen offenen Code kannst du
+  <strong>zurückziehen</strong>; damit lässt sich dann kein Team mehr gründen.
+  Ein schon gegründetes Team ist davon nicht betroffen.</p>
+
   <div class="merke">Ein Code gilt für genau ein Team und 7 Tage. Ist er
-  verloren oder abgelaufen, erstellst du einfach einen neuen.</div>
+  verloren, ziehst du ihn zurück und erstellst einen neuen. Einträge
+  verschwinden etwa 90 Tage nach ihrem Ablauf aus der Liste.</div>
+
+  <div class="warn"><strong>„Dieser Server kann Teamcodes noch nicht auflisten“?</strong>
+  Dann läuft auf dem Server noch eine ältere Fassung. Erstellen geht trotzdem.</div>
 </section>
 
 <!-- ===== 13 ===== -->
@@ -666,7 +679,7 @@ npm install</div>
     die Änderungen an.</dd>
   </dl>
 
-  <div class="ende">— Ende des Admin-Handbuchs · Antrag 3000, Version 0.2.9 —</div>
+  <div class="ende">— Ende des Handbuchs · performing soft Admin, Version 0.3.0 —</div>
 </section>
 
 </body>

@@ -1,12 +1,17 @@
-# Antrag 3000 – Admin-App
+# performing soft Admin
+
+> Bis 0.2.9 hieß das Programm „Antrag 3000 – Admin“. Ordner (`admin-app`), Kennung
+> (`com.antrag3000.admin`) und Update-Adresse (`updates/admin/`) bleiben, sonst
+> verlöre es Einstellungen und Updates. Das Setup räumt die alte Fassung selbst weg
+> (`src-tauri/alte-fassung-entfernen.nsh`).
 
 > 📖 Ausführliche Anleitung: **`docs/Admin-Handbuch Antrag 3000.pdf`**
 > (Quelle: `docs/admin-handbuch.html`, neu bauen mit
 > `node ../docs/handbuch-bauen.mjs "docs/admin-handbuch.html" "docs/Admin-Handbuch Antrag 3000.pdf"`).
 
-Schlankes, **eigenes** Werkzeug (getrennt von der Nutzer-App) zum zentralen
-Pflegen der Förder-Datenbank:
+Schlankes, **eigenes** Werkzeug (getrennt von den Nutzer-Apps) für den Betreiber:
 
+- **Teamcodes** für neue Teams erstellen, ansehen und zurückziehen,
 - **Meldungen** sichten (gemeldete falsche/veraltete Förderungen),
 - **geteilte Förderer** einsehen,
 - den **Förder-Katalog hochladen** (wird danach an alle Team-Geräte verteilt).
@@ -49,12 +54,14 @@ npm run tauri build    # erzeugt die fertige Admin-App
 1. **Zugangs-Paket wählen** (`.a3kpaket`).
 2. **Authenticator-Code** (6-stellig) eingeben → **Anmelden**.
    Der Server prüft den Code und gibt eine 30-Minuten-Sitzung zurück.
-3. Tabs nutzen: **Vorschläge**, **Förderungen**, **Meldungen**,
-   **Geteilte Förderer**, **Katalog hochladen**, **Neues Team**.
+3. Bereiche links in der Leiste, nach Programmen gegliedert:
+   **Teams** (Teamcodes), **Antrag 3000** (Vorschläge, Förderungen, Prüfung,
+   Meldungen, Geteilte Förderer, Katalog hochladen) und **Förderer-App**
+   (Verbundene Förderer, Förderer aktivieren, Export prüfen).
 
 ### Vorschläge ansehen (Diff)
 
-Im Tab **Vorschläge** zeigt **ansehen** alle Felder eines Vorschlags. Bei
+Unter **Vorschläge** zeigt **ansehen** alle Felder eines Vorschlags. Bei
 einem **geänderten** Vorschlag werden die Felder, die sich vom aktuellen
 Katalog unterscheiden, gelb hervorgehoben (alt → neu) – so gibst du nicht
 „blind" frei. **freigeben**/**verwerfen** geht direkt aus der Liste oder aus
@@ -62,7 +69,7 @@ dem Detail-Fenster.
 
 ### Förderungen direkt bearbeiten
 
-Im Tab **Förderungen** stehen alle Katalog-Einträge (mit Suchfeld).
+Unter **Förderungen** stehen alle Katalog-Einträge (mit Suchfeld).
 **bearbeiten** öffnet ein Formular, in dem **alle Angaben** als Bedienelement
 vorliegen – kein rohes JSON mehr:
 
@@ -80,21 +87,26 @@ kennt, bleiben beim Speichern erhalten.
 
 ### Geteilten Förderer in den Katalog übernehmen
 
-Im Tab **Geteilte Förderer** übernimmt **→ in Katalog** einen vom Team
+Unter **Geteilte Förderer** übernimmt **→ in Katalog** einen vom Team
 recherchierten Förderer als neuen Katalog-Eintrag: Es öffnet sich dasselbe
 Bearbeiten-Formular (vorausgefüllt, mit automatisch erzeugter ID), das du
 vor dem Speichern vervollständigen kannst.
 
-### Neues Team einladen
+### Teamcodes
 
-Im Tab **Neues Team** erstellt **Gründungs-Code erstellen** einen Code für genau
-ein neues Team, gültig 7 Tage. Er steht nur dieses eine Mal da. Die Person, die
-das Team gründet, gibt ihn in Antrag 3000 oder Dispo 3000 ein.
+Unter **Teamcodes** erstellt **Teamcode erstellen** einen Code für genau ein neues
+Team, gültig 7 Tage (in Dispo 3000 und Antrag 3000 heißt er „Gründungs-Code“).
+Er steht nur dieses eine Mal da. Die Liste darunter zeigt alle Codes mit ihrem
+Stand (offen, eingelöst, zurückgezogen, abgelaufen), aber nie den Code selbst.
+**zurückziehen** macht einen offenen Code ungültig.
+
+Auflisten und Zurückziehen brauchen einen Server ab dem Stand mit
+`GET /api/admin/gruendungs-code`. Mit einem älteren geht nur das Erstellen.
 
 ## Sammler (Hybrid-Update)
 
 Der Sammler vergleicht eine Rohquelle (Kandidaten-Liste) mit dem aktuellen
-Katalog und legt **Vorschläge** an (neu/geändert), die du im Tab
+Katalog und legt **Vorschläge** an (neu/geändert), die du unter
 **Vorschläge** freigibst (→ in den Katalog übernehmen) oder verwirfst.
 
 Sammler-Lauf auf dem Server (Quelldatei z. B. unter `server/katalog/`, dort
