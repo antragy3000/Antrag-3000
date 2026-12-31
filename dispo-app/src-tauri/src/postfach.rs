@@ -1,0 +1,556 @@
+// ============================================================
+// Postfach von Dispo 3000 – Verbindung zu Antrag 3000 (Phase D5-3).
+//
+// WAS: Dispo und Antrag 3000 tauschen auf DEMSELBEN Computer verschlüsselte
+// Nachrichten über Ordner aus („Postfächer“). Dispo hat sein eigenes:
+//   …\com.antrag3000.dispo\postfach
+// Dort legt Dispo das Kopplungs-Angebot ab („Mit Antrag 3000 koppeln“), und
+// dort legt Antrag 3000 die Bestätigung und später den Projekte-Stand hinein.
+//
+// WARUM ein Ordner und kein Netz: CLAUDE.md Prinzip 1 – nichts davon geht
+// übers Netz. Alles Neue hier ist Stufe 1 (nur dieser Rechner). Was im
+// Ordner liegt, ist verschlüsselt (AES-256-GCM) mit einem zufälligen
+// Schlüssel, den nur die beiden Tresore kennen. Ausgetauscht wird er EINMAL
+// beim Koppeln: Das Angebot ist mit einem 12-Zeichen-Code verschlossen, den
+// der Mensch in Antrag 3000 eintippt. Der Code wird nirgends gespeichert.
+//
+// Das Dateiformat steht NICHT hier, sondern in der gemeinsamen Datei
+// papierkram-app/src-tauri/src/uebergabe.rs (in main.rs unverändert
+// eingebunden). Antrag 3000 benutzt dieselbe Datei (src-tauri/src/dispo.rs).
+//
+// Regeln (Bauplan docs-intern/dispo-d5-bauplan.md §3.2):
+//   - Dispo legt nur SEINEN Ordner an.
+//   - Geöffnet werden nur Formate von Antrag 3000; eine zurückgespiegelte
+//     eigene Nachricht wird abgelehnt.
+//   - Dateien einer fremden Kopplung (z. B. einer anderen, gerade gesperrten
+//     Planung) werden nie gelesen und nie gelöscht.
+// ============================================================
+
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use tauri::Manager;
+
+use crate::uebergabe;
+
+/// Unser Ordnername (= „identifier“ in tauri.conf.json).
+const DISPO_KENNUNG: &str = "com.antrag3000.dispo";
+/// Ordnername von Antrag 3000 (nur, um zu sehen, ob es hier eingerichtet ist).
+const ANTRAG_KENNUNG: &str = "com.antrag3000.app";
+
+/// Format des Angebots, das Antrag 3000 erwartet (Bauplan §3.3).
+const FORMAT_ANGEBOT: &str = "dispo3000-kopplung";
+/// Formate, die wir von Antrag 3000 annehmen (Bauplan §4.1, §3.3).
+const FORMATE_VON_ANTRAG: &[&str] = &["antrag3000-dispo-ok", "antrag3000-projekte"];
+
+/// Nur für Tests (Debug-Bau): Eine Umgebungsvariable ersetzt den Ordner.
+/// Im fertigen Programm gibt es das nicht.
+fn test_ordner(_variable: &str) -> Option<PathBuf> {
+    #[cfg(debug_assertions)]
+    {
+        std::env::var_os(_variable).map(PathBuf::from)
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        None
+    }
+}
+
+fn datenordner(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path().data_dir().map_err(|e| format!("Datenordner nicht ermittelbar: {e}"))
+}
+
+/// Unser Postfach (wird beim ersten Angebot angelegt).
+fn eigener_ordner(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if let Some(p) = test_ordner("DISPO_POSTFACH") {
+        return Ok(p);
+    }
+    Ok(datenordner(app)?.join(DISPO_KENNUNG).join(uebergabe::POSTFACH_ORDNER))
+}
+
+/// Ist Antrag 3000 auf diesem Computer eingerichtet? (Nur als Hinweis:
+/// Das Angebot geht auch ohne – Antrag 3000 kann später dazukommen.)
+#[tauri::command]
+pub fn antrag_da(app: tauri::AppHandle) -> bool {
+    if test_ordner("DISPO_POSTFACH").is_some() {
+        return true;
+    }
+    datenordner(&app).map(|d| d.join(ANTRAG_KENNUNG).is_dir()).unwrap_or(false)
+}
+
+// ---------- Koppeln ----------
+
+/// Neue Kopplung: zufällige Kennung + zufälliger Schlüssel (als Hex). Das
+/// Fenster speichert beides ZUERST im Tresor, erst dann wird angeboten –
+/// so hat nie Antrag 3000 einen Schlüssel, den Dispo nicht kennt.
+#[derive(Serialize, Debug)]
+pub struct NeueKopplung {
+    pub kopplung_id: String,
+    pub schluessel: String,
+}
+
+#[tauri::command]
+pub fn kopplung_neu() -> NeueKopplung {
+    let k = uebergabe::kopplung_erzeugen();
+    NeueKopplung { kopplung_id: uebergabe::hex(&k.id), schluessel: uebergabe::hex(k.schluessel.as_ref()) }
+}
+
+/// Angebot ablegen (ersetzt ein älteres derselben Kopplung) und den neuen
+/// Code zurückgeben. Der Code steht nur im Angebot (als Schloss), nie im
+/// Tresor, nie in einer Datei.
+fn angebot_ablegen(ordner: &Path, kopplung_id: &str, schluessel: &str, organisation: &str, jetzt: &str) -> Result<String, String> {
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    let key = uebergabe::schluessel_aus_hex(schluessel)?;
+    std::fs::create_dir_all(ordner).map_err(|e| format!("Das Postfach von Dispo ließ sich nicht anlegen: {e}"))?;
+    let json = serde_json::json!({
+        "format": FORMAT_ANGEBOT,
+        "version": 1,
+        "kopplung_id": uebergabe::hex(&id),
+        "schluessel": uebergabe::hex(key.as_ref()),
+        "organisation": organisation.chars().take(200).collect::<String>(),
+        "erstellt_am": jetzt.chars().take(40).collect::<String>(),
+    })
+    .to_string();
+    let code = uebergabe::code_erzeugen();
+    let bytes = uebergabe::angebot_verpacken(&json, &code)?;
+    uebergabe::postfach_schreiben(ordner, &uebergabe::angebot_dateiname(&id), &bytes)?;
+    Ok(code)
+}
+
+/// „Mit Antrag 3000 koppeln“ bzw. „Neuen Code anzeigen“. `async`: die
+/// Code-Rechnung dauert absichtlich etwas.
+#[tauri::command]
+pub async fn antrag_angebot_ablegen(
+    app: tauri::AppHandle,
+    kopplung_id: String,
+    schluessel: String,
+    organisation: String,
+    jetzt: String,
+) -> Result<String, String> {
+    angebot_ablegen(&eigener_ordner(&app)?, &kopplung_id, &schluessel, &organisation, &jetzt)
+}
+
+/// Nur das Angebot dieser Kopplung entfernen (nach dem Koppeln: Antrag 3000
+/// löscht es selbst; klappte das dort nicht, räumen wir es hier weg).
+fn angebot_entfernen(ordner: &Path, kopplung_id: &str) -> Result<(), String> {
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    uebergabe::postfach_entfernen(ordner, &uebergabe::angebot_dateiname(&id))
+}
+
+#[tauri::command]
+pub fn antrag_angebot_entfernen(app: tauri::AppHandle, kopplung_id: String) -> Result<(), String> {
+    angebot_entfernen(&eigener_ordner(&app)?, &kopplung_id)
+}
+
+/// Kopplung aufräumen: Angebot und alle Nachrichten DIESER Kopplung aus
+/// unserem Postfach entfernen (Abbrechen, Kopplung lösen). Fremdes bleibt.
+fn kopplung_aufraeumen(ordner: &Path, kopplung_id: &str) -> Result<(), String> {
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    for e in uebergabe::postfach_auflisten(ordner)? {
+        let unsere = match &e.datei {
+            uebergabe::PostfachDatei::Angebot { id: aid } => *aid == id,
+            uebergabe::PostfachDatei::Nachricht { id: nid, .. } => *nid == id,
+        };
+        if unsere {
+            uebergabe::postfach_entfernen(ordner, &e.name)?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn antrag_kopplung_aufraeumen(app: tauri::AppHandle, kopplung_id: String) -> Result<(), String> {
+    kopplung_aufraeumen(&eigener_ordner(&app)?, &kopplung_id)
+}
+
+// ---------- Nachrichten von Antrag 3000 ----------
+
+/// Eine Nachricht in unserem Postfach (nur Angaben aus dem Dateinamen).
+#[derive(Serialize, Debug)]
+pub struct Post {
+    pub name: String,
+    /// „ok“ = Bestätigung, „projekte“ = Projekte-Stand.
+    pub teil: String,
+    pub groesse: u64,
+    /// Sekunden seit 1970, 0 wenn unbekannt.
+    pub geaendert: u64,
+}
+
+/// Nachrichten DIESER Kopplung, neueste zuerst. Fehlt der Ordner: leer.
+fn post_liste(ordner: &Path, kopplung_id: &str) -> Result<Vec<Post>, String> {
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    Ok(uebergabe::postfach_auflisten(ordner)?
+        .into_iter()
+        .filter_map(|e| match e.datei {
+            uebergabe::PostfachDatei::Nachricht { id: nid, teil } if nid == id => {
+                Some(Post { name: e.name, teil, groesse: e.groesse, geaendert: e.geaendert })
+            }
+            _ => None,
+        })
+        .collect())
+}
+
+/// Gehört dieser Dateiname zu einer Nachricht DIESER Kopplung?
+fn unsere_nachricht(name: &str, id: &[u8; uebergabe::KOPPLUNG_ID_LAENGE]) -> Result<(), String> {
+    match uebergabe::postfach_name_lesen(name) {
+        Some(uebergabe::PostfachDatei::Nachricht { id: nid, .. }) if nid == *id => Ok(()),
+        _ => Err("Diese Datei gehört nicht zur Kopplung mit Antrag 3000.".into()),
+    }
+}
+
+/// Nachricht öffnen -> Manifest (JSON-Text). Den Inhalt prüft danach das
+/// Fenster genau (verbindungen.js); hier nur: richtige Kopplung, richtiger
+/// Schlüssel, ein Format von Antrag 3000, keine Dateien.
+fn post_oeffnen(ordner: &Path, kopplung_id: &str, schluessel: &str, name: &str) -> Result<String, String> {
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    let key = uebergabe::schluessel_aus_hex(schluessel)?;
+    unsere_nachricht(name, &id)?;
+    let bytes = uebergabe::postfach_lesen(ordner, name)?;
+    if uebergabe::post_kopplung_id(&bytes)? != id {
+        return Err("Diese Datei gehört nicht zur Kopplung mit Antrag 3000.".into());
+    }
+    let (manifest, dateien) = uebergabe::post_auspacken(&bytes, &key)?;
+    let kaputt = || "Die Nachricht von Antrag 3000 ist fehlerhaft aufgebaut.".to_string();
+    let v: serde_json::Value = serde_json::from_str(&manifest).map_err(|_| kaputt())?;
+    if !FORMATE_VON_ANTRAG.contains(&v["format"].as_str().unwrap_or("")) {
+        return Err("Diese Nachricht ist nicht von Antrag 3000 (unbekanntes Format).".into());
+    }
+    match v["version"].as_u64() {
+        Some(1) => {}
+        Some(n) if n > 1 => {
+            return Err("Diese Nachricht stammt aus einer neueren Version von Antrag 3000. Bitte beide Programme aktualisieren.".into())
+        }
+        _ => return Err(kaputt()),
+    }
+    if !dateien.is_empty() {
+        return Err(kaputt());
+    }
+    Ok(manifest)
+}
+
+/// Nachricht löschen – nur, wenn sie zu DIESER Kopplung gehört.
+fn post_entfernen(ordner: &Path, kopplung_id: &str, name: &str) -> Result<(), String> {
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    unsere_nachricht(name, &id)?;
+    uebergabe::postfach_entfernen(ordner, name)
+}
+
+#[tauri::command]
+pub fn antrag_post_liste(app: tauri::AppHandle, kopplung_id: String) -> Result<Vec<Post>, String> {
+    post_liste(&eigener_ordner(&app)?, &kopplung_id)
+}
+
+#[tauri::command]
+pub fn antrag_post_oeffnen(app: tauri::AppHandle, kopplung_id: String, schluessel: String, name: String) -> Result<String, String> {
+    post_oeffnen(&eigener_ordner(&app)?, &kopplung_id, &schluessel, &name)
+}
+
+#[tauri::command]
+pub fn antrag_post_entfernen(app: tauri::AppHandle, kopplung_id: String, name: String) -> Result<(), String> {
+    post_entfernen(&eigener_ordner(&app)?, &kopplung_id, &name)
+}
+
+// ---------- Senden: Zahlen für den Sachbericht (Weg 3, D5-7) ----------
+
+/// Format der Zahlen (Bauplan §4.2). Das einzige, was Dispo an Antrag 3000
+/// schickt.
+const FORMAT_ZAHLEN: &str = "dispo3000-zahlen";
+
+const ANTRAG_FEHLT: &str = "Antrag 3000 ist auf diesem Computer nicht eingerichtet \
+     (oder noch nicht mit Dispo gekoppelt).";
+
+/// Das Postfach von Antrag 3000. WARUM wir es nie anlegen: Antrag 3000 legt
+/// es selbst beim Koppeln an. Ein Ordner im Namen einer fremden App würde
+/// vortäuschen, sie sei da – und die Datei läge dort, wo niemand nachsieht.
+fn antrag_ordner(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if let Some(p) = test_ordner("ANTRAG_POSTFACH") {
+        return Ok(p);
+    }
+    Ok(datenordner(app)?.join(ANTRAG_KENNUNG).join(uebergabe::POSTFACH_ORDNER))
+}
+
+/// Prüft, dass wirklich nur Zahlen hinausgehen, und gibt die Antrag-Projekt-
+/// Kennung zurück. WARUM in Rust noch einmal (die Positivliste steht in
+/// sachberichtZahlen.js): Dieser Befehl soll für nichts anderes taugen –
+/// auch nicht aus Versehen für ein Manifest mit Honoraren oder Notizen.
+fn zahlen_pruefen(manifest: &str) -> Result<String, String> {
+    let kaputt = || "Interner Fehler: Die Zahlen für Antrag 3000 sind fehlerhaft aufgebaut.".to_string();
+    let v: serde_json::Value = serde_json::from_str(manifest).map_err(|_| kaputt())?;
+    if v["format"] != FORMAT_ZAHLEN || v["version"].as_u64() != Some(1) {
+        return Err(kaputt());
+    }
+    // Keine Dateien: die Zahlen sind reiner Text.
+    if v["dateien"].as_array().map(|d| d.is_empty()) != Some(true) {
+        return Err(kaputt());
+    }
+    // Nur die bekannten Felder ganz oben (Bauplan §4.2).
+    const FELDER: &[&str] = &[
+        "format", "version", "uebergabe_id", "erstellt_am", "app", "organisation", "projekt_id", "zeitraum",
+        "produktionen", "stand", "vorstellungen", "zuschauer", "orte", "barrierefreiheit", "proben", "dateien",
+    ];
+    let objekt = v.as_object().ok_or_else(kaputt)?;
+    if objekt.keys().any(|k| !FELDER.contains(&k.as_str())) {
+        return Err(kaputt());
+    }
+    match v["projekt_id"].as_str() {
+        Some(p) if !p.is_empty() && p.chars().count() <= 200 => Ok(p.to_string()),
+        _ => Err(kaputt()),
+    }
+}
+
+/// Zahlen verschlüsselt ins Postfach von Antrag 3000 legen. Dateiname wie
+/// Antrag 3000 ihn erwartet: `<Kopplung>-<teil_aus_projekt_id>.a3kpost` –
+/// je Projekt eine Datei; neue Zahlen ersetzen noch nicht abgeholte.
+fn zahlen_ablegen(antrag: &Path, kopplung_id: &str, schluessel: &str, manifest: &str) -> Result<String, String> {
+    let projekt_id = zahlen_pruefen(manifest)?;
+    let id = uebergabe::id_aus_hex(kopplung_id)?;
+    let key = uebergabe::schluessel_aus_hex(schluessel)?;
+    if !antrag.is_dir() {
+        return Err(ANTRAG_FEHLT.into());
+    }
+    let paket = uebergabe::post_verpacken(&id, &key, manifest, &[])?;
+    let name = uebergabe::nachricht_dateiname(&id, &uebergabe::teil_aus_projekt_id(&projekt_id))?;
+    uebergabe::postfach_schreiben(antrag, &name, &paket)?;
+    Ok(name)
+}
+
+/// „Zahlen an Antrag 3000“ → „Senden“. Gibt den Dateinamen zurück.
+#[tauri::command]
+pub fn antrag_zahlen_senden(app: tauri::AppHandle, kopplung_id: String, schluessel: String, manifest: String) -> Result<String, String> {
+    zahlen_ablegen(&antrag_ordner(&app)?, &kopplung_id, &schluessel, &manifest)
+}
+
+// ------------------------------------------------------------
+// Tests (alle Daten erfunden, alles in eigenen Testordnern)
+//
+// WARUM nur zwei Code-Rechnungen: Argon2 (64 MB) ist im Testmodus langsam.
+// ------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Leerer Ordner nur für diesen Test (wird am Ende entfernt).
+    fn testordner(name: &str) -> PathBuf {
+        let z = uebergabe::kopplung_erzeugen().id; // nur als Zufallsname
+        let p = std::env::temp_dir().join(format!("dispo-postfach-{name}-{}", uebergabe::hex(&z[..6])));
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    fn namen(ordner: &Path) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(ordner).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
+        v.sort();
+        v
+    }
+
+    /// Nachricht „von Antrag 3000“ ablegen – so wie dispo.rs dort es tut.
+    fn post_wie_antrag(ordner: &Path, id: &[u8; 16], key: &[u8; 32], teil: &str, manifest: &serde_json::Value, dateien: &[Vec<u8>]) -> String {
+        let paket = uebergabe::post_verpacken(id, key, &manifest.to_string(), dateien).unwrap();
+        let name = uebergabe::nachricht_dateiname(id, teil).unwrap();
+        uebergabe::postfach_schreiben(ordner, &name, &paket).unwrap();
+        name
+    }
+
+    /// Angebot ablegen -> Antrag 3000 öffnet es mit dem Code (wie dort
+    /// angebot_suchen) -> Bestätigung kommt an -> Dispo öffnet sie. Fremde
+    /// Dateien bleiben liegen; Aufräumen nimmt nur die eigene Kopplung.
+    #[test]
+    fn kreislauf_mit_antrag() {
+        let basis = testordner("fach");
+        let ordner = basis.join("postfach"); // gibt es noch nicht
+
+        // Neue Kopplung, Angebot ablegen: Ordner entsteht, Code passt.
+        let k = kopplung_neu();
+        assert_eq!(k.kopplung_id.len(), 32);
+        assert_eq!(k.schluessel.len(), 64);
+        let code = angebot_ablegen(&ordner, &k.kopplung_id, &k.schluessel, &"Freie Bühne Nord e. V. ".repeat(20), "2026-12-05T10:00:00Z").unwrap();
+        assert!(ordner.is_dir(), "eigenes Postfach angelegt");
+        let id = uebergabe::id_aus_hex(&k.kopplung_id).unwrap();
+        let key = uebergabe::schluessel_aus_hex(&k.schluessel).unwrap();
+        let angebot = uebergabe::angebot_dateiname(&id);
+        let json = uebergabe::angebot_auspacken(&uebergabe::postfach_lesen(&ordner, &angebot).unwrap(), &code).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(v["format"], "dispo3000-kopplung");
+        assert_eq!(v["version"], 1);
+        assert_eq!(v["kopplung_id"], k.kopplung_id);
+        assert_eq!(v["schluessel"], k.schluessel);
+        assert_eq!(v["organisation"].as_str().unwrap().chars().count(), 200, "Name gekürzt");
+        let falsch = if code.starts_with('2') { code.replacen('2', "3", 1) } else { format!("2{}", &code[1..]) };
+        assert!(uebergabe::angebot_auspacken(&uebergabe::postfach_lesen(&ordner, &angebot).unwrap(), &falsch).is_err());
+
+        // Fremdes: Angebot einer anderen Kopplung (z. B. einer gerade
+        // gesperrten Planung), Nachricht dieser anderen Kopplung, Textdatei.
+        let fremd = uebergabe::kopplung_erzeugen();
+        std::fs::write(ordner.join(uebergabe::angebot_dateiname(&fremd.id)), b"fremdes Angebot").unwrap();
+        let fremd_post = post_wie_antrag(&ordner, &fremd.id, &fremd.schluessel, "projekte", &serde_json::json!({ "format": "antrag3000-projekte", "version": 1, "dateien": [] }), &[]);
+        std::fs::write(ordner.join("notiz.txt"), b"bleibt").unwrap();
+
+        // Antrag 3000 bestätigt und schickt Projekte; dazu Störfälle.
+        let ok = post_wie_antrag(&ordner, &id, &key, uebergabe::TEIL_OK, &serde_json::json!({
+            "format": "antrag3000-dispo-ok", "version": 1, "kopplung_id": k.kopplung_id,
+            "organisation": { "id": "org-1", "name": "Freie Bühne Nord e. V." }, "dateien": [] }), &[]);
+        let projekte = post_wie_antrag(&ordner, &id, &key, "projekte", &serde_json::json!({
+            "format": "antrag3000-projekte", "version": 1, "projekte": [], "dateien": [] }), &[]);
+        let spiegel = post_wie_antrag(&ordner, &id, &key, "spiegel", &serde_json::json!({
+            "format": "dispo3000-zahlen", "version": 1, "dateien": [] }), &[]);
+        let neuer = post_wie_antrag(&ordner, &id, &key, "neuer", &serde_json::json!({
+            "format": "antrag3000-projekte", "version": 2, "dateien": [] }), &[]);
+        let mit_datei = post_wie_antrag(&ordner, &id, &key, "datei", &serde_json::json!({
+            "format": "antrag3000-projekte", "version": 1, "dateien": [{ "groesse": 2 }] }), &[b"hi".to_vec()]);
+
+        let mut liste: Vec<String> = post_liste(&ordner, &k.kopplung_id).unwrap().into_iter().map(|p| p.name).collect();
+        liste.sort();
+        let mut erwartet = vec![ok.clone(), projekte.clone(), spiegel.clone(), neuer.clone(), mit_datei.clone()];
+        erwartet.sort();
+        assert_eq!(liste, erwartet, "nur Nachrichten dieser Kopplung");
+
+        let m: serde_json::Value = serde_json::from_str(&post_oeffnen(&ordner, &k.kopplung_id, &k.schluessel, &ok).unwrap()).unwrap();
+        assert_eq!(m["format"], "antrag3000-dispo-ok");
+        assert_eq!(m["organisation"]["name"], "Freie Bühne Nord e. V.");
+        assert!(post_oeffnen(&ordner, &k.kopplung_id, &k.schluessel, &projekte).is_ok());
+        assert!(post_oeffnen(&ordner, &k.kopplung_id, &k.schluessel, &spiegel).unwrap_err().contains("nicht von Antrag"));
+        assert!(post_oeffnen(&ordner, &k.kopplung_id, &k.schluessel, &neuer).unwrap_err().contains("neueren"));
+        assert!(post_oeffnen(&ordner, &k.kopplung_id, &k.schluessel, &mit_datei).is_err());
+        assert!(post_oeffnen(&ordner, &k.kopplung_id, &k.schluessel, &fremd_post).unwrap_err().contains("nicht zur Kopplung"));
+        assert!(post_oeffnen(&ordner, &k.kopplung_id, &k.schluessel, "notiz.txt").is_err());
+        assert!(post_oeffnen(&ordner, &k.kopplung_id, &k.schluessel, &angebot).is_err(), "Angebot ist keine Nachricht");
+        assert!(post_oeffnen(&ordner, &k.kopplung_id, &uebergabe::hex(fremd.schluessel.as_ref()), &ok).is_err());
+        // Umbenannte fremde Nachricht (Kopf nennt die fremde Kopplung).
+        let getarnt = uebergabe::nachricht_dateiname(&id, "getarnt").unwrap();
+        std::fs::copy(ordner.join(&fremd_post), ordner.join(&getarnt)).unwrap();
+        assert!(post_oeffnen(&ordner, &k.kopplung_id, &k.schluessel, &getarnt).unwrap_err().contains("nicht zur Kopplung"));
+
+        // Entfernen: nur eigene Nachrichten.
+        assert!(post_entfernen(&ordner, &k.kopplung_id, &fremd_post).is_err());
+        assert!(post_entfernen(&ordner, &k.kopplung_id, "notiz.txt").is_err());
+        assert!(post_entfernen(&ordner, &k.kopplung_id, &angebot).is_err());
+        post_entfernen(&ordner, &k.kopplung_id, &ok).unwrap();
+        post_entfernen(&ordner, &k.kopplung_id, &ok).unwrap(); // schon weg = in Ordnung
+        assert!(!ordner.join(&ok).exists());
+
+        // Neuer Code: dasselbe Angebot wird ersetzt, der alte Code passt nicht mehr.
+        let code2 = angebot_ablegen(&ordner, &k.kopplung_id, &k.schluessel, "Freie Bühne", "2026-12-05T11:00:00Z").unwrap();
+        if code2 != code {
+            assert!(uebergabe::angebot_auspacken(&uebergabe::postfach_lesen(&ordner, &angebot).unwrap(), &code).is_err());
+        }
+
+        // Nur das Angebot entfernen: Nachrichten bleiben, Fremdes auch.
+        angebot_entfernen(&ordner, &k.kopplung_id).unwrap();
+        angebot_entfernen(&ordner, &k.kopplung_id).unwrap(); // schon weg = in Ordnung
+        assert!(!ordner.join(&angebot).exists());
+        assert!(ordner.join(&projekte).exists() && ordner.join(uebergabe::angebot_dateiname(&fremd.id)).exists());
+
+        // Aufräumen: Angebot und alle Nachrichten dieser Kopplung weg, Fremdes bleibt.
+        angebot_ablegen(&ordner, &k.kopplung_id, &k.schluessel, "Freie Bühne", "2026-12-05T12:00:00Z").unwrap();
+        kopplung_aufraeumen(&ordner, &k.kopplung_id).unwrap();
+        assert_eq!(namen(&ordner), {
+            let mut v = vec![uebergabe::angebot_dateiname(&fremd.id), fremd_post.clone(), "notiz.txt".to_string()];
+            v.sort();
+            v
+        });
+        assert!(post_liste(&ordner, &k.kopplung_id).unwrap().is_empty());
+        assert!(post_liste(&basis.join("gibt-es-nicht"), &k.kopplung_id).unwrap().is_empty());
+
+        // Ungültige Kennungen werden abgelehnt.
+        assert!(angebot_ablegen(&ordner, "zz", &k.schluessel, "x", "").is_err());
+        assert!(angebot_ablegen(&ordner, &k.kopplung_id, "zz", "x", "").is_err());
+        assert!(kopplung_aufraeumen(&ordner, "zz").is_err());
+
+        std::fs::remove_dir_all(&basis).ok();
+    }
+
+    /// Zahlen an Antrag 3000 (D5-7): Datei liegt unter dem Namen, den
+    /// Antrag 3000 erwartet, und lässt sich mit dem Schlüssel öffnen.
+    /// Alles andere wird abgelehnt; ein fehlender Ordner wird nie angelegt.
+    #[test]
+    fn zahlen_an_antrag() {
+        let basis = testordner("zahlen");
+        let antrag = basis.join("postfach");
+        let k = uebergabe::kopplung_erzeugen();
+        let kid = uebergabe::hex(&k.id);
+        let key = uebergabe::hex(k.schluessel.as_ref());
+        let zahlen = |pid: &str| {
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "projekt_id": pid,
+                "vorstellungen": { "anzahl": 2 }, "dateien": [] })
+            .to_string()
+        };
+
+        // Ordner fehlt: klare Meldung, nichts angelegt.
+        assert!(zahlen_ablegen(&antrag, &kid, &key, &zahlen("proj-1")).unwrap_err().contains("nicht eingerichtet"));
+        assert!(!antrag.exists(), "fremder Ordner wird nie angelegt");
+
+        std::fs::create_dir_all(&antrag).unwrap();
+        let name = zahlen_ablegen(&antrag, &kid, &key, &zahlen("proj-1")).unwrap();
+        assert_eq!(name, uebergabe::nachricht_dateiname(&k.id, &uebergabe::teil_aus_projekt_id("proj-1")).unwrap());
+        let bytes = uebergabe::postfach_lesen(&antrag, &name).unwrap();
+        assert_eq!(uebergabe::post_kopplung_id(&bytes).unwrap(), k.id);
+        let (m, dateien) = uebergabe::post_auspacken(&bytes, &k.schluessel).unwrap();
+        assert_eq!(m, zahlen("proj-1"));
+        assert!(dateien.is_empty());
+        // Projekt-Kennung mit Sonderzeichen: gültiger Dateiname (wie Antrag 3000 ihn sucht).
+        let n2 = zahlen_ablegen(&antrag, &kid, &key, &zahlen("Projekt ä/1")).unwrap();
+        assert_eq!(n2, uebergabe::nachricht_dateiname(&k.id, &uebergabe::teil_aus_projekt_id("Projekt ä/1")).unwrap());
+        // Neue Zahlen ersetzen die noch nicht abgeholte Datei desselben Projekts.
+        zahlen_ablegen(&antrag, &kid, &key, &zahlen("proj-1")).unwrap();
+        assert_eq!(namen(&antrag).len(), 2);
+
+        // Abgelehnt: anderes Format, andere Version, Dateien, fremde Felder,
+        // fehlende/leere Projekt-Kennung, ungültige Kopplung.
+        let falsch = [
+            serde_json::json!({ "format": "dispo3000-honorare", "version": 1, "projekt_id": "p", "dateien": [] }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 2, "projekt_id": "p", "dateien": [] }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "projekt_id": "p", "dateien": [{ "groesse": 2 }] }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "projekt_id": "p" }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "projekt_id": "p", "dateien": [], "honorare": [] }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "dateien": [] }),
+            serde_json::json!({ "format": "dispo3000-zahlen", "version": 1, "projekt_id": "", "dateien": [] }),
+        ];
+        for f in falsch {
+            assert!(zahlen_ablegen(&antrag, &kid, &key, &f.to_string()).is_err(), "abgelehnt: {f}");
+        }
+        assert!(zahlen_ablegen(&antrag, &kid, &key, "kein json").is_err());
+        assert!(zahlen_ablegen(&antrag, "zz", &key, &zahlen("p")).is_err());
+        assert!(zahlen_ablegen(&antrag, &kid, "zz", &zahlen("p")).is_err());
+        assert_eq!(namen(&antrag).len(), 2, "nichts Abgelehntes geschrieben");
+
+        std::fs::remove_dir_all(&basis).ok();
+    }
+
+    /// Querprobe für die Papierkram-Sitzung (D5-10, Bauplan §4.3): verpackt
+    /// die Beispiel-Honorare (erfundene Daten aus tests/papierkramBruecke-test.mjs)
+    /// so, wie sie ab D5-12 im Postfach von Papierkram liegen werden.
+    /// Kopplungs-ID und Schlüssel sind NUR für diese Probe (feste Werte, damit
+    /// Papierkram sie in seinem Test einsetzen kann) und stehen daneben in
+    /// dispo-honorare-beispiel.schluessel.txt. Läuft nur auf Wunsch:
+    ///   DISPO_BEISPIEL_ORDNER=<Ordner> cargo test honorare_beispiel -- --ignored
+    #[test]
+    #[ignore]
+    fn honorare_beispiel() {
+        const PROBE_ID: &str = "d15b0d15b0d15b0d15b0d15b0d15b0d1";
+        const PROBE_SCHLUESSEL: &str = "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e";
+        let ordner = PathBuf::from(std::env::var_os("DISPO_BEISPIEL_ORDNER").expect("DISPO_BEISPIEL_ORDNER setzen"));
+        let id = uebergabe::id_aus_hex(PROBE_ID).unwrap();
+        let key = uebergabe::schluessel_aus_hex(PROBE_SCHLUESSEL).unwrap();
+        let mut notiz = format!(
+            "Postfach-Probe Dispo 3000 -> Papierkram 3000 (D5-10), NUR erfundene Daten.\n\
+             kopplung_id = {PROBE_ID}\nschluessel  = {PROBE_SCHLUESSEL}\n\n"
+        );
+        for (json, unterordner) in [("dispo-honorare-beispiel.json", "fassung-1"), ("dispo-honorare-beispiel-2.json", "fassung-2")] {
+            let manifest = std::fs::read_to_string(ordner.join(json)).expect("erst den JS-Test mit DISPO_BEISPIEL_ORDNER laufen lassen");
+            let ziel = ordner.join("dispo-postfach").join(unterordner);
+            std::fs::create_dir_all(&ziel).unwrap();
+            let paket = uebergabe::post_verpacken(&id, &key, &manifest, &[]).unwrap();
+            let name = uebergabe::nachricht_dateiname(&id, "honorare").unwrap();
+            uebergabe::postfach_schreiben(&ziel, &name, &paket).unwrap();
+            // Gegenprobe: lässt sich mit genau diesem Schlüssel wieder öffnen.
+            let bytes = uebergabe::postfach_lesen(&ziel, &name).unwrap();
+            assert_eq!(uebergabe::post_kopplung_id(&bytes).unwrap(), id);
+            let (m, dateien) = uebergabe::post_auspacken(&bytes, &key).unwrap();
+            assert_eq!(m, manifest);
+            assert!(dateien.is_empty());
+            notiz.push_str(&format!("{unterordner}: dispo-postfach/{unterordner}/{name} (Inhalt = {json})\n"));
+        }
+        std::fs::write(ordner.join("dispo-honorare-beispiel.schluessel.txt"), notiz).unwrap();
+    }
+}

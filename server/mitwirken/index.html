@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Nur eigene Dateien, keine fremden Skripte/Schriften. Gleiches setzt Caddy als Kopfzeile. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#a3266f" />
+    <title>Meine Termine</title>
+    <link rel="stylesheet" href="stil.css" />
+    <link rel="icon" href="symbol-192.png" type="image/png" />
+    <!-- Als App auf dem Startbildschirm (W3 Schritt 2). Die App-Beschreibung
+         (manifest.json) bindet seite.js ein – bewusst NICHT auf iPhone/iPad,
+         Begründung in logik.js („Als App auf den Startbildschirm“). Das iPhone
+         nimmt stattdessen diese Angaben: -->
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Dispo" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <script type="module" src="seite.js"></script>
+  </head>
+  <body>
+    <header class="kopf">
+      <p class="marke">Dispo 3000</p>
+      <h1 id="titel">Meine Termine</h1>
+      <p id="unter" class="unter"></p>
+    </header>
+
+    <main>
+      <div id="meldung" role="status" aria-live="polite"></div>
+      <div id="warnung" class="warnung" role="alert" hidden></div>
+      <p id="nochmal-zeile" hidden><button id="nochmal" type="button" class="knopf-2">Nochmal versuchen</button></p>
+
+      <p id="laden" class="leise">Termine werden geladen …</p>
+
+      <section id="eingeben" class="karte" aria-labelledby="eg-titel" hidden>
+        <h2 id="eg-titel">Link öffnen</h2>
+        <p>Diese Seite zeigt deine Termine, sobald du sie über deinen persönlichen Link öffnest. Den Link bekommst du von der Disposition deines Theaters.</p>
+        <form id="eingeben-form" novalidate>
+          <label for="link-feld">Dein persönlicher Link</label>
+          <input id="link-feld" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-describedby="link-fehler" />
+          <p id="link-fehler" class="fehlertext" hidden></p>
+          <button type="submit" class="knopf">Öffnen</button>
+        </form>
+        <div id="auswahl" hidden>
+          <h3>Schon auf diesem Handy</h3>
+          <ul id="auswahl-liste" class="auswahl"></ul>
+        </div>
+      </section>
+
+      <section id="vorschlaege" aria-labelledby="vo-titel" hidden>
+        <h2 id="vo-titel" class="nur-vorlesen">Terminvorschläge</h2>
+        <div id="vorschlaege-liste"></div>
+      </section>
+
+      <section id="berichte" aria-labelledby="be-titel" hidden>
+        <h2 id="be-titel" class="nur-vorlesen">Abendberichte</h2>
+        <div id="berichte-liste"></div>
+      </section>
+
+      <section id="anfragen" aria-labelledby="an-titel" hidden>
+        <h2 id="an-titel" class="nur-vorlesen">Anfragen der Disposition</h2>
+        <div id="anfragen-liste"></div>
+      </section>
+
+      <section id="raeume" class="karte raeume" aria-labelledby="ra-titel" hidden>
+        <h2 id="ra-titel" tabindex="-1">Räume</h2>
+        <p id="buchungen-meldung" class="sende-meldung" role="status"></p>
+        <div id="buchungen-box" hidden>
+          <h3>Deine Buchungen</h3>
+          <ul id="buchungen-liste" class="termine"></ul>
+        </div>
+        <details id="raum-buchen" hidden>
+          <summary>Raum buchen</summary>
+          <p id="rb-stand" class="leise" role="status"></p>
+          <p id="rb-nochmal-zeile" hidden><button id="rb-nochmal" type="button" class="knopf-2">Nochmal laden</button></p>
+          <form id="rb-form" novalidate hidden>
+            <div class="feld">
+              <label for="rb-raum">Raum</label>
+              <select id="rb-raum"></select>
+            </div>
+            <div class="feld">
+              <label for="rb-tag">Tag</label>
+              <input id="rb-tag" type="date" />
+            </div>
+            <p class="knoepfe tag-wechsel">
+              <button id="rb-zurueck" type="button" class="knopf-2">‹ Tag davor</button>
+              <button id="rb-weiter" type="button" class="knopf-2">Tag danach ›</button>
+            </p>
+            <h3 id="rb-tag-titel"></h3>
+            <ul id="rb-belegung" class="belegung" aria-labelledby="rb-tag-titel"></ul>
+            <p id="rb-hinweis" class="rb-hinweis" role="status"></p>
+            <div id="rb-wahl">
+              <div class="rb-zeiten">
+                <div class="feld">
+                  <label for="rb-von">Von</label>
+                  <select id="rb-von"></select>
+                </div>
+                <div class="feld">
+                  <label for="rb-bis">Bis</label>
+                  <select id="rb-bis"></select>
+                </div>
+              </div>
+              <div class="feld">
+                <label for="rb-anlass">Wofür?</label>
+                <select id="rb-anlass" aria-describedby="rb-anlass-fehler"></select>
+                <p id="rb-anlass-fehler" class="fehlertext" hidden></p>
+              </div>
+              <p id="rb-sichtbar" class="klein">
+                <b>Andere Mitwirkende sehen</b> deinen Rufnamen und die Uhrzeit. Wofür du den Raum brauchst, sieht nur die Disposition. Sie
+                kann eine Buchung auch absagen.
+              </p>
+              <p><button type="submit" class="knopf" aria-describedby="rb-sichtbar">Raum buchen</button></p>
+            </div>
+            <p id="rb-meldung" class="sende-meldung" role="status"></p>
+          </form>
+        </details>
+      </section>
+
+      <section id="termine" aria-labelledby="tm-titel" hidden>
+        <h2 id="tm-titel" class="nur-vorlesen">Termine</h2>
+        <div id="kommend"></div>
+        <!-- Unter den Terminen, zugeklappt als Liste: Beantwortetes (Nutzerwunsch
+             05.12.2026) direkt über „Frühere Termine“. -->
+        <div class="weitere">
+          <p id="erledigt-meldung" class="sende-meldung" role="status"></p>
+          <details id="vorschlaege-erledigt-box" class="frueher erledigt" hidden>
+            <summary id="vorschlaege-erledigt-titel">Beantwortete Terminvorschläge</summary>
+            <div id="vorschlaege-erledigt"></div>
+          </details>
+          <details id="anfragen-erledigt-box" class="frueher erledigt" hidden>
+            <summary id="anfragen-erledigt-titel">Beantwortete Anfragen</summary>
+            <div id="anfragen-erledigt"></div>
+          </details>
+          <details id="frueher-box" class="frueher" hidden>
+            <summary>Frühere Termine (letzte 30 Tage)</summary>
+            <div id="frueher"></div>
+          </details>
+        </div>
+      </section>
+
+      <section id="kalender" class="karte" aria-labelledby="ka-titel" hidden>
+        <h2 id="ka-titel">Im eigenen Kalender</h2>
+        <p>
+          Deine Termine erscheinen in deinem Handy-Kalender. Änderungen holt der Kalender selbst ab – je nach Kalender stündlich oder nur
+          einmal am Tag. Am aktuellsten ist immer diese Seite. Terminvorschläge stehen dort als „vorläufig“, bis die Disposition sie fest
+          macht – nach deiner Absage nicht mehr. Hast du einen Raum gebucht, steht auch das im Kalender.
+        </p>
+        <p class="knoepfe">
+          <a id="webcal" class="knopf" href="#">Kalender abonnieren</a>
+          <button id="kopieren" type="button" class="knopf-2">Adresse kopieren</button>
+        </p>
+        <p id="kopiert" class="klein" role="status" aria-live="polite"></p>
+        <div id="kopie-box" hidden>
+          <label for="kopie-feld">Kalender-Adresse (antippen, dann gedrückt halten und „Kopieren“ wählen)</label>
+          <input id="kopie-feld" type="text" readonly />
+        </div>
+        <div id="abo-app" class="klein" hidden>
+          <p>
+            <b>Abonnieren geht am einfachsten einmal im Browser:</b> Öffne deinen persönlichen Link in Chrome (iPhone: Safari) und tippe
+            dort auf „Kalender abonnieren“. Hier in der App gibt das Handy die Adresse nicht an den Kalender weiter.
+          </p>
+          <p>
+            <b>Oder von Hand:</b> „Adresse kopieren“ und im Kalender einfügen. iPhone: Einstellungen › Kalender (bei neueren iPhones:
+            Einstellungen › Apps › Kalender) › Kalender-Accounts › Account hinzufügen › Andere › Kalenderabo hinzufügen. Google Kalender:
+            am Computer unter calendar.google.com › Weitere Kalender › „Per URL“.
+          </p>
+          <p>Die Kalender-Adresse ist ebenfalls persönlich – nicht weitergeben.</p>
+        </div>
+        <p id="abo-browser" class="klein leise">
+          iPhone: „Kalender abonnieren“ antippen. Google Kalender: „Adresse kopieren“, dann am Computer unter calendar.google.com › Weitere Kalender ›
+          „Per URL“ einfügen. Die Kalender-Adresse ist ebenfalls persönlich – nicht weitergeben.
+        </p>
+      </section>
+
+      <section id="push" class="karte" aria-labelledby="pu-titel" hidden>
+        <h2 id="pu-titel">Meldungen auf dieses Handy</h2>
+        <p>
+          Kommt ein neuer oder geänderter Termin, ein Terminvorschlag oder eine Anfrage oder wird deine Raumbuchung abgesagt, meldet sich
+          das Handy – nur mit der Art (zum Beispiel „Neuer Termin“), ohne Titel, Datum oder Ort. Höchstens etwa alle 10 Minuten eine Meldung.
+        </p>
+        <p id="push-stand" class="stand"></p>
+        <p class="knoepfe"><button id="push-knopf" type="button" class="knopf-2" aria-describedby="push-stand">Meldungen einschalten</button></p>
+        <p id="push-fehlt" class="klein leise" hidden>
+          Dieser Browser bietet hier keine Meldungen an. Auf dem iPhone geht das, wenn überhaupt, nur in der App auf dem Home-Bildschirm
+          (siehe „Als App auf den Startbildschirm“).
+        </p>
+        <p id="push-meldung" class="klein" role="status" aria-live="polite"></p>
+      </section>
+
+      <details id="als-app" class="karte als-app" hidden>
+        <summary>Als App auf den Startbildschirm</summary>
+        <p>
+          <b>Android (Chrome):</b> oben rechts das Menü ⋮ öffnen, dann „App installieren“ oder „Zum Startbildschirm hinzufügen“.
+        </p>
+        <p>
+          <b>iPhone (Safari):</b> unten den Teilen-Knopf (Quadrat mit Pfeil nach oben) antippen, dann „Zum Home-Bildschirm“. Bitte genau
+          hier tun – auf dieser Seite, so wie du sie über deinen Link geöffnet hast.
+        </p>
+        <p>
+          Die App merkt sich deinen Link nur auf diesem Handy. Ohne Netz zeigt sie den zuletzt geholten Stand (höchstens 14 Tage alt).
+          Fragt sie nach dem Öffnen nach deinem Link, füge ihn dort einmal ein.
+        </p>
+        <p>
+          <b>Tipp:</b> Den Kalender am besten vorher hier im Browser abonnieren (weiter oben „Kalender abonnieren“) – in der App geht das
+          nicht direkt.
+        </p>
+      </details>
+
+      <details id="datenschutz" class="karte datenschutz">
+        <summary>Datenschutz und dieser Link</summary>
+        <p>
+          Diese Seite gehört zur Disposition <span id="ds-theater">deines Theaters</span>, die auch für die Termine verantwortlich ist. Sie zeigt nur
+          <b>deine festen Termine</b> (bei Proben auch, wann du selbst dran bist), Terminvorschläge und Anfragen an dich und deine Raumbuchungen – keine Kontaktdaten, keine Honorare.
+          Von anderen siehst du nur, wer eine Vorstellung leitet, an wen du dich wenden kannst und wann jemand einen Raum gebucht hat –
+          jeweils nur den Rufnamen.
+        </p>
+        <p>
+          <b>Dein Link ist dein Schlüssel.</b> Wer ihn hat, sieht deine Termine und kann in deinem Namen Anfragen beantworten, Terminvorschlägen zu- oder absagen und Räume buchen. Bitte nicht weitergeben. Ist er in falsche Hände geraten: Die
+          Disposition stellt dir einen neuen aus, der alte geht dann nicht mehr.
+        </p>
+        <p>
+          <b>Auf diesem Handy gespeichert:</b> dein Link, eine Kopie deiner Termine und Raumbuchungen und noch nicht gesendete Antworten – damit du bei
+          schlechter Verbindung den letzten Stand siehst und nichts verloren geht. Die Kopie zeigt das Handy ohne Netz höchstens 14 Tage
+          lang und nie über das Ablaufdatum deines Links hinaus; danach löscht es sie beim nächsten Öffnen. Damit die Seite auch ohne
+          Netz aufgeht, merkt sich das Handy außerdem ihre eigenen Dateien (Aufbau, Aussehen, Programm – nichts Persönliches). Auf dem
+          iPhone steckt dein Link zusätzlich im App-Symbol, wenn du die Seite auf den Home-Bildschirm gelegt hast. Leitest du einen Abend, auch dein Abendbericht – bis die
+          Disposition ihn abgeholt hat; dann löscht das Handy ihn (ein nie gesendeter Entwurf fällt nach der Sende-Frist weg,
+          alles andere spätestens, wenn der Abend aus deinen Terminen verschwindet). Keine Cookies, keine Werbung, keine Statistik.
+        </p>
+        <p>
+          <b>Auf dem Server</b> (sync.antrag3000.de) liegen dein Rufname, deine festen Termine aus dem Plan, den dein Theater teilt, und – wenn
+          du eine Anfrage beantwortest – deine Antworten (je Tag „kann“, „kann nicht“ oder „vielleicht“, ohne Begründung). Die Antworten löscht
+          der Server, sobald die Disposition die Anfrage beendet, sonst von selbst etwa zwei Monate nach dem Zeitraum. Die Disposition holt die Antworten auf ihren Planungsrechner und behält dort eine Kopie, auch nach dem Beenden.
+          Terminvorschläge (Datum, Uhrzeit, Ort, Titel, Hinweis, Frist) liegen dort ebenfalls, dazu deine Antwort („Ich komme“ oder
+          „Ich kann nicht“, ohne Begründung) – bis die Disposition den Vorschlag beendet oder fest macht, sonst etwa zwei Monate nach
+          dem Termin. Deinen
+          Link speichert der Server nicht, nur einen Fingerabdruck davon. Bei falschen Links merkt er sich kurz die Internet-Adresse des Geräts
+          (nur im Arbeitsspeicher, gegen Missbrauch).
+        </p>
+        <p>
+          <b>Räume buchen</b> (nur wenn dein Theater Räume dafür freigibt): Der Server speichert, dass du gebucht hast,
+          und wann, dazu Raum, Tag, Uhrzeit und den Anlass aus der Liste. Andere Mitwirkende mit gültigem Link sehen Raum, Uhrzeit
+          und deinen Rufnamen, nie den Anlass. Den sieht nur die Disposition. Sagst du ab, löscht der Server die Buchung sofort, sonst 30
+          Tage nach dem Tag. Er löscht sie auch, wenn du nicht mehr im Plan stehst oder dein Theater den Plan nicht mehr teilt. Wann andere
+          einen Raum gebucht haben, holt die Seite nur zum Anzeigen; auf diesem Handy wird es nicht gespeichert. Die Disposition holt die
+          Buchungen auf ihre Planungsrechner und behält dort eine Kopie. Löscht der Server eine Buchung, fällt sie dort beim nächsten
+          Abholen weg – in Sicherungen der Disposition kann sie länger stehen.
+        </p>
+        <p>
+          <b>Meldungen aufs Handy</b> (nur wenn du sie einschaltest): Dann speichert der Server zu deinem Link die Push-Adresse dieses
+          Handys beim Meldungsdienst des Herstellers (Google, Apple, Mozilla oder Microsoft) und zwei öffentliche Schlüssel des Handys –
+          nicht deinen Link. Jede Meldung ist verschlüsselt und nennt nur die Art („Neuer Termin“, „Neue Anfrage“ …), nie Titel, Datum,
+          Ort oder Namen. Der Meldungsdienst sieht nur, dass dein Handy eine Meldung vom Server bekommt. Gelöscht wird die Adresse beim
+          Ausschalten, wenn dein Link gesperrt wird oder abläuft, wenn du nicht mehr im Plan stehst, wenn dein Theater den Plan nicht
+          mehr teilt und wenn der Meldungsdienst die Adresse nicht mehr kennt.
+        </p>
+        <p>
+          <b>Abendberichte</b> verschlüsselt das Handy, bevor sie losgehen. Der Server bewahrt nur Zeichensalat auf und sieht lediglich, für
+          welchen Abend, von wem, wann und wie groß. Lesen kann den Bericht nur der Planungsrechner der Disposition. Nach dem Abholen löscht
+          der Server ihn, sonst von selbst etwa zwei Monate nach der Vorstellung.
+        </p>
+        <p><button id="vergessen" type="button" class="knopf-2">Link auf diesem Gerät vergessen</button></p>
+      </details>
+    </main>
+  </body>
+</html>

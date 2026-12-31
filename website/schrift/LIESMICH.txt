@@ -1,0 +1,11 @@
+Schriften der Website (selbst gehostet – kein Abruf bei Google oder anderen fremden Servern)
+
+archivo-latin.woff2, archivo-latin-ext.woff2
+  Archivo, Copyright 2020 The Archivo Project Authors
+  Lizenz: SIL Open Font License 1.1 – siehe OFL-Archivo.txt
+
+permanent-marker-400-latin.woff2
+  Permanent Marker, Font Diner
+  Lizenz: Apache License 2.0 – siehe LIZENZ-PermanentMarker.txt
+
+Geholt am 12.12.2026 über das Google-Fonts-Archiv (github.com/google/fonts).

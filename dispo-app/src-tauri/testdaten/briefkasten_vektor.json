@@ -1,0 +1,9 @@
+{
+ "hinweis": "Prüffall, erzeugt von tools/briefkasten-vektor.mjs – Schlüssel nur zum Testen",
+ "ikm_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+ "oeffentlich_hex": "04e3da718b2efbffd3090f42975151c18429c8071f14918336d1c92805fd8b2fbf323fd6144b2a3f9b49288635094aa06d7e4570007fcc7f1f9b238ca198a2d5e1",
+ "enc_hex": "043cbca7961aefd81bd86bfe531f8cc3ea35ae7381f3987e5c31f99d9278179953bc2c21b9760dbfe641da0a0761d215d177d507d0316c101465088b39b09d02d8",
+ "text_hex": "795143b03c1ea871ffceacd3134f37b410d9ec14e318bae5ab55105075cad142b886068134720461c882ceff1747f43d12e83af7a576653fa93b24eeb5d2d338531bb76e012c993c53b6f37f38e6cc0ce2dc7a98325de5d16ffabc5fb9b622be9198a96792a42f7adbef80c397d36adb",
+ "bindung": "abendbericht\nvorstellung-1\nab12cd",
+ "inhalt": "{\"beginn\":\"19:32\",\"zuschauer\":87,\"vorkommnisse\":\"Lichtpult kurz aus – „Ä Ö Ü ß“ 🎭\"}"
+}

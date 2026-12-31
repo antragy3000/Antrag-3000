@@ -1,0 +1,67 @@
+// ============================================================
+// Brainstorm 3000 – Rust-Teil (so klein wie möglich)
+// ============================================================
+//
+// Die Oberfläche (Svelte) erledigt fast alles. Rust macht nur, was das
+// Fenster nicht sicher selbst kann: Verschlüsselung und Dateizugriff.
+// Einen Weg ins Netz gibt es hier nicht.
+//
+// Der Tresor ist DERSELBE Code wie in Antrag 3000 (src-tauri/src/tresor.rs),
+// Papierkram 3000 und Dispo 3000. WARUM geteilt statt kopiert: Er ist im
+// Sicherheits-Audit geprüft; jede Verbesserung dort gilt so automatisch auch
+// hier. Jede Organisation ist eine eigene, verschlüsselte Datei unter
+// %APPDATA%\com.antrag3000.brainstorm\ – getrennt von den anderen Programmen.
+
+// Unter Windows im fertigen Programm kein schwarzes Konsolenfenster zeigen.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+// Nicht alle Tresor-Funktionen werden hier gebraucht – das ist gewollt,
+// darum keine Warnungen dafür.
+#[allow(dead_code)]
+#[path = "../../../src-tauri/src/tresor.rs"]
+mod tresor;
+
+// Bilder: jedes als eigene, verschlüsselte Datei.
+mod bilder;
+// Sicherung: eine Organisation samt Bildern in eine Datei, und zurück.
+mod sicherung;
+
+fn main() {
+    tauri::Builder::default()
+        // Nur Rust öffnet damit „Speichern unter“ und „Öffnen“. Das Fenster
+        // selbst bekommt kein Recht dafür (capabilities/default.json).
+        .plugin(tauri_plugin_dialog::init())
+        .manage(tresor::TresorZustand::default())
+        .invoke_handler(tauri::generate_handler![
+            tresor::tresor_erstellen,
+            tresor::tresor_entsperren,
+            tresor::tresor_speichern,
+            tresor::tresor_sperren,
+            tresor::tresor_liste,
+            // Mehrere Organisationen: „dasselbe Passwort“ kontrollieren,
+            // eine entfernen (beiseitelegen, nicht löschen).
+            tresor::tresor_passwort_pruefen,
+            tresor::tresor_passwort_aendern,
+            tresor::tresor_entfernen,
+            // Passwort vergessen: Tresor-Dateien beiseitelegen, nie löschen.
+            tresor::tresor_neu_aufsetzen,
+            tresor::tresor_gesperrte_neu_aufsetzen,
+            // „Auf diesem Computer merken“: Schlüssel an das Windows-Konto
+            // gebunden ablegen (DPAPI), dann öffnet es ohne Passwort.
+            tresor::merken_moeglich,
+            tresor::merken_liste,
+            tresor::merken_anlegen,
+            tresor::merken_entsperren,
+            tresor::merken_vergessen,
+            bilder::bild_ablegen,
+            bilder::bild_lesen,
+            bilder::bilder_aufraeumen,
+            sicherung::sicherung_speichern,
+            sicherung::sicherung_alle_speichern,
+            sicherung::sicherung_waehlen,
+            sicherung::sicherung_lesen,
+            sicherung::sicherung_einlesen,
+        ])
+        .run(tauri::generate_context!())
+        .expect("Brainstorm 3000 konnte nicht gestartet werden");
+}
