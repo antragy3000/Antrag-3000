@@ -1,0 +1,24 @@
+# Geheimnisse und Zustände NICHT versionieren:
+.env
+ca/*.crt
+ca/*.key
+ca/*.srl
+ca/*.p12
+ca/*.pem
+# Geräte-Ausweise (enthalten private Schlüssel!) – nie versionieren:
+geraete/
+# Service-CA (gehostetes Modell): enthält den GEHEIMEN CA-Schlüssel – nie
+# versionieren (der Server erzeugt den Ordner beim Start selbst):
+service-ca/
+*.sqlite
+*.sqlite-*
+api/target/
+# Verteilter Foerder-Katalog (Daten, kein Quellcode):
+katalog/foerderungen.json
+# Sammler-Rohquelle: aus dem Katalog erzeugt (import/rohquelle-bauen.mjs):
+katalog/rohquelle.json
+# Update-Artefakte (signierte Installer + Manifest) – nicht versionieren,
+# nur die README und die Beispiel-Vorlage bleiben im Git:
+updates/*
+!updates/README.md
+!updates/latest.json.beispiel
