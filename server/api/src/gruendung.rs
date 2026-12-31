@@ -12,7 +12,9 @@
 //! Adresse trotzdem begrenzt.
 //!
 //! Erzeugen: `docker compose … exec api /antrag3000-server gruendungs-code "Name"`
-//! oder per Admin-Sitzung (POST /api/admin/gruendungs-code).
+//! oder in „performing soft Admin“ (POST /api/admin/gruendungs-code). Dort
+//! stehen auch alle Codes mit ihrem Stand (GET) und lassen sich zurückziehen
+//! (DELETE …/:kennung). Der Code selbst ist auch dort nicht mehr zu sehen.
 //! TEAM_GRUENDEN_OFFEN=1 stellt das freie Gründen wieder her (eigene Server).
 
 use axum::http::StatusCode;
@@ -40,6 +42,8 @@ pub async fn schema_anlegen(pool: &SqlitePool) -> Result<(), sqlx::Error> {
     )
     .execute(pool)
     .await?;
+    // Zurückziehen (31.12.2026): Spalte nachziehen, Fehler = gibt es schon.
+    let _ = sqlx::query("ALTER TABLE gruendungs_code ADD COLUMN zurueckgezogen_am TEXT").execute(pool).await;
     Ok(())
 }
 
@@ -81,6 +85,63 @@ pub async fn erzeugen(pool: &SqlitePool, name: &str) -> Result<(String, String),
     Ok((code, ablauf))
 }
 
+/// Ein Code in der Übersicht der Admin-App. `kennung` ist der Prüfwert: Aus ihm
+/// lässt sich der Code (100 Bit Zufall) nicht zurückrechnen. Zeiten in UTC.
+#[derive(serde::Serialize, Debug)]
+pub struct Eintrag {
+    pub kennung: String,
+    pub name: String,
+    /// offen | benutzt | zurueckgezogen | abgelaufen
+    pub stand: String,
+    pub erstellt_am: String,
+    pub ablauf: String,
+    pub benutzt_am: Option<String>,
+    pub zurueckgezogen_am: Option<String>,
+}
+
+/// Alle Codes, offene zuerst, sonst die neuesten oben. Alte räumt erzeugen() weg.
+pub async fn auflisten(pool: &SqlitePool) -> Result<Vec<Eintrag>, sqlx::Error> {
+    let zeilen: Vec<(String, String, String, String, Option<String>, Option<String>, String)> = sqlx::query_as(
+        "SELECT pruefwert, name, erstellt_am, ablauf, benutzt_am, zurueckgezogen_am,
+                CASE WHEN benutzt_am IS NOT NULL THEN 'benutzt'
+                     WHEN zurueckgezogen_am IS NOT NULL THEN 'zurueckgezogen'
+                     WHEN ablauf <= datetime('now') THEN 'abgelaufen'
+                     ELSE 'offen' END AS stand
+           FROM gruendungs_code
+          ORDER BY stand <> 'offen', erstellt_am DESC, rowid DESC
+          LIMIT 500",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(zeilen
+        .into_iter()
+        .map(|(kennung, name, erstellt_am, ablauf, benutzt_am, zurueckgezogen_am, stand)| Eintrag {
+            kennung,
+            name,
+            stand,
+            erstellt_am,
+            ablauf,
+            benutzt_am,
+            zurueckgezogen_am,
+        })
+        .collect())
+}
+
+/// Offenen Code zurückziehen. -> false, wenn er nicht (mehr) offen ist.
+/// WARUM auch der Ablauf auf jetzt gesetzt wird: So lehnt ihn auch ein älterer
+/// Server ab, falls das Update einmal zurückgenommen wird.
+pub async fn zurueckziehen(pool: &SqlitePool, kennung: &str) -> Result<bool, sqlx::Error> {
+    let n = sqlx::query(
+        "UPDATE gruendungs_code SET zurueckgezogen_am = datetime('now'), ablauf = datetime('now')
+          WHERE pruefwert = ? AND benutzt_am IS NULL AND zurueckgezogen_am IS NULL AND ablauf > datetime('now')",
+    )
+    .bind(kennung)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(n == 1)
+}
+
 /// Code verbrauchen. Läuft in derselben Transaktion wie das Anlegen des Teams:
 /// Scheitert das, bleibt der Code gültig. Zwei gleichzeitige Versuche: einer gewinnt.
 pub async fn einloesen(tx: &mut SqliteConnection, code: &str) -> Result<(), (StatusCode, String)> {
@@ -97,14 +158,15 @@ pub async fn einloesen(tx: &mut SqliteConnection, code: &str) -> Result<(), (Sta
     if geklappt == 1 {
         return Ok(());
     }
-    let benutzt: Option<bool> = sqlx::query_scalar("SELECT benutzt_am IS NOT NULL FROM gruendungs_code WHERE pruefwert = ?")
+    let stand: Option<(bool, bool)> = sqlx::query_as("SELECT benutzt_am IS NOT NULL, zurueckgezogen_am IS NOT NULL FROM gruendungs_code WHERE pruefwert = ?")
         .bind(&wert)
         .fetch_optional(&mut *tx)
         .await
         .map_err(intern)?;
-    Err(match benutzt {
+    Err(match stand {
         None => (StatusCode::UNAUTHORIZED, "Der Gründungs-Code ist ungültig.".into()),
-        Some(true) => (StatusCode::CONFLICT, "Der Gründungs-Code wurde schon benutzt.".into()),
-        Some(false) => (StatusCode::GONE, "Der Gründungs-Code ist abgelaufen.".into()),
+        Some((true, _)) => (StatusCode::CONFLICT, "Der Gründungs-Code wurde schon benutzt.".into()),
+        Some((_, true)) => (StatusCode::GONE, "Der Gründungs-Code wurde zurückgezogen.".into()),
+        Some(_) => (StatusCode::GONE, "Der Gründungs-Code ist abgelaufen.".into()),
     })
 }

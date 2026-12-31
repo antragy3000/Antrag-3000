@@ -453,7 +453,8 @@ async fn main() {
         // Konto + Eigentümer-Gerät. Ohne Zertifikat (das erste Gerät hat noch
         // keins) – über den öffentlichen :443-Kanal, mit Missbrauchs-Bremse.
         .route("/api/team", post(team_erstellen).layer(axum::extract::DefaultBodyLimit::max(KLEIN_MAX_BYTES)))
-        .route("/api/admin/gruendungs-code", post(gruendungs_code_erstellen))
+        .route("/api/admin/gruendungs-code", get(gruendungs_codes_lesen).post(gruendungs_code_erstellen))
+        .route("/api/admin/gruendungs-code/:kennung", delete(gruendungs_code_zurueckziehen))
         // Förderer verbinden (Roadmap 6): der Vendor lädt einen Förderer ein
         // (admin-geschützt), der Förderer löst den Token ohne Zertifikat über
         // den öffentlichen :443-Kanal ein (Förderer-CA signiert kopiersicher).
@@ -2553,6 +2554,31 @@ async fn gruendungs_code_erstellen(
     }
     let (code, ablauf) = gruendung::erzeugen(&st.pool, name).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     Ok(Json(GruendungsCodeAntwort { code, ablauf }))
+}
+
+/// Alle Gründungs-Codes mit ihrem Stand (GET /api/admin/gruendungs-code) – nur
+/// mit Admin-Sitzung. Ohne die Codes selbst: Die kennt der Server nicht.
+async fn gruendungs_codes_lesen(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<gruendung::Eintrag>>, StatusCode> {
+    admin_pruefen(&st, &headers).await?;
+    gruendung::auflisten(&st.pool).await.map(Json).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
+}
+
+/// Offenen Code zurückziehen (DELETE /api/admin/gruendungs-code/:kennung).
+/// 409: schon benutzt, abgelaufen oder zurückgezogen (oder unbekannt).
+async fn gruendungs_code_zurueckziehen(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path(kennung): Path<String>,
+) -> Result<StatusCode, StatusCode> {
+    admin_pruefen(&st, &headers).await?;
+    match gruendung::zurueckziehen(&st.pool, &kennung).await {
+        Ok(true) => Ok(StatusCode::NO_CONTENT),
+        Ok(false) => Err(StatusCode::CONFLICT),
+        Err(_) => Err(StatusCode::INTERNAL_SERVER_ERROR),
+    }
 }
 
 // ============================================================
@@ -5001,6 +5027,55 @@ mod tests {
         let a = gruendungs_code_erstellen(State(st.clone()), h, body()).await.unwrap().0;
         let key = rcgen::KeyPair::generate().unwrap().public_key_pem();
         assert!(gruenden_mit(&st, Some(&a.code), &key).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn gruendungs_codes_auflisten_und_zurueckziehen() {
+        let st = test_state().await;
+        let key = rcgen::KeyPair::generate().unwrap().public_key_pem();
+        // Ein zweiter Start darf an der nachgezogenen Spalte nicht scheitern.
+        gruendung::schema_anlegen(&st.pool).await.unwrap();
+        assert_eq!(gruendungs_codes_lesen(State(st.clone()), HeaderMap::new()).await.unwrap_err(), StatusCode::UNAUTHORIZED);
+        assert_eq!(gruendungs_code_zurueckziehen(State(st.clone()), HeaderMap::new(), Path("x".into())).await.unwrap_err(), StatusCode::UNAUTHORIZED);
+
+        st.sitzungen.lock().unwrap().insert("t".into(), AdminSitzung { konto_id: 1, geraet_id: 1, ablauf: Instant::now() + Duration::from_secs(60) });
+        let mut h = HeaderMap::new();
+        h.insert("x-admin-token", "t".parse().unwrap());
+        let (alt, _) = gruendung::erzeugen(&st.pool, "alt").await.unwrap();
+        sqlx::query("UPDATE gruendungs_code SET ablauf = datetime('now', '-1 minute')").execute(&st.pool).await.unwrap();
+        let (benutzt, _) = gruendung::erzeugen(&st.pool, "benutzt").await.unwrap();
+        gruenden_mit(&st, Some(&benutzt), &key).await.unwrap();
+        let (weg, _) = gruendung::erzeugen(&st.pool, "weg").await.unwrap();
+        let (offen, _) = gruendung::erzeugen(&st.pool, "offen").await.unwrap();
+
+        let liste = || async { gruendungs_codes_lesen(State(st.clone()), h.clone()).await.unwrap().0 };
+        let vorher = liste().await;
+        let roh = serde_json::to_string(&vorher).unwrap();
+        for c in [&alt, &benutzt, &weg, &offen] {
+            assert!(!roh.contains(c.as_str()) && !roh.contains(&c.replace('-', "")), "der Code selbst steht nie in der Liste");
+        }
+        let kennung = |name: &str| vorher.iter().find(|e| e.name == name).unwrap().kennung.clone();
+        let zieh = |k: String| gruendungs_code_zurueckziehen(State(st.clone()), h.clone(), Path(k));
+
+        assert_eq!(zieh(kennung("weg")).await, Ok(StatusCode::NO_CONTENT));
+        for name in ["weg", "benutzt", "alt"] {
+            assert_eq!(zieh(kennung(name)).await, Err(StatusCode::CONFLICT), "{name} ist nicht mehr offen");
+        }
+        assert_eq!(zieh("gibtsnicht".into()).await, Err(StatusCode::CONFLICT));
+
+        let staende: Vec<_> = liste().await.into_iter().map(|e| (e.name, e.stand)).collect();
+        let soll = [("offen", "offen"), ("weg", "zurueckgezogen"), ("benutzt", "benutzt"), ("alt", "abgelaufen")];
+        assert_eq!(staende, soll.map(|(a, b)| (a.to_string(), b.to_string())));
+
+        let satz = team_erstellen(
+            State(st.clone()),
+            HeaderMap::new(),
+            Json(TeamErstellenBody { gruendungs_code: Some(weg), app: None, pubkey_pem: key.clone(), name: None, team_name: None }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(satz, (StatusCode::GONE, "Der Gründungs-Code wurde zurückgezogen.".to_string()));
+        assert!(gruenden_mit(&st, Some(&offen), &key).await.is_ok(), "andere Codes gelten weiter");
     }
 
     /// Ein bestehendes Team lädt weiter selbst ein – ohne Gründungs-Code.
