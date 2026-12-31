@@ -1,0 +1,25 @@
+{
+  "name": "brainstorm-3000",
+  "version": "0.2.1",
+  "description": "Brainstorm 3000 – Ideen, Moodboards und Zeitpläne für Bühnenprojekte (Antrag-3000-Familie)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node tests/brainstorm-test.mjs && node tests/tafel-test.mjs && node tests/moodboard-test.mjs && node tests/zeitplan-test.mjs && node tests/termine-test.mjs && node tests/ausgabe-test.mjs && node tests/festhalten-test.mjs && node tests/teilen-test.mjs && node tests/abgleich-test.mjs && node tests/geteilt-test.mjs && node tests/live-test.mjs && node tests/gastlink-test.mjs && node tests/gast-test.mjs && node tests/dispoKopplung-test.mjs && node tests/dispoLeute-test.mjs && node tests/team-test.mjs && node tests/offeneTafeln-test.mjs && node tests/bildlager-test.mjs && node tests/organisationen-test.mjs && node tests/tresor-test.mjs && node tests/geruest-test.mjs",
+    "tauri": "tauri"
+  },
+  "license": "GPL-3.0-or-later",
+  "dependencies": {
+    "@tauri-apps/api": "^2",
+    "perfect-freehand": "^1.2.3",
+    "yjs": "^13.6.33"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "@tauri-apps/cli": "^2",
+    "svelte": "^5.0.0",
+    "vite": "^6.0.3"
+  }
+}

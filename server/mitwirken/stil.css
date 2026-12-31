@@ -1,0 +1,313 @@
+/* Handy-Seite „Meine Termine“ (Dispo 3000, W3).
+   Farben aus design/tokens.css (Dispo = Beere). Schrift: System-Schriften,
+   keine Web-Fonts (nichts wird von fremden Servern geladen).
+   Schriftfarben nur mit mindestens 4,5 : 1 Kontrast (CLAUDE.md). */
+:root {
+  --beere: #a3266f;            /* Knopf (weiße Schrift 6.85:1) */
+  --beere-dunkel: #7d1d55;     /* Hover, Text auf Tint (8.34:1) */
+  --beere-tint: #fbeaf3;
+  --text: #123a5e;
+  --text-2: #35536b;
+  --text-leise: #5d717d;       /* 4.5:1 auf weiß/flaeche */
+  --flaeche: #f6faf9;
+  --flaeche-2: #eef4f3;
+  --rand: #d9e4e2;
+  --warnung-text: #7f5f01;
+  --warnung-bg: #fff7d6;
+  --warnung-rand: #f0c36d;
+  --gefahr-text: #ae2e24;
+  --radius: 8px;
+  --schrift: system-ui, "Segoe UI", Roboto, -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: var(--schrift);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--flaeche-2);
+}
+
+.kopf {
+  background: var(--beere);
+  color: #fff;
+  padding: 14px 16px 16px;
+}
+.marke { margin: 0; font-size: 0.86rem; font-weight: 600; letter-spacing: 0.02em; }
+.kopf h1 { margin: 2px 0 0; font-size: 1.6rem; line-height: 1.2; }
+.unter { margin: 4px 0 0; font-size: 1rem; overflow-wrap: anywhere; }
+.unter:empty { display: none; }
+
+main { max-width: 640px; margin: 0 auto; padding: 12px 16px 40px; }
+
+#meldung:empty { display: none; }
+#meldung { font-size: 0.86rem; color: var(--text-2); margin: 4px 0 10px; }
+#meldung.kasten { font-size: 1rem; background: var(--flaeche); border: 1px solid var(--rand); border-radius: var(--radius); padding: 10px 12px; }
+.leise { color: var(--text-leise); }
+.klein { font-size: 0.86rem; }
+
+.warnung {
+  background: var(--warnung-bg);
+  color: var(--warnung-text);
+  border: 1px solid var(--warnung-rand);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin: 4px 0 12px;
+}
+
+.karte {
+  background: #fff;
+  border: 1px solid var(--rand);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  margin: 16px 0;
+}
+.karte h2 { font-size: 1.12rem; margin: 0 0 8px; }
+.karte h3 { font-size: 1rem; margin: 16px 0 6px; }
+.karte p { margin: 0 0 10px; }
+
+.tag { margin: 14px 0 0; }
+.tag-titel {
+  font-size: 0.95rem;
+  font-weight: 700;
+  margin: 0 0 6px;
+  color: var(--beere-dunkel);
+}
+.termine { list-style: none; margin: 0; padding: 0; }
+.termin {
+  background: #fff;
+  border: 1px solid var(--rand);
+  border-left: 4px solid var(--beere);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  margin: 0 0 8px;
+}
+.termin p { margin: 0; overflow-wrap: anywhere; }
+.zeit { font-weight: 700; font-variant-numeric: tabular-nums; }
+.was { font-size: 1.05rem; }
+.ort { color: var(--text-2); font-size: 0.92rem; }
+.leitung { color: var(--beere-dunkel); font-weight: 600; font-size: 0.92rem; }
+.leitung-andere { color: var(--text-2); font-size: 0.92rem; }
+.hinweis { color: var(--text-2); font-size: 0.92rem; margin-top: 4px !important; white-space: pre-line; }
+.leer { color: var(--text-2); }
+
+/* Probenablauf (PP9): eigene Blöcke unter der Probe, Zeit links, Inhalt rechts. */
+.anwesend { color: var(--beere-dunkel); font-size: 0.92rem; font-weight: 600; }
+.gesamt { color: var(--text-2); font-size: 0.92rem; }
+.ablauf { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--rand); }
+.ablauf li { display: flex; flex-wrap: wrap; gap: 0 12px; padding: 6px 0; border-bottom: 1px solid var(--rand); font-size: 0.95rem; }
+.ablauf li:last-child { border-bottom: 0; padding-bottom: 0; }
+.ablauf-zeit { flex: 0 0 6.2em; font-variant-numeric: tabular-nums; }
+.ablauf-was { flex: 1 1 8em; min-width: 0; /* große Schrift: rutscht unter die Zeit */ overflow-wrap: anywhere; }
+.ablauf-hinweis { display: block; color: var(--text-2); font-size: 0.92rem; white-space: pre-line; }
+.ablauf .pause { color: var(--text-2); }
+
+.frueher { margin: 18px 0 0; }
+.frueher summary, .datenschutz summary, .als-app summary { cursor: pointer; font-weight: 600; color: var(--text-2); padding: 4px 0; }
+.datenschutz[open] summary, .als-app[open] summary { margin-bottom: 8px; }
+
+label { display: block; font-weight: 600; margin: 0 0 4px; }
+input[type="url"], input[type="text"] {
+  width: 100%;
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--text-leise);  /* Rand mind. 3:1 */
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+}
+input[aria-invalid="true"] { border-color: var(--gefahr-text); }
+.fehlertext { color: var(--gefahr-text); font-size: 0.92rem; margin: 6px 0 0; }
+form .knopf { margin-top: 10px; }
+#kopie-box { margin: 0 0 10px; }
+
+.knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+.knopf, .knopf-2 {
+  display: inline-block;
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;            /* gut mit dem Finger zu treffen */
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  text-decoration: none;
+  cursor: pointer;
+  text-align: center;
+}
+.knopf { background: var(--beere); color: #fff; border: 1px solid var(--beere); }
+.knopf:hover { background: var(--beere-dunkel); }
+.knopf-2 { background: #fff; color: var(--beere-dunkel); border: 1px solid var(--beere); }
+.knopf-2:hover { background: var(--beere-tint); }
+:focus-visible { outline: 3px solid var(--beere-dunkel); outline-offset: 2px; }
+
+.auswahl { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+
+/* Anfragen (W4): je Tag drei große Tipp-Flächen (echte Radio-Knöpfe darunter). */
+.anfrage { border-top: 4px solid var(--beere); }
+.zeitraum { overflow-wrap: anywhere; }
+.tage { margin: 6px 0 0; }
+.tag-block { border-top: 1px solid var(--rand); padding: 8px 0; }
+.tag-antwort { border: 0; margin: 0 0 6px; padding: 0; min-width: 0; }
+.tag-antwort legend { font-weight: 700; padding: 0; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
+.wahl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* Das Feld (span) direkt hinter dem Radio-Knopf trägt Rahmen und Farbe –
+   so geht es auch auf älteren Handys (ohne :has). */
+.wahl-knopf { position: relative; display: block; margin: 0; cursor: pointer; }
+.wahl-knopf input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.wahl-knopf span {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 1px solid var(--text-leise);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+  font-weight: 600;
+  font-size: 0.95rem;
+  text-align: center;
+}
+.wahl-knopf input:focus-visible + span { outline: 3px solid var(--beere-dunkel); outline-offset: 2px; }
+/* Gewählt: Farbe UND dickerer Rahmen UND Haken – nicht nur Farbe. */
+.wahl-knopf input:checked + span { border-width: 2px; padding: 5px 3px; }
+.wahl-knopf input:checked + span::before { content: "✓"; position: absolute; left: 4px; top: 1px; font-size: 0.72rem; line-height: 1.2; }
+.w-kann input:checked + span { background: #e3f4ea; border-color: #1f7a45; color: #155c33; }
+.w-vielleicht input:checked + span { background: var(--warnung-bg); border-color: #b8860b; color: var(--warnung-text); }
+.w-kann_nicht input:checked + span { background: #fde8e6; border-color: var(--gefahr-text); color: #8f241c; }
+.schon { color: var(--text-2); margin: 2px 0 0 !important; }
+.senden-zeile {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #fff;
+  border-top: 1px solid var(--rand);
+  padding: 10px 0 4px;
+  margin-top: 6px;
+}
+.senden-zeile .stand { margin: 0; font-size: 0.92rem; color: var(--text-2); flex: 1 1 200px; }
+.senden-zeile .stand.offen { color: var(--warnung-text); font-weight: 600; }
+.knopf:disabled { opacity: 0.55; cursor: default; }
+.sende-meldung { margin: 6px 0 0 !important; font-size: 0.92rem; color: var(--text-2); }
+.sende-meldung:empty { display: none; }
+.auswahl li { display: flex; gap: 8px; align-items: stretch; }
+.auswahl .oeffnen { flex: 1 1 auto; min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.auswahl .entfernen { flex: 0 0 auto; }
+
+.nur-vorlesen {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+[hidden] { display: none !important; }
+
+/* Nach dem Senden eingeklappt (Kurzfassung statt Tagesliste). */
+.anfrage .kurz { font-weight: 600; margin: 8px 0; overflow-wrap: anywhere; }
+/* Unter den Terminen: Beantwortetes und „Frühere Termine“ als Liste von Klappzeilen. */
+.weitere { margin: 18px 0 0; }
+.weitere .frueher { margin: 0; }
+.weitere .sende-meldung { margin: 0 0 6px !important; }
+.weitere summary { padding: 10px 0; } /* gut zu treffen; display bleibt, sonst fehlt das Dreieck */
+.erledigt .karte:first-child { margin-top: 8px; }
+
+/* Abendbericht (W5): Felder im Raster, große Eingaben für den Finger. */
+.bericht { border-top: 4px solid var(--beere); }
+.bericht > .stand { font-weight: 600; margin: 8px 0; overflow-wrap: anywhere; }
+.bericht > .stand.offen { color: var(--warnung-text); }
+.bericht > .knopf-2 { margin: 0 0 4px; }
+.bericht-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px 12px; margin: 8px 0 12px; }
+.feld { min-width: 0; margin: 0 0 10px; }
+.bericht-raster .feld { margin: 0; }
+input[type="time"], .bericht input[type="text"], textarea {
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--text-leise);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+}
+textarea { resize: vertical; line-height: 1.4; }
+textarea:disabled { background: var(--flaeche); color: var(--text-leise); }
+input[readonly], textarea[readonly] { background: var(--flaeche); }
+.haken { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 8px; }
+.haken label { margin: 0; cursor: pointer; flex: 1; padding: 10px 0; }
+.haken input { width: 22px; height: 22px; margin: 0; accent-color: var(--beere); }
+.bericht .warnung { margin: 0 0 10px; }
+
+/* Terminvorschläge: zwei große Knöpfe „Ich komme“ / „Ich kann nicht“.
+   Gewählt: Farbe UND dickerer Rahmen UND Haken – nicht nur Farbe. */
+.vorschlag { border-top: 4px solid var(--beere); }
+.vorschlag p { overflow-wrap: anywhere; }
+.vorschlag .was { font-weight: 600; margin: 0 0 4px; }
+.vorschlag .ort, .vorschlag .hinweis { margin: 0 0 6px; }
+.vorschlag > .stand { font-weight: 600; margin: 8px 0; color: var(--text-2); }
+.vorschlag > .stand.offen { color: var(--warnung-text); }
+.zusage-wahl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
+.zusage-knopf {
+  position: relative;
+  min-height: 48px;
+  padding: 8px 6px;
+  font: inherit;
+  font-weight: 600;
+  border: 1px solid var(--text-leise);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+  cursor: pointer;
+}
+.zusage-knopf[aria-pressed="true"] { border-width: 3px; padding: 6px 4px; }
+.zusage-knopf[aria-pressed="true"]::before { content: "✓ "; }
+.z-komme[aria-pressed="true"] { background: #e3f4ea; border-color: #1f7a45; color: #155c33; }
+.z-kann_nicht[aria-pressed="true"] { background: #fde8e6; border-color: var(--gefahr-text); color: #8f241c; }
+.vorschlag[aria-busy="true"] .zusage-knopf { cursor: progress; }
+.vorschlag .knoepfe { margin: 0 0 4px; }
+
+/* Räume (R3): eigene Buchungen und „Raum buchen“. */
+.raeume h3:first-child { margin-top: 4px; }
+.raeume summary { cursor: pointer; font-weight: 600; color: var(--beere-dunkel); padding: 10px 0; }
+.raeume .buchung { background: var(--flaeche); }
+.raeume .buchung .knopf-2 { margin-top: 8px; }
+.raeume .buchung.abgesagt { border-left-color: var(--gefahr-text); }
+.raeume .buchung.abgesagt .zeit { text-decoration: line-through; }
+.abgesagt-text { color: var(--gefahr-text); font-weight: 600; font-size: 0.92rem; }
+.raeume #rb-tag-titel:empty, .raeume .rb-hinweis:empty, .raeume #rb-stand:empty { display: none; }
+.rb-hinweis { font-weight: 600; color: var(--text-2); }
+.rb-zeiten { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.tag-wechsel .knopf-2 { flex: 1 1 0; }
+.knopf-2[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+select, input[type="date"] {
+  width: 100%;
+  min-height: 44px;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--text-leise);
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--text);
+}
+select[aria-invalid="true"] { border-color: var(--gefahr-text); }
+.belegung { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; }
+.belegung li {
+  display: flex;
+  gap: 12px;
+  padding: 6px 10px;
+  border-left: 4px solid var(--rand);
+  background: var(--flaeche-2);
+  overflow-wrap: anywhere;
+}
+.b-zeit { font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+.belegung .b-frei { background: #e3f4ea; border-left-color: #1f7a45; color: #155c33; font-weight: 600; }
+.belegung .b-eigene { background: var(--beere-tint); border-left-color: var(--beere); color: var(--beere-dunkel); }

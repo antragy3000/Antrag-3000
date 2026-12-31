@@ -1,0 +1,1738 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Antrag 3000 – Admin</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="marke">
+      <span class="logo" role="img" aria-label="Antrag 3000">
+        <svg viewBox="0 0 470 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <svg x="6" y="10" width="100" height="100" viewBox="19.75 9.5 89.5 89.5">
+            <g fill="#4f6df5">
+              <rect x="30" y="88" width="62" height="7" rx="3" transform="rotate(0.5 61 91.5)"></rect>
+              <rect x="27" y="78.5" width="66" height="7" rx="3" transform="rotate(-1.5 60 82)" opacity="0.9"></rect>
+              <rect x="33" y="69" width="70" height="7" rx="3" transform="rotate(1 68 72.5)"></rect>
+              <rect x="31" y="59.5" width="58" height="7" rx="3" transform="rotate(2 60 63)" opacity="0.92"></rect>
+              <rect x="26" y="50" width="66" height="7" rx="3" transform="rotate(-1 59 53.5)"></rect>
+              <rect x="34" y="40.5" width="68" height="7" rx="3" transform="rotate(1.5 68 44)" opacity="0.9"></rect>
+              <rect x="30" y="31" width="56" height="7" rx="3" transform="rotate(-2.5 58 34.5)"></rect>
+              <rect x="29" y="22" width="62" height="7" rx="3" transform="rotate(1.5 60 25.5)" opacity="0.94"></rect>
+              <rect x="35" y="13.5" width="52" height="7" rx="3" transform="rotate(4 61 17)"></rect>
+            </g>
+          </svg>
+          <text x="122" y="82" font-family="'DM Serif Display', Georgia, 'Times New Roman', serif" font-size="60" fill="var(--dunkel)">Antrag <tspan fill="#4f6df5">3000</tspan></text>
+        </svg>
+      </span>
+      <span class="produkt-tag">Admin</span>
+    </div>
+    <span class="geraet" id="geraetLabel"></span>
+    <button id="updateBtn" class="zweit" style="padding:6px 12px;font-size:0.8rem">Auf Updates prüfen</button>
+  </header>
+
+  <main>
+    <!-- 1) Verbinden -->
+    <section id="verbinden" class="karte">
+      <h2>Anmelden</h2>
+      <p class="dezent">
+        Wähle dein <strong>Zugangs-Paket</strong> (<code>.a3kpaket</code>) – dasselbe wie in der Nutzer-App –
+        und gib den aktuellen <strong>6-stelligen Code</strong> aus deiner Authenticator-App ein.
+      </p>
+      <div class="knoepfe">
+        <button id="paketBtn">Zugangs-Paket wählen …</button>
+        <span id="paketInfo" class="dezent"></span>
+      </div>
+
+      <div id="codeBereich" class="verborgen">
+        <label for="codeFeld">Authenticator-Code</label>
+        <input type="text" id="codeFeld" inputmode="numeric" autocomplete="one-time-code"
+               maxlength="6" placeholder="123456" />
+        <div class="knoepfe">
+          <button id="anmeldenBtn" disabled>Anmelden</button>
+        </div>
+      </div>
+      <div id="verbindenMeldung"></div>
+    </section>
+
+    <!-- 2) Angemeldet: Funktionen -->
+    <section id="app" class="verborgen">
+      <nav>
+        <button data-tab="vorschlaege" class="aktiv">Vorschläge</button>
+        <button data-tab="foerderungen">Förderungen</button>
+        <button data-tab="pruefung">Prüfung</button>
+        <button data-tab="meldungen">Meldungen</button>
+        <button data-tab="foerderer">Geteilte Förderer</button>
+        <button data-tab="verbundene">Verbundene Förderer</button>
+        <button data-tab="katalog">Katalog hochladen</button>
+        <button data-tab="aktivierung">Förderer aktivieren</button>
+        <button data-tab="import">Export prüfen</button>
+        <button data-tab="neuesteam">Neues Team</button>
+      </nav>
+
+      <div id="tab-aktivierung" class="karte tab verborgen">
+        <h2>Förderer aktivieren</h2>
+        <p class="dezent">
+          Einmalig eine <strong>Förderer-Signaturstelle</strong> erstellen, dann pro Förderer eine
+          <strong>Aktivierungs-Datei</strong> ausstellen. Damit signiert die Förderer-App ihre Exporte –
+          jede Förderung ist so fälschungssicher diesem Förderer zuordenbar.
+        </p>
+        <div class="knoepfe">
+          <button id="caErstellenBtn">Förderer-CA erstellen …</button>
+          <button id="caWaehlenBtn" class="zweit">Bestehende CA wählen …</button>
+        </div>
+        <p id="caStatus" class="dezent"></p>
+
+        <label for="foerdererNameFeld">Name des Förderers</label>
+        <input type="text" id="foerdererNameFeld" placeholder="z. B. Kulturstiftung Musterland"
+               style="letter-spacing:normal;font-size:1rem" />
+        <div class="knoepfe">
+          <button id="aktivierungBtn" disabled>Aktivierung erstellen …</button>
+        </div>
+        <div id="aktivierungMeldung"></div>
+        <div id="aktivierungsListe"></div>
+      </div>
+
+      <div id="tab-import" class="karte tab verborgen">
+        <h2>Förderer-Export prüfen</h2>
+        <p class="dezent">Wählen Sie eine Export-Datei eines Förderers. Die Signatur wird geprüft – so sehen Sie, ob sie <strong>echt</strong> ist und von wem, bevor Sie die Förderungen übernehmen.</p>
+        <div class="knoepfe"><button id="importBtn" class="zweit">Export-Datei prüfen …</button></div>
+        <div id="importErgebnis"></div>
+      </div>
+
+      <div id="tab-vorschlaege" class="karte tab">
+        <h2>Sammler-Vorschläge</h2>
+        <p class="dezent">Vom Sammler vorgeschlagene neue oder geänderte Förderungen. <strong>Freigeben</strong> übernimmt sie in den verteilten Katalog, <strong>verwerfen</strong> lehnt sie ab.</p>
+        <div class="knoepfe"><button id="vorschlaegeBtn" class="zweit">Aktualisieren</button></div>
+        <div id="vorschlaegeInhalt"></div>
+      </div>
+
+      <div id="tab-foerderungen" class="karte tab verborgen">
+        <h2>Förder-Katalog bearbeiten</h2>
+        <p class="dezent">Alle Förderungen im verteilten Katalog. <strong>Bearbeiten</strong> ändert einen Eintrag direkt; gespeicherte Änderungen werden sofort an alle Team-Geräte verteilt (Stand wird auf heute gesetzt).</p>
+        <div class="knoepfe">
+          <button id="foerderungenBtn" class="zweit">Aktualisieren</button>
+          <span id="foerderungenAnzahl" class="dezent"></span>
+        </div>
+        <label for="foerderungenSuche">Suchen</label>
+        <input type="search" id="foerderungenSuche" placeholder="Name, Geber oder Land …" />
+        <div id="foerderungenInhalt"></div>
+      </div>
+
+      <div id="tab-pruefung" class="karte tab verborgen">
+        <h2>Regelmäßige Prüfung</h2>
+        <p class="dezent">Jede Förderung soll <strong>alle 3 Monate</strong> einmal von Hand geprüft werden (stimmen Angaben, Fristen, Webseite noch?). Überfällige stehen oben. <strong>✓ geprüft</strong> setzt das Prüfdatum auf heute – das löst <em>kein</em> Update bei den Nutzer:innen aus.</p>
+        <div class="knoepfe">
+          <button id="pruefungBtn" class="zweit">Aktualisieren</button>
+          <label class="check" style="margin-left:4px"><input type="checkbox" id="pruefNurFaellig" /> nur fällige zeigen</label>
+        </div>
+        <div class="pruef-summe" id="pruefSumme"></div>
+        <div id="pruefungInhalt"></div>
+      </div>
+
+      <div id="tab-meldungen" class="karte tab verborgen">
+        <h2>Gemeldete Probleme</h2>
+        <p class="dezent">Was Nutzer:innen an falschen/veralteten Förderungen gemeldet haben.</p>
+        <div class="knoepfe"><button id="meldungenBtn" class="zweit">Aktualisieren</button></div>
+        <div id="meldungenInhalt"></div>
+      </div>
+
+      <div id="tab-foerderer" class="karte tab verborgen">
+        <h2>Vom Team geteilte Förderer</h2>
+        <p class="dezent">Selbst recherchierte Förderer (öffentliche Felder), die das Team geteilt hat.</p>
+        <div class="knoepfe"><button id="foerdererBtn" class="zweit">Aktualisieren</button></div>
+        <div id="foerdererInhalt"></div>
+      </div>
+
+      <div id="tab-katalog" class="karte tab verborgen">
+        <h2>Förder-Katalog hochladen</h2>
+        <p class="dezent">
+          Wähle die <code>foerderungen.json</code>. Danach zwei Möglichkeiten:
+          <strong>Ergänzen</strong> fügt die Förderungen aus der Datei zum bestehenden
+          Katalog hinzu – gleiche <code>id</code> wird aktualisiert, alles andere bleibt
+          erhalten (empfohlen, z. B. für neu recherchierte Förderungen).
+          <strong>Ersetzen</strong> wirft den gesamten bisherigen Katalog weg und nimmt
+          nur die Datei.
+        </p>
+        <div class="knoepfe">
+          <button id="katalogWaehlenBtn" class="zweit">Katalog-Datei wählen …</button>
+          <button id="katalogErgaenzenBtn" disabled>Ergänzen</button>
+          <button id="katalogHochladenBtn" class="gefahr" disabled>Ersetzen (alles)</button>
+        </div>
+        <div id="katalogInfo" class="dezent"></div>
+        <div id="katalogMeldung"></div>
+      </div>
+
+      <div id="tab-verbundene" class="karte tab verborgen">
+        <h2>Verbundene Förderer</h2>
+        <p class="dezent">
+          Förderer, die online verbunden sind und ihre Programme selbst pflegen. Freigegebene
+          Änderungen wandern in den öffentlichen Katalog (Herkunft wird automatisch gestempelt).
+        </p>
+        <div class="knoepfe">
+          <button id="verbundeneBtn" class="zweit">Aktualisieren</button>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0 6px">
+          <input id="einlName" type="text" placeholder="Name des Förderers" style="flex:1 1 180px; padding:8px 10px; border:1px solid #d0d4da; border-radius:8px; font:inherit" />
+          <input id="einlUrl" type="text" value="https://sync.antrag3000.de" placeholder="Öffentliche Verbindungs-Adresse" style="flex:1 1 220px; padding:8px 10px; border:1px solid #d0d4da; border-radius:8px; font:inherit" />
+          <button id="foerdererEinladenBtn" class="zweit">+ Einladung erstellen …</button>
+        </div>
+        <div id="verbFoerdererInhalt"></div>
+        <h3 style="margin-top:22px">Programm-Änderungen</h3>
+        <div id="verbProgrammeInhalt"></div>
+      </div>
+
+      <div id="tab-neuesteam" class="karte tab verborgen">
+        <h2>Neues Team einladen</h2>
+        <p class="dezent">
+          Neue Teams entstehen nur mit einem <strong>Gründungs-Code</strong>. Er gilt für genau ein
+          Team und 7 Tage. Bestehende Teams brauchen keinen.
+        </p>
+        <div class="form-feld">
+          <label for="gcodeName">Für wen? (freiwillig)</label>
+          <input id="gcodeName" type="text" maxlength="60" aria-describedby="gcodeNameHinweis" />
+          <p id="gcodeNameHinweis" class="dezent">Der Server speichert diese Angabe unverschlüsselt.</p>
+        </div>
+        <div class="knoepfe">
+          <button id="gcodeBtn">Gründungs-Code erstellen</button>
+        </div>
+        <div id="gcodeErgebnis" class="verborgen">
+          <div class="form-feld">
+            <label for="gcodeFeld">Dein Gründungs-Code</label>
+            <input id="gcodeFeld" class="gcode" type="text" readonly aria-describedby="gcodeHinweis" />
+          </div>
+          <p id="gcodeHinweis" class="dezent"></p>
+          <div class="knoepfe"><button id="gcodeKopieren" class="zweit">Code kopieren</button></div>
+        </div>
+        <div id="gcodeMeldung" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- Dialog-Fenster (Detail/Diff & Bearbeiten) -->
+    <div id="overlay" class="verborgen">
+      <div id="overlayBox">
+        <div class="ov-kopf">
+          <h2 id="ovTitel"></h2>
+          <button class="x" id="ovSchliessen">Schließen</button>
+        </div>
+        <div class="ov-inhalt" id="ovInhalt"></div>
+        <div class="ov-fuss" id="ovFuss"></div>
+      </div>
+    </div>
+  </main>
+
+  <script src="frage.js"></script>
+  <script>
+    const invoke = window.__TAURI__.core.invoke;
+    let zugang = null;       // { adresse, geraet_name, ausweis_pem, ca_pem }
+    let token = null;        // Sitzungs-Token nach Anmeldung
+    let katalogText = null;  // Inhalt der gewählten Katalog-Datei (Tab „hochladen")
+    let letzterImport = null; // letztes geprüftes Förderer-Export-Ergebnis (Tab „Export prüfen")
+
+    // Der aktuell verteilte Katalog (vom Server geholt) – Grundlage für
+    // Diff (Vorschläge), Bearbeiten und Übernehmen. katalogIndex: id→Eintrag.
+    let katalog = null;
+    let katalogIndex = {};
+    let katalogFehler = null; // warum der Katalog zuletzt nicht zu laden war
+
+    const $ = (id) => document.getElementById(id);
+
+    // „Freundliche" Felder, die im Bearbeiten-Formular als einzelne Eingabe
+    // erscheinen; alle übrigen (Kriterien, Fristen, Listen) kommen ins
+    // ausklappbare JSON-Feld. Reihenfolge = Anzeige-Reihenfolge.
+    const FREUNDLICH = [
+      ["name", "Name"],
+      ["foerdergeber", "Fördergeber"],
+      ["land", "Land (DE/AT/CH/INT)"],
+      ["webseite", "Webseite"],
+      ["foerderhoehe_text", "Förderhöhe (Text)"],
+      ["beschreibung", "Beschreibung"],
+    ];
+    const FREUNDLICH_IDS = FREUNDLICH.map(([k]) => k);
+
+    // Feste Auswahllisten (gespiegelt aus src/lib/begriffe.js + orte.js der
+    // Nutzer-App). Wichtig: dieselben Codes wie im Katalog/Matching.
+    const LAENDER = { DE: "Deutschland", AT: "Österreich", CH: "Schweiz", INT: "International", ANDERES: "anderes Land" };
+    const SPARTEN = {
+      musik: "Musik", theater: "Theater", tanz: "Tanz", performance: "Performance",
+      bildende_kunst: "Bildende Kunst", medienkunst: "Medienkunst", literatur: "Literatur",
+      film: "Film", interdisziplinaer: "Interdisziplinär",
+    };
+    const PROJEKTARTEN = {
+      produktion: "Produktion", recherche_entwicklung: "Recherche & Entwicklung", residenz: "Residenz",
+      gastspiel_tournee: "Gastspiel / Tournee", festival: "Festival", veroeffentlichung: "Veröffentlichung",
+      vermittlung: "Vermittlung", barrierefreiheit: "Förderung für Barrierefreiheit",
+    };
+    const TRAEGERSCHAFT = { einzelperson: "Einzelperson", gruppe: "Gruppe / GbR", organisation: "Verein / Organisation" };
+    const WAEHRUNG = { EUR: "Euro (€)", CHF: "Franken (CHF)" };
+    const ZEITPUNKT = { fristen: "feste Fristen", periodisch: "wiederkehrend (z. B. halbjährlich)", laufend: "laufend einreichbar" };
+    const REGIONEN = {
+      DE: [["BW","Baden-Württemberg"],["BY","Bayern"],["BE","Berlin"],["BB","Brandenburg"],["HB","Bremen"],
+        ["HH","Hamburg"],["HE","Hessen"],["MV","Mecklenburg-Vorpommern"],["NI","Niedersachsen"],
+        ["NW","Nordrhein-Westfalen"],["RP","Rheinland-Pfalz"],["SL","Saarland"],["SN","Sachsen"],
+        ["ST","Sachsen-Anhalt"],["SH","Schleswig-Holstein"],["TH","Thüringen"]],
+      AT: [["BGL","Burgenland"],["KTN","Kärnten"],["NOE","Niederösterreich"],["OOE","Oberösterreich"],
+        ["SBG","Salzburg"],["STMK","Steiermark"],["TIR","Tirol"],["VBG","Vorarlberg"],["WIEN","Wien"]],
+      CH: [["AG","Aargau"],["AI","Appenzell Innerrhoden"],["AR","Appenzell Ausserrhoden"],["BE","Bern"],
+        ["BL","Basel-Landschaft"],["BS","Basel-Stadt"],["FR","Freiburg"],["GE","Genf"],["GL","Glarus"],
+        ["GR","Graubünden"],["JU","Jura"],["LU","Luzern"],["NE","Neuenburg"],["NW","Nidwalden"],
+        ["OW","Obwalden"],["SG","St. Gallen"],["SH","Schaffhausen"],["SO","Solothurn"],["SZ","Schwyz"],
+        ["TG","Thurgau"],["TI","Tessin"],["UR","Uri"],["VD","Waadt"],["VS","Wallis"],["ZG","Zug"],["ZH","Zürich"]],
+    };
+
+    // --- Dialog-Fenster (Overlay) ---
+    function ovOeffnen(titel, inhaltHtml, fussHtml) {
+      $("ovTitel").textContent = titel;
+      $("ovInhalt").innerHTML = inhaltHtml;
+      $("ovFuss").innerHTML = fussHtml || "";
+      $("overlay").classList.remove("verborgen");
+    }
+    function ovSchliessen() { $("overlay").classList.add("verborgen"); }
+    $("ovSchliessen").onclick = ovSchliessen;
+    $("overlay").addEventListener("click", (e) => { if (e.target.id === "overlay") ovSchliessen(); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("overlay").classList.contains("verborgen")) ovSchliessen();
+    });
+
+    // Website-Knopf für Detailansichten (nur bei gültiger http(s)-Adresse).
+    function webseiteKnopf(url) {
+      if (!url || !/^https?:\/\//i.test(String(url))) return "";
+      return `<button class="zweit" data-web="${escape(url)}">🌐 Website öffnen</button>`;
+    }
+    async function oeffneWebseite(url) {
+      try { await invoke("webseite_oeffnen", { url }); }
+      catch (e) { melden("⚠ " + e); }
+    }
+    // Website-Klicks im Dialog (Knopf kann in Inhalt oder Fußzeile stehen).
+    $("overlay").addEventListener("click", (e) => {
+      const w = e.target.closest("button[data-web]");
+      if (w) oeffneWebseite(w.dataset.web);
+    });
+
+    // Alle Felder eines Eintrags als (schreibgeschützte) Liste darstellen.
+    function felderListe(obj) {
+      const o = obj || {};
+      const keys = Object.keys(o);
+      const sortiert = ["id", ...FREUNDLICH_IDS, ...keys.filter((k) => k !== "id" && !FREUNDLICH_IDS.includes(k))]
+        .filter((k, i, a) => keys.includes(k) && a.indexOf(k) === i);
+      return sortiert.map((k) =>
+        `<div class="feldzeile"><div class="fname">${escape(feldName(k))}</div><div class="wert">${escape(wertText(o[k]))}</div></div>`
+      ).join("");
+    }
+
+    // Den aktuellen Katalog vom Server holen (für Diff/Bearbeiten/Übernehmen).
+    // Klappt das nicht, bleibt `katalog` leer und katalogFehler sagt warum.
+    async function ladeKatalog() {
+      katalogFehler = null;
+      try {
+        const roh = await invoke("admin_katalog_holen", basisArgs());
+        katalog = JSON.parse(roh);
+        if (!Array.isArray(katalog.foerderungen)) katalog.foerderungen = [];
+      } catch (e) {
+        katalogFehler = String(e);
+        katalog = { schema_version: 1, foerderungen: [] };
+      }
+      katalogIndex = {};
+      for (const f of katalog.foerderungen) {
+        if (f && f.id) katalogIndex[f.id] = f;
+      }
+    }
+
+    // Speichert den (im Client geänderten) Gesamt-Katalog zurück auf den
+    // Server. Setzt den Stand auf heute, damit Team-Geräte das Update sehen.
+    async function katalogSpeichern({ standAktualisieren = true } = {}) {
+      // Ohne geladenen Katalog ist die Liste hier leer. Hochgeladen würde sie
+      // den ganzen Katalog auf dem Server überschreiben.
+      if (katalogFehler) throw "Nichts gespeichert: Der aktuelle Katalog war nicht zu laden (" + katalogFehler + "). Bitte zuerst unter „Förderungen“ auf „Aktualisieren“ klicken.";
+      // Beim Markieren als „geprüft" wird der Stand NICHT angefasst, damit die
+      // Nutzer-Apps kein Katalog-Update anzeigen (reine Admin-Metadaten).
+      if (standAktualisieren) katalog.stand = new Date().toISOString().slice(0, 10);
+      if (!katalog.schema_version) katalog.schema_version = 1;
+      const roh = await invoke("admin_katalog_hochladen", {
+        ...basisArgs(), katalogJson: JSON.stringify(katalog),
+      });
+      await ladeKatalog(); // frisch holen, damit Index/Stand stimmen
+      return roh;
+    }
+
+    function meldung(ziel, art, text) {
+      const el = $(ziel);
+      // text kann eine Fehlermeldung (z. B. vom Server) enthalten -> escapen,
+      // damit darin kein HTML/Script ausgefuehrt wird (Audit G1).
+      el.innerHTML = text ? `<div class="meld ${art}">${escape(text)}</div>` : "";
+    }
+    function escape(s) {
+      return String(s ?? "").replace(/[&<>"']/g, (c) =>
+        ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+    function zeit(iso) {
+      const d = new Date(iso);
+      return isNaN(d) ? (iso ?? "") : d.toLocaleString("de-CH",
+        { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+
+    // --- Anmelden ---
+    // Ein geprüftes Paket übernehmen: Infos anzeigen, Code-Feld zeigen und den
+    // PFAD (nicht den Schlüssel!) im App-Konfigordner merken, damit es beim
+    // nächsten Start direkt geladen werden kann.
+    function paketAnwenden(z) {
+      zugang = z;
+      if (z.pfad) invoke("pfad_merken", { pfad: z.pfad }).catch(() => {});
+      $("paketInfo").textContent = `Gerät „${z.geraet_name}" · ${z.adresse}`;
+      $("codeBereich").classList.remove("verborgen");
+      $("codeFeld").focus();
+    }
+
+    $("paketBtn").onclick = async () => {
+      meldung("verbindenMeldung", "info", "");
+      try {
+        const z = await invoke("paket_waehlen");
+        if (!z) return; // abgebrochen
+        paketAnwenden(z);
+      } catch (e) {
+        meldung("verbindenMeldung", "fehler", "⚠ " + e);
+      }
+    };
+
+    // Beim Start das zuletzt genutzte Paket automatisch laden. Gemerkt wurde
+    // nur der Datei-Pfad (im App-Konfigordner); der private Schlüssel bleibt in
+    // der .a3kpaket-Datei. Schlägt es fehl (Datei verschoben/gelöscht), bleibt
+    // die manuelle Auswahl. Den TOTP-Code muss man weiterhin jedes Mal eingeben.
+    (async () => {
+      let pfad = "";
+      try { pfad = await invoke("pfad_gemerkt"); } catch {}
+      if (!pfad) return;
+      try {
+        const z = await invoke("paket_laden", { pfad });
+        paketAnwenden(z);
+        meldung("verbindenMeldung", "info", "Letztes Paket geladen – bitte Code eingeben.");
+      } catch {
+        invoke("pfad_vergessen").catch(() => {}); // Pfad ungültig → vergessen
+      }
+    })();
+
+    $("codeFeld").addEventListener("input", (e) => {
+      e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+      $("anmeldenBtn").disabled = e.target.value.length !== 6;
+    });
+    $("codeFeld").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !$("anmeldenBtn").disabled) anmelden();
+    });
+    $("anmeldenBtn").onclick = anmelden;
+
+    async function anmelden() {
+      if (!zugang) return;
+      $("anmeldenBtn").disabled = true;
+      meldung("verbindenMeldung", "info", "Melde an …");
+      try {
+        token = await invoke("admin_anmelden", {
+          adresse: zugang.adresse,
+          ausweisPem: zugang.ausweis_pem,
+          caPem: zugang.ca_pem,
+          code: $("codeFeld").value,
+        });
+        $("geraetLabel").textContent = `angemeldet · ${zugang.geraet_name}`;
+        $("verbinden").classList.add("verborgen");
+        $("app").classList.remove("verborgen");
+        await ladeKatalog();   // für Diff/Bearbeiten/Übernehmen
+        ladeVorschlaege();
+      } catch (e) {
+        meldung("verbindenMeldung", "fehler", "⚠ " + e);
+        $("anmeldenBtn").disabled = false;
+      }
+    }
+
+    // --- Tabs ---
+    document.querySelectorAll("nav button").forEach((b) => {
+      b.onclick = () => {
+        document.querySelectorAll("nav button").forEach((x) => x.classList.remove("aktiv"));
+        b.classList.add("aktiv");
+        document.querySelectorAll(".tab").forEach((t) => t.classList.add("verborgen"));
+        $("tab-" + b.dataset.tab).classList.remove("verborgen");
+        if (b.dataset.tab === "foerderungen") zeigeFoerderungen();
+        if (b.dataset.tab === "pruefung") zeigePruefung();
+        if (b.dataset.tab === "verbundene") ladeVerbundene();
+      };
+    });
+
+    // --- Verbundene Förderer (Roadmap 8) ---
+    $("verbundeneBtn").onclick = ladeVerbundene;
+    $("foerdererEinladenBtn").onclick = foerdererEinladen;
+
+    async function ladeVerbundene() {
+      $("verbFoerdererInhalt").innerHTML = '<p class="leer">Lade …</p>';
+      $("verbProgrammeInhalt").innerHTML = "";
+      try {
+        const foerderer = JSON.parse(await gemeinsam("admin_foerderer_verbunden"));
+        const programme = JSON.parse(await gemeinsam("admin_foerderer_programme"));
+        renderVerbFoerderer(foerderer);
+        renderVerbProgramme(programme);
+      } catch (e) {
+        $("verbFoerdererInhalt").innerHTML = '<p class="leer">⚠ ' + escape(e) + "</p>";
+      }
+    }
+
+    const _reihe = "display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid #eef0f3";
+    function farbBadge(text, farbe) {
+      return '<span style="font-size:0.75rem; font-weight:600; color:' + farbe + '; border:1px solid ' + farbe +
+        '; border-radius:999px; padding:1px 8px; margin-left:6px">' + text + "</span>";
+    }
+    function renderVerbFoerderer(liste) {
+      const c = $("verbFoerdererInhalt");
+      if (!liste.length) { c.innerHTML = '<p class="leer">Noch keine verbundenen Förderer. Erstelle eine Einladung.</p>'; return; }
+      c.innerHTML = liste.map((f) =>
+        '<div style="' + _reihe + '"><div><strong>' + escape(f.name) + "</strong>" +
+        (f.status !== "aktiv" ? farbBadge(escape(f.status), "#ca3521") : "") +
+        '<div class="dezent">' + f.anzahl_programme + " Programm(e) · zuletzt gesehen: " +
+        (f.zuletzt_gesehen ? zeit(f.zuletzt_gesehen) : "nie") + "</div></div></div>"
+      ).join("");
+    }
+    function renderVerbProgramme(liste) {
+      const c = $("verbProgrammeInhalt");
+      if (!liste.length) { c.innerHTML = '<p class="leer">Noch keine Programme.</p>'; return; }
+      c.innerHTML = liste.map((p) => {
+        const name = escape(p.inhalt && p.inhalt.name ? p.inhalt.name : "(ohne Namen)");
+        const zurueck = p.status === "zurueckgezogen";
+        const badge = zurueck ? farbBadge("zurückgezogen", "#ca3521")
+          : (p.offen ? farbBadge("offen", "#b26a00") : farbBadge("freigegeben", "#0a7d43"));
+        const btnText = zurueck ? "Aus Katalog entfernen" : "In Katalog freigeben";
+        // Kontaktperson wird mit dem Programm veröffentlicht – vor der Freigabe zeigen.
+        const k = (p.inhalt && p.inhalt.kontakt && typeof p.inhalt.kontakt === "object") ? p.inhalt.kontakt : {};
+        const kTeile = [k.name, k.email, k.telefon].map((x) => String(x || "").trim()).filter(Boolean);
+        const kontaktZeile = kTeile.length
+          ? '<div class="dezent">Kontakt: ' + kTeile.map((x) => escape(x)).join(" · ") + "</div>" : "";
+        const knopf = (p.offen || zurueck)
+          ? '<button class="zweit" data-frei="' + p.foerderer_id + "|" + escape(p.programm_id) + '">' + btnText + "</button>"
+          : "";
+        return '<div style="' + _reihe + '"><div style="flex:1"><strong>' + name + "</strong>" + badge +
+          '<div class="dezent">' + escape(p.foerderer_name) + " · geändert: " + zeit(p.geaendert_am) + "</div>" +
+          kontaktZeile + "</div>" +
+          knopf + "</div>";
+      }).join("");
+    }
+
+    $("verbProgrammeInhalt").addEventListener("click", async (e) => {
+      const b = e.target.closest("button[data-frei]"); if (!b) return;
+      const [fid, pid] = b.dataset.frei.split("|");
+      b.disabled = true; b.textContent = "…";
+      try {
+        await invoke("admin_foerderer_programm_freigeben", { ...basisArgs(), foerdererId: Number(fid), programmId: pid });
+        await ladeVerbundene();
+      } catch (err) { melden("Freigabe fehlgeschlagen: " + err); b.disabled = false; }
+    });
+
+    async function foerdererEinladen() {
+      const name = $("einlName").value.trim();
+      const enrollUrl = $("einlUrl").value.trim();
+      if (!enrollUrl) { melden("Bitte die öffentliche Verbindungs-Adresse angeben."); return; }
+      try {
+        const r = await invoke("admin_foerderer_einladen", { ...basisArgs(), enrollUrl, foerdererName: name });
+        if (r && r.gespeichert) {
+          melden("Einladung gespeichert\n" + r.pfad + "\n\nGib die Datei offline an den Förderer weiter." +
+            (r.ablauf ? "\nGültig bis: " + r.ablauf : "") + "\nSie ist nur EINMAL nutzbar.");
+          $("einlName").value = "";
+        }
+      } catch (e) { melden("Einladung nicht möglich: " + e); }
+    }
+
+    // --- Neues Team: Gründungs-Code ---
+    // Der Server kennt danach nur noch einen Prüfwert. WARUM die App den Code
+    // nirgends speichert: Wer ihn hat, kann ein Team gründen.
+    $("gcodeBtn").onclick = async () => {
+      $("gcodeBtn").disabled = true;
+      $("gcodeErgebnis").classList.add("verborgen");
+      $("gcodeFeld").value = "";
+      meldung("gcodeMeldung", "info", "Code wird erstellt …");
+      try {
+        const r = await invoke("admin_gruendungs_code", { ...basisArgs(), name: $("gcodeName").value.trim() });
+        $("gcodeFeld").value = r.code;
+        // Der Server nennt den Ablauf in Weltzeit („JJJJ-MM-TT hh:mm:ss“).
+        $("gcodeHinweis").textContent = "Gültig bis " + zeit(r.ablauf.replace(" ", "T") + "Z") +
+          " Uhr, für ein Team. Der Code steht nur jetzt hier. Gib ihn nur der Person, die das Team gründet.";
+        $("gcodeErgebnis").classList.remove("verborgen");
+        $("gcodeName").value = "";
+        meldung("gcodeMeldung", "ok", "Code erstellt.");
+        $("gcodeFeld").focus();
+        $("gcodeFeld").select();
+      } catch (e) {
+        meldung("gcodeMeldung", "fehler", "⚠ " + e);
+      } finally {
+        $("gcodeBtn").disabled = false;
+      }
+    };
+    $("gcodeKopieren").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($("gcodeFeld").value);
+        meldung("gcodeMeldung", "ok", "Code kopiert.");
+      } catch {
+        $("gcodeFeld").focus();
+        $("gcodeFeld").select();
+        meldung("gcodeMeldung", "info", "Der Code ist markiert. Kopiere ihn mit Strg+C.");
+      }
+    };
+
+    // --- Vorschläge ---
+    let vorschlaegeListe = [];   // zuletzt geladene Vorschläge (für den Detail-Dialog)
+    $("vorschlaegeBtn").onclick = ladeVorschlaege;
+    async function ladeVorschlaege() {
+      $("vorschlaegeInhalt").innerHTML = '<p class="leer">Lade …</p>';
+      try {
+        const roh = await gemeinsam("admin_vorschlaege");
+        vorschlaegeListe = JSON.parse(roh);
+        if (!vorschlaegeListe.length) { $("vorschlaegeInhalt").innerHTML = '<p class="leer">Keine offenen Vorschläge.</p>'; return; }
+        const zeilen = vorschlaegeListe.map((v) => {
+          const i = v.inhalt || {};
+          const id = escape(v.id);
+          const farbe = v.art === "neu" ? "background:#e3fcef;color:#216e4e" : "background:#fff7d6;color:#7a5c00";
+          return `<tr>
+            <td>${escape(i.name || v.foerderung_id)}<div class="dezent">${escape(i.foerdergeber || "")}</div></td>
+            <td><span class="pill" style="${farbe}">${v.art === "neu" ? "neu" : "geändert"}</span></td>
+            <td>${escape(i.foerderhoehe_text || "—")}</td>
+            <td class="dezent">${escape(v.quelle || "—")} · ${escape(zeit(v.erstellt_am))}</td>
+            <td>
+              <button class="mini zweit" data-vdet="${id}">ansehen</button>
+              <button class="mini" data-vakt="freigeben" data-id="${id}">freigeben</button>
+              <button class="mini gefahr" data-vakt="verwerfen" data-id="${id}">verwerfen</button>
+            </td>
+          </tr>`;
+        }).join("");
+        $("vorschlaegeInhalt").innerHTML =
+          `<table><thead><tr><th>Förderung</th><th>Art</th><th>Förderhöhe</th><th>Quelle · Stand</th><th>Aktion</th></tr></thead><tbody>${zeilen}</tbody></table>`;
+      } catch (e) {
+        $("vorschlaegeInhalt").innerHTML = `<div class="meld fehler">⚠ ${escape(e)}</div>`;
+      }
+    }
+
+    // Einen Wert lesbar machen (Objekte/Listen als kompaktes JSON).
+    function wertText(w) {
+      if (w === null || w === undefined || w === "") return "—";
+      if (typeof w === "object") return JSON.stringify(w);
+      return String(w);
+    }
+    // Menschlich lesbare Feldnamen (Rest wird vom Schlüssel abgeleitet).
+    const FELD_NAME = {
+      name: "Name", foerdergeber: "Fördergeber", land: "Land", beschreibung: "Beschreibung",
+      webseite: "Webseite", foerderhoehe_text: "Förderhöhe", harte_kriterien: "Harte Kriterien",
+      weiche_kriterien: "Weiche Kriterien", fristen: "Fristen", unvertraeglich_mit: "Unverträglich mit",
+      checkliste_vorschlag: "Checkliste-Vorschlag", recherchiert: "Recherchiert", id: "ID",
+    };
+    const feldName = (k) => FELD_NAME[k] || k;
+
+    // Detail-/Diff-Dialog für einen Vorschlag öffnen.
+    function zeigeVorschlagDetail(vid) {
+      const v = vorschlaegeListe.find((x) => x.id === vid);
+      if (!v) return;
+      const neu = v.inhalt || {};
+      const alt = v.art === "neu" ? null : (katalogIndex[v.foerderung_id] || null);
+
+      // Alle vorkommenden Felder (alt + neu), id zuerst, dann freundliche, dann Rest.
+      const keys = new Set([...Object.keys(alt || {}), ...Object.keys(neu)]);
+      const sortiert = ["id", ...FREUNDLICH_IDS, ...[...keys].filter((k) => k !== "id" && !FREUNDLICH_IDS.includes(k))]
+        .filter((k, i, a) => keys.has(k) && a.indexOf(k) === i);
+
+      const zeilen = sortiert.map((k) => {
+        const nv = wertText(neu[k]);
+        if (!alt) {
+          return `<div class="feldzeile"><div class="fname">${escape(feldName(k))}</div><div class="wert">${escape(nv)}</div></div>`;
+        }
+        const av = wertText(alt[k]);
+        if (av === nv) {
+          return `<div class="feldzeile"><div class="fname">${escape(feldName(k))}</div><div class="wert">${escape(nv)}</div></div>`;
+        }
+        return `<div class="feldzeile geaendert"><div class="fname">${escape(feldName(k))}</div><div class="wert">
+            <span class="vorher">${escape(av)}</span><span class="nachher">${escape(nv)}</span></div></div>`;
+      }).join("");
+
+      const kopfText = alt
+        ? `<p class="dezent">Geänderter Vorschlag – <strong style="color:#7a5c00">gelb</strong> markierte Felder unterscheiden sich vom aktuellen Katalog (<span class="vorher">alt</span> → <span class="nachher">neu</span>).</p>`
+        : `<p class="dezent">Neuer Eintrag – noch nicht im Katalog.</p>`;
+      const fuss = `
+        ${webseiteKnopf(neu.webseite)}
+        <button class="zweit" data-vakt="verwerfen" data-id="${escape(vid)}">verwerfen</button>
+        <button data-vakt="freigeben" data-id="${escape(vid)}">freigeben</button>`;
+      ovOeffnen(neu.name || v.foerderung_id, kopfText + zeilen, fuss);
+    }
+
+    // --- Meldungen ---
+    const ART = { veraltet: "veraltete Angaben", falsch: "falsche Angaben", weg: "gibt es nicht mehr", sonstiges: "Sonstiges" };
+    let meldungenListe = [];   // zuletzt geladene Meldungen (für den Detail-Dialog)
+    $("meldungenBtn").onclick = ladeMeldungen;
+    async function ladeMeldungen() {
+      $("meldungenInhalt").innerHTML = '<p class="leer">Lade …</p>';
+      try {
+        const roh = await gemeinsam("admin_meldungen");
+        meldungenListe = JSON.parse(roh);
+        if (!meldungenListe.length) { $("meldungenInhalt").innerHTML = '<p class="leer">Keine Meldungen.</p>'; return; }
+        const zeilen = meldungenListe.map((m) => {
+          const id = escape(m.id);
+          const aktionen = [
+            `<button class="mini zweit" data-mdet="${id}">ansehen</button>`,
+            m.status !== "erledigt" ? `<button class="mini" data-akt="status" data-id="${id}" data-status="erledigt">erledigt</button>` : "",
+            m.status !== "verworfen" ? `<button class="mini zweit" data-akt="status" data-id="${id}" data-status="verworfen">verwerfen</button>` : "",
+            m.status !== "offen" ? `<button class="mini zweit" data-akt="status" data-id="${id}" data-status="offen">öffnen</button>` : "",
+          ].join("");
+          return `<tr>
+            <td>${escape(m.foerderung_name || m.foerderung_id)}</td>
+            <td><span class="pill">${escape(ART[m.art] || m.art)}</span></td>
+            <td>${escape(m.text || "—")}</td>
+            <td>${escape(m.status)}</td>
+            <td class="dezent">#${escape(m.geraet_id)} · ${escape(zeit(m.geaendert_am))}</td>
+            <td>${aktionen}</td>
+          </tr>`;
+        }).join("");
+        $("meldungenInhalt").innerHTML =
+          `<table><thead><tr><th>Förderung</th><th>Art</th><th>Anmerkung</th><th>Status</th><th>Gerät · Stand</th><th>Aktion</th></tr></thead><tbody>${zeilen}</tbody></table>`;
+      } catch (e) {
+        $("meldungenInhalt").innerHTML = `<div class="meld fehler">⚠ ${escape(e)}</div>`;
+      }
+    }
+
+    // --- Förderer ---
+    let foerdererListe = [];   // zuletzt geladene geteilte Förderer (für „übernehmen")
+    $("foerdererBtn").onclick = ladeFoerderer;
+    async function ladeFoerderer() {
+      $("foerdererInhalt").innerHTML = '<p class="leer">Lade …</p>';
+      try {
+        const roh = await gemeinsam("admin_foerderer");
+        foerdererListe = JSON.parse(roh);
+        if (!foerdererListe.length) { $("foerdererInhalt").innerHTML = '<p class="leer">Noch keine geteilten Förderer.</p>'; return; }
+        const zeilen = foerdererListe.map((f) => {
+          const i = f.inhalt || {};
+          return `<tr>
+            <td>${escape(i.name)}</td>
+            <td>${escape(i.foerdergeber || "—")}</td>
+            <td>${escape(i.land || "—")}</td>
+            <td class="dezent">#${escape(f.geraet_id)} · ${escape(zeit(f.geaendert_am))}</td>
+            <td>
+              <button class="mini" data-uebernehmen="${escape(f.id)}">→ in Katalog</button>
+              <button class="mini gefahr" data-del="${escape(f.id)}">entfernen</button>
+            </td>
+          </tr>`;
+        }).join("");
+        $("foerdererInhalt").innerHTML =
+          `<table><thead><tr><th>Name</th><th>Geber</th><th>Land</th><th>Gerät · Stand</th><th>Aktion</th></tr></thead><tbody>${zeilen}</tbody></table>`;
+      } catch (e) {
+        $("foerdererInhalt").innerHTML = `<div class="meld fehler">⚠ ${escape(e)}</div>`;
+      }
+    }
+
+    // --- Katalog hochladen ---
+    $("katalogWaehlenBtn").onclick = async () => {
+      meldung("katalogMeldung", "info", "");
+      try {
+        const text = await invoke("katalog_waehlen");
+        if (!text) return;
+        // kurze Vorprüfung im Client (der Server prüft endgültig)
+        let anzahl = "?", stand = "?";
+        try {
+          const k = JSON.parse(text);
+          anzahl = Array.isArray(k.foerderungen) ? k.foerderungen.length : "?";
+          stand = k.stand || "?";
+        } catch { meldung("katalogMeldung", "fehler", "⚠ Die Datei ist kein gültiges JSON."); return; }
+        katalogText = text;
+        $("katalogInfo").innerHTML = `Gewählt: <strong>${anzahl}</strong> Förderungen · Stand ${escape(stand)}`;
+        $("katalogErgaenzenBtn").disabled = false;
+        $("katalogHochladenBtn").disabled = false;
+      } catch (e) {
+        meldung("katalogMeldung", "fehler", "⚠ " + e);
+      }
+    };
+    // Liest die Förder-Liste aus der gewählten Datei. Akzeptiert ein Objekt
+    // { schema_version, foerderungen: [...] } ODER eine blanke Liste [...]
+    // (so liefert ein reiner Sammel-Scraper oft nur das Array). Gibt null
+    // zurück, wenn keine verwertbare Liste gefunden wird.
+    function leseDateiFoerderungen(text) {
+      let d;
+      try { d = JSON.parse(text); } catch { return { fehler: "Die Datei ist kein gültiges JSON." }; }
+      const liste = Array.isArray(d) ? d : (Array.isArray(d.foerderungen) ? d.foerderungen : null);
+      if (!liste) return { fehler: "Keine Liste foerderungen in der Datei gefunden." };
+      return { liste };
+    }
+
+    // ERGÄNZEN: Förderungen aus der Datei zum bestehenden Katalog hinzufügen.
+    // Gleiche id = aktualisieren, neue id = anhängen, alles andere bleibt.
+    // Die Zusammenführung passiert hier im Client; hochgeladen wird der
+    // vereinte Gesamt-Katalog (der Server kennt nur „ersetzen", deshalb
+    // schicken wir die volle, ergänzte Liste).
+    $("katalogErgaenzenBtn").onclick = async () => {
+      if (!katalogText) return;
+      const geparst = leseDateiFoerderungen(katalogText);
+      if (geparst.fehler) { meldung("katalogMeldung", "fehler", "⚠ " + geparst.fehler); return; }
+
+      // Nur Einträge mit id UND name sind verwertbar (wie der Server prüft).
+      const gueltig = geparst.liste.filter(
+        (f) => f && typeof f.id === "string" && f.id.trim() && typeof f.name === "string" && f.name.trim()
+      );
+      const uebersprungen = geparst.liste.length - gueltig.length;
+
+      meldung("katalogMeldung", "info", "Lade aktuellen Katalog …");
+      await ladeKatalog();
+      if (katalogFehler) { meldung("katalogMeldung", "fehler", "⚠ Aktueller Katalog nicht ladbar: " + katalogFehler); return; }
+
+      let neuAnz = 0, aktAnz = 0;
+      for (const f of gueltig) { if (katalogIndex[f.id]) aktAnz++; else neuAnz++; }
+      const vorher = (katalog.foerderungen || []).length;
+      const nachher = vorher + neuAnz;
+
+      const frage =
+        "Katalog für alle ergänzen?\n" +
+        `• ${neuAnz} neue Förderung(en) hinzufügen\n` +
+        `• ${aktAnz} vorhandene aktualisieren\n` +
+        `• ${vorher - aktAnz} bleiben unverändert\n` +
+        `→ Gesamt danach: ${nachher}` +
+        (uebersprungen ? `\n\n${uebersprungen} Eintrag/Einträge ohne id+name werden übersprungen.` : "");
+      if (!(await fragen(frage, "Ergänzen"))) { meldung("katalogMeldung", "info", "Abgebrochen."); return; }
+
+      $("katalogErgaenzenBtn").disabled = true;
+      $("katalogHochladenBtn").disabled = true;
+      meldung("katalogMeldung", "info", "Ergänze und lade hoch …");
+      try {
+        for (const f of gueltig) {
+          const i = katalog.foerderungen.findIndex((x) => x.id === f.id);
+          if (i >= 0) katalog.foerderungen[i] = f; else katalog.foerderungen.push(f);
+          katalogIndex[f.id] = f;
+        }
+        const roh = await katalogSpeichern(); // lädt vereinten Katalog hoch, Stand = heute
+        let info = "";
+        try { const a = JSON.parse(roh); info = ` Gesamt ${a.anzahl}, Stand ${a.stand ?? "?"}.`; } catch {}
+        meldung("katalogMeldung", "ok", `✓ Ergänzt: ${neuAnz} neu, ${aktAnz} aktualisiert.${info}`);
+        katalogText = null;
+        $("katalogInfo").textContent = "";
+      } catch (e) {
+        meldung("katalogMeldung", "fehler", "⚠ " + e);
+        $("katalogErgaenzenBtn").disabled = false;
+        $("katalogHochladenBtn").disabled = false;
+      }
+    };
+
+    // ERSETZEN: wirft den bestehenden Katalog weg. Mit Sicherheitsabfrage,
+    // die ausdrücklich warnt, wenn die Datei WENIGER Förderungen enthält als
+    // der Server (genau der Unfall, der zur „Ergänzen"-Funktion geführt hat).
+    $("katalogHochladenBtn").onclick = async () => {
+      if (!katalogText) return;
+      const geparst = leseDateiFoerderungen(katalogText);
+      if (geparst.fehler) { meldung("katalogMeldung", "fehler", "⚠ " + geparst.fehler); return; }
+      const dateiAnz = geparst.liste.length;
+
+      // Aktuellen Stand holen, um die Warnung mit echten Zahlen zu füllen.
+      await ladeKatalog();
+      const alle = "\n\nDas gilt sofort für alle, die Antrag 3000 nutzen. Der Server hebt den alten Katalog nicht auf.";
+      let frage;
+      if (katalogFehler) {
+        frage = "Den ganzen Katalog ersetzen?\n" +
+          "Wie viele Förderungen gerade auf dem Server stehen, war nicht zu erfahren (" + katalogFehler + "). " +
+          `Sie werden ALLE durch die ${dateiAnz} aus der Datei ersetzt.` + alle;
+      } else {
+        const serverAnz = katalog.foerderungen.length;
+        const inDatei = new Set(geparst.liste.map((f) => f && f.id));
+        const weg = katalog.foerderungen.filter((f) => !inDatei.has(f && f.id)).length;
+        frage = `Alle ${serverAnz} Förderungen im Katalog ersetzen?\n` +
+          `Auf dem Server: ${serverAnz}\nIn der Datei: ${dateiAnz}` +
+          (weg ? `\n\n⚠ ${weg} vom Server fehlen in der Datei und werden gelöscht. Mit „Ergänzen“ bleiben sie erhalten.` : "") + alle;
+      }
+      if (!(await fragen(frage, "Katalog ersetzen"))) { meldung("katalogMeldung", "info", "Abgebrochen."); return; }
+
+      $("katalogHochladenBtn").disabled = true;
+      $("katalogErgaenzenBtn").disabled = true;
+      meldung("katalogMeldung", "info", "Lade hoch …");
+      try {
+        const roh = await invoke("admin_katalog_hochladen", {
+          adresse: zugang.adresse, ausweisPem: zugang.ausweis_pem, caPem: zugang.ca_pem,
+          token, katalogJson: katalogText,
+        });
+        let info = "";
+        try { const a = JSON.parse(roh); info = ` (${a.anzahl} Förderungen, Stand ${a.stand ?? "?"})`; } catch {}
+        meldung("katalogMeldung", "ok", "✓ Katalog hochgeladen und verteilt" + info + ".");
+      } catch (e) {
+        meldung("katalogMeldung", "fehler", "⚠ " + e);
+        $("katalogHochladenBtn").disabled = false;
+        $("katalogErgaenzenBtn").disabled = false;
+      }
+    };
+
+    // ============================================================
+    // Förder-Katalog bearbeiten (Feature 3) & geteilten Förderer übernehmen
+    // (Feature 2). Beide ändern den im Speicher gehaltenen Katalog und laden
+    // ihn als Ganzes wieder hoch (admin_katalog_hochladen).
+    // ============================================================
+
+    $("foerderungenBtn").onclick = async () => {
+      $("foerderungenInhalt").innerHTML = '<p class="leer">Lade …</p>';
+      await ladeKatalog();
+      zeigeFoerderungen();
+    };
+    $("foerderungenSuche").addEventListener("input", zeigeFoerderungen);
+
+    // Den (im Speicher gehaltenen) Katalog als Tabelle zeigen, gefiltert
+    // nach dem Suchfeld.
+    function zeigeFoerderungen() {
+      const liste = (katalog && katalog.foerderungen) || [];
+      $("foerderungenAnzahl").textContent =
+        liste.length ? `${liste.length} Förderungen · Stand ${katalog.stand || "?"}` : "";
+      const q = $("foerderungenSuche").value.trim().toLowerCase();
+      const gefiltert = q
+        ? liste.filter((f) => `${f.name || ""} ${f.foerdergeber || ""} ${f.land || ""}`.toLowerCase().includes(q))
+        : liste;
+      if (!gefiltert.length) {
+        $("foerderungenInhalt").innerHTML = `<p class="leer">${liste.length ? "Nichts gefunden." : "Katalog ist leer."}</p>`;
+        return;
+      }
+      const zeilen = gefiltert.map((f) => {
+        const deakt = f.aktiv === false;
+        const marke = deakt ? ' <span class="pstatus ueberfaellig">deaktiviert</span>' : "";
+        return `<tr${deakt ? ' style="opacity:.6"' : ""}>
+          <td>${escape(f.name || "—")}${marke}<div class="dezent">${escape(f.id)}</div></td>
+          <td>${escape(f.foerdergeber || "—")}</td>
+          <td>${escape(f.land || "—")}</td>
+          <td>${escape(f.foerderhoehe_text || "—")}</td>
+          <td>
+            <button class="mini zweit" data-edit="${escape(f.id)}">bearbeiten</button>
+            <button class="mini zweit" data-toggle="${escape(f.id)}">${deakt ? "aktivieren" : "deaktivieren"}</button>
+            <button class="mini gefahr" data-delf="${escape(f.id)}">entfernen</button>
+          </td>
+        </tr>`;
+      }).join("");
+      $("foerderungenInhalt").innerHTML =
+        `<table><thead><tr><th>Name</th><th>Geber</th><th>Land</th><th>Förderhöhe</th><th>Aktion</th></tr></thead><tbody>${zeilen}</tbody></table>`;
+    }
+
+    // Aktiv/deaktiviert umschalten: deaktivierte Förderungen blendet die
+    // Nutzer-App aus Liste und Matching aus (bleiben aber im Katalog).
+    async function toggleAktiv(id) {
+      const f = katalogIndex[id];
+      if (!f) return;
+      f.aktiv = (f.aktiv === false); // war deaktiviert -> aktiv; sonst -> deaktiviert
+      try { await katalogSpeichern(); zeigeFoerderungen(); }
+      catch (e) { melden("⚠ " + e); }
+    }
+    async function entferneFoerderung(id) {
+      const f = katalogIndex[id];
+      if (!f) return;
+      if (!(await fragen(`„${f.name || id}“ für alle aus dem Katalog entfernen?\nDas lässt sich nicht rückgängig machen. Zum vorübergehenden Ausblenden lieber „deaktivieren“.`, "Entfernen"))) return;
+      const i = katalog.foerderungen.findIndex((x) => x.id === id);
+      if (i < 0) return;
+      katalog.foerderungen.splice(i, 1);
+      try { await katalogSpeichern(); zeigeFoerderungen(); }
+      catch (e) { melden("⚠ " + e); }
+    }
+
+    $("foerderungenInhalt").onclick = (e) => {
+      const ed = e.target.closest("button[data-edit]");
+      if (ed) { const f = katalogIndex[ed.dataset.edit]; if (f) oeffneBearbeiten(f, false); return; }
+      const tg = e.target.closest("button[data-toggle]");
+      if (tg) { toggleAktiv(tg.dataset.toggle); return; }
+      const dl = e.target.closest("button[data-delf]");
+      if (dl) { entferneFoerderung(dl.dataset.delf); return; }
+    };
+
+    // Beim Öffnen gemerkte Felder, die das Formular nicht als eigenes
+    // Bedienelement zeigt – damit nichts verloren geht (forward-kompatibel):
+    // unbekannte Top-Level-Felder bzw. unbekannte Unterfelder der Kriterien.
+    let formErhalten = { rest: {}, harte: {}, weiche: {} };
+
+    // --- kleine Formular-Bausteine ---
+    function txt(label, id, value) {
+      return `<div class="form-feld"><label>${label}</label><input type="text" id="${id}" value="${escape(value ?? "")}" /></div>`;
+    }
+    function bool(label, id, value) {
+      return `<div class="form-feld"><label class="check"><input type="checkbox" id="${id}"${value ? " checked" : ""}/> ${label}</label></div>`;
+    }
+    function select(label, id, optionen, value) {
+      const opts = `<option value="">—</option>` + Object.entries(optionen)
+        .map(([k, t]) => `<option value="${escape(k)}"${k === value ? " selected" : ""}>${escape(t)}</option>`).join("");
+      return `<div class="form-feld"><label>${label}</label><select id="${id}">${opts}</select></div>`;
+    }
+    function liste(label, id, arr, hinweis) {
+      return `<div class="form-feld"><label>${label}${hinweis ? ` <span class="dezent">(${hinweis})</span>` : ""}</label>
+          <textarea id="${id}" style="min-height:60px">${escape(Array.isArray(arr) ? arr.join("\n") : "")}</textarea></div>`;
+    }
+    function cbGruppe(label, name, optionen, gewaehlt) {
+      const set = new Set(gewaehlt || []);
+      const items = Object.entries(optionen).map(([k, t]) =>
+        `<label class="check"><input type="checkbox" value="${escape(k)}"${set.has(k) ? " checked" : ""}/> ${escape(t)}</label>`).join("");
+      return `<div class="form-feld"><label>${label}</label><div class="check-gruppe" data-cg="${name}">${items}</div></div>`;
+    }
+    function regionGruppe(label, name, gewaehlt) {
+      const set = new Set(gewaehlt || []);
+      const bloecke = Object.entries(REGIONEN).map(([land, lst]) =>
+        `<div class="region-land"><div class="region-titel">${escape(LAENDER[land] || land)}</div>` +
+        lst.map(([code, rn]) => `<label class="check"><input type="checkbox" value="${escape(code)}"${set.has(code) ? " checked" : ""}/> ${escape(rn)}</label>`).join("") +
+        `</div>`).join("");
+      return `<div class="form-feld"><label>${label}</label><div class="check-gruppe regionen" data-cg="${name}">${bloecke}</div></div>`;
+    }
+    const leseCb = (name) => [...new Set([...document.querySelectorAll(`[data-cg="${name}"] input:checked`)].map((i) => i.value))];
+    const leseListe = (id) => $(id).value.split("\n").map((s) => s.trim()).filter(Boolean);
+    const leseZahl = (id) => { const v = $(id).value.trim(); if (v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+
+    // Bekannte Felder, die eigene Bedienelemente haben (Rest wird bewahrt).
+    const TOP_BEKANNT = ["id", "name", "foerdergeber", "land", "beschreibung", "webseite",
+      "foerderhoehe_text", "max_anteil_prozent", "anteil_ausnahme", "einreichung_online", "einreich_url",
+      "frist_hinweis", "recherchiert", "geprueft_am", "aktiv", "harte_kriterien", "weiche_kriterien",
+      "fristen", "unvertraeglich_mit", "checkliste_vorschlag"];
+    const HK_BEKANNT = ["wohnsitz", "durchfuehrungsort", "traegerschaft", "studentisch_erlaubt",
+      "wohnsitz_regionen", "durchfuehrungsort_regionen", "wohnsitz_staedte", "durchfuehrungsort_staedte"];
+    const WK_BEKANNT = ["sparten", "projektarten", "budget_min", "budget_max", "waehrung", "zeitpunkt"];
+    const ohne = (obj, keys) => { const r = {}; for (const k of Object.keys(obj || {})) if (!keys.includes(k)) r[k] = obj[k]; return r; };
+
+    // --- Fristen-Editor (Datum + Hinweis je Zeile; Datum auch ohne Jahr) ---
+    // Frist-Eintrag -> { datum, hinweis }.
+    const fristNorm = (e) => (e && typeof e === "object")
+      ? { datum: (e.datum ?? "").trim(), hinweis: (e.hinweis ?? "").trim() }
+      : { datum: String(e ?? "").trim(), hinweis: "" };
+    // Gespeichertes Datum -> Anzeige im Eingabefeld ("15.09.2026" / "15.09.").
+    function fristDatumZuText(d) {
+      d = (d ?? "").trim();
+      let m = d.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) return `${m[3]}.${m[2]}.${m[1]}`;
+      m = d.match(/^(\d{2})-(\d{2})$/);   // MM-TT (ohne Jahr)
+      if (m) return `${m[2]}.${m[1]}.`;
+      return d;
+    }
+    // Eingabe -> gespeichertes Datum ("JJJJ-MM-TT" oder Jahr-los "MM-TT").
+    function fristTextZuDatum(t) {
+      t = (t ?? "").trim();
+      if (!t) return "";
+      if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+      if (/^\d{2}-\d{2}$/.test(t)) return t;
+      let m = t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);   // TT.MM.JJJJ
+      if (m) return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+      m = t.match(/^(\d{1,2})\.(\d{1,2})\.?$/);             // TT.MM. (ohne Jahr)
+      if (m) return `${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+      return t; // unverändert lassen (Nutzer sieht es so wieder)
+    }
+    function fristZeileHtml(datumText, hinweis) {
+      return `<div class="frist-zeile" data-frist-zeile>
+          <input type="text" class="frist-datum" value="${escape(datumText)}" placeholder="15.09. oder 15.09.2026" />
+          <input type="text" class="frist-hinweis" value="${escape(hinweis)}" placeholder="Hinweis (z. B. erstes Halbjahr)" />
+          <button type="button" class="mini gefahr" data-frist-weg title="Frist entfernen">✕</button>
+        </div>`;
+    }
+    function fristenEditorHtml(fristen) {
+      const zeilen = (Array.isArray(fristen) ? fristen : []).map(fristNorm)
+        .map((e) => fristZeileHtml(fristDatumZuText(e.datum), e.hinweis)).join("");
+      return `<div class="form-feld"><label>Fristen <span class="dezent">(Datum mit oder ohne Jahr; ohne Jahr = jährlich wiederkehrend)</span></label>
+          <div id="fristenEditor">${zeilen}</div>
+          <button type="button" class="zweit" id="fristAdd" style="margin-top:8px">+ Frist</button></div>`;
+    }
+    function leseFristen() {
+      return [...document.querySelectorAll("#fristenEditor [data-frist-zeile]")].map((z) => {
+        const datum = fristTextZuDatum(z.querySelector(".frist-datum").value);
+        const hinweis = z.querySelector(".frist-hinweis").value.trim();
+        return { datum, hinweis };
+      }).filter((e) => e.datum).map((e) => (e.hinweis ? e : e.datum));
+    }
+
+    // Bearbeiten-Formular im Dialog öffnen. istNeu = noch nicht im Katalog.
+    function oeffneBearbeiten(eintrag, istNeu) {
+      const e = eintrag || {};
+      const hk = e.harte_kriterien || {};
+      const wk = e.weiche_kriterien || {};
+      // Unbekanntes merken, damit es beim Speichern erhalten bleibt.
+      formErhalten = { rest: ohne(e, TOP_BEKANNT), harte: ohne(hk, HK_BEKANNT), weiche: ohne(wk, WK_BEKANNT) };
+
+      const kopf =
+        `<div class="form-feld"><label>ID ${istNeu ? "(wird automatisch erzeugt)" : "(nicht änderbar)"}</label>
+           <input type="text" class="idfeld" id="formId" value="${escape(e.id || "")}" readonly /></div>` +
+        txt("Name", "f_name", e.name) +
+        txt("Fördergeber", "f_foerdergeber", e.foerdergeber) +
+        select("Land", "f_land", LAENDER, e.land) +
+        txt("Webseite", "f_webseite", e.webseite) +
+        txt("Förderhöhe (Text)", "f_foerderhoehe", e.foerderhoehe_text) +
+        txt("Max. Anteil am Gesamtbudget (%)", "f_max_anteil", e.max_anteil_prozent ?? "") +
+        bool("höherer Anteil mit Begründung möglich", "f_anteil_ausnahme", e.anteil_ausnahme) +
+        bool("Einreichung nur über Online-Formular", "f_online", e.einreichung_online) +
+        txt("Online-Formular-URL", "f_einreich_url", e.einreich_url) +
+        `<div class="form-feld"><label>Beschreibung</label><textarea id="f_beschreibung">${escape(e.beschreibung ?? "")}</textarea></div>` +
+        bool("recherchiert (geprüft)", "f_recherchiert", e.recherchiert);
+
+      const harte = `<details class="erweitert" open><summary>Harte Kriterien (Pflicht-Bedingungen)</summary>
+          ${cbGruppe("Wohnsitz erlaubt in", "h_wohnsitz", LAENDER, hk.wohnsitz)}
+          ${cbGruppe("Durchführungsort erlaubt in", "h_durchfuehrungsort", LAENDER, hk.durchfuehrungsort)}
+          ${cbGruppe("Trägerschaft", "h_traegerschaft", TRAEGERSCHAFT, hk.traegerschaft)}
+          ${bool("studentische Trägerschaft erlaubt", "h_studentisch", hk.studentisch_erlaubt)}
+          <details class="erweitert"><summary>Regionen Wohnsitz (optional)</summary>${regionGruppe("", "h_wohnsitz_regionen", hk.wohnsitz_regionen)}</details>
+          <details class="erweitert"><summary>Regionen Durchführungsort (optional)</summary>${regionGruppe("", "h_durchfuehrungsort_regionen", hk.durchfuehrungsort_regionen)}</details>
+          ${liste("Städte Wohnsitz", "h_wohnsitz_staedte", hk.wohnsitz_staedte, "eine pro Zeile")}
+          ${liste("Städte Durchführungsort", "h_durchfuehrungsort_staedte", hk.durchfuehrungsort_staedte, "eine pro Zeile")}
+        </details>`;
+
+      const weiche = `<details class="erweitert" open><summary>Weiche Kriterien (Rangfolge)</summary>
+          ${cbGruppe("Sparten", "w_sparten", SPARTEN, wk.sparten)}
+          ${cbGruppe("Projektarten", "w_projektarten", PROJEKTARTEN, wk.projektarten)}
+          <div class="feld-paar">
+            ${txt("Budget min", "w_budget_min", wk.budget_min ?? "")}
+            ${txt("Budget max", "w_budget_max", wk.budget_max ?? "")}
+          </div>
+          <div class="feld-paar">
+            ${select("Währung", "w_waehrung", WAEHRUNG, wk.waehrung)}
+            ${select("Zeitpunkt", "w_zeitpunkt", ZEITPUNKT, wk.zeitpunkt)}
+          </div>
+        </details>`;
+
+      const listen = `<details class="erweitert" open><summary>Fristen &amp; Listen</summary>
+          ${fristenEditorHtml(e.fristen)}
+          ${txt("Allgemeiner Frist-Hinweis", "f_frist_hinweis", e.frist_hinweis)}
+          <p class="dezent" style="margin:2px 0 10px">z. B. „für das erste Halbjahr" je Frist oben, oder hier allgemein „mind. 3 Monate vor Projektstart" (auch bei laufender Einreichung sinnvoll).</p>
+          ${liste("Unverträglich mit (IDs)", "l_unvertraeglich", e.unvertraeglich_mit, "eine ID pro Zeile")}
+          ${liste("Checklisten-Vorschlag", "l_checkliste", e.checkliste_vorschlag, "ein Punkt pro Zeile")}
+        </details>`;
+
+      const fuss = `${webseiteKnopf(e.webseite)}<button class="zweit" id="formAbbrechen">Abbrechen</button><button id="formSpeichern">Speichern</button>`;
+      ovOeffnen(istNeu ? "Neue Förderung" : "Förderung bearbeiten",
+        kopf + harte + weiche + listen + `<div id="formMeldung"></div>`, fuss);
+      $("formAbbrechen").onclick = ovSchliessen;
+      $("formSpeichern").onclick = () => speichereBearbeiten();
+      // Fristen-Editor: Zeile hinzufügen / entfernen.
+      $("fristAdd").onclick = () => $("fristenEditor").insertAdjacentHTML("beforeend", fristZeileHtml("", ""));
+      $("fristenEditor").onclick = (ev) => {
+        const w = ev.target.closest("[data-frist-weg]");
+        if (w) w.closest("[data-frist-zeile]").remove();
+      };
+    }
+
+    async function speichereBearbeiten() {
+      const name = $("f_name").value.trim();
+      if (!name) { meldung("formMeldung", "fehler", "⚠ Der Name darf nicht leer sein."); return; }
+
+      // Eintrag aus den Bedienelementen zusammensetzen (unbekanntes bewahren).
+      const e = { ...formErhalten.rest };
+      let id = $("formId").value.trim() || eindeutigeId(name);
+      e.id = id;
+      e.name = name;
+      const setze = (k, v) => { if (v !== "") e[k] = v; else delete e[k]; };
+      setze("foerdergeber", $("f_foerdergeber").value.trim());
+      setze("land", $("f_land").value);
+      setze("webseite", $("f_webseite").value.trim());
+      setze("foerderhoehe_text", $("f_foerderhoehe").value.trim());
+      e.max_anteil_prozent = leseZahl("f_max_anteil");
+      e.anteil_ausnahme = $("f_anteil_ausnahme").checked;
+      setze("beschreibung", $("f_beschreibung").value.trim());
+      e.einreichung_online = $("f_online").checked;
+      setze("einreich_url", $("f_einreich_url").value.trim());
+      setze("frist_hinweis", $("f_frist_hinweis").value.trim());
+      e.recherchiert = $("f_recherchiert").checked;
+      e.geprueft_am = heuteISO();   // Bearbeiten gilt als Prüfung
+
+      e.harte_kriterien = {
+        ...formErhalten.harte,
+        wohnsitz: leseCb("h_wohnsitz"),
+        durchfuehrungsort: leseCb("h_durchfuehrungsort"),
+        traegerschaft: leseCb("h_traegerschaft"),
+        studentisch_erlaubt: $("h_studentisch").checked,
+        wohnsitz_regionen: leseCb("h_wohnsitz_regionen"),
+        durchfuehrungsort_regionen: leseCb("h_durchfuehrungsort_regionen"),
+        wohnsitz_staedte: leseListe("h_wohnsitz_staedte"),
+        durchfuehrungsort_staedte: leseListe("h_durchfuehrungsort_staedte"),
+      };
+      e.weiche_kriterien = {
+        ...formErhalten.weiche,
+        sparten: leseCb("w_sparten"),
+        projektarten: leseCb("w_projektarten"),
+        budget_min: leseZahl("w_budget_min"),
+        budget_max: leseZahl("w_budget_max"),
+        waehrung: $("w_waehrung").value || null,
+        zeitpunkt: $("w_zeitpunkt").value || null,
+      };
+      e.fristen = leseFristen();
+      e.unvertraeglich_mit = leseListe("l_unvertraeglich");
+      e.checkliste_vorschlag = leseListe("l_checkliste");
+
+      $("formSpeichern").disabled = true;
+      meldung("formMeldung", "info", "Speichere und verteile …");
+      try {
+        const pos = katalog.foerderungen.findIndex((f) => f.id === id);
+        if (pos >= 0) katalog.foerderungen[pos] = e;
+        else katalog.foerderungen.push(e);
+        await katalogSpeichern();
+        ovSchliessen();
+        zeigeFoerderungen();
+        zeigePruefung();
+      } catch (err) {
+        meldung("formMeldung", "fehler", "⚠ " + err);
+        $("formSpeichern").disabled = false;
+      }
+    }
+
+    // Aus einem Namen eine eindeutige, lesbare ID bilden.
+    function eindeutigeId(name) {
+      const basis = ("eigen-" + String(name).toLowerCase()
+        .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")).slice(0, 50) || "eigen-foerderung";
+      const vorhanden = new Set(katalog.foerderungen.map((f) => f.id));
+      let id = basis, n = 2;
+      while (vorhanden.has(id)) id = `${basis}-${n++}`;
+      return id;
+    }
+
+    // ============================================================
+    // Regelmäßige Prüfung: jede Förderung alle 3 Monate manuell prüfen.
+    // `geprueft_am` (ISO-Datum) je Eintrag; Markieren ändert NUR diese
+    // Admin-Metadaten (kein Stand-Bump → keine Nutzer-Updates).
+    // ============================================================
+    function heuteISO() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    }
+    const PRUEF_MONATE = 3;
+    function pruefStatus(g) {
+      if (!g || isNaN(new Date(g))) return { stufe: "ueberfaellig", text: "nie geprüft", tage: -1e9 };
+      const faellig = new Date(g); faellig.setMonth(faellig.getMonth() + PRUEF_MONATE);
+      const heuteNur = new Date(); heuteNur.setHours(0, 0, 0, 0);
+      const tage = Math.round((faellig - heuteNur) / 86400000);
+      const faelligText = faellig.toLocaleDateString("de-CH", { day: "2-digit", month: "2-digit", year: "numeric" });
+      if (tage <= 0) return { stufe: "ueberfaellig", text: `überfällig (${-tage} T)`, tage };
+      if (tage <= 14) return { stufe: "bald", text: `fällig in ${tage} T`, tage };
+      return { stufe: "ok", text: `nächste Prüfung ${faelligText}`, tage };
+    }
+
+    $("pruefungBtn").onclick = async () => {
+      $("pruefungInhalt").innerHTML = '<p class="leer">Lade …</p>';
+      await ladeKatalog();
+      zeigePruefung();
+    };
+    $("pruefNurFaellig").addEventListener("change", zeigePruefung);
+
+    function zeigePruefung() {
+      const liste = (katalog && katalog.foerderungen) || [];
+      const mitStatus = liste.map((f) => ({ f, s: pruefStatus(f.geprueft_am) }))
+        .sort((a, b) => a.s.tage - b.s.tage); // überfällig zuerst
+      const z = (st) => mitStatus.filter((x) => x.s.stufe === st).length;
+      $("pruefSumme").innerHTML =
+        `<span class="pstatus ueberfaellig">${z("ueberfaellig")} überfällig</span>
+         <span class="pstatus bald">${z("bald")} bald fällig</span>
+         <span class="pstatus ok">${z("ok")} aktuell</span>`;
+      const zeige = $("pruefNurFaellig").checked ? mitStatus.filter((x) => x.s.stufe !== "ok") : mitStatus;
+      if (!zeige.length) {
+        $("pruefungInhalt").innerHTML = `<p class="leer">${liste.length ? "Nichts fällig – alles aktuell." : "Katalog ist leer."}</p>`;
+        return;
+      }
+      const web = (u) => (u && /^https?:\/\//i.test(String(u))) ? `<button class="mini zweit" data-web="${escape(u)}" title="Website öffnen">🌐</button>` : "";
+      const zeilen = zeige.map(({ f, s }) => `<tr>
+          <td>${escape(f.name || "—")}<div class="dezent">${escape(f.foerdergeber || "")}</div></td>
+          <td><span class="pstatus ${s.stufe}">${escape(s.text)}</span></td>
+          <td class="dezent">${f.geprueft_am ? escape(fristDatumZuText(f.geprueft_am)) : "—"}</td>
+          <td>
+            ${web(f.webseite)}
+            <button class="mini zweit" data-pedit="${escape(f.id)}">bearbeiten</button>
+            <button class="mini" data-pok="${escape(f.id)}">✓ geprüft</button>
+          </td>
+        </tr>`).join("");
+      $("pruefungInhalt").innerHTML =
+        `<table><thead><tr><th>Förderung</th><th>Status</th><th>zuletzt geprüft</th><th>Aktion</th></tr></thead><tbody>${zeilen}</tbody></table>`;
+    }
+
+    async function markiereGeprueft(id, btn) {
+      const f = katalogIndex[id];
+      if (!f) return;
+      if (btn) btn.disabled = true;
+      f.geprueft_am = heuteISO();
+      try {
+        await katalogSpeichern({ standAktualisieren: false }); // kein Nutzer-Update
+        zeigePruefung();
+      } catch (e) { melden("⚠ " + e); if (btn) btn.disabled = false; }
+    }
+
+    $("pruefungInhalt").onclick = (e) => {
+      const w = e.target.closest("button[data-web]");
+      if (w) { oeffneWebseite(w.dataset.web); return; }
+      const ed = e.target.closest("button[data-pedit]");
+      if (ed) { const f = katalogIndex[ed.dataset.pedit]; if (f) oeffneBearbeiten(f, false); return; }
+      const ok = e.target.closest("button[data-pok]");
+      if (ok) markiereGeprueft(ok.dataset.pok, ok);
+    };
+
+    // Gemeinsamer Aufruf für die Admin-Lese-Endpunkte.
+    function gemeinsam(cmd) {
+      return invoke(cmd, {
+        adresse: zugang.adresse, ausweisPem: zugang.ausweis_pem, caPem: zugang.ca_pem, token,
+      });
+    }
+    function basisArgs() {
+      return { adresse: zugang.adresse, ausweisPem: zugang.ausweis_pem, caPem: zugang.ca_pem, token };
+    }
+
+    // Meldung-Status setzen (gemeinsam für Liste und Detail-Dialog).
+    async function meldungAktion(status, id, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        await invoke("admin_meldung_status", { ...basisArgs(), meldungId: id, status });
+        ovSchliessen();
+        ladeMeldungen();
+      } catch (err) { melden("⚠ " + err); if (btn) btn.disabled = false; }
+    }
+
+    // Liste: „ansehen" öffnet den Detail-Dialog, Status-Knöpfe direkt.
+    $("meldungenInhalt").onclick = (e) => {
+      const det = e.target.closest("button[data-mdet]");
+      if (det) { zeigeMeldungDetail(det.dataset.mdet); return; }
+      const b = e.target.closest("button[data-akt='status']");
+      if (b) meldungAktion(b.dataset.status, b.dataset.id, b);
+    };
+
+    // Detail-Dialog einer Meldung: markiert oben, WAS gemeldet wurde, und
+    // zeigt darunter den aktuellen Katalog-Eintrag zum Abgleichen.
+    function zeigeMeldungDetail(mid) {
+      const m = meldungenListe.find((x) => x.id === mid);
+      if (!m) return;
+      const f = katalogIndex[m.foerderung_id] || null;
+      const meldBox = `<div class="meld-box">
+          <div class="meld-art">⚑ Gemeldet: ${escape(ART[m.art] || m.art)}</div>
+          ${m.text ? `<div class="meld-text">„${escape(m.text)}"</div>` : `<div class="dezent">(keine weitere Anmerkung)</div>`}
+          <div class="dezent">von Gerät #${escape(m.geraet_id)} · ${escape(zeit(m.geaendert_am))} · Status: ${escape(m.status)}</div>
+        </div>`;
+      const inhalt = f
+        ? meldBox + `<h3 class="ov-h3">Aktueller Katalog-Eintrag</h3>` + felderListe(f)
+        : meldBox + `<p class="leer">Diese Förderung ist nicht (mehr) im Katalog (ID ${escape(m.foerderung_id)}).</p>`;
+      const fuss = `
+        ${webseiteKnopf(f && f.webseite)}
+        ${f ? `<button class="zweit" data-medit="${escape(m.foerderung_id)}">Förderung bearbeiten</button>` : ""}
+        ${m.status !== "verworfen" ? `<button class="zweit" data-makt="verworfen" data-id="${escape(m.id)}">verwerfen</button>` : ""}
+        ${m.status !== "erledigt" ? `<button data-makt="erledigt" data-id="${escape(m.id)}">erledigt</button>` : ""}`;
+      ovOeffnen(m.foerderung_name || m.foerderung_id, inhalt, fuss);
+    }
+
+    // Vorschlag freigeben/verwerfen (gemeinsam für Liste und Dialog).
+    async function vorschlagAktion(vakt, id, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        await invoke("admin_vorschlag_" + vakt, { ...basisArgs(), vorschlagId: id });
+        ovSchliessen();
+        if (vakt === "freigeben") await ladeKatalog(); // Katalog hat sich geändert → Diff aktuell halten
+        ladeVorschlaege();
+      } catch (err) { melden("⚠ " + err); if (btn) btn.disabled = false; }
+    }
+
+    // Liste: „ansehen" öffnet den Detail-Dialog, freigeben/verwerfen direkt.
+    $("vorschlaegeInhalt").onclick = (e) => {
+      const det = e.target.closest("button[data-vdet]");
+      if (det) { zeigeVorschlagDetail(det.dataset.vdet); return; }
+      const b = e.target.closest("button[data-vakt]");
+      if (b) vorschlagAktion(b.dataset.vakt, b.dataset.id, b);
+    };
+    // Dialog-Fußzeile: Vorschlag freigeben/verwerfen, Meldung-Status setzen,
+    // oder aus einer Meldung heraus die Förderung bearbeiten.
+    $("ovFuss").addEventListener("click", (e) => {
+      const v = e.target.closest("button[data-vakt]");
+      if (v) { vorschlagAktion(v.dataset.vakt, v.dataset.id, v); return; }
+      const ma = e.target.closest("button[data-makt]");
+      if (ma) { meldungAktion(ma.dataset.makt, ma.dataset.id, ma); return; }
+      const me = e.target.closest("button[data-medit]");
+      if (me) { const eintrag = katalogIndex[me.dataset.medit]; if (eintrag) oeffneBearbeiten(eintrag, false); return; }
+    });
+
+    // Geteilten Förderer übernehmen oder entfernen (delegiert auf die Tabelle).
+    $("foerdererInhalt").onclick = async (e) => {
+      const u = e.target.closest("button[data-uebernehmen]");
+      if (u) {
+        const f = foerdererListe.find((x) => x.id === u.dataset.uebernehmen);
+        if (f) { const kopie = { ...(f.inhalt || {}) }; delete kopie.id; oeffneBearbeiten(kopie, true); }
+        return;
+      }
+      const b = e.target.closest("button[data-del]");
+      if (!b) return;
+      const name = foerdererListe.find((x) => String(x.id) === b.dataset.del)?.inhalt?.name;
+      if (!(await fragen(`Geteilten Förderer${name ? ` „${name}“` : ""} entfernen?\nEr verschwindet für das ganze Team. Das lässt sich nicht rückgängig machen.`, "Entfernen"))) return;
+      b.disabled = true;
+      try {
+        await invoke("admin_foerderer_loeschen", { ...basisArgs(), foerdererId: b.dataset.del });
+        ladeFoerderer();
+      } catch (err) { melden("⚠ " + err); b.disabled = false; }
+    };
+    // ============ Förderer aktivieren (lokal, kein Login/Server nötig) ============
+    function aktivMeldung(art, text) {
+      const el = $("aktivierungMeldung");
+      el.textContent = text;
+      el.style.whiteSpace = "pre-line";
+      el.style.marginTop = "10px";
+      el.style.fontSize = "0.88rem";
+      el.style.color = art === "fehler" ? "#ca3521" : (art === "erfolg" ? "#0a7d43" : "#5e6c84");
+    }
+    async function caStatusAktualisieren() {
+      let status = "";
+      try { status = await invoke("foerderer_ca_pfad"); } catch {}
+      const hat = !!status;
+      $("caStatus").textContent = hat
+        ? "Signaturstelle aktiv – im Programm gemerkt (unabhängig vom Speicherort der CA-Datei)."
+        : "Noch keine Förderer-CA hinterlegt. Bitte zuerst eine erstellen (oder eine bestehende wählen).";
+      $("aktivierungBtn").disabled = !hat || $("foerdererNameFeld").value.trim() === "";
+    }
+    $("caErstellenBtn").onclick = async () => {
+      try {
+        const p = await invoke("foerderer_ca_erstellen");
+        if (p) { await caStatusAktualisieren(); aktivMeldung("erfolg",
+          "Förderer-CA erstellt, gespeichert und im Programm gemerkt:\n" + p +
+          "\n\nWICHTIG: Diese Datei enthält den geheimen Signatur-Schlüssel – sicher aufbewahren, nicht weitergeben. " +
+          "Als Sicherung, um die CA auf einen anderen Rechner zu übernehmen."); }
+      } catch (e) { aktivMeldung("fehler", "⚠ " + e); }
+    };
+    $("caWaehlenBtn").onclick = async () => {
+      try { const p = await invoke("foerderer_ca_waehlen"); if (p) { await caStatusAktualisieren(); aktivMeldung("info", "Förderer-CA geladen."); } }
+      catch (e) { aktivMeldung("fehler", "⚠ " + e); }
+    };
+    $("foerdererNameFeld").addEventListener("input", caStatusAktualisieren);
+    $("aktivierungBtn").onclick = async () => {
+      const name = $("foerdererNameFeld").value.trim();
+      if (!name) return;
+      try {
+        const p = await invoke("foerderer_aktivierung_erstellen", { foerdererName: name });
+        if (p) {
+          aktivMeldung("erfolg", "Aktivierung erstellt:\n" + p +
+            "\n\nGeben Sie diese Datei dem Förderer – er lädt sie einmalig in die Förderer-App.");
+          const l = aktListeLaden();
+          l.unshift({ name, datum: new Date().toISOString(), pfad: p });
+          aktListeSpeichern(l);
+          aktListeRendern();
+          $("foerdererNameFeld").value = "";
+          caStatusAktualisieren();
+        }
+      } catch (e) { aktivMeldung("fehler", "⚠ " + e); }
+    };
+
+    // Liste der aktivierten Förderer (lokal gemerkt).
+    function aktListeLaden() { try { return JSON.parse(localStorage.getItem("foerderer-aktivierungen")) || []; } catch { return []; } }
+    function aktListeSpeichern(l) { localStorage.setItem("foerderer-aktivierungen", JSON.stringify(l)); }
+    function aktListeRendern() {
+      const l = aktListeLaden(), el = $("aktivierungsListe");
+      if (!l.length) { el.innerHTML = ""; return; }
+      el.innerHTML =
+        '<h3 style="margin:22px 0 8px;font-size:1rem">Aktivierte Förderer</h3>' +
+        '<table style="width:100%;border-collapse:collapse;font-size:0.9rem">' +
+        l.map((e, i) =>
+          '<tr style="border-bottom:1px solid #e4e7e2">' +
+            '<td style="padding:8px 6px;font-weight:600">' + escape(e.name || "") + "</td>" +
+            '<td style="padding:8px 6px;color:#5e6c84">' + escape(zeit(e.datum)) + "</td>" +
+            '<td style="padding:8px 6px;text-align:right"><button class="zweit" data-entf="' + i + '" style="padding:4px 10px;font-size:0.78rem">aus Liste entfernen</button></td>' +
+          "</tr>").join("") +
+        "</table>";
+    }
+    $("aktivierungsListe").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-entf]");
+      if (!b) return;
+      const l = aktListeLaden();
+      l.splice(Number(b.dataset.entf), 1);
+      aktListeSpeichern(l);
+      aktListeRendern();
+    });
+    caStatusAktualisieren();
+    aktListeRendern();
+
+    // --- Förderer-Export prüfen (Import) ---
+    $("importBtn").onclick = async () => {
+      $("importErgebnis").innerHTML = "";
+      try {
+        const r = await invoke("export_pruefen");
+        if (!r) return;
+        importErgebnisZeigen(r);
+      } catch (e) { $("importErgebnis").innerHTML = '<div class="meld fehler" style="margin-top:12px">⚠ ' + escape(String(e)) + "</div>"; }
+    };
+    function importErgebnisZeigen(r) {
+      letzterImport = r;
+      const org = (r.nutzlast && r.nutzlast.organisation && r.nutzlast.organisation.org) || {};
+      const programme = (r.nutzlast && Array.isArray(r.nutzlast.programme)) ? r.nutzlast.programme : [];
+      const echt = r.signiert && r.signatur_gueltig && r.ca_ok;
+      let farbe, titel;
+      if (!r.signiert) { farbe = "#a5680a"; titel = "⚠ Nicht signiert"; }
+      else if (echt) { farbe = "#0a7d43"; titel = "✓ Echt – " + (r.foerderer_name || "Förderer"); }
+      else if (r.signatur_gueltig) { farbe = "#a5680a"; titel = "⚠ Signatur gültig, aber fremde/keine CA"; }
+      else { farbe = "#ca3521"; titel = "✕ Signatur ungültig"; }
+
+      let html =
+        '<div style="margin-top:14px;border:2px solid ' + farbe + ';border-radius:10px;padding:14px 16px">' +
+          '<div style="font-weight:700;color:' + farbe + '">' + escape(titel) + "</div>" +
+          '<p style="margin:6px 0 10px;color:#5e6c84;font-size:0.9rem">' + escape(r.hinweis) + "</p>" +
+          '<div style="font-size:0.9rem"><strong>Organisation:</strong> ' + escape(org.name || "(ohne Namen)") +
+            " · <strong>Programme:</strong> " + programme.length + "</div>";
+      if (r.zertifikat_fingerabdruck) {
+        html += '<div class="dezent" style="font-size:0.78rem;margin-top:6px;word-break:break-all">Fingerabdruck: ' +
+          escape(r.zertifikat_fingerabdruck) + "</div>";
+      }
+      html += "</div>";
+
+      if (echt) {
+        html += '<div id="importFreigabe" style="margin-top:14px;border:1px solid var(--rand);border-radius:10px;padding:14px 16px">';
+        if (programme.length) {
+          html += "<h3 style=\"margin:0 0 4px\">Programme freigeben</h3>" +
+            '<p class="dezent" style="margin:0 0 10px">Wählen Sie, was in den verteilten Katalog übernommen werden soll. ' +
+              'Jeder Eintrag wird fälschungssicher „' + escape(r.foerderer_name || "Förderer") + '" zugeordnet ' +
+              "(Herkunft + Fingerabdruck). Gleiche Förderung wird beim erneuten Übernehmen aktualisiert. " +
+              "Programme, die dieser Förderer nicht mehr exportiert, werden aus dem Katalog entfernt.</p>" +
+            '<div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">';
+          programme.forEach((p, i) => {
+            const wk = p.weiche_kriterien || {};
+            const zusatz = [
+              (wk.sparten || []).length + " Sparte(n)",
+              (wk.projektarten || []).length + " Projektart(en)",
+              wk.zeitpunkt || "laufend",
+            ].join(" · ");
+            html += '<label class="check" style="align-items:flex-start">' +
+              '<input type="checkbox" data-i="' + i + '" checked /> ' +
+              "<span><strong>" + escape(p.name || "(ohne Namen)") + "</strong>" +
+              '<br><span class="dezent" style="font-size:0.82rem">' + escape(zusatz) + "</span></span></label>";
+          });
+          html += "</div>";
+        } else {
+          html += "<h3 style=\"margin:0 0 4px\">Keine Programme mehr</h3>" +
+            '<p class="dezent" style="margin:0 0 10px">Dieser Förderer hat aktuell <strong>keine</strong> Programme im Export. ' +
+            "Beim Übernehmen werden frühere Einträge dieses Förderers aus dem Katalog entfernt.</p>";
+        }
+        html += '<div class="knoepfe"><button id="importUebernehmenBtn">' +
+            (programme.length ? "Ausgewählte in den Katalog übernehmen" : "Katalog mit diesem Förderer abgleichen") + "</button></div>" +
+          '<div id="importMeldung" style="margin-top:10px"></div>' +
+        "</div>";
+      }
+      $("importErgebnis").innerHTML = html;
+      const btn = $("importUebernehmenBtn");
+      if (btn) btn.onclick = importUebernehmen;
+    }
+
+    // Baut aus einem Förderer-Programm einen Katalog-Eintrag im Katalog-Format.
+    // Die id ist aus Geber + Programmname abgeleitet, damit ein erneutes
+    // Übernehmen denselben Eintrag aktualisiert statt zu duplizieren.
+    function importSlug(s) {
+      return String(s || "").toLowerCase()
+        .normalize("NFKD").replace(/[̀-ͯ]/g, "")
+        .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+    }
+    function programmZuKatalog(p, org, web, r) {
+      const geber = org.name || r.foerderer_name || "Förderer";
+      const hk = p.harte_kriterien || {};
+      const wk = p.weiche_kriterien || {};
+      const land = (org.land && org.land !== "andere") ? String(org.land).toUpperCase()
+        : (Array.isArray(hk.durchfuehrungsort) && hk.durchfuehrungsort[0]) ? String(hk.durchfuehrungsort[0]).toUpperCase()
+        : "";
+      const namenTeil = importSlug(p.name || p.id) || Math.random().toString(36).slice(2, 8);
+      return {
+        id: "foerderer-" + (importSlug(geber) || "org") + "-" + namenTeil,
+        name: p.name || "(ohne Namen)",
+        foerdergeber: geber,
+        land,
+        beschreibung: p.beschreibung || "",
+        webseite: p.webseite || web.webseite || "",
+        harte_kriterien: {
+          wohnsitz: hk.wohnsitz || [],
+          wohnsitz_regionen: hk.wohnsitz_regionen || [],
+          wohnsitz_staedte: hk.wohnsitz_staedte || [],
+          durchfuehrungsort: hk.durchfuehrungsort || [],
+          durchfuehrungsort_regionen: hk.durchfuehrungsort_regionen || [],
+          durchfuehrungsort_staedte: hk.durchfuehrungsort_staedte || [],
+          traegerschaft: hk.traegerschaft || [],
+          studentisch_erlaubt: hk.studentisch_erlaubt !== false,
+        },
+        weiche_kriterien: {
+          sparten: wk.sparten || [],
+          projektarten: wk.projektarten || [],
+          budget_min: wk.budget_min ?? null,
+          budget_max: wk.budget_max ?? null,
+          waehrung: wk.waehrung || "EUR",
+          zeitpunkt: wk.zeitpunkt || "laufend",
+        },
+        fristen: p.fristen || [],
+        foerderhoehe_text: p.foerderhoehe_text || "—",
+        unvertraeglich_mit: [],
+        checkliste_vorschlag: p.checkliste_vorschlag || [],
+        recherchiert: false,
+        // Herkunft/Provenienz: fälschungssicher einem verifizierten Förderer
+        // zugeordnet (Signatur in der Admin-App geprüft).
+        herkunft: {
+          typ: "foerderer-signiert",
+          foerderer_name: r.foerderer_name || geber,
+          verifiziert_am: new Date().toISOString().slice(0, 10),
+          zertifikat_fingerabdruck: r.zertifikat_fingerabdruck || "",
+          exportiert_am: (r.nutzlast && r.nutzlast.exportiert_am) || "",
+        },
+      };
+    }
+
+    // Verkleinert eine Bild-Data-URL auf max. maxPx Kantenlänge (Seitenverhältnis
+    // bleibt) und gibt eine PNG-Data-URL zurück. So bleibt die im Katalog
+    // eingebettete Vorschau winzig (die Kachel braucht nur ein kleines Bild).
+    function logoThumbnail(dataUrl, maxPx = 96) {
+      return new Promise((resolve, reject) => {
+        if (!dataUrl) { resolve(""); return; }
+        const img = new Image();
+        img.onload = () => {
+          const w = img.naturalWidth, h = img.naturalHeight;
+          if (!w || !h) { resolve(""); return; }
+          const skala = Math.min(1, maxPx / Math.max(w, h));
+          const zw = Math.max(1, Math.round(w * skala));
+          const zh = Math.max(1, Math.round(h * skala));
+          const c = document.createElement("canvas");
+          c.width = zw; c.height = zh;
+          c.getContext("2d").drawImage(img, 0, 0, zw, zh);
+          try { resolve(c.toDataURL("image/png")); } catch (e) { reject(e); }
+        };
+        img.onerror = () => reject(new Error("Logo konnte nicht gelesen werden."));
+        img.src = dataUrl;
+      });
+    }
+
+    // ===== Strikte SVG-Bereinigung (Allowlist) – Verteil-Gate =====
+    // Ein signierter Export kann ein SVG-Logo enthalten (auch von Hand gebaut).
+    // Bevor es auf die NAS geht und an ALLE verteilt wird, wird es hier streng
+    // bereinigt: nur bekannte, ungefährliche SVG-Elemente/Attribute bleiben,
+    // Skripte/on…-Handler/externe Verweise/Animationen/CSS-url() fliegen raus.
+    // Identisch zur Bereinigung in der Förderer-App (Defense in depth).
+    const SVG_OK_TAGS = new Set(["svg","g","path","rect","circle","ellipse","line","polyline","polygon","defs","lineargradient","radialgradient","stop","clippath","mask","use","title","desc","tspan","text","symbol","pattern","style"]);
+    const SVG_OK_ATTRS = new Set(["id","class","d","x","y","width","height","cx","cy","r","rx","ry","points","x1","y1","x2","y2","transform","viewbox","preserveaspectratio","fill","stroke","stroke-width","opacity","fill-opacity","stroke-opacity","stroke-linecap","stroke-linejoin","stroke-dasharray","stroke-dashoffset","stroke-miterlimit","fill-rule","clip-rule","clip-path","color","stop-color","stop-opacity","offset","gradientunits","gradienttransform","spreadmethod","clippathunits","maskunits","maskcontentunits","patternunits","patterncontentunits","patterntransform","text-anchor","font-family","font-size","font-weight","letter-spacing","xmlns","xmlns:xlink","version"]);
+    const SVG_CSS_GEFAHR = /url\s*\(|@import|expression\s*\(|javascript:|<\/?\w/i;
+    function svgBereinigen(dataUrl) {
+      let text;
+      try {
+        const m = /^data:image\/svg\+xml(;[^,]*)?,([\s\S]*)$/i.exec(dataUrl || "");
+        if (!m) return null;
+        const base64 = /;base64/i.test(m[1] || "");
+        text = base64 ? decodeURIComponent(escape(atob(m[2]))) : decodeURIComponent(m[2]);
+      } catch { return null; }
+      let doc;
+      try { doc = new DOMParser().parseFromString(text, "image/svg+xml"); } catch { return null; }
+      if (!doc || doc.getElementsByTagName("parsererror").length) return null;
+      const svg = doc.documentElement;
+      if (!svg || svg.tagName.toLowerCase() !== "svg") return null;
+      (function saeubere(el) {
+        [...el.children].forEach((kind) => {
+          if (!SVG_OK_TAGS.has(kind.tagName.toLowerCase())) { kind.remove(); return; }
+          saeubere(kind);
+        });
+        if (el.tagName.toLowerCase() === "style" && SVG_CSS_GEFAHR.test(el.textContent || "")) el.textContent = "";
+        [...el.attributes].forEach((a) => {
+          const name = a.name.toLowerCase();
+          if (name.startsWith("on")) { el.removeAttribute(a.name); return; }
+          if (name === "href" || name === "xlink:href") { if (!/^\s*#/.test(a.value)) el.removeAttribute(a.name); return; }
+          if (name === "style") { if (SVG_CSS_GEFAHR.test(a.value)) el.removeAttribute(a.name); return; }
+          if (!SVG_OK_ATTRS.has(name)) el.removeAttribute(a.name);
+        });
+      })(svg);
+      if (!svg.getAttribute("width") || !svg.getAttribute("height")) {
+        const vb = (svg.getAttribute("viewBox") || "").split(/[\s,]+/).map(Number);
+        if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) { svg.setAttribute("width", String(vb[2])); svg.setAttribute("height", String(vb[3])); }
+      }
+      if (!svg.getAttribute("xmlns")) svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      const clean = new XMLSerializer().serializeToString(svg);
+      return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(clean)));
+    }
+
+    async function importUebernehmen() {
+      const r = letzterImport;
+      if (!r || !(r.signiert && r.signatur_gueltig && r.ca_ok)) return;
+      const org = (r.nutzlast && r.nutzlast.organisation && r.nutzlast.organisation.org) || {};
+      const web = (r.nutzlast && r.nutzlast.organisation && r.nutzlast.organisation.web) || {};
+      const programme = (r.nutzlast && Array.isArray(r.nutzlast.programme)) ? r.nutzlast.programme : [];
+      const gewaehlt = [...document.querySelectorAll("#importFreigabe input[type=checkbox]:checked")]
+        .map((c) => programme[Number(c.dataset.i)]).filter(Boolean);
+      // 0 gewählt ist NUR ok, wenn der Förderer gar keine Programme mehr hat
+      // (Leer-Export) – dann geht es allein ums Entfernen früherer Einträge.
+      if (!gewaehlt.length && programme.length > 0) { melden("Keine Programme ausgewählt."); return; }
+
+      // Mini-Vorschau (Thumbnail) des Förderer-Logos in jeden Eintrag einbetten –
+      // für die Förder-Kachel in der Nutzer-App. Das VOLLE Logo kommt später als
+      // separate NAS-Datei dazu (Etappe 3c-2), damit der Katalog schlank bleibt.
+      let orgLogo = (r.nutzlast && r.nutzlast.organisation && r.nutzlast.organisation.logo) || "";
+      // SVG-Logos VOR Vorschau/Upload strikt bereinigen (Verteil-Gate). Scheitert
+      // die Bereinigung, wird das Logo verworfen – lieber KEIN Logo verteilen als
+      // ein potenziell unsicheres.
+      if (/^data:image\/svg\+xml/i.test(orgLogo)) {
+        orgLogo = svgBereinigen(orgLogo) || "";
+      }
+      const logoId = importSlug(org.name || r.foerderer_name) || "org";
+      let logoThumb = "";
+      if (orgLogo) {
+        try { logoThumb = await logoThumbnail(orgLogo, 96); }
+        catch { /* Logo unlesbar → ohne Vorschau übernehmen */ }
+      }
+      const eintraege = gewaehlt.map((p) => {
+        const e = programmZuKatalog(p, org, web, r);
+        if (logoThumb) e.logo_thumb = logoThumb; // kleine Vorschau (Kachel)
+        if (orgLogo) e.logo_id = logoId;         // Verweis auf das volle Logo (NAS)
+        return e;
+      });
+      // Vollständige Id-Menge des Exports (ALLE Programme des Förderers, nicht nur
+      // die angehakten) – Grundlage, um vom Förderer GELÖSCHTE Programme zu erkennen.
+      const alleExportIds = new Set(programme.map((p) => programmZuKatalog(p, org, web, r).id));
+
+      meldung("importMeldung", "info", "Lade aktuellen Katalog …");
+      await ladeKatalog();
+      if (katalogFehler) { meldung("importMeldung", "fehler", "⚠ Aktueller Katalog nicht ladbar: " + katalogFehler); return; }
+
+      let neu = 0, akt = 0;
+      for (const e of eintraege) { if (katalogIndex[e.id]) akt++; else neu++; }
+
+      // Vom Förderer GELÖSCHTE Programme: Katalog-Einträge DIESES Förderers, die
+      // nicht mehr im Export vorkommen. Streng über den Zertifikats-Fingerabdruck
+      // zugeordnet – ein Förderer kann also nur SEINE eigenen Einträge entfernen.
+      const fp = r.zertifikat_fingerabdruck || "";
+      const gehoertZuFoerderer = (e) => e && e.herkunft && e.herkunft.typ === "foerderer-signiert" &&
+        ((fp && e.herkunft.zertifikat_fingerabdruck === fp) ||
+         (!e.herkunft.zertifikat_fingerabdruck && e.herkunft.foerderer_name === r.foerderer_name));
+      const zuLoeschen = katalog.foerderungen.filter((e) => gehoertZuFoerderer(e) && !alleExportIds.has(e.id));
+
+      if (!eintraege.length && !zuLoeschen.length) {
+        meldung("importMeldung", "info", "Für diesen Förderer gibt es nichts zu übernehmen oder zu entfernen.");
+        return;
+      }
+
+      const frage =
+        "In den Katalog für alle übernehmen?\n" +
+        `• ${neu} neu, ${akt} aktualisieren\n` +
+        (zuLoeschen.length ? `• ${zuLoeschen.length} entfernen (vom Förderer gelöscht)\n` : "") +
+        `• alle gekennzeichnet als „${r.foerderer_name}"`;
+      if (!(await fragen(frage, "Übernehmen"))) { meldung("importMeldung", "info", "Abgebrochen."); return; }
+
+      const btn = $("importUebernehmenBtn");
+      if (btn) btn.disabled = true;
+      meldung("importMeldung", "info", "Übernehme und lade hoch …");
+      try {
+        // Volles Logo separat auf die NAS (für die Danksagung/Credits). Der
+        // Server-Befehl lädt NUR hoch, wenn dort noch keins oder ein anderer
+        // Inhalt liegt (Hash-Vergleich) – so wird dasselbe, unveränderte Logo
+        // nicht doppelt hochgeladen, auch maschinenübergreifend. Fehler bricht
+        // die Übernahme NICHT ab (die Kachel-Vorschau steckt schon im Eintrag).
+        let logoHinweis = "";
+        if (orgLogo) {
+          try {
+            const status = await invoke("admin_logo_sicherstellen", { ...basisArgs(), logoId, datenUrl: orgLogo });
+            if (status === "unveraendert") logoHinweis = " (Logo unverändert – kein erneuter Upload)";
+          } catch (e) {
+            logoHinweis = " (Hinweis: volles Logo nicht hochgeladen: " + e + ")";
+          }
+        }
+        for (const e of eintraege) {
+          const i = katalog.foerderungen.findIndex((x) => x.id === e.id);
+          if (i >= 0) katalog.foerderungen[i] = e; else katalog.foerderungen.push(e);
+          katalogIndex[e.id] = e;
+        }
+        // Vom Förderer gelöschte Programme aus dem Katalog entfernen.
+        if (zuLoeschen.length) {
+          const weg = new Set(zuLoeschen.map((e) => e.id));
+          katalog.foerderungen = katalog.foerderungen.filter((e) => !weg.has(e.id));
+          for (const id of weg) delete katalogIndex[id];
+        }
+        const roh = await katalogSpeichern();
+        let info = "";
+        try { const a = JSON.parse(roh); info = ` Gesamt ${a.anzahl}, Stand ${a.stand ?? "?"}.`; } catch {}
+        const loeschTxt = zuLoeschen.length ? `, ${zuLoeschen.length} entfernt` : "";
+        meldung("importMeldung", "ok", `✓ Übernommen: ${neu} neu, ${akt} aktualisiert${loeschTxt}.${info}${logoHinweis}`);
+      } catch (e) {
+        meldung("importMeldung", "fehler", "⚠ " + e);
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    // --- Signiertes Selbstupdate ---
+    $("updateBtn").onclick = async () => {
+      const btn = $("updateBtn"), orig = btn.textContent;
+      btn.disabled = true; btn.textContent = "Suche …";
+      try {
+        const v = await invoke("nach_update_suchen");
+        if (!v) { melden("Sie haben bereits die neueste Version."); }
+        else if (await fragen("Version " + v + " jetzt installieren?\nDas Programm startet danach neu.", "Installieren")) {
+          btn.textContent = "Installiere …";
+          await invoke("update_installieren");
+        }
+      } catch (e) { melden("Update-Prüfung fehlgeschlagen:\n" + e); }
+      finally { btn.disabled = false; btn.textContent = orig; }
+    };
+  </script>
+</body>
+</html>
