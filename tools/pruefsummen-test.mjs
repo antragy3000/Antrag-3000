@@ -78,6 +78,16 @@ for (const skript of ["release", "admin-app/release", "foerderer-app/release"]) 
   pruefe(!quelle.includes("Set-Content -Path $sumDatei -Encoding ascii"), `${skript}: schreibt Umlaute korrekt`);
 }
 
+console.log("Mac-Bau: Prüfsumme nur, wenn die Datei auf dem Server liegt");
+const ablauf = fs.readFileSync(new URL("../.github/workflows/macos-pilot.yml", import.meta.url), "utf8").replace(/\r/g, "");
+const [bau, eintragen = ""] = ablauf.split(/^  pruefsumme:$/m);
+const hochladen = bau.split(/^      - name: /m).find((s) => /^        id: upload$/m.test(s)) ?? "";
+const gemeldet = 'echo "hochgeladen=true" >> "$GITHUB_OUTPUT"';
+pruefe(/^    if: needs\.build\.outputs\.hochgeladen == 'true'$/m.test(eintragen), "eingetragen wird nur nach dem Hochladen");
+pruefe(bau.includes("      hochgeladen: ${{ steps.upload.outputs.hochgeladen }}\n"), "der Bau reicht die Meldung weiter");
+pruefe(hochladen.includes("set -euo pipefail") && !ablauf.includes("continue-on-error"), "ein Fehler beim Hochladen hält den Lauf an");
+pruefe(ablauf.split("hochgeladen=true").length === 2 && hochladen.indexOf(gemeldet) > hochladen.indexOf('"manifest" < mac.json') && hochladen.includes('"manifest" < mac.json'), "gemeldet wird erst, wenn beide Dateien oben sind");
+
 if (fehler > 0) {
   console.error(`\n❌ Pruefsummen-Test: ${fehler} Fehler.`);
   process.exit(1);

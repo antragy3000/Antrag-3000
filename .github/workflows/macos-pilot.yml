@@ -43,6 +43,7 @@ jobs:
     outputs:
       version: ${{ steps.summe.outputs.version }}
       zeile: ${{ steps.summe.outputs.zeile }}
+      hochgeladen: ${{ steps.upload.outputs.hochgeladen }}
     steps:
       - name: Quellcode auschecken
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -119,6 +120,7 @@ jobs:
       #   erzwungener Befehl (server/mac-upload.sh) nimmt nur "dmg <name>" und
       #   "manifest" entgegen und prueft Name, Groesse und Inhalt.
       - name: .dmg + mac.json auf den Update-Server hochladen
+        id: upload
         if: steps.deploy.outputs.vorhanden == 'true'
         env:
           SSH_KEY: ${{ secrets.MAC_DEPLOY_SSH_KEY }}
@@ -160,11 +162,16 @@ jobs:
           "${SSH[@]}" "dmg $ZIEL" < "$DMG"
           "${SSH[@]}" "manifest" < mac.json
           echo "OK: $ZIEL (SHA-256 $HASH) und mac.json hochgeladen."
+          # Erst hier, ganz am Ende: Nur dann traegt der naechste Job die Pruefsumme ein.
+          echo "hochgeladen=true" >> "$GITHUB_OUTPUT"
 
   # Traegt die Pruefsumme der .dmg ins GitHub-Release dieser Version ein (siehe
   # pruefsummen.yml). Eigener Job, damit das Schreibrecht nicht beim Bauen da ist.
+  # NUR wenn genau diese .dmg in diesem Lauf auf den Server kam: Jeder Bau ergibt eine
+  # andere Pruefsumme. Sonst stuende hier eine, die zur Datei auf dem Server nicht passt.
   pruefsumme:
     needs: build
+    if: needs.build.outputs.hochgeladen == 'true'
     runs-on: ubuntu-latest
     concurrency: pruefsummen
     permissions:
