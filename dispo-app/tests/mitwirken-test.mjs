@@ -178,7 +178,7 @@ test("Kurze Wartung: nur mit 503 UND eigener Kopfzeile, Name wie im Caddyfile", 
   // Jeder Eingang (Block ganz links, ohne die Bausteine in Klammern) bindet sie
   // genau einmal ein: Programme mit Ausweis, Handy und Updates, Gäste von Brainstorm.
   const eingaenge = [...caddy.replaceAll("\r", "").matchAll(/^([^\s#({][^\n]*|\{\$[^\n]*) \{\n([\s\S]*?)^\}/gm)];
-  assert.deepEqual(eingaenge.map((e) => e[1]), [":8443", "{$SYNC_DOMAIN}", "gast.antrag3000.de"]);
+  assert.deepEqual(eingaenge.map((e) => e[1]), [":8443", "{$SYNC_DOMAIN}, sync.performingsoft.de", "gast.antrag3000.de, gast.performingsoft.de"]);
   for (const [, name, inhalt] of eingaenge) assert.equal(inhalt.match(/^\timport wartung$/gm)?.length, 1, `Eingang ${name}`);
   // seite.js: jede Antwort geht durch ausAntwort, sonst fehlt der Hinweis dort.
   const seite = readFileSync(new URL("../../server/mitwirken/seite.js", import.meta.url), "utf8");

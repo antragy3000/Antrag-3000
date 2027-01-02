@@ -88,7 +88,7 @@
 }
 
 # --- Öffentlich (Port 443): signierte App-Pakete, Katalog, Logos ---
-{$SYNC_DOMAIN} {
+{$SYNC_DOMAIN}, sync.performingsoft.de {
 	import wartung
 	# Signierte App-Pakete + latest.json (nur Ausliefern, read-only).
 	handle_path /updates/* {
@@ -306,7 +306,7 @@
 	}
 }
 
-gast.antrag3000.de {
+gast.antrag3000.de, gast.performingsoft.de {
 	import wartung
 
 	header {
@@ -317,7 +317,7 @@ gast.antrag3000.de {
 		Cross-Origin-Opener-Policy "same-origin"
 		Cross-Origin-Resource-Policy "same-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
-		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; connect-src https://gast.antrag3000.de/api/; img-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; connect-src https://{host}/api/; img-src blob:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		-Server
 	}
 
